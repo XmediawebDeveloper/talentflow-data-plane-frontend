@@ -1335,11 +1335,12 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             <Button
               variant="primary"
               size="sm"
-              onClick={() => { if (canExport) setShowExportModal(true); }}
-              aria-disabled={!canExport || undefined}
-              title={canExport ? undefined : EXPORT_DENIED}
+              onClick={() => { if (canExport && totalSessions > 0) setShowExportModal(true); }}
+              disabled={totalSessions === 0}
+              aria-disabled={!canExport || totalSessions === 0 || undefined}
+              title={canExport ? (totalSessions === 0 ? 'No results to export' : undefined) : EXPORT_DENIED}
               icon={<FileDown className="w-4 h-4" />}
-              className={`whitespace-nowrap !h-[38px] !text-sm ${canExport ? '' : 'opacity-50 cursor-not-allowed'}`}
+              className={`whitespace-nowrap !h-[38px] !text-sm ${canExport && totalSessions > 0 ? '' : 'opacity-50 cursor-not-allowed'}`}
             >
               Export{selected.size > 0 ? ` (${selected.size})` : ''}
             </Button>
