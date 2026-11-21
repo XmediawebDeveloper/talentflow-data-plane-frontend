@@ -2065,9 +2065,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               <Button
                 variant="primary"
                 onClick={openExportModal}
-                aria-disabled={!canExportAssessments || undefined}
-                title={canExportAssessments ? undefined : EXPORT_DENIED_REASON}
-                className={`whitespace-nowrap ${canExportAssessments ? '' : 'opacity-60 cursor-not-allowed'}`}
+                disabled={totalItems === 0}
+                aria-disabled={!canExportAssessments || totalItems === 0 || undefined}
+                title={canExportAssessments ? (totalItems === 0 ? 'No results to export' : undefined) : EXPORT_DENIED_REASON}
+                className={`whitespace-nowrap ${canExportAssessments && totalItems > 0 ? '' : 'opacity-60 cursor-not-allowed'}`}
                 icon={<FileText className="w-4 h-4" />}
               >
                 Export
@@ -2493,9 +2494,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 variant="primary"
                 size="sm"
                 onClick={openExportModal}
-                aria-disabled={!canExportAssessments || undefined}
-                title={canExportAssessments ? undefined : EXPORT_DENIED_REASON}
-                className={`whitespace-nowrap !h-[38px] !text-sm ${canExportAssessments ? '' : 'opacity-60 cursor-not-allowed'}`}
+                disabled={totalItems === 0}
+                aria-disabled={!canExportAssessments || totalItems === 0 || undefined}
+                title={canExportAssessments ? (totalItems === 0 ? 'No results to export' : undefined) : EXPORT_DENIED_REASON}
+                className={`whitespace-nowrap !h-[38px] !text-sm ${canExportAssessments && totalItems > 0 ? '' : 'opacity-60 cursor-not-allowed'}`}
                 icon={<FileText className="w-4 h-4" />}
               >
                 Export
@@ -2533,11 +2535,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                     {selectedRows.length.toLocaleString()} selected
                   </div>
                   <DropdownMenuItem
-                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canExportAssessments ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
-                    aria-disabled={!canExportAssessments || undefined}
-                    title={canExportAssessments ? undefined : EXPORT_DENIED_REASON}
+                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canExportAssessments && totalItems > 0 ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
+                    aria-disabled={!canExportAssessments || totalItems === 0 || undefined}
+                    title={canExportAssessments ? (totalItems === 0 ? 'No results to export' : undefined) : EXPORT_DENIED_REASON}
                     onSelect={(e) => {
-                      if (!canExportAssessments) { e.preventDefault(); return; }
+                      if (!canExportAssessments || totalItems === 0) { e.preventDefault(); return; }
                       setShowExportModal(true);
                     }}
                   >
