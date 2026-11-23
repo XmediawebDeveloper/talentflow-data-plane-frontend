@@ -378,13 +378,11 @@ export const clearTokens = () => {
   clearPermissionVersion();
 };
 
-// Custom event for session expired - shows the global modal
-// Tokens are NOT cleared here. They are cleared only when the user clicks "OK"
-// in the modal (via performSessionLogout below). This keeps the user on the
-// page (frozen behind the modal) until they explicitly acknowledge.
+// Custom event for session expired. SessionExpiredModal handles it by signing
+// the tab out and redirecting to the login page (performSessionLogout below).
 export const SESSION_EXPIRED_EVENT = 'session-expired';
 
-// Internal guard: prevent multiple modal dispatches if many requests fail at once
+// Internal guard: dispatch once even if many requests fail at once
 let sessionExpiredDispatched = false;
 
 const computeLoginUrl = (): string => {
@@ -412,13 +410,13 @@ const computeLoginUrl = (): string => {
   return loginUrl;
 };
 
-// Show the session-expired modal (once per page load). Only for a session that
+// Sign out on an ended session (once per page load). Only for a session that
 // is really gone — the refresh token was missing or refused.
 const showSessionExpired = () => {
   if (typeof window === 'undefined') return;
   if (sessionExpiredDispatched) return;
   // Signed-out pages have no session to expire; a stray background 401 there
-  // must not raise the modal (its "Log In Again" would just reload the page).
+  // must not sign out again (that would just reload the login page).
   if (/^\/(login|signup|reset-password|set-password)(\/|$)/.test(window.location.pathname)) return;
   sessionExpiredDispatched = true;
   console.log('[API] Session cannot be refreshed - dispatching session-expired event');
@@ -444,13 +442,30 @@ export const handleUnauthorized = () => {
   });
 };
 
-// Called by the SessionExpiredModal when the user clicks "OK".
-// Performs the real cleanup and redirects to the login page.
-export const performSessionLogout = () => {
+// Message the login page shows once after an automatic sign-out. A toast raised
+// just before the hard redirect would vanish with the page, so it is handed
+// over in sessionStorage (same tab; cleared on read). See takeSignedOutNotice.
+const SIGNED_OUT_NOTICE_KEY = 'tf_signed_out_notice';
+export const SESSION_EXPIRED_NOTICE = 'Your session expired due to inactivity. Please log in again.';
+
+export const takeSignedOutNotice = (): string | null => {
+  try {
+    const notice = sessionStorage.getItem(SIGNED_OUT_NOTICE_KEY);
+    if (notice) sessionStorage.removeItem(SIGNED_OUT_NOTICE_KEY);
+    return notice;
+  } catch {
+    return null;
+  }
+};
+
+// Sign this tab out and go straight to the login page (no confirmation popup):
+// the session ended (idle timeout, logout in another tab, revoked device) and
+// the user must sign in again.
+export const performSessionLogout = (notice: string = SESSION_EXPIRED_NOTICE) => {
   if (typeof window === 'undefined') return;
   // The user already signed in again in another tab: this tab only holds the
-  // old token. Clearing here would wipe the NEW session and raise the modal
-  // in that tab too — a loop. Reload onto the new session instead.
+  // old token. Clearing here would wipe the NEW session and sign that tab out
+  // too — a loop. Reload onto the new session instead.
   const epoch = readFlag(SESSION_EPOCH_KEY);
   if (epoch && epoch !== pageSessionEpoch) {
     forceNavigate(window.location.href);
@@ -460,6 +475,7 @@ export const performSessionLogout = () => {
   clearTokens();
   localStorage.removeItem('user');
   sessionStorage.clear();
+  try { sessionStorage.setItem(SIGNED_OUT_NOTICE_KEY, notice); } catch { /* storage unavailable */ }
   forceNavigate(loginUrl);   // forced — skips pages' unsaved-changes prompt
 };
 
