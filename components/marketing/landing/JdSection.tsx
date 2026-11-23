@@ -124,21 +124,27 @@ function ExtractionPreview() {
   );
 }
 
-/** v2 §4 — Job Descriptions. */
+/** v2 §4 — Job Descriptions. Figma: heading left, lead right behind a rule,
+ *  then the points beside the sample card and the CTAs centred below. */
 export function JdSection() {
   const signedIn = useSignedIn();
   return (
     <section aria-labelledby="jd-heading" className={SECTION}>
-      <div className={`${SHELL} grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-20`}>
-        <div>
-          <p className="text-sm font-semibold text-mkt-accent">Job Descriptions</p>
-          <RevealHeading id="jd-heading" text="A complete JD in minutes, not hours." className={`${H2} mt-2`} />
+      <div className={SHELL}>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end lg:gap-20">
+          <div>
+            <p className="text-sm font-semibold text-mkt-accent">Job Descriptions</p>
+            <RevealHeading id="jd-heading" text="A complete JD in minutes, not hours." className={`${H2} mt-2`} />
+          </div>
           <RevealGroup>
-            <p data-reveal className={LEAD}>
+            <p data-reveal className={`${LEAD} lg:mt-0 lg:mb-3 lg:border-l lg:pl-8 ${RULE}`}>
               Tell AI about the role, or paste your existing JD. TalentFlow organises it all.
             </p>
           </RevealGroup>
-          <RevealGroup as="ul" className="mt-7 space-y-5 sm:mt-10 sm:space-y-6" stagger={0.1}>
+        </div>
+
+        <div className="mt-7 grid grid-cols-1 items-center gap-10 sm:mt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:gap-20">
+          <RevealGroup as="ul" className="space-y-5 sm:space-y-6" stagger={0.1}>
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title} data-reveal className="flex gap-4">
                 <span aria-hidden="true" className={ICON_TILE}>
@@ -153,19 +159,20 @@ export function JdSection() {
               </li>
             ))}
           </RevealGroup>
-          <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
-            <Cta href={signedIn ? DASHBOARD_HREF : "/signup"} variant="secondary" size="sm">
-              Create your first JD
-            </Cta>
-            <ArrowLink href="/features">See every module</ArrowLink>
-          </div>
+
+          <RevealGroup y={40}>
+            <div data-reveal className="mx-auto w-full max-w-lg lg:max-w-none">
+              <ExtractionPreview />
+            </div>
+          </RevealGroup>
         </div>
 
-        <RevealGroup y={40}>
-          <div data-reveal className="mx-auto w-full max-w-lg lg:max-w-none">
-            <ExtractionPreview />
-          </div>
-        </RevealGroup>
+        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-12 sm:justify-center">
+          <Cta href={signedIn ? DASHBOARD_HREF : "/signup"} variant="secondary" size="sm">
+            Create your first JD
+          </Cta>
+          <ArrowLink href="/features">See every module</ArrowLink>
+        </div>
       </div>
     </section>
   );

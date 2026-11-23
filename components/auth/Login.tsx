@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, ArrowLeft, Shield, ShieldAlert, Building2, KeyRound } from 'lucide-react';
 import { User } from '@/lib/types/tenant';
 import { authService, isTwoFactorRequired, LoginResponse, clearTokens } from '@/lib/services';
+import { takeSignedOutNotice } from '@/lib/services/api';
+import { toast } from 'sonner';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { mapApiUserToUser } from '@/components/providers/AuthProvider';
 import { encodeParam, encodePlanId } from '@/lib/utils/planEncoder';
@@ -57,6 +59,13 @@ export default function Login({ onBackToPublic }: LoginProps) {
   // would skip /login and redirect straight to /set-password, letting them
   // bypass the temp-password challenge.
   const forceRelogin = searchParams.get('force_relogin');
+
+  // Why this tab was signed out (idle timeout, signed out in another tab) —
+  // handed over by performSessionLogout, shown once.
+  useEffect(() => {
+    const notice = takeSignedOutNotice();
+    if (notice) toast.error(notice);
+  }, []);
 
   useEffect(() => {
     if (!forceRelogin) return;

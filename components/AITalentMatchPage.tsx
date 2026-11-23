@@ -58,7 +58,6 @@ import { resumeService } from '@/lib/services/resumeService';
 import { jdService, JDLineageVersion } from '@/lib/services/jdService';
 import RecordPager from '@/components/RecordPager';
 import { toast } from 'sonner';
-import DeletedResumeRows from '@/components/resumes/DeletedResumeRows';
 import { RESUME_DELETED_BADGE_CLASS, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_ROW_MESSAGE } from '@/lib/permissions/resumeDelete';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { assessmentService } from '@/lib/services';
@@ -2830,7 +2829,7 @@ export default function AITalentMatchPage({
       : getResolvedHistoryCandidates(selectedHistoryItem);
 
     const filtered = candidates.filter(candidate => {
-      // A deleted resume's placeholder is shown apart (DeletedResumeRows), never
+      // A deleted resume's placeholder is shown as its own greyed row after the list, never
       // as an actionable result.
       if (candidate.resumeDeleted) return false;
       // Existing filters
@@ -2894,13 +2893,17 @@ export default function AITalentMatchPage({
   ]);
 
   // Results whose resume the account owner deleted (2026-11-19): name + email
-  // only, shown as placeholders above the list until the job is run again.
+  // only, shown as greyed rows after every real row (the last page), like
+  // Resume Scoring's, until the job is run again. Search narrows them too.
   const deletedResultCandidates = useMemo(
-    () => (viewMode === 'results' ? matchedCandidates : getResolvedHistoryCandidates(selectedHistoryItem))
-      .filter((c) => c.resumeDeleted)
-      .map((c) => ({ id: c.id, name: c.name, email: c.email })),
+    () => {
+      const q = searchQuery.trim().toLowerCase();
+      return (viewMode === 'results' ? matchedCandidates : getResolvedHistoryCandidates(selectedHistoryItem))
+        .filter((c) => c.resumeDeleted)
+        .filter((c) => !q || (c.name || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewMode, matchedCandidates, selectedHistoryItem],
+    [viewMode, matchedCandidates, selectedHistoryItem, searchQuery],
   );
 
   // Calculate pagination values
@@ -7895,6 +7898,15 @@ export default function AITalentMatchPage({
   if (viewMode === 'results') {
     const filteredCandidates = filteredCandidatesMemo;
     const paginatedCandidates = getPaginatedCandidates();
+    const pageDeletedCandidates = currentPage >= Math.max(1, totalPages) ? deletedResultCandidates : [];
+    const deletedResultNote = (
+      <>
+        <span className={RESUME_DELETED_BADGE_CLASS}>{RESUME_DELETED_BADGE_LABEL}</span>
+        <span className="mt-1 block max-w-[320px] whitespace-normal text-2xs text-gray-500 dark:text-slate-400">
+          {RESUME_DELETED_ROW_MESSAGE} Removed from this list when you run AI Talent Match again.
+        </span>
+      </>
+    );
 
     // ── JD version dropdown ──
     // Every version of this job, from the lineage; the ones with a match run
@@ -8573,9 +8585,6 @@ export default function AITalentMatchPage({
 
           {/* Candidates List */}
           <div>
-          {!isLoadingResultsFromHistory && currentPage === 1 && (
-            <DeletedResumeRows rows={deletedResultCandidates} className="mb-3" />
-          )}
           {isLoadingResultsFromHistory ? (
             /* Selected-job candidates: select, Matched Rating, Candidate Name,
                Email, Phone, Location, Job Title, Job Version, Skills,
@@ -8905,6 +8914,29 @@ export default function AITalentMatchPage({
                     </td>
                   </tr>
                 ))}
+                {/* Deleted resumes: name + email, the badge and why. No rating,
+                    selection, opening or actions (the match was erased). */}
+                {pageDeletedCandidates.map((c) => (
+                  <tr key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="bg-gray-50/40 dark:bg-slate-800/20">
+                    <td className="tf-td tf-sticky-col-left" />
+                    <td className="tf-td text-center tf-body text-gray-500">—</td>
+                    <td className="tf-td">
+                      <p className="text-sm font-medium text-gray-700 dark:text-slate-200 truncate max-w-[16rem]" title={c.name}>{c.name}</p>
+                      {c.email && <p className="tf-meta truncate max-w-[16rem]" title={c.email}>{c.email}</p>}
+                      {visibleResultColumnCount <= 2 && <div className="mt-1">{deletedResultNote}</div>}
+                    </td>
+                    {visibleResultColumnCount > 2 && (
+                      <td className="tf-td" colSpan={visibleResultColumnCount - 2}>{deletedResultNote}</td>
+                    )}
+                    <td className="tf-td text-right tf-sticky-col">
+                      <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
+                        <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                          <MoreVertical className="w-4 h-4" />
+                        </IconButton>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             </div>
@@ -9046,6 +9078,13 @@ export default function AITalentMatchPage({
                   </div>
                 );
               })}
+              {pageDeletedCandidates.map((c) => (
+                <div key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/40 p-4 flex flex-col gap-2">
+                  <p className="font-medium text-gray-700 dark:text-slate-200 truncate" title={c.name}>{c.name}</p>
+                  {c.email && <p className="tf-meta truncate" title={c.email}>{c.email}</p>}
+                  <div>{deletedResultNote}</div>
+                </div>
+              ))}
             </div>
             )}
 
@@ -9149,6 +9188,13 @@ export default function AITalentMatchPage({
                     </div>
                   )}
                 </MobileRecordCard>
+              ))}
+              {pageDeletedCandidates.map((c) => (
+                <div key={`deleted-${c.id}`} className="tf-panel" title={RESUME_DELETED_ROW_MESSAGE}>
+                  <p className="tf-row-title truncate" title={c.name}>{c.name}</p>
+                  {c.email && <p className="tf-meta break-all">{c.email}</p>}
+                  <div className="mt-2">{deletedResultNote}</div>
+                </div>
               ))}
             </MobileRecordList>
             )}

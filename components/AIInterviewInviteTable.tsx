@@ -12,7 +12,7 @@ import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, isInterviewConfigArchived, INTERVIEW_ARCHIVED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
-import type { TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
+import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { JobVersionStatusPill, jobLockKindOf } from '@/components/jobs/JobLockNotice';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
@@ -28,13 +28,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import { IconButton } from '@/components/ui/icon-button';
@@ -510,6 +503,9 @@ const buildFullTimeline = (
     // Live-computed only as a last resort — a real audit row (backdated to
     // the actual deadline) always wins once one exists.
     ['ai_interview_invite_expired', isLiveExpired ? inv.expires_at : null],
+    // Bounced invite email (bounce monitor) — the column covers rows whose
+    // audit row isn't in the embedded trail, as on the Assessments timeline.
+    ['ai_interview_email_bounced', inv.bounced_at],
   ];
   for (const [action, at] of fallback) {
     if (!at) continue;
@@ -774,6 +770,9 @@ export interface AIInterviewInviteTableProps {
    *  checkbox, the column order above, the Timeline and Score cells, and a
    *  centred ⋮. Presentation only. */
   trackerLook?: boolean;
+  /** The Track popups' phone/tablet card (⋮ menu, Score line, timeline with
+   *  View full history) without the rest of `trackerLook`. */
+  trackerCards?: boolean;
 }
 
 export default function AIInterviewInviteTable({
@@ -804,7 +803,9 @@ export default function AIInterviewInviteTable({
   expandableRows = false,
   displayMode = 'list',
   trackerLook = false,
+  trackerCards = false,
 }: AIInterviewInviteTableProps) {
+  const cardLook = trackerLook || trackerCards;
   // Resend / Edit / Revoke need AI Interviews "Invite" (2026-11-10): a
   // view-only role (Viewer) could resend expired links.
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
@@ -815,6 +816,9 @@ export default function AIInterviewInviteTable({
   /* autoHeight (the paged trackers): the latest two timeline events in the
      cell; the rest are one click away in View full history. */
   const timelineLimit = autoHeight ? 2 : undefined;
+  /* Track-look cards: the popup's two latest events everywhere, so View full
+     history shows on the same rows it does in the popup. */
+  const cardTimelineLimit = cardLook ? 2 : timelineLimit;
   /* autoHeight (the paged trackers): every column a set minimum, at least its
      widest content, so filtering to fewer rows never re-sizes the columns. */
   const colMinW = (id: string) => (trackerLook ? TRACKER_LOOK_COL_MIN_W[id] ?? '' : autoHeight ? AUTO_HEIGHT_COL_MIN_W[id] ?? '' : '');
@@ -837,25 +841,10 @@ export default function AIInterviewInviteTable({
   /* Full action-log modal — fetched on demand per row, never eagerly for the
      whole page, so opening the tracker doesn't fire one audit-trail request
      per visible invitation. */
+  /* "View full history": the shared Invitation History popup (the same one
+     the Results tabs open), which loads the trail itself. */
   const [timelineTarget, setTimelineTarget] = useState<any | null>(null);
-  const [timelineEntries, setTimelineEntries] = useState<TimelineEntry[] | null>(null);
-  const [timelineLoading, setTimelineLoading] = useState(false);
-  const [timelineError, setTimelineError] = useState<string | null>(null);
-
-  const openTimeline = async (inv: any) => {
-    setTimelineTarget(inv);
-    setTimelineEntries(null);
-    setTimelineError(null);
-    setTimelineLoading(true);
-    try {
-      const logs = await aiInterviewService.getSessionTimeline(inv.id);
-      setTimelineEntries(collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)));
-    } catch (err: any) {
-      setTimelineError(err?.message || 'Failed to load history');
-    } finally {
-      setTimelineLoading(false);
-    }
-  };
+  const openTimeline = (inv: any) => setTimelineTarget(inv);
 
   /* Built once per row and rendered twice — as menu items on desktop, as compact
      buttons on the mobile card — so the two can't drift apart. */
@@ -956,6 +945,38 @@ export default function AIInterviewInviteTable({
     e.preventDefault();
     onViewDetails?.(inv);
   };
+
+  /* A row's ⋮ menu — the desktop table's Actions cell, and the Track popups'
+     cards (top-right corner). */
+  const actionsMenu = (actions: RowAction[]) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton bare label="Actions"
+          className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className={`w-44 ${MENU_PANEL_BORDER_CLASS}`}>
+        {actions.map(({ key, label, Icon, run, disabled, destructive, busy, iconClassName }) => (
+          <DropdownMenuItem
+            key={key}
+            className={`group ${destructive ? MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS : MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`}
+            disabled={disabled}
+            variant={destructive ? 'destructive' : 'default'}
+            onSelect={run}
+          >
+            {busy ? (
+              <Loader2 className={`w-3.5 h-3.5 animate-spin ${iconClassName || ''}`} />
+            ) : (
+              <Icon className={`w-3.5 h-3.5 ${iconClassName || ''}`} />
+            )}
+            <span className={MENU_ITEM_SCALE_CLASS}>{label}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   const SelectBox = ({ inv }: { inv: any }) => {
     if (!selectable) return null;
@@ -1172,13 +1193,17 @@ export default function AIInterviewInviteTable({
               tabIndex={openable ? 0 : undefined}
               aria-description={openable ? 'View candidate details' : undefined}
               tooltip={openable ? 'View candidate details' : undefined}
-              className={openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : undefined}
-              select={selectable ? <SelectBox inv={inv} /> : undefined}
+              /* Track popups: the top row keeps clear of the ⋮ in the corner. */
+              className={`${openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : ''} ${cardLook && actions.length > 0 ? '[&>.tf-jdv-top]:pr-8' : ''}`}
+              /* Only rows that can be ticked: SelectBox's empty spacer (kept for
+                 the table's column) would leave a gap before the name here. */
+              select={selectable && !rowLocked(inv) && (isSelectable ?? isRevocableInvite)(inv) ? <SelectBox inv={inv} /> : undefined}
               idBadge={
                 (inv.candidate_cid || (showJobLine && inv._jd_short_id)) ? (
                   <>
                     {inv.candidate_cid && (
-                      <span className="inline-block text-xs font-mono font-medium text-brand-blue bg-brand-blue/5 px-2 py-1 rounded ring-1 ring-brand-blue/20">
+                      /* Same shape as the Job / Interview version pills beside it. */
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-mono font-semibold text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 dark:bg-brand-blue/20 dark:text-blue-300 dark:ring-brand-blue/35">
                         {inv.candidate_cid}
                       </span>
                     )}
@@ -1193,9 +1218,17 @@ export default function AIInterviewInviteTable({
               }
               badges={
                 <>
-                  {inv.candidate_cid && cardJobVersion != null && <VersionPill kind="job" version={cardJobVersion} />}
-                  {inv.candidate_cid && cardInterviewVersion != null && <VersionPill kind="interview" version={cardInterviewVersion} />}
+                  {inv.candidate_cid && cardJobVersion != null && <VersionPill kind="job" version={cardJobVersion} labelled />}
+                  {inv.candidate_cid && cardInterviewVersion != null && <VersionPill kind="interview" version={cardInterviewVersion} labelled />}
                   <AIInviteStatusBadge inv={inv} />
+                  {/* Track popups: the row's actions in a ⋮ menu, pinned to the
+                      card's top-right corner. The wrapper keeps clicks (the menu
+                      is portalled, but React events still bubble) off the card. */}
+                  {cardLook && actions.length > 0 && (
+                    <span className="absolute top-2 right-2 xs:top-2.5 xs:right-2.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      {actionsMenu(actions)}
+                    </span>
+                  )}
                 </>
               }
               meta={[
@@ -1209,8 +1242,19 @@ export default function AIInterviewInviteTable({
                     ? <span className="inline-flex items-center gap-1 font-medium"><InviteSourceValue inv={inv} iconClassName="w-3 h-3" /></span>
                     : null,
                 },
+                /* Track popups: the score as a labelled line, not a full-width
+                   tile under the card. */
+                ...(cardLook ? [{
+                  label: 'Score',
+                  value: score != null ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`font-semibold tabular-nums ${score >= 60 ? 'text-success' : 'text-destructive'}`}>{score}%</span>
+                      <ResultBadge result={inviteResult(inv, score)} />
+                    </span>
+                  ) : '—',
+                }] : []),
               ]}
-              footer={
+              footer={cardLook ? undefined : (
                 <>
                   {/* Score only — the per-round Tech and Coding figures were
                       dropped from this tracker; the interview result view is
@@ -1224,9 +1268,9 @@ export default function AIInterviewInviteTable({
                     <MobileStatChip tone="neutral">Score: —</MobileStatChip>
                   )}
                 </>
-              }
+              )}
               actions={
-                actions.length > 0 ? (
+                actions.length > 0 && !cardLook ? (
                   <>
                     {/* Inline buttons rather than a kebab: the card has the room, and
                         a menu on a card is one extra tap for no gain. */}
@@ -1252,7 +1296,18 @@ export default function AIInterviewInviteTable({
             >
               {/* Timeline — two columns from sm so entries line up instead of
                   staggering by label width; one column on a phone. */}
-              {timelineEvents(inv, timelineLimit).length > 0 && (
+              {/* Track look: the popup's timeline lines (bold label, muted
+                  date) and its "View full history (+N more)". */}
+              {cardLook && timelineEvents(inv, cardTimelineLimit).length > 0 && (
+                <div className="mt-2">
+                  <TrackerTimeline
+                    events={timelineEvents(inv, cardTimelineLimit)}
+                    hiddenCount={timelineEvents(inv, Infinity).length - timelineEvents(inv, cardTimelineLimit).length}
+                    onHistory={hasMoreTimelineHistory(inv, cardTimelineLimit) ? () => openTimeline(inv) : undefined}
+                  />
+                </div>
+              )}
+              {!cardLook && timelineEvents(inv, timelineLimit).length > 0 && (
                 <div className="tf-grid-2 mt-2 text-xs text-gray-500 dark:text-slate-400">
                   {timelineEvents(inv, timelineLimit).map(({ label, at, Icon, tone }, i) => (
                     <div key={`${label}-${i}`} className="flex items-center gap-1.5 min-w-0">
@@ -1262,7 +1317,7 @@ export default function AIInterviewInviteTable({
                   ))}
                 </div>
               )}
-              {hasMoreTimelineHistory(inv, timelineLimit) && (
+              {!cardLook && hasMoreTimelineHistory(inv, timelineLimit) && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); openTimeline(inv); }}
@@ -1530,35 +1585,7 @@ export default function AIInterviewInviteTable({
                     )}
                     {actions.length === 0 ? (
                       <span className="tf-hint">—</span>
-                    ) : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <IconButton bare label="Actions"
-                            className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </IconButton>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className={`w-44 ${MENU_PANEL_BORDER_CLASS}`}>
-                          {actions.map(({ key, label, Icon, run, disabled, destructive, busy, iconClassName }) => (
-                            <DropdownMenuItem
-                              key={key}
-                              className={`group ${destructive ? MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS : MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`}
-                              disabled={disabled}
-                              variant={destructive ? 'destructive' : 'default'}
-                              onSelect={run}
-                            >
-                              {busy ? (
-                                <Loader2 className={`w-3.5 h-3.5 animate-spin ${iconClassName || ''}`} />
-                              ) : (
-                                <Icon className={`w-3.5 h-3.5 ${iconClassName || ''}`} />
-                              )}
-                              <span className={MENU_ITEM_SCALE_CLASS}>{label}</span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
+                    ) : actionsMenu(actions)}
                     </div>
                   </td>
                 </tr>
@@ -1589,47 +1616,18 @@ export default function AIInterviewInviteTable({
       </>
       )}
 
-      {/* Full action-log modal — every send, resend, revoke, edit and
-          candidate-lifecycle milestone as its own row, oldest first. */}
-      <Dialog open={!!timelineTarget} onOpenChange={(open) => { if (!open) setTimelineTarget(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Invitation History</DialogTitle>
-            {/* Name, then the email — the Assessments history pop-up's header. */}
-            <DialogDescription className="break-words">
-              {capitalizedCase(timelineTarget?.candidate_name) || timelineTarget?.candidate_email || 'Candidate'}
-              {timelineTarget?.candidate_name && timelineTarget?.candidate_email && (
-                <span className="text-gray-500 dark:text-slate-400"> · {timelineTarget.candidate_email}</span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="overflow-y-auto max-h-[60vh] -mx-1 px-1">
-            {timelineLoading ? (
-              <div className="flex items-center justify-center py-10">
-                <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
-              </div>
-            ) : timelineError ? (
-              <p className="text-sm text-destructive py-6 text-center">{timelineError}</p>
-            ) : timelineEntries && timelineEntries.length > 0 ? (
-              <ol className="space-y-3">
-                {timelineEntries.map((entry, i) => (
-                  <li key={i} className="flex items-start gap-3">
-                    <span className={`mt-0.5 flex-shrink-0 rounded-full p-1.5 bg-gray-100 dark:bg-slate-800 ${entry.tone}`}>
-                      <entry.Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="tf-row-name">{entry.label}</p>
-                      <p className="tf-meta">{formatIST(entry.at)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="tf-body-muted py-6 text-center">No history recorded yet.</p>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Full action-log popup — every send, resend, revoke, edit and
+          candidate-lifecycle milestone as its own card, oldest first. */}
+      {timelineTarget && (
+        <TimelineHistoryDialog
+          key={timelineTarget.id}
+          candidateName={capitalizedCase(timelineTarget.candidate_name) || null}
+          candidateEmail={timelineTarget.candidate_email}
+          load={() => loadInterviewHistory(timelineTarget)}
+          onClose={() => setTimelineTarget(null)}
+          subject="Interview"
+        />
+      )}
       {resumePreview.modal}
     </>
   );

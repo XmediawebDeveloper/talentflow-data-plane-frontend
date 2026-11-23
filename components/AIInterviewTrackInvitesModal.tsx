@@ -881,12 +881,14 @@ export default function AIInterviewTrackInvitesModal({
                   )}
                 </h2>
                 {/* JD ID · job title · job version */}
-                <p className="flex items-center gap-2 tf-body-muted mt-0.5 min-w-0">
+                {/* overflow-hidden: on phones nothing here may run under the
+                    Refresh / Export buttons; the scope note truncates. */}
+                <p className="flex items-center gap-2 tf-body-muted mt-0.5 min-w-0 overflow-hidden">
                   {jdShortId && <JobIdBadge className="flex-shrink-0">{jdShortId}</JobIdBadge>}
                   <span className="truncate">{jdTitle}</span>
                   {jobLock && <JobLockBadge kind={jobLock} title={jobLockMessage} />}
                   {jobScope && (
-                    <span className="text-gray-500 dark:text-slate-400 whitespace-nowrap">
+                    <span className="text-gray-500 dark:text-slate-400 truncate min-w-0" title={`All job versions (${jobScope.length} interview${jobScope.length === 1 ? '' : 's'})`}>
                       - all job versions ({jobScope.length} interview{jobScope.length === 1 ? '' : 's'})
                     </span>
                   )}
@@ -997,7 +999,8 @@ export default function AIInterviewTrackInvitesModal({
             scrolls; the header, tabs and footer stay put. */}
         <div className={look ? TRACKER_LOOK_BODY_CLASS : 'contents'}>
         {look && (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2.5 sm:px-6 pt-3 flex-shrink-0">
+          /* Below lg: the hint and "Status guide" on one line. */
+          <div className="flex flex-wrap max-lg:flex-nowrap items-center max-lg:items-start justify-between gap-x-4 max-lg:gap-x-3 gap-y-1 px-2.5 sm:px-6 pt-3 max-lg:pt-2.5 flex-shrink-0 max-lg:[&>p]:text-xs">
             <TrackerTabHint tabs={statusTabs} active={filters.status} />
             <StatusLegend kinds={INTERVIEW_LEGEND} />
           </div>
@@ -1182,6 +1185,8 @@ export default function AIInterviewTrackInvitesModal({
             onToggleSelect={(jdDisabled || configArchived) ? undefined : toggleSelectOne}
             isSelectable={isBulkActionable}
             trackerLook={look}
+            /* Embedded (Invitation Status tab): the popup's cards too. */
+            trackerCards={embedded}
             allSelected={look ? pageSelection.full : undefined}
             onToggleSelectAll={look && !(jdDisabled || configArchived) && !pageSelection.empty ? () => pageSelection.toggle?.() : undefined}
             selectAllBlockedReason={look && !pageSelection.toggle ? 'Invited and Expired are mixed — pick one from Select All ▾' : undefined}
@@ -1345,7 +1350,8 @@ export default function AIInterviewTrackInvitesModal({
             {/* Under the table instead when the paging is there. */}
             {!paginationBelowTable && resultsLabel}
           </p>
-          <div className="flex items-center justify-center sm:justify-end flex-wrap gap-1.5 sm:gap-2 order-1 sm:order-2">
+          {/* look, phones: Cancel / Invite More share the width, side by side. */}
+          <div className={`flex items-center justify-center sm:justify-end flex-wrap gap-1.5 sm:gap-2 order-1 sm:order-2 ${look ? 'max-sm:flex-nowrap max-sm:gap-2 max-sm:[&>button]:flex-1' : ''}`}>
             {totalPages > 1 && !paginationBelowTable && (
               <>
                 <div className="flex items-center gap-1.5">

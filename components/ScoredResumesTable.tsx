@@ -1284,6 +1284,7 @@ Best regards`);
   const tallyVerdicts = (rows: ScoredResume[]) =>
     rows.reduce(
       (acc, r) => {
+        if (r.resumeDeleted) return acc; // deleted resume: erased, in no verdict
         const v = normalizeMatchResult(r.matchStatus) ?? 'No Match';
         if (v === 'Exact Match') acc.exact += 1;
         else if (v === 'Partial Match') acc.partial += 1;
@@ -1891,7 +1892,7 @@ Best regards`);
         <td key={col.id} className="tf-td whitespace-nowrap text-center" onClick={(e) => e.stopPropagation()}>
           <VersionEyeBadge
             label={`v${ver}`}
-            onView={resume.resumeId ? () => setViewResumeCandidate(resume) : undefined}
+            onView={resume.resumeId && !resume.resumeDeleted ? () => setViewResumeCandidate(resume) : undefined}
           />
         </td>
       );
@@ -3211,7 +3212,7 @@ Best regards`);
                         Resume
                         <VersionEyeBadge
                           label={`v${resume.version || resume.resumeVersion || 1}`}
-                          onView={resume.resumeId ? () => setViewResumeCandidate(resume) : undefined}
+                          onView={resume.resumeId && !resume.resumeDeleted ? () => setViewResumeCandidate(resume) : undefined}
                         />
                       </span>
                     </div>

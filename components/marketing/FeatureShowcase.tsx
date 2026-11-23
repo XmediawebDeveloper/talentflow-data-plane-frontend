@@ -1,9 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { gsap, useGSAP, withMotion } from "@/lib/gsap";
-import { Check, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Library, MessagesSquare, Mic, Play, ShieldCheck } from "lucide-react";
-import { IconButton } from '@/components/ui/icon-button';
+import { Check, ClipboardCheck, FileText, Library, MessagesSquare, Mic, Play, ShieldCheck } from "lucide-react";
 
 /* ------------------------------------------------------------------ *
  * Previews — each module shows the artefact it actually produces,
@@ -242,25 +242,20 @@ const FEATURES = [
  * The evaluation modules, in the order a candidate meets them. Picking one
  * shows the artefact it produces rather than another card of adjectives.
  */
-export function FeatureShowcase() {
+export function FeatureShowcase({
+  scoringArt,
+  artFirst = false,
+}: {
+  /** Landing page (Figma): an illustration in place of the Resume Scoring sample. */
+  scoringArt?: string;
+  /** From lg, the panel on the left and the module list on the right. */
+  artFirst?: boolean;
+} = {}) {
   const [activeId, setActiveId] = useState(FEATURES[0].id);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const panelRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
   const listRef = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-
-  // Mobile strip: which ends still have tabs hidden past them.
-  const syncEdges = () => {
-    const el = listRef.current;
-    if (!el) return;
-    setEdges({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
-  };
-  useEffect(() => {
-    syncEdges();
-    window.addEventListener("resize", syncEdges);
-    return () => window.removeEventListener("resize", syncEdges);
-  }, []);
 
   const centredFor = useRef(activeId);
   // Keep the chosen tab centred in the strip (horizontal only — no page jump).
@@ -272,12 +267,6 @@ export function FeatureShowcase() {
     if (!el || !tab || el.scrollWidth <= el.clientWidth) return;
     el.scrollTo({ left: tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
   }, [activeId]);
-
-  // End buttons: smooth-scroll the strip by ~60% of its width.
-  const scrollTabs = (dir: 1 | -1) => {
-    const el = listRef.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.6, behavior: "smooth" });
-  };
 
   // The artefact assembles itself: panel rises and its rows arrive in order.
   // First time on scroll-in, then on every switch.
@@ -291,8 +280,10 @@ export function FeatureShowcase() {
           scrollTrigger: first ? { trigger: panel, start: "top 80%", once: true } : undefined,
         });
         if (!first) tl.fromTo(panel, { y: 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.4, ease: "power3.out" });
-        tl.fromTo(
-          panel.querySelectorAll("li, dl > div"),
+        const rows = panel.querySelectorAll("li, dl > div");
+        // The landing page's Resume Scoring illustration has no rows to stagger.
+        if (rows.length) tl.fromTo(
+          rows,
           { y: 10, autoAlpha: 0 },
           { y: 0, autoAlpha: 1, duration: 0.45, stagger: 0.06, ease: "power3.out" },
           first ? 0 : 0.1
@@ -313,34 +304,19 @@ export function FeatureShowcase() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)] lg:gap-10">
+    <div className={`grid grid-cols-1 gap-6 lg:gap-10 ${artFirst ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]" : "lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)]"}`}>
       {/* Module list — the section's spine. Below lg it becomes a scrolling
           strip that bleeds into the gutter, so a clipped card reads as more. */}
       <div className="relative min-w-0">
-      {/* Minimal scroll buttons at both ends (below lg), shown only when tabs are hidden that way. */}
-      {(["left", "right"] as const).map((side) =>
-        edges[side] ? (
-          <IconButton bare label={side === "left" ? "Scroll tabs left" : "Scroll tabs right"}
-            key={side}
-            type="button"
-            onClick={() => scrollTabs(side === "left" ? -1 : 1)}
-            className={`absolute top-1/2 z-10 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full border border-slate-900/10 bg-mkt-surface/45 text-mkt-accent shadow-md backdrop-blur transition-[opacity,transform] duration-200 active:scale-90 dark:border-white/10 lg:hidden ${
-              side === "left" ? "left-0" : "right-0"
-            }`}
-          >
-            {side === "left" ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </IconButton>
-        ) : null
-      )}
       <div
         ref={listRef}
-        onScroll={syncEdges}
-        // Room for the end buttons so they never cover a tab (inline beats the global mobile tablist padding).
-        style={edges.left || edges.right ? { paddingInline: 34, scrollPaddingInline: 34 } : undefined}
         role="tablist"
         aria-label="Product modules"
         aria-orientation="vertical"
-        className="relative mx-auto flex w-fit max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1 lg:w-auto lg:flex-col lg:gap-0 lg:overflow-visible lg:pb-0"
+        /* Below lg: one rounded tray (white, hairline ring, soft shadow) the tabs
+           slide in; the picked tab is a solid brand pill. The ! classes beat
+           the global phone tab-strip rules in globals.css. */
+        className="relative mx-auto flex w-fit max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1 tf-hide-native-scrollbar max-lg:!gap-1 max-lg:!rounded-2xl max-lg:!bg-mkt-surface max-lg:!p-1.5 max-lg:!shadow-[0_10px_28px_-18px_var(--tw-shadow-color),0_0_0_1px_var(--tw-ring-color)] max-lg:shadow-slate-900/40 max-lg:ring-slate-900/[0.07] dark:max-lg:ring-white/10 lg:w-auto lg:flex-col lg:gap-0 lg:overflow-visible lg:pb-0"
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowRight") {
             event.preventDefault();
@@ -369,10 +345,10 @@ export function FeatureShowcase() {
               aria-controls={`feature-panel-${feature.id}`}
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveId(feature.id)}
-              className={`group relative shrink-0 snap-start rounded-xl px-3 py-2.5 text-left sm:px-4 sm:py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mkt-accent-solid lg:w-full lg:rounded-none lg:border-b lg:border-slate-200/80 lg:px-0 lg:py-5 lg:dark:border-white/10 ${
+              className={`group relative shrink-0 snap-start rounded-xl px-3 py-2.5 text-left sm:px-4 sm:py-3 transition-colors max-lg:!h-auto max-lg:!rounded-xl max-lg:!px-3 max-lg:!py-2 sm:max-lg:!px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mkt-accent-solid lg:w-full lg:rounded-none lg:border-b lg:border-slate-200/80 lg:px-0 lg:py-5 lg:dark:border-white/10 ${
                 selected
-                  ? "bg-mkt-accent-solid/[0.06] lg:bg-transparent"
-                  : "hover:bg-slate-100/70 lg:hover:bg-transparent dark:hover:bg-white/[0.04]"
+                  ? "max-lg:!bg-mkt-accent-solid max-lg:!text-white max-lg:!shadow-[0_8px_18px_-8px_var(--tw-shadow-color)] max-lg:shadow-mkt-accent-solid/70 lg:bg-transparent"
+                  : "max-lg:!text-slate-600 hover:bg-slate-100/70 lg:hover:bg-transparent dark:max-lg:!text-slate-300 dark:hover:bg-white/[0.04]"
               }`}
             >
               {/* Active marker: a rule that only the chosen module carries. */}
@@ -386,7 +362,7 @@ export function FeatureShowcase() {
                 <span
                   className={`grid h-6 w-6 shrink-0 sm:h-9 sm:w-9 place-items-center rounded-lg transition-[background-color,color,scale] duration-300 group-hover:scale-110 ${
                     selected
-                      ? "bg-mkt-accent-solid text-white"
+                      ? "bg-mkt-accent-solid text-white max-lg:bg-white/20"
                       : "bg-mkt-accent-solid/8 text-mkt-accent dark:bg-white/10"
                   }`}
                 >
@@ -426,12 +402,24 @@ export function FeatureShowcase() {
         id={`feature-panel-${active.id}`}
         aria-labelledby={`feature-tab-${active.id}`}
         ref={panelRef}
-        className="min-h-[260px] sm:min-h-[320px]"
+        className={`min-h-[260px] sm:min-h-[320px] ${artFirst ? "lg:order-first" : ""}`}
       >
         <p className="mb-3 text-[13px] leading-relaxed sm:mb-4 sm:text-sm text-slate-600 dark:text-slate-400 lg:hidden">
           {active.description}
         </p>
-        <ActivePreview key={active.id} />
+        {scoringArt && active.id === "scoring" ? (
+          <div className="relative mx-auto aspect-[3/2] w-full max-w-xl">
+            <Image
+              src={scoringArt}
+              alt="Resume Scoring: a resume scored 92%, Excellent Match, with skills, experience, education and keyword bars"
+              fill
+              sizes="(min-width: 1024px) 40vw, 100vw"
+              className="object-contain"
+            />
+          </div>
+        ) : (
+          <ActivePreview key={active.id} />
+        )}
       </div>
     </div>
   );

@@ -4609,18 +4609,23 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                                       </label>
                                     )}
 
-                                    {/* Option: Delete all resumes */}
+                                    {/* Option: Delete all resumes — account owner only, like
+                                        every resume delete (greyed with the reason otherwise). */}
                                     <label
-                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                                        deleteFolderConfirm.contentAction === 'delete-all'
-                                          ? 'border-red-500 bg-red-50'
-                                          : 'border-gray-200 hover:border-gray-300 bg-white'
+                                      title={canDeleteMyResumes ? undefined : RESUME_DELETE_OWNER_ONLY_REASON}
+                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all ${
+                                        !canDeleteMyResumes
+                                          ? 'border-gray-200 bg-white opacity-60 cursor-not-allowed'
+                                          : deleteFolderConfirm.contentAction === 'delete-all'
+                                          ? 'border-red-500 bg-red-50 cursor-pointer'
+                                          : 'border-gray-200 hover:border-gray-300 bg-white cursor-pointer'
                                       }`}
                                     >
                                       <input
                                         type="radio"
                                         name="contentAction"
                                         value="delete-all"
+                                        disabled={!canDeleteMyResumes}
                                         checked={deleteFolderConfirm.contentAction === 'delete-all'}
                                         onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'delete-all' }))}
                                         className="tf-radio"

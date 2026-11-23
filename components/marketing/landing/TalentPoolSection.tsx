@@ -1,12 +1,14 @@
 "use client";
 
+import Image from "next/image";
+import { useEffect, useRef } from "react";
 import { CopyCheck, ScanText, Search, Sparkles, Upload } from "lucide-react";
 import { DISPLAY } from "../fonts";
 import { H2, LEAD, SECTION, SHELL } from "../layout";
 import { ArrowLink, Cta } from "../Cta";
 import { RevealGroup, RevealHeading } from "../motion";
 import { DASHBOARD_HREF, useSignedIn } from "../session";
-import { CARD, ICON_TILE, RULE } from "./shared";
+import { CARD, ICON_TILE, RULE, PHONE_RAIL, PHONE_RAIL_ITEM } from "./shared";
 
 /** v2 §5 — Resume Database. */
 const FACTS = [
@@ -88,56 +90,112 @@ function TalentMatchCard({ href }: { href: string }) {
   );
 }
 
+/**
+ * Phones: advance the swipe row one card every `ms`, looping back to the
+ * first. Paused while the row is off screen, while it is being touched (and
+ * for one beat after), and entirely under reduced motion or from sm up.
+ */
+function useAutoAdvance(ref: React.RefObject<HTMLElement | null>, ms = 3000) {
+  useEffect(() => {
+    const rail = ref.current?.querySelector<HTMLElement>("ul");
+    if (!rail) return;
+    const phone = window.matchMedia("(max-width: 639px)");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false;
+    let heldUntil = 0;
+
+    const step = () => {
+      if (!phone.matches || still.matches || !visible || document.hidden || Date.now() < heldUntil) return;
+      const items = Array.from(rail.children) as HTMLElement[];
+      if (items.length < 2) return;
+      const pad = parseFloat(getComputedStyle(rail).paddingLeft) || 0;
+      const at = items.findIndex((li) => li.offsetLeft - pad >= rail.scrollLeft - 4);
+      const next = at < 0 || at >= items.length - 1 || rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 4 ? 0 : at + 1;
+      rail.scrollTo({ left: items[next].offsetLeft - pad, behavior: "smooth" });
+    };
+    const hold = () => { heldUntil = Date.now() + ms * 2; };
+
+    const io = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.5 });
+    io.observe(rail);
+    rail.addEventListener("pointerdown", hold, { passive: true });
+    rail.addEventListener("touchstart", hold, { passive: true });
+    const id = window.setInterval(step, ms);
+    return () => {
+      window.clearInterval(id);
+      io.disconnect();
+      rail.removeEventListener("pointerdown", hold);
+      rail.removeEventListener("touchstart", hold);
+    };
+  }, [ref, ms]);
+}
+
 export function TalentPoolSection() {
   const signedIn = useSignedIn();
   const start = signedIn ? DASHBOARD_HREF : "/signup";
+  const railWrap = useRef<HTMLDivElement>(null);
+  useAutoAdvance(railWrap);
   return (
-    <section aria-labelledby="talent-pool-heading" className={`${SECTION} border-y ${RULE} bg-mkt-surface`}>
-      <div className={SHELL}>
-        <p className="text-sm font-semibold text-mkt-accent">Resume Database</p>
+    <section aria-labelledby="talent-pool-heading" className={`${SECTION} relative overflow-hidden bg-mkt-navy text-white`}>
+      {/* Figma: the resume-database desk photo under a navy wash, darker on the
+          left where the copy sits, so the laptop shows through on the right. */}
+      <Image
+        src="/marketing/home/resume-database.webp"
+        alt=""
+        aria-hidden="true"
+        fill
+        sizes="100vw"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--mkt-navy)_88%,transparent)_0%,color-mix(in_srgb,var(--mkt-navy)_78%,transparent)_50%,color-mix(in_srgb,var(--mkt-navy)_45%,transparent)_100%)] max-lg:bg-[color-mix(in_srgb,var(--mkt-navy)_86%,transparent)]"
+      />
+      <div className={`${SHELL} relative`}>
+        <p className="text-sm font-semibold text-white/85">Resume Database</p>
         <RevealHeading
           id="talent-pool-heading"
           text="All your resumes. Organised. Searchable. Ready."
-          className={`${H2} mt-2`}
+          className={`${H2} mt-2 !text-white`}
         />
         <RevealGroup>
-          <p data-reveal className={LEAD}>
+          <p data-reveal className={`${LEAD} !text-white/80`}>
             Your private talent pool that gets more valuable with every hire.
           </p>
         </RevealGroup>
 
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-14 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-5">
-          <div>
-            <RevealGroup as="ul" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5" stagger={0.08}>
-              {FACTS.map(({ icon: Icon, title, text }) => (
-                <li key={title} data-reveal className={`${CARD} p-5 sm:p-6`}>
-                  <span aria-hidden="true" className={ICON_TILE}>
-                    <Icon className="h-[18px] w-[18px]" />
-                  </span>
-                  <h3 className={`${DISPLAY} mt-4 text-base font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
-                </li>
-              ))}
-            </RevealGroup>
-            <p className="mt-5 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              <span className="font-semibold text-mkt-ink">Folders and archive.</span> Organise resumes your way
-              and download them as ZIP.{" "}
-              <span className="font-semibold text-mkt-ink">Full candidate history.</span> Every score, test and
-              interview for a candidate on one card.
-            </p>
-          </div>
+        <div ref={railWrap} className="mt-8 max-w-[52rem] sm:mt-14 lg:w-[62%]">
+          <RevealGroup as="ul" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 ${PHONE_RAIL}`} stagger={0.08}>
+            {FACTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} data-reveal className={`${CARD} p-5 sm:p-6 ${PHONE_RAIL_ITEM}`}>
+                <span aria-hidden="true" className={ICON_TILE}>
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+                <h3 className={`${DISPLAY} mt-4 text-base font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
+              </li>
+            ))}
+          </RevealGroup>
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/75">
+            <span className="font-semibold text-white">Folders and archive.</span> Organise resumes your way
+            and download them as ZIP.{" "}
+            <span className="font-semibold text-white">Full candidate history.</span> Every score, test and
+            interview for a candidate on one card.
+          </p>
 
-          <RevealGroup y={40}>
-            <div data-reveal className="h-full">
+          <RevealGroup y={40} className="mt-5 sm:mt-6">
+            <div data-reveal>
               <TalentMatchCard href={start} />
             </div>
           </RevealGroup>
-        </div>
-        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
-          <Cta href={start} variant="secondary" size="sm">
-            Upload resumes
-          </Cta>
-          <ArrowLink href="/features">Explore the Resume Database and AI Talent Match</ArrowLink>
+
+          <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
+            <Cta href={start} variant="light" size="sm">
+              Upload resumes
+            </Cta>
+            <ArrowLink href="/features" className="!text-white focus-visible:ring-white">
+              Explore the Resume Database and AI Talent Match
+            </ArrowLink>
+          </div>
         </div>
       </div>
     </section>
