@@ -9,6 +9,7 @@ import { UNIT_LABELS } from '@/lib/constants/unitColors';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppModal from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
 import {
@@ -110,6 +111,8 @@ export default function BulkInviteProgressPanel({
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [loadingRows, setLoadingRows] = useState(false);
+  // False until the first rows read settles: skeleton rows, not "No candidates", on open.
+  const [rowsLoaded, setRowsLoaded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   /* Ticked failed / skipped / cancelled rows for "Send again to selected". */
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -211,7 +214,10 @@ export default function BulkInviteProgressPanel({
       } catch {
         /* a poll tick will retry; the last rows stay up */
       } finally {
-        if (!cancelled) setLoadingRows(false);
+        if (!cancelled) {
+          setLoadingRows(false);
+          setRowsLoaded(true);
+        }
       }
     }, search ? 300 : 0);
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
@@ -593,7 +599,17 @@ export default function BulkInviteProgressPanel({
             <span className="text-right">Actions</span>
           </li>
         )}
-        {rows.length === 0 && !loadingRows && (
+        {rows.length === 0 && (loadingRows || !rowsLoaded) && Array.from({ length: 4 }).map((_, i) => (
+          <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-40 max-w-full" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+            </div>
+            <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
+          </li>
+        ))}
+        {rows.length === 0 && !loadingRows && rowsLoaded && (
           <li className="px-3 py-6 text-center tf-body-muted">
             {tab === 'all' ? 'No candidates in this send.' : `No ${tab === 'remaining' ? 'queued' : tab} candidates${search ? ' match' : ''}.`}
           </li>

@@ -114,6 +114,8 @@ export default function AIInterviewVersionHistoryModal({
   const [allConfigs, setAllConfigs] = useState<AIInterviewResponse[]>([]);
   const [stats, setStats] = useState<Record<string, VersionStats>>({});
   const [loading, setLoading] = useState(false);
+  // False until the first load settles, so opening the dialog never flashes the "none created" line.
+  const [loaded, setLoaded] = useState(false);
   const [versionFilter, setVersionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [creatorFilter, setCreatorFilter] = useState('');
@@ -155,6 +157,7 @@ export default function AIInterviewVersionHistoryModal({
       showErrorToast(err, "Couldn't load the interview version history", { id: 'ai-interview-versions-load', retry: () => { void load(); } });
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [jobId]);
 
@@ -344,7 +347,7 @@ export default function AIInterviewVersionHistoryModal({
               </div>
             </div>
 
-            {loading && versions.length === 0 ? (
+            {(loading || !loaded) && versions.length === 0 ? (
               <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No AI interview has been created for this job yet.</div>
@@ -389,8 +392,7 @@ export default function AIInterviewVersionHistoryModal({
                         const pill = pillFor(c.status);
                         const num = (n: number | undefined) => (st ? n : <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground dark:text-gray-300 mx-auto" />);
                         return (
-                          <tr {...clickableRowProps}
-                            key={c.id}
+                          <tr key={c.id} {...clickableRowProps}
                             onClick={() => setSelectedId(c.id)}
                             aria-selected={isSel}
                             className={`h-[53px] cursor-pointer transition-colors ${isSel

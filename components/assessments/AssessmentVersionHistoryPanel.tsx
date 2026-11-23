@@ -1403,8 +1403,7 @@ export default function AssessmentVersionHistoryPanel({
                        control. */
                     const assessmentDimmed = !!activeSelection && !isPicked;
                     return (
-                      <tr {...((onRowClick) ? clickableRowProps : {})}
-                        key={assessment.id}
+                      <tr key={assessment.id} {...((onRowClick) ? clickableRowProps : {})}
                         /* The finest scroll anchor of
                            the three — see the job
                            version row above. */

@@ -510,6 +510,9 @@ export default function AIInterview() {
      are applied when two overlap (tab open, poll, refresh after an action). */
   const inviteStatusSeqRef = useRef(0);
   const [isLoadingInviteStatus, setIsLoadingInviteStatus] = useState(false);
+  /* False until the first read settles (or a snapshot stands in), so opening
+     the tab draws the skeleton rather than "No invitations sent yet". */
+  const [inviteStatusSettled, setInviteStatusSettled] = useState(() => !!inviteStatusSnapshot);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
   const [inviteStatusFilters, setInviteStatusFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
   /* The tab's per-column filters — kept beside InviteFilterState (shared
@@ -1102,7 +1105,10 @@ export default function AIInterview() {
     } finally {
       /* Cleared by the latest run, silent or not: a poll that superseded a
          visible load must still end that load's spinner. */
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        setInviteStatusSettled(true);
+      }
     }
   }, []);
 
@@ -1498,6 +1504,11 @@ export default function AIInterview() {
     if (!bulkConfirm || bulkRunning) return;
     const { kind, eligible, skipped, resolve } = bulkConfirm;
     setBulkRunning(true);
+    // Close the confirm right away; the count runs in one toast (as for ZIP).
+    setBulkConfirm(null);
+    const ing = kind === 'archive' ? 'Archiving' : kind === 'unarchive' ? 'Unarchiving' : 'Deleting';
+    const label = `${ing} ${eligible.length} AI interview${eligible.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(eligible.length > 1 ? `${label} 0/${eligible.length}` : label);
     const call = kind === 'archive'
       ? (id: string) => aiInterviewService.archive(id)
       : kind === 'unarchive'
@@ -1517,6 +1528,7 @@ export default function AIInterview() {
             console.error(`[AIInterview] bulk ${kind} failed for ${config.id}:`, error);
             failed += 1;
           }
+          if (eligible.length > 1) toast.loading(`${label} ${done + failed}/${eligible.length}`, { id: toastId });
         }
       }),
     );
@@ -1532,10 +1544,9 @@ export default function AIInterview() {
       skippedCount ? `${skippedCount} skipped` : null,
       failed ? `${failed} failed` : null,
     ].filter(Boolean).join(' · ');
-    if (failed) toast.error(summary);
-    else toast.success(summary);
+    if (failed) toast.error(summary, { id: toastId });
+    else toast.success(summary, { id: toastId });
     setBulkRunning(false);
-    setBulkConfirm(null);
     // The table clears its ticks only when something went through — if every
     // item failed, the selection stays so the user can retry.
     resolve(done > 0);
@@ -4275,7 +4286,7 @@ export default function AIInterview() {
                  building it only once the rows had loaded left that slot empty —
                  the search bar vanished on every load and Refresh, then popped
                  back in. */
-              const inviteStatusStateBody = isLoadingInviteStatus ? (
+              const inviteStatusStateBody = isLoadingInviteStatus || !inviteStatusSettled ? (
                 /* Skeleton — the Assessments page's Invitation Status tab
                    skeleton, shaped to this tab: seven status segments plus the
                    completion-rate meter, the filter bar, then the invite

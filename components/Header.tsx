@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Loader2, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import GlobalSearch from './GlobalSearch';
 // FIX-010: Import Tooltip for icon buttons
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import brandLogo from '@/assets/brand/talent-flow-logo-header.webp';
 import { useQuota } from '@/contexts/QuotaContext';
 import notificationService, { Notification } from '@/lib/services/notificationService';
@@ -128,6 +129,10 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
      switched over. */
   const [totalCount, setTotalCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  /* The tab whose list has come back at least once. Until it matches the
+     open tab the popup shows row skeletons — never "No notifications" for a
+     list that simply hasn't arrived yet (first open, or a tab switch). */
+  const [notificationsLoadedTab, setNotificationsLoadedTab] = useState<'all' | 'unread' | null>(null);
   const [activeNotificationTab, setActiveNotificationTab] = useState<'all' | 'unread'>('all');
   /* Height of exactly VISIBLE_NOTIFICATIONS rows, measured off the rendered
      list (see the layout effect). Undefined until measured, and whenever the
@@ -240,7 +245,10 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     } catch (error) {
       console.error('Error fetching notifications:', error);
     } finally {
-      if (!isStale()) setNotificationsLoading(false);
+      if (!isStale()) {
+        setNotificationsLoading(false);
+        setNotificationsLoadedTab(activeNotificationTab);
+      }
     }
   }, [user, activeNotificationTab]);
 
@@ -422,9 +430,9 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     if (!showNotifications) return;
 
     const measure = () => {
-      /* The list is swapped for a spinner on every refresh — and while the
-         popup is open that is every 10s. Holding the last height through it
-         keeps the popup from collapsing to spinner-height and springing back. */
+      /* A tab's first load shows skeleton rows (a refresh keeps the list).
+         Holding the last height through a load keeps the popup from
+         collapsing and springing back. */
       if (notificationsLoading) return;
 
       const list = notificationListRef.current;
@@ -1004,9 +1012,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             <div className="w-6 h-6 rounded-lg border border-slate-200 bg-slate-100 flex items-center justify-center dark:border-slate-700 dark:bg-slate-800">
               <CreditCard className="w-3.5 h-3.5 text-slate-500" strokeWidth={2.15} />
             </div>
-            <span className="hidden sm:block text-2xs lg:text-xs font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px]">
-              {loadingQuota ? 'Loading...' : planName}
-            </span>
+            {loadingQuota ? (
+              <Skeleton className="hidden sm:block h-3 w-20" />
+            ) : (
+              <span className="hidden sm:block text-2xs lg:text-xs font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px]">
+                {planName}
+              </span>
+            )}
             <Lock className="w-3 h-3 text-slate-500" />
           </div>
         )}
@@ -1047,9 +1059,17 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               {/* Name + units hide on the smallest screens — the pill collapses
                   to icon + chevron so the header row still fits. */}
               <div className="hidden sm:flex flex-col min-w-0 text-left">
-                <span className="text-2xs lg:text-xs font-semibold text-slate-950 dark:text-slate-50 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px] leading-tight" title={loadingQuota ? 'Loading...' : planName}>
-                  {loadingQuota ? 'Loading...' : planName}
-                </span>
+                {loadingQuota ? (
+                  /* Plan name + "N units left", as bars until the quota lands. */
+                  <span className="flex flex-col gap-1 py-0.5" role="status" aria-label="Loading plan">
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-2.5 w-14" />
+                  </span>
+                ) : (
+                  <span className="text-2xs lg:text-xs font-semibold text-slate-950 dark:text-slate-50 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px] leading-tight" title={planName}>
+                    {planName}
+                  </span>
+                )}
                 {!loadingQuota && !quotaError && !isPendingStatus && !isExpiredSubscription && (
                   <div className="flex items-center gap-1 leading-tight">
                     <span className="text-2xs lg:text-xs font-bold text-brand-blue tabular-nums">{totalUnits.remaining.toLocaleString()}</span>
@@ -1131,7 +1151,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                             they always show in full; only a very long plan name
                             would end in "…". */}
                         <h3 className="flex min-w-0 items-baseline gap-1 text-[0.8125rem] font-bold text-gray-900">
-                          <span className="truncate">{planName}</span>
+                          {loadingQuota ? <Skeleton className="h-4 w-28" /> : <span className="truncate">{planName}</span>}
                           {planPeriodLabel && (
                             <span className="shrink-0 whitespace-nowrap text-2xs font-medium text-gray-500 dark:text-slate-400">({planPeriodLabel})</span>
                           )}
@@ -1217,6 +1237,18 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     Unit Balance Breakdown
                   </div>
                   <div className="px-3 divide-y divide-gray-100">
+                    {loadingQuota && !quotaData?.quotas && (['RU', 'RS', 'AS', 'AIU'] as const).map(key => (
+                      /* Same row as below: tile, label + bar, used | left. */
+                      <div key={key} className="py-1.5 flex items-center gap-2" aria-hidden>
+                        <Skeleton className="w-6 h-6 rounded-md flex-shrink-0" />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <Skeleton className="h-3.5 w-28" />
+                          <Skeleton className="h-1 w-[88px] rounded-full" />
+                        </div>
+                        <Skeleton className="h-3 w-11" />
+                        <Skeleton className="h-3 w-12" />
+                      </div>
+                    ))}
                     {quotaData?.quotas && (['RU', 'RS', 'AS', 'AIU'] as const).map(key => {
                       const quota = quotaData.quotas![key];
                       if (!quota) return null;
@@ -1499,9 +1531,22 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   className="overflow-y-auto scroll-smooth overscroll-contain max-h-[60dvh] sm:max-h-96"
                   style={notificationListHeight ? { height: notificationListHeight } : undefined}
                 >
-                  {notificationsLoading ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+                  {notificationsLoadedTab !== activeNotificationTab ? (
+                    /* Row skeletons in the list's own shape: icon tile, title
+                       with its time, a message line. */
+                    <div className="p-1.5 space-y-0.5" role="status" aria-label="Loading notifications">
+                      {Array.from({ length: VISIBLE_NOTIFICATIONS }).map((_, i) => (
+                        <div key={i} className="flex gap-2.5 px-2.5 py-2">
+                          <Skeleton className="mt-0.5 h-8 w-8 shrink-0 rounded-lg" />
+                          <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                            <div className="flex items-center gap-2">
+                              <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/3' : 'w-1/2'}`} />
+                              <Skeleton className="ml-auto h-2.5 w-10 shrink-0" />
+                            </div>
+                            <Skeleton className="h-3 w-full" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : notifications.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-8 text-gray-500">

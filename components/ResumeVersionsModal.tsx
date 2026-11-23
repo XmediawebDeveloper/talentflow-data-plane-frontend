@@ -270,8 +270,7 @@ export default function ResumeVersionsModal({
                 </div>
               )}
               {versions.map((version, index) => (
-                <div {...clickableProps}
-                  key={version.id}
+                <div key={version.id} {...clickableProps}
                   onClick={() => selectionMode && onSelectVersion?.(version)}
                   /* The row in use is the one that stands out — not simply the
                      newest, since a recruiter may have chosen an older one. */

@@ -127,6 +127,8 @@ export default function ResumeDatabasePage() {
      "All Resumes" badge. Refetched when the tab changes so a count picks up
      uploads/deletes made on the other tab. */
   const [tabCounts, setTabCounts] = useState<Partial<Record<ResumeTab, number>>>({});
+  // First stats answer (or failure) in: until then the badges show a placeholder.
+  const [tabCountsSettled, setTabCountsSettled] = useState(false);
   useEffect(() => {
     if (!bothPools) return;
     let cancelled = false;
@@ -147,6 +149,9 @@ export default function ResumeDatabasePage() {
         })
         .catch(() => {
           // Keep the last known figure (or none) rather than showing a wrong one.
+        })
+        .finally(() => {
+          if (!cancelled) setTabCountsSettled(true);
         });
     };
     load();
@@ -209,6 +214,9 @@ export default function ResumeDatabasePage() {
                     >
                       {tabCounts[tab]}
                     </span>
+                  )}
+                  {tabCounts[tab] === undefined && bothPools && !locked && !tabCountsSettled && (
+                    <span aria-hidden className="inline-block h-5 w-8 rounded-full bg-gray-200/80 dark:bg-slate-700/50 animate-pulse motion-reduce:animate-none" />
                   )}
                 </TabsTrigger>
               );

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Copy, Eye, History, Loader2, Lock, Pencil, Plus, Search, Shield, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/ui/page-header';
 import AppModal from '@/components/ui/app-modal';
 import { formatIST } from '@/lib/utils/dateUtils';
@@ -97,6 +98,8 @@ export default function RoleManagement() {
   const [roles, setRoles] = useState<RoleListItem[]>([]);
   const [roleLimit, setRoleLimit] = useState(DEFAULT_ROLE_LIMIT);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  // The activity log loads on the first visit to its tab — skeleton until then, not "No audit logs".
+  const [auditLoaded, setAuditLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -164,6 +167,8 @@ export default function RoleManagement() {
     } catch (error) {
       console.warn('Failed to load audit logs:', error);
       setAuditLogs([]);
+    } finally {
+      setAuditLoaded(true);
     }
   };
 
@@ -531,11 +536,25 @@ export default function RoleManagement() {
                 <p className="hidden tf-body-muted sm:block">Track role lifecycle changes and permission updates for audit readiness.</p>
               </div>
               <span className="hidden rounded-full bg-gray-50 dark:bg-slate-800/50 px-3 py-1.5 tf-meta ring-1 ring-gray-200 dark:ring-slate-700 sm:inline-flex">
-                {auditLogs.length} events
+                {auditLoaded ? auditLogs.length : '…'} events
               </span>
             </div>
 
-            {auditLogs.length === 0 ? (
+            {!auditLoaded ? (
+              <div className="divide-y divide-gray-100 dark:divide-slate-700/60" aria-busy="true">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-4 px-3 py-4 sm:px-6">
+                    <Skeleton className="h-6 w-24 shrink-0 rounded-full" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-4 w-40 max-w-full" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                    <Skeleton className="hidden h-4 w-28 sm:block" />
+                    <Skeleton className="hidden h-4 w-32 lg:block" />
+                  </div>
+                ))}
+              </div>
+            ) : auditLogs.length === 0 ? (
               <div className="px-6 py-16 text-center">
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15">
                   <History className="h-6 w-6 text-brand-cyan" />

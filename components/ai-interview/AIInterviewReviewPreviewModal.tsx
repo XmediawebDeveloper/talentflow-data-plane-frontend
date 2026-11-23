@@ -290,7 +290,7 @@ export default function AIInterviewReviewPreviewModal({
           </DialogHeader>
 
           <div className="tf-page tf-page-pad min-h-0 overflow-y-auto">
-            {loading ? (
+            {loading || (!interview && !error) ? (
               <div className="flex items-center justify-center py-16">
                 <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
               </div>

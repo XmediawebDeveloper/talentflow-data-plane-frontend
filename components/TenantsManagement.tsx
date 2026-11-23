@@ -200,8 +200,7 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
           </thead>
           <tbody className="divide-y divide-gray-200 dark:divide-slate-700/60">
             {filteredTenants.map((tenant) => (
-              <tr {...clickableRowProps}
-                key={tenant.id}
+              <tr key={tenant.id} {...clickableRowProps}
                 className="hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer"
                 onClick={() => onSelectTenant && onSelectTenant(tenant as unknown as Tenant)}
               >

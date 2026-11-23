@@ -486,7 +486,9 @@ function useTeamMembers(teamId: string, expanded: boolean, fromDate: string, toD
     return () => { cancelled = true; };
   }, [expanded, teamId, fromDate, toDate, isBilling]);
 
-  return { members, loadingMembers };
+  // First expand renders before the effect starts the fetch — count that as loading,
+  // not as "No members".
+  return { members, loadingMembers: loadingMembers || (expanded && members === null) };
 }
 
 // ─── Member list: search, sort, Top / No-usage markers ─────────────────────────

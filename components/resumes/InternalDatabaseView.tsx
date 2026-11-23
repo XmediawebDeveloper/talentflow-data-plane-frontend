@@ -766,11 +766,18 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Zips and downloads the current selection — invoked from the ZIP download
   // confirmation modal's Continue button.
   const handleZipDownload = async () => {
-    if (selectedResumes.length === 0) return;
+    if (selectedResumes.length === 0 || isDownloadingSelection) return;
     const selected = selectedRows;
 
+    // Close the confirm right away; progress lives in the toast so the
+    // recruiter can keep working while the ZIP is built.
     setIsDownloadingSelection(true);
-    toast.loading(`Preparing ${selected.length} resumes for download...`, { id: 'db-download' });
+    setIsZipDownloadModalOpen(false);
+    const progress = (done: number) => toast.loading(`Preparing ${selected.length} resumes… ${done}/${selected.length}`, {
+      id: 'db-download',
+      description: 'You can keep working — the ZIP downloads when ready.',
+    });
+    progress(0);
     try {
       const { zipSync } = await import('fflate');
       const files: { [path: string]: Uint8Array } = {};
@@ -787,6 +794,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           console.error(`[TalentFlow] Failed to download ${fileName}:`, error);
           failed++;
         }
+        progress(i + 1);
       }
 
       if (Object.keys(files).length === 0) {
@@ -808,10 +816,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         failed > 0
           ? `Downloaded ${Object.keys(files).length} resumes — ${failed} could not be read`
           : `Downloaded ${Object.keys(files).length} resumes`,
-        { id: 'db-download' }
+        { id: 'db-download', description: undefined }
       );
       setSelectedResumes([]);
-      setIsZipDownloadModalOpen(false);
     } catch (error) {
       console.error('[TalentFlow] ZIP download failed:', error);
       showErrorToast(error, "Couldn't prepare the download", { id: 'db-download', retry: handleZipDownload });

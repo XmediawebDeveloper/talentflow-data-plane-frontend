@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScoringProgress, ScoringJob, toMatchResult } from '@/contexts/ScoringProgressContext';
 import { Check, CheckCircle2, Loader2, Layers, ChevronDown, ChevronRight, Maximize2, Search, Trash2, Sparkles, Play, FileText, ClipboardList, Video, Upload, X } from 'lucide-react';
 import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
+import type { ActivityItemLine } from '@/components/activities/ActivityHistoryList';
 import AppModal from '@/components/ui/app-modal';
 import { bulkInviteService } from '@/lib/services/bulkInviteService';
 import { scoringService } from '@/lib/services/scoringService';
@@ -13,7 +14,8 @@ import { bulkInviteNeedsLook, formatTimeLeft, isBulkInviteActive } from '@/lib/s
 import type { TrackedBulkInvite } from '@/contexts/BulkInviteProgressContext';
 import { getUploadHistoryOpener, useExternalBackgroundTasks, useLocalTalentMatchJds, wasLocalTalentMatch, type ExternalBackgroundTask } from '@/lib/backgroundTasks';
 import { useOptionalActivityFeed } from '@/contexts/ActivityFeedContext';
-import type { ActivityItem, ActivityRef } from '@/lib/services/activityService';
+import { activityService, isActivityRunning, type ActivityItem, type ActivityRef } from '@/lib/services/activityService';
+import type { BulkInviteJob } from '@/lib/services/bulkInviteService';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -171,6 +173,39 @@ export default function GlobalScoringProgressIndicator() {
      Resume Scoring) into one summary card, with status chips and a search;
      "View overall" opens every job of a module in one popup. */
   const [overviewKind, setOverviewKind] = useState<ActivityKind | null>(null);
+  /* Overall Activity history (see the overview section below). */
+  const [history, setHistory] = useState<ActivityItem[]>([]);
+  const [historyOlder, setHistoryOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  /* The first history read has settled — until then the popup shows
+     skeletons instead of "No … jobs yet" / zero counts. */
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const hoursSinceYesterday = () => {
+    const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(0, 0, 0, 0);
+    return Math.ceil((Date.now() - d.getTime()) / 3_600_000);
+  };
+  const readHistory = async (older: boolean) => {
+    try {
+      setHistory(await activityService.mine(older ? 24 * 90 : hoursSinceYesterday()));
+    } catch {
+      /* the dock's own rows still show */
+    } finally {
+      setHistoryLoaded(true);
+    }
+  };
+  useEffect(() => {
+    if (overviewKind === null) return;
+    // Opening the popup reads its history (state is set after the await); "Load more" widens it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void readHistory(historyOlder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overviewKind !== null]);
+  const loadOlderHistory = async () => {
+    setLoadingOlder(true);
+    setHistoryOlder(true);
+    await readHistory(true);
+    setLoadingOlder(false);
+  };
   /* The run popup was opened from "Overall Activity" (this module's tab):
      its Back button returns there instead of to the page. */
   const [backToOverview, setBackToOverview] = useState<ActivityKind | null>(null);
@@ -500,6 +535,7 @@ export default function GlobalScoringProgressIndicator() {
       skipped: 0, cancelled, queue: job.queued + job.processing, running: !isRunDone(job),
       look: isRunDone(job) && job.failed > 0, startedAt: job.startedAt, canManage: !!job.batchId,
       retryable: job.failed + cancelled, exact: job.items.filter(i => i.matchResult === 'Exact Match').length,
+      href: runResultsUrl(job),
     };
   };
   const inviteRow = (j: TrackedBulkInvite): ActivityRow => ({
@@ -508,7 +544,7 @@ export default function GlobalScoringProgressIndicator() {
     jdVersion: j.jobVersion ?? j.job_version ?? undefined, modVersion: inviteVersionOf(j) ?? undefined,
     total: j.total, done: j.sent, failed: j.failed, skipped: j.skipped, cancelled: j.cancelled ?? 0,
     queue: j.remaining, running: inviteRunning(j), look: bulkInviteNeedsLook(j), startedAt: j.created_at,
-    canManage: j.can_manage !== false, retryable: j.failed + (j.cancelled ?? 0),
+    canManage: j.can_manage !== false, retryable: j.failed + (j.cancelled ?? 0), by: j.sender_name ?? null,
   });
   const items: DockItem[] = [
     ...activeScoringJobs.map((job): DockItem => ({
@@ -583,7 +619,35 @@ export default function GlobalScoringProgressIndicator() {
   const finishedExternal = externalTasks.filter(t => t.done && t.onDismiss);
 
   /* ── Overview popup ── */
-  const overviewRows = items.flatMap(i => (i.row ? [i.row] : []));
+  const dockRows = items.flatMap(i => (i.row ? [i.row] : []));
+  /* The popup is the history: sends / runs from Today and Yesterday (and
+     older on "Load more"), cleared ones included — read from the server
+     when the popup opens. Anything the dock already shows is taken from the
+     dock (live progress); scoring runs of a JD the dock shows are merged
+     there already. */
+  const dockKeys = new Set(dockRows.map(r => r.key));
+  const historyRef = new Map<string, ActivityRef>();
+  const historyRows: ActivityRow[] = history.flatMap((a): ActivityRow[] => {
+    const isInvite = a.type === 'assessment_invite' || a.type === 'interview_invite';
+    if (!isInvite && a.type !== 'scoring') return [];
+    const key = isInvite ? `invite:${a.id}` : `scorebatch:${a.id}`;
+    if (dockKeys.has(key) || (a.type === 'scoring' && a.jd_id && dockKeys.has(`score:${a.jd_id}`))) return [];
+    historyRef.set(key, { type: a.type, id: a.id });
+    const j = isInvite ? (a.raw as BulkInviteJob | null) : null;
+    const running = isActivityRunning(a);
+    return [{
+      key, kind: a.type === 'scoring' ? 'scoring' : a.type === 'assessment_invite' ? 'assessment' : 'interview',
+      code: a.jd_code ?? j?.jd_code ?? null, title: a.title || j?.jd_title || 'Untitled job',
+      jdVersion: a.jd_version, modVersion: a.module_version,
+      total: a.total, done: a.done, failed: a.failed, skipped: a.skipped, cancelled: a.cancelled, queue: a.pending,
+      running, look: !running && a.failed > 0, startedAt: a.started_at ?? j?.created_at ?? null,
+      // History rows can be sent again / re-scored; live control (cancel) stays with the dock.
+      canManage: !running && (j?.can_manage ?? true), retryable: a.failed + a.cancelled,
+      by: j?.sender_name ?? null, cleared: a.dismissed, history: true,
+      href: a.type === 'scoring' && a.jd_id ? `/recruitment/resume-scoring?jd_id=${encodeURIComponent(a.jd_id)}` : undefined,
+    }];
+  });
+  const overviewRows = [...dockRows, ...historyRows];
   const scoringJobOf = (row: ActivityRow) => activeScoringJobs.find(j => `score:${j.jobId}` === row.key);
   const inviteJobOf = (row: ActivityRow) => inviteJobs.find(j => `invite:${j.job_id}` === row.key);
   const openOverview = (kind: ActivityKind) => { setListOpen(false); setOverviewKind(kind); };
@@ -615,6 +679,55 @@ export default function GlobalScoringProgressIndicator() {
     const inv = inviteJobOf(row);
     if (inv) invite?.dismiss(inv.job_id);
   };
+  /* Hide from / show again in My Activities. History keeps the row either way. */
+  const toggleDockRow = async (row: ActivityRow) => {
+    if (!row.cleared && dockKeys.has(row.key)) {
+      removeOverviewRow(row);
+    } else {
+      const ref = historyRef.get(row.key);
+      if (!ref) return;
+      try {
+        if (row.cleared) await activityService.restore([ref]);
+        else await activityService.dismiss([ref]);
+      } catch {
+        toast.error(row.cleared ? "Couldn't show it in My Activities" : "Couldn't hide it from My Activities");
+        return;
+      }
+    }
+    window.dispatchEvent(new Event('tf:activity-changed'));
+    void readHistory(historyOlder);
+  };
+
+  /* A send's candidates / a run's resumes, for the opened row. */
+  const scoringStatus: Record<string, ActivityItemLine['status']> = {
+    'Queued': 'queued', 'Scoring in progress': 'processing', 'Scored successfully': 'scored', 'Failed': 'failed', 'Cancelled': 'cancelled',
+    queued: 'queued', processing: 'processing', completed: 'scored', failed: 'failed', cancelled: 'cancelled',
+  };
+  const prettyMatch = (m?: string | null) => (m ? m.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : null);
+  const loadOverviewItems = async (row: ActivityRow): Promise<ActivityItemLine[]> => {
+    if (row.key.startsWith('invite:')) {
+      const page = await bulkInviteService.results(row.key.slice('invite:'.length), { page_size: 200 });
+      return page.items.map(it => ({
+        id: it.id, name: it.name || it.email || 'Unknown', sub: it.email, status: it.status, reason: it.reason,
+      }));
+    }
+    const job = scoringJobOf(row);
+    if (job) {
+      return job.items.map(it => ({
+        id: it.id, name: it.candidateName, sub: [it.source, it.resumeVersion ? `v${it.resumeVersion}` : null].filter(Boolean).join(' · '),
+        status: scoringStatus[it.status] ?? 'queued', reason: it.errorReason ?? null, score: it.score ?? null, match: it.matchResult ?? null,
+      }));
+    }
+    if (row.key.startsWith('scorebatch:')) {
+      const status = await scoringService.getBatchStatus(row.key.slice('scorebatch:'.length));
+      return status.items.map(it => ({
+        id: it.resume_id, name: it.candidate_name || 'Resume', status: scoringStatus[it.status] ?? 'queued',
+        reason: it.error_message ?? null, score: it.overall_score ?? null, match: prettyMatch(it.match_status),
+      }));
+    }
+    return [];
+  };
+
   /* Send again / Re-score every failed + cancelled row of the chosen jobs. */
   /* Returns the keys of the rows that could not be restarted, so the overview
      keeps only those ticked for another try. */
@@ -637,6 +750,16 @@ export default function GlobalScoringProgressIndicator() {
           const fresh = await bulkInviteService.retry(inv.job_id);
           requeued += fresh.requeued ?? 0;
           invite?.sync(fresh);
+          return;
+        }
+        // History rows (not tracked by the dock): by id.
+        if (row.key.startsWith('invite:')) {
+          const fresh = await bulkInviteService.retry(row.key.slice('invite:'.length));
+          requeued += fresh.requeued ?? 0;
+          invite?.sync(fresh);
+        } else if (row.key.startsWith('scorebatch:')) {
+          const status = await scoringService.retryBatch(row.key.slice('scorebatch:'.length));
+          requeued += status.requeued ?? 0;
         }
       } catch {
         failedCalls += 1;
@@ -925,7 +1048,12 @@ export default function GlobalScoringProgressIndicator() {
         onClose={() => setOverviewKind(null)}
         rows={overviewRows}
         onOpenRow={openOverviewRow}
-        onRemoveRow={removeOverviewRow}
+        onToggleDock={row => void toggleDockRow(row)}
+        loadItems={loadOverviewItems}
+        olderAvailable={!historyOlder}
+        loading={!historyLoaded}
+        loadingOlder={loadingOlder}
+        onLoadOlder={() => void loadOlderHistory()}
         onRetry={retryOverviewRows}
         onCancel={cancelOverviewRows}
         onMinimize={() => setOverviewKind(null)}

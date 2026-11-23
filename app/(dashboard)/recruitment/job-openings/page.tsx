@@ -514,7 +514,11 @@ export default function JobOpeningsPage() {
     const { status, done, verb } = BULK_STATUS[action];
     const updatedIds: string[] = [];
     let failed = 0;
-    for (const job of targets) {
+    // One toast carries the count while the jobs update, then the result.
+    const ing = { archive: 'Archiving', disable: 'Disabling', reenable: 'Re-enabling', unarchive: 'Unarchiving' } as const;
+    const label = `${ing[action]} ${targets.length} job${targets.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(targets.length > 1 ? `${label} 0/${targets.length}` : label);
+    for (const [i, job] of targets.entries()) {
       try {
         await jdService.updateStatus(job.id, status);
         updatedIds.push(job.id);
@@ -522,6 +526,7 @@ export default function JobOpeningsPage() {
       } catch {
         failed++;
       }
+      if (targets.length > 1) toast.loading(`${label} ${i + 1}/${targets.length}`, { id: toastId });
     }
     if (updatedIds.length > 0) {
       const updated = new Set(updatedIds);
@@ -531,11 +536,11 @@ export default function JobOpeningsPage() {
       const singleVerb = { archive: 'archived', disable: 'disabled', reenable: 're-enabled', unarchive: 'unarchived and published' } as const;
       toast.success(onlyUpdated
         ? formatJobActionMessage(onlyUpdated, singleVerb[action])
-        : `${updatedIds.length} jobs ${done}`);
+        : `${updatedIds.length} jobs ${done}`, { id: toastId });
     } else if (updatedIds.length > 0) {
-      toast.warning(`${updatedIds.length} ${done} · ${failed} failed`);
+      toast.warning(`${updatedIds.length} ${done} · ${failed} failed`, { id: toastId });
     } else {
-      showErrorToast(null, `Couldn't ${verb} ${failed === 1 ? 'the job' : `${failed} jobs`}`);
+      showErrorToast(null, `Couldn't ${verb} ${failed === 1 ? 'the job' : `${failed} jobs`}`, { id: toastId });
     }
   };
 

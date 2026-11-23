@@ -377,12 +377,14 @@ export default function Login({ onBackToPublic }: LoginProps) {
       <div className="tf-auth-shell">
         {/* Left column — shared brand panel (logo, headline, AI illustration).
             Reduced but still present on mobile. */}
+        {/* On a workspace (tenant) address the home and contact pages redirect
+            back here, so the logo is not a "Back to home" link there. */}
         <AuthBrandPanel
-          onBackToPublic={onBackToPublic}
+          onBackToPublic={subdomain ? undefined : onBackToPublic}
           label="TalentFlow sign in overview"
           eyebrow="AI-Powered Recruitment."
           headline={<>
-            Smarter Hiring.<br />
+            Smarter Hiring.{' '}<br />
             Better Outcomes.
           </>}
           lede={<>
@@ -397,7 +399,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
             {/* Back Button */}
             {/* Compact lockup — only rendered visibly on narrow viewports */}
             <div className="tf-auth-lockup tf-auth-lockup--card">
-              {onBackToPublic ? (
+              {onBackToPublic && !subdomain ? (
                 <button type="button" onClick={onBackToPublic} className="tf-auth-logo-link" aria-label="Back to home">
                   {brandLogo}
                 </button>
@@ -441,8 +443,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                 </div>
 
                 {error && (
-                  <div className="tf-auth-alert tf-auth-alert--danger">
-                    <AlertCircle style={{ width: 17, height: 17 }} />
+                  <div className="tf-auth-alert tf-auth-alert--danger" role="alert">
+                    <AlertCircle style={{ width: 17, height: 17 }} aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -495,9 +497,10 @@ export default function Login({ onBackToPublic }: LoginProps) {
                 <h2 className="tf-auth-title">Welcome back</h2>
                 <p className="tf-auth-subtitle">Sign in to access your recruitment dashboard and manage your hiring journey.</p>
 
+                {/* Announced as soon as it appears; both fields point at it. */}
                 {error && (
-                  <div className="tf-auth-alert tf-auth-alert--danger">
-                    <AlertCircle style={{ width: 17, height: 17 }} />
+                  <div id="tf-login-error" className="tf-auth-alert tf-auth-alert--danger" role="alert">
+                    <AlertCircle style={{ width: 17, height: 17 }} aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -532,6 +535,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="Enter your email"
                         required
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? 'tf-login-error' : undefined}
                         className="tf-auth-input"
                       />
                     </div>
@@ -556,6 +561,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
                         required
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? 'tf-login-error' : undefined}
                         className="tf-auth-input tf-auth-input--reveal"
                       />
                       <IconButton bare label={showPassword ? 'Hide password' : 'Show password'}
@@ -637,12 +644,16 @@ export default function Login({ onBackToPublic }: LoginProps) {
           {!show2FA && (
             <div className="tf-auth-footer tf-auth-footer--outside">
               Don&apos;t have an account?{' '}
-              {/* No prefetch: on a tenant subdomain /contact is a marketing page the
-                  proxy bounces to /login, so prefetching it from here only cost a
-                  ~0.8 s request on every login visit. */}
-              <Link href="/contact" prefetch={false} className="tf-auth-link">
-                Contact your administrator
-              </Link>
+              {/* On a tenant subdomain /contact is a marketing page the proxy
+                  bounces back to /login, so there it is plain guidance, not a
+                  link. No prefetch on the main site (it cost ~0.8 s per visit). */}
+              {subdomain ? (
+                <strong>Ask your workspace administrator to invite you.</strong>
+              ) : (
+                <Link href="/contact" prefetch={false} className="tf-auth-link">
+                  Contact your administrator
+                </Link>
+              )}
             </div>
           )}
 

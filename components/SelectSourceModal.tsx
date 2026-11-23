@@ -214,6 +214,10 @@ export default function SelectSourceModal({
   resumes.forEach(r => seenRows.set(r.id, r));
   const rowOf = (id: string): Resume | undefined => seenRows.get(id);
   const [folders, setFolders] = useState<FolderType[]>([]);
+  /* The folder list has been read once. Until then the folder pane shows a
+     skeleton — an empty FolderTree flashed its empty-folder icons and then
+     jumped to the real structure. */
+  const [foldersLoaded, setFoldersLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [selectedResumes, setSelectedResumes] = useState<string[]>([]);
@@ -244,6 +248,9 @@ export default function SelectSourceModal({
     myResumes: null,
     internalDb: null,
   });
+  /* The first count request has answered (or failed): until then an allowed
+     tab shows a pill-sized placeholder, so the badge doesn't pop in. */
+  const [tabCountsSettled, setTabCountsSettled] = useState(false);
 
   // Folder-tree sidebar width. Was a fixed w-56 (224px), which left deep folder
   // names only ~45px after the indent + checkbox + chevron + icon, so they were
@@ -332,6 +339,8 @@ export default function SelectSourceModal({
     } catch {
       /* Leave whatever we already had — a failed count must not blank the
          badges or block the list the user came here for. */
+    } finally {
+      setTabCountsSettled(true);
     }
   };
 
@@ -393,12 +402,15 @@ export default function SelectSourceModal({
         } catch (e) {
           console.error('Failed to fetch folders:', e);
           setFolders([]);
+        } finally {
+          setFoldersLoaded(true);
         }
       }
     } catch (error) {
       console.error('Failed to fetch resumes:', error);
       showErrorToast(error, "Couldn't load resumes", { id: 'select-source-load', retry: fetchData });
       setResumes([]);
+      setFoldersLoaded(true);
     } finally {
       setLoading(false);
     }
@@ -722,22 +734,32 @@ export default function SelectSourceModal({
     const ids = [...actionIds];
     if (!ids.length || bulkBusy) return;
     setBulkBusy(true);
+    // Close the confirm right away; progress lives in the toast (as for ZIP).
+    setBulkConfirm(null);
+    const label = `Archiving ${ids.length} resume${ids.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(ids.length > 1 ? `${label} 0/${ids.length}` : label);
+    let settled = 0;
     try {
       const results = await Promise.allSettled(
-        ids.map(id => archiveResumeToArchivedFolder(id, rowOf(id)?.folder_id)),
+        ids.map(id => archiveResumeToArchivedFolder(id, rowOf(id)?.folder_id).finally(() => {
+          settled += 1;
+          if (ids.length > 1) toast.loading(`${label} ${settled}/${ids.length}`, { id: toastId });
+        })),
       );
       const done = ids.filter((_, i) => results[i].status === 'fulfilled');
       const failedCount = ids.length - done.length;
+      const failure = () => showErrorToast(results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason ?? null, `Couldn't archive ${failedCount === 1 ? 'the resume' : `${failedCount} resumes`}`, { id: toastId });
       if (done.length) {
-        toast.success(`${done.length} resume${done.length === 1 ? '' : 's'} archived`);
+        if (failedCount) toast.warning(`${done.length} archived · ${failedCount} failed`, { id: toastId });
+        else toast.success(`${done.length} resume${done.length === 1 ? '' : 's'} archived`, { id: toastId });
         dropFromSelections(done);
         await fetchData();
         refreshTabCounts();
+      } else {
+        failure();
       }
-      if (failedCount) showErrorToast(results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason ?? null, `Couldn't archive ${failedCount === 1 ? 'the resume' : `${failedCount} resumes`}`);
     } finally {
       setBulkBusy(false);
-      setBulkConfirm(null);
     }
   };
 
@@ -774,7 +796,11 @@ export default function SelectSourceModal({
     const ids = [...actionIds];
     if (!ids.length || bulkBusy) return;
     setBulkBusy(true);
-    const toastId = toast.loading(`Preparing ${ids.length} resumes for download...`);
+    // Close the confirm right away; progress lives in the toast so the
+    // recruiter can keep working while the ZIP is built.
+    setBulkConfirm(null);
+    const description = 'You can keep working — the ZIP downloads when ready.';
+    const toastId = toast.loading(`Preparing ${ids.length} resumes… 0/${ids.length}`, { description });
     try {
       const { zipSync } = await import('fflate');
       const files: Record<string, Uint8Array> = {};
@@ -788,21 +814,21 @@ export default function SelectSourceModal({
         } catch {
           failed += 1;
         }
+        toast.loading(`Preparing ${ids.length} resumes… ${i + 1}/${ids.length}`, { id: toastId, description });
       }
       if (failed === ids.length) throw new Error('none downloaded');
       saveBlob(new Blob([zipSync(files) as BlobPart], { type: 'application/zip' }), `resumes_${new Date().toISOString().split('T')[0]}.zip`);
       if (failed) {
         // Partial ZIP: keep the selection so the missing ones can be retried.
-        toast.warning(`${ids.length - failed} resumes downloaded · ${failed} failed`, { id: toastId });
+        toast.warning(`${ids.length - failed} resumes downloaded · ${failed} failed`, { id: toastId, description: undefined });
       } else {
-        toast.success(`${ids.length} resumes downloaded as ZIP`, { id: toastId });
+        toast.success(`${ids.length} resumes downloaded as ZIP`, { id: toastId, description: undefined });
         clearActionSelection();
       }
     } catch (error) {
       showErrorToast(error, "Couldn't create the ZIP file", { id: toastId, retry: runZipDownload });
     } finally {
       setBulkBusy(false);
-      setBulkConfirm(null);
     }
   };
 
@@ -1326,6 +1352,9 @@ export default function SelectSourceModal({
                     {count}
                   </span>
                 )}
+                {count == null && allowed && !tabCountsSettled && (
+                  <span aria-hidden className="inline-block h-5 w-8 rounded-full bg-gray-200/80 dark:bg-slate-700/50 animate-pulse motion-reduce:animate-none" />
+                )}
               </button>
             ))}
           </div>
@@ -1360,6 +1389,29 @@ export default function SelectSourceModal({
                FolderTree lays its content out with `md:absolute md:inset-0`
                and would otherwise collapse to its 360px floor. */
             <div className="flex flex-shrink-0">
+              {!foldersLoaded ? (
+                /* Folder pane skeleton — same width as the tree: the two
+                   group labels and their folder rows. */
+                <div
+                  aria-busy="true"
+                  aria-label="Loading folders"
+                  style={{ ['--folder-pane-w' as string]: `${sidebarWidth}px` }}
+                  className="w-full md:w-[var(--folder-pane-w)] border-b md:border-b-0 md:border-r border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-3 space-y-4"
+                >
+                  {[2, 4].map((rows, g) => (
+                    <div key={g} className="space-y-2.5">
+                      <Skeleton className="h-3 w-24" />
+                      {Array.from({ length: rows }).map((_, i) => (
+                        <div key={i} className="flex items-center gap-2.5">
+                          <Skeleton className="h-4 w-4 shrink-0 rounded" />
+                          <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/3' : 'w-1/2'}`} />
+                          <Skeleton className="ml-auto h-3.5 w-6 rounded-full" />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <FolderTree
                 folders={folderTree}
                 selectedFolder={selectedFolder}
@@ -1381,6 +1433,7 @@ export default function SelectSourceModal({
                 onWidthChange={handleSidebarWidthChange}
                 collapsible
               />
+              )}
             </div>
           )}
 

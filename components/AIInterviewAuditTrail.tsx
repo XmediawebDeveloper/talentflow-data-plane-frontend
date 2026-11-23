@@ -120,6 +120,8 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
     candidates_in_progress: 0,
     candidates_completed: 0,
   });
+  // False until the first read settles: the counts show placeholders, not 0s.
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -206,6 +208,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
       showErrorToast(error, "Couldn't load activity logs", { id: 'ai-interview-audit-load', retry: () => { void loadAuditTrail(); } });
     } finally {
       setIsLoading(false);
+      setStatsLoaded(true);
     }
   };
 
@@ -426,7 +429,9 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                     min-width and snapped back once the real number returned,
                     which read as the whole control shaking on every click. */}
                 <span className={`inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full text-2xs font-semibold tabular-nums ring-1 transition-colors ${isLoading ? 'opacity-60' : ''} ${segment.text} ${segment.tint} ${segment.ring}`}>
-                  {segment.value.toLocaleString()}
+                  {statsLoaded ? segment.value.toLocaleString() : (
+                    <span aria-hidden="true" className="inline-block h-2.5 w-3 rounded-sm bg-current opacity-30 animate-pulse motion-reduce:animate-none" />
+                  )}
                 </span>
               </button>
             );
@@ -449,7 +454,9 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                   <ItemIcon className={`w-3.5 h-3.5 flex-shrink-0 ${item.text}`} />
                   <span className={`font-semibold tabular-nums text-gray-900 dark:text-slate-50 ${isLoading ? 'opacity-60' : ''}`}>
-                    {item.value.toLocaleString()}
+                    {statsLoaded ? item.value.toLocaleString() : (
+                      <span aria-hidden="true" className="inline-block h-3.5 w-6 rounded bg-gray-200/80 dark:bg-slate-700/50 align-middle animate-pulse motion-reduce:animate-none" />
+                    )}
                   </span>
                   <span className="text-gray-500 dark:text-slate-400">{item.label}</span>
                 </span>

@@ -79,6 +79,8 @@ export default function BillingHistoryPage() {
   const openInvoice = (inv: BillingInvoice) => router.push(invoicePageUrl(inv.invoice_number));
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [addonTransactions, setAddonTransactions] = useState<AddonTransaction[]>([]);
+  // Purchases tab shows a skeleton until its first request settles, not "No Add-on Purchases".
+  const [addonsLoaded, setAddonsLoaded] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
   // Pagination state
@@ -196,6 +198,8 @@ export default function BillingHistoryPage() {
     } catch (err) {
       console.error('[BillingHistory] Addon transactions fetch error:', err);
       showErrorToast(err, "Couldn't load add-on transactions", { id: 'billing-addon-transactions', retry: fetchAddonTransactions });
+    } finally {
+      setAddonsLoaded(true);
     }
   };
 
@@ -389,6 +393,24 @@ export default function BillingHistoryPage() {
             </button>
           </div>
         </div>
+
+        {/* First load: card-shaped placeholders so the cards don't pop in above the list. */}
+        {!stats && loading && (
+          <div className="tf-grid-4 mb-5" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-900 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3 w-24" />
+                    <Skeleton className="h-7 w-20" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                  <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Stats Cards — clicking a card drills into the invoice list with the matching filter applied */}
         {stats && (
@@ -789,7 +811,21 @@ export default function BillingHistoryPage() {
             )}
 
             {billingTab === 'purchases' && (
-              addonTransactions.length > 0 ? (
+              !addonsLoaded ? (
+                <div className="tf-card-soft divide-y divide-gray-100 dark:divide-slate-700/60" aria-busy="true">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+                      <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <Skeleton className="h-4 w-36 max-w-full" />
+                        <Skeleton className="h-3 w-48 max-w-full" />
+                      </div>
+                      <Skeleton className="hidden h-4 w-20 sm:block" />
+                      <Skeleton className="h-6 w-20 rounded-full" />
+                    </div>
+                  ))}
+                </div>
+              ) : addonTransactions.length > 0 ? (
               <>
             {/* Search */}
             <div className="mb-5 tf-card-soft p-4 sm:p-5">

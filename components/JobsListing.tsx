@@ -897,9 +897,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     setShowBulkActions(false);
     setBulkDisableOpen(true);
   };
+  // The confirm closes right away; progress and the result live in the toast.
   const confirmBulkDisable = async () => {
-    await runBulkStatus(bulkDisableJobs, 'disable');
     setBulkDisableOpen(false);
+    await runBulkStatus(bulkDisableJobs, 'disable');
   };
 
   const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
@@ -909,8 +910,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     setBulkArchiveOpen(true);
   };
   const confirmBulkArchive = async () => {
-    await runBulkStatus(bulkArchiveJobs, 'archive');
     setBulkArchiveOpen(false);
+    await runBulkStatus(bulkArchiveJobs, 'archive');
   };
 
   // Bulk re-enable mirrors the per-row "Re-enable JD", which has no confirm.
@@ -2010,7 +2011,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
         {/* Jobs Grid/List — `jobsListRef` is the phone scroll target. */}
         <div ref={jobsListRef} aria-hidden="true" />
-        {paged.loading && currentJobs.length === 0 ? (
+        {(paged.loading || !listStateRestored) && currentJobs.length === 0 ? (
           <JobsListLoading />
         ) : currentJobs.length > 0 ? (
             // List View
@@ -2315,8 +2316,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 );
 
                 return (
-                  <div {...clickableProps}
-                    key={job.id}
+                  <div key={job.id} {...clickableProps}
                     aria-disabled={draftLocked || undefined}
                     title={draftLocked ? 'You do not have permission to edit draft job descriptions' : undefined}
                     className={`relative bg-white rounded-xl border transition-[transform,box-shadow,border-color] duration-150 ${draftLocked ? 'cursor-not-allowed' : 'cursor-pointer'} p-3 xs:p-4 ${activeDropdown === job.id ? 'z-30' : 'z-0'} ${selectedJobs.has(job.id) ? 'border-brand-blue/50 shadow-md shadow-brand-blue/10 ring-1 ring-brand-blue/30' : 'border-gray-300 ring-1 ring-black/[0.02] shadow-sm shadow-brand-blue/5 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 hover:-translate-y-0.5'}`}
