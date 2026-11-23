@@ -48,6 +48,7 @@ import { getUserMedia, getErrorMessage, detectBrowser, requestFullscreen, isFull
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { SegmentedRecorder, createCanvasRelayTrack, resetRecorderSegments } from '@/lib/proctoring/segmentedRecorder';
+import { openFrameSource, targetSize, grabFreshFrame, type CaptureMeta } from '@/lib/utils/shareBarCapture';
 import { beginLegitimateShare, endLegitimateShare, registerAppOwnedStream, unregisterAppOwnedStream } from '@/components/ai-interview/proctoring/ScreenRecordingGuard';
 import { ShareBarGateScreen } from './ShareBarGateScreen';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -339,6 +340,8 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const pendingResumeAfterShareRef = useRef(false);
   const shareBarPageRef = useRef<HTMLDivElement | null>(null);
   const shareBarCardRef = useRef<HTMLDivElement | null>(null);
+  // Consecutive share-bar captures that came back stale (see captureScreenFrame).
+  const staleCaptureStreakRef = useRef(0);
   const [screenShareNotice, setScreenShareNotice] = useState<string | null>(null);
   const [screenShareStopped, setScreenShareStopped] = useState(false);
   const [reshareBusy, setReshareBusy] = useState(false);
@@ -1604,114 +1607,46 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     }
   }, []);
 
-  const captureScreenFrame = useCallback(async (): Promise<Blob | null> => {
+  const captureScreenFrame = useCallback(async (): Promise<{ blob: Blob; meta: CaptureMeta } | null> => {
     await waitOutFullscreenBanner();
     const stream = screenStreamRef.current;
     const track = stream?.getVideoTracks?.()[0];
     if (!stream || !track || track.readyState !== 'live') return null;
-    const card = shareBarCardRef.current;
-    const page = shareBarPageRef.current;
-    // Restored to the NORMAL look in finally, never to a saved "previous" value:
-    // an overlapping capture would otherwise save the hidden/white state and
-    // restore to it, leaving the page stuck white until a refresh.
-    if (card) card.style.visibility = 'hidden';
-    if (page) page.style.background = 'var(--raw-ffffff)';
-    // WATCHDOG: puts the page back after 10s even if the capture never settles
-    // and `finally` never runs — the blank must never outlive a few seconds.
-    const watchdog = window.setTimeout(() => {
-      console.warn('[ShareBar] capture watchdog fired — restoring the page');
-      if (card) card.style.visibility = '';
-      if (page) page.style.background = '';
-    }, 10000);
-    const video = document.createElement('video');
-    video.muted = true; video.playsInline = true;
-    video.style.position = 'fixed'; video.style.left = '-99999px'; video.style.top = '0';
-    video.style.width = '2px'; video.style.height = '2px';
-    document.body.appendChild(video);
+    // Frames come straight from the share track, with a reference frame taken
+    // BEFORE the page blanks itself, so an OLD frame can be told apart (see
+    // lib/utils/shareBarCapture.ts and the AI interview portal's twin).
+    const source = await openFrameSource(stream, track);
     try {
-      video.srcObject = stream;
-      // play() on a MediaStream can stay pending (no frames flowing yet) and
-      // would hold the page blanked; never wait on it for more than 1.5s.
-      await Promise.race([
-        video.play().catch(() => { /* ignore */ }),
-        new Promise<void>((r) => window.setTimeout(r, 1500)),
-      ]);
-      await new Promise<void>((resolve) => {
-        if (video.videoWidth && video.readyState >= 2) return resolve();
-        const on = () => { video.removeEventListener('loadeddata', on); resolve(); };
-        video.addEventListener('loadeddata', on);
-        window.setTimeout(resolve, 1500);
-      });
-      const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
-      const targetW = Math.min(2048, Math.max(vw, 1920));
-      const scale = targetW / vw;
-      const cw = Math.max(1, Math.round(vw * scale)), ch = Math.max(1, Math.round(vh * scale));
-      const grab = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = cw; canvas.height = ch;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return null;
-        ctx.imageSmoothingEnabled = true;
-        try { ctx.imageSmoothingQuality = 'high'; } catch { /* ignore */ }
-        ctx.drawImage(video, 0, 0, cw, ch);
-        return canvas;
-      };
-      // Is the top of the frame actually the blanked-white page? The band runs
-      // from 2 % to 18 % of the height (2026-09-30: it used to stop at 6 %,
-      // ABOVE the browser's own "<site> - To exit full screen, press Esc"
-      // banner at ~6-13 %, so the capture went ahead while that banner was
-      // still on screen and the vision gate blocked the candidate for their
-      // own browser's chrome). A collapsed sharing pill is far too small to
-      // move this band's mean, so it still reads blank.
-      const looksBlank = (canvas: HTMLCanvasElement) => {
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return true;
-        const sy = Math.round(ch * 0.02), sh = Math.max(1, Math.round(ch * 0.16));
-        const sx = Math.round(cw * 0.05), sw = Math.round(cw * 0.9);
-        let data: Uint8ClampedArray;
-        try { data = ctx.getImageData(sx, sy, sw, sh).data; } catch { return true; }
-        // Two conditions, because the brightness MEAN alone is not enough: on a
-        // 2560-wide monitor the full-screen banner covers ~8 % of this band and
-        // only pulls the mean to ~237, i.e. it would still read as "blank". So
-        // also look for a WIDE DARK ROW - the banner is a solid dark bar 20-35 %
-        // of the screen wide, while the collapsed sharing pill is ~5 % and a
-        // blanked page is none. This test does not depend on screen size.
-        let sum = 0;
-        let widestDarkRow = 0;
-        for (let y = 0; y < sh; y += 1) {
-          let darkInRow = 0;
-          const row = y * sw * 4;
-          for (let x = 0; x < sw; x += 1) {
-            const i = row + x * 4;
-            const luma = (data[i] + data[i + 1] + data[i + 2]) / 3;
-            sum += luma;
-            if (luma < 170) darkInRow += 1;
-          }
-          if (darkInRow > widestDarkRow) widestDarkRow = darkInRow;
-        }
-        const pixels = sw * sh;
-        if (pixels <= 0) return true;
-        return sum / pixels > 235 && widestDarkRow / sw < 0.12;
-      };
-      // Wait (bounded) for the white background to actually land in the
-      // capture - and, with the widened band above, for the browser's
-      // full-screen banner to auto-hide. It lasts ~4 s, so the ceiling is
-      // ~5.6 s; a screen that never clears is captured anyway and judged.
-      let canvas: HTMLCanvasElement | null = null;
-      for (let i = 0; i < 14; i += 1) {
-        await new Promise((r) => setTimeout(r, 400));
-        canvas = grab();
-        if (canvas && looksBlank(canvas)) break;
+      const native = source.size();
+      const { width: cw, height: ch } = targetSize(native.width, native.height);
+      const referenceCanvas = await source.grab(cw, ch);
+      const card = shareBarCardRef.current;
+      const page = shareBarPageRef.current;
+      // Restored to the NORMAL look in finally, never to a saved "previous" value:
+      // an overlapping capture would otherwise save the hidden/white state and
+      // restore to it, leaving the page stuck white until a refresh.
+      if (card) card.style.visibility = 'hidden';
+      if (page) page.style.background = 'var(--raw-ffffff)';
+      // WATCHDOG: puts the page back after 10s even if the capture never settles
+      // and `finally` never runs — the blank must never outlive a few seconds.
+      const watchdog = window.setTimeout(() => {
+        console.warn('[ShareBar] capture watchdog fired — restoring the page');
+        if (card) card.style.visibility = '';
+        if (page) page.style.background = '';
+      }, 10000);
+      try {
+        // Wait (bounded) for a frame that shows the white page - see grabFreshFrame.
+        const { canvas, meta } = await grabFreshFrame(source, referenceCanvas, cw, ch);
+        if (!canvas) return null;
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
+        return blob ? { blob, meta } : null;
+      } finally {
+        window.clearTimeout(watchdog);
+        if (card) card.style.visibility = '';
+        if (page) page.style.background = '';
       }
-      if (!canvas) return null;
-      return await new Promise<Blob | null>((resolve) => canvas!.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
     } finally {
-      try { video.pause(); } catch { /* ignore */ }
-      video.srcObject = null;
-      video.remove();
-      window.clearTimeout(watchdog);
-      if (card) card.style.visibility = '';
-      if (page) page.style.background = '';
+      source.close();
     }
   }, [waitOutFullscreenBanner]);
 
@@ -1759,19 +1694,27 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     try {
       // SAFETY NET: whatever happens inside the capture, give up after 16s (longest normal path ~14s) and
       // re-prompt instead of leaving the candidate on a blank/"Checking…" page.
-      const frame = await Promise.race([
+      const captured = await Promise.race([
         captureScreenFrame(),
         new Promise<null>((r) => window.setTimeout(() => {
           console.warn('[ShareBar] capture timed out after 16s — re-prompting');
           r(null);
         }, 16000)),
       ]);
-      if (!frame) {
+      if (!captured) {
         setShareBarError('We could not verify the screen-sharing bar. Make sure you are sharing your ENTIRE screen, click "Hide" on that bar, then press Continue again.');
         return;
       }
-      const res = await candidateService.verifyShareBarHidden(token, frame);
-      if (res.pip_detected) {
+      // Stale frame -> not judged, retry; judged anyway after 2 stale in a row
+      // (same rule as the AI interview gate).
+      const staleStreak = staleCaptureStreakRef.current;
+      const meta: CaptureMeta = { ...captured.meta, stale_streak: staleStreak, forced: !captured.meta.fresh && staleStreak >= 2 };
+      staleCaptureStreakRef.current = captured.meta.fresh ? 0 : staleStreak + 1;
+      const res = await candidateService.verifyShareBarHidden(token, captured.blob, meta);
+      if (res.frame_stale) {
+        console.warn(`[ShareBar] stale frame (${JSON.stringify(meta)}) — not checked, re-prompting`);
+        setShareBarError('We could not get an up-to-date picture of your screen. Make sure you are sharing the ENTIRE screen that shows this assessment, wait a moment, then press Continue again.');
+      } else if (res.pip_detected) {
         setShareBarError('We detected a floating Picture-in-Picture / mini video window on your screen. Please close it, then press Continue again.');
       } else if (res.recorder_overlay_detected) {
         setShareBarError('We detected a screen-recording application running on your screen. Please close it completely, then press Continue again.');

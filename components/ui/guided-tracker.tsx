@@ -42,10 +42,12 @@ export function StatusLegend({ kinds }: { kinds: InviteStatusKind[] }) {
         <button
           ref={triggerRef}
           type="button"
-          className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2"
+          className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2 whitespace-nowrap"
         >
           <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-          What do the statuses mean?
+          {/* Short below lg, where it shares one line with the tab hint. */}
+          <span className="lg:hidden">Status guide</span>
+          <span className="max-lg:hidden">What do the statuses mean?</span>
         </button>
       </PopoverTrigger>
       <PopoverContent

@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import type { CaptureMeta } from '@/lib/utils/shareBarCapture';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
@@ -423,9 +424,12 @@ export const candidateAIInterviewService = {
   async verifyShareBarHidden(
     token: string,
     blob: Blob,
-  ): Promise<{ enabled: boolean; hidden: boolean; pip_detected?: boolean; recorder_overlay_detected?: boolean; foreign_app_detected?: boolean; foreign_app_label?: string; interview_screen_present?: boolean; check_unavailable?: boolean; reason?: string }> {
+    captureMeta?: CaptureMeta,
+  ): Promise<{ enabled: boolean; hidden: boolean; pip_detected?: boolean; recorder_overlay_detected?: boolean; foreign_app_detected?: boolean; foreign_app_label?: string; interview_screen_present?: boolean; check_unavailable?: boolean; frame_stale?: boolean; reason?: string }> {
     const fd = new FormData();
     fd.append('file', blob, 'screen.jpg');
+    // How fresh the frame is (logged by the backend; a stale one is not judged).
+    if (captureMeta) fd.append('capture_meta', JSON.stringify(captureMeta));
     const url = `${API_BASE_URL}/candidate/ai-interview/${token}/verify-share-bar`;
     const res = await fetch(url, { method: 'POST', body: fd });
     if (!res.ok) {
