@@ -510,6 +510,9 @@ const buildFullTimeline = (
     // Live-computed only as a last resort — a real audit row (backdated to
     // the actual deadline) always wins once one exists.
     ['ai_interview_invite_expired', isLiveExpired ? inv.expires_at : null],
+    // Bounced invite email (bounce monitor) — the column covers rows whose
+    // audit row isn't in the embedded trail, as on the Assessments timeline.
+    ['ai_interview_email_bounced', inv.bounced_at],
   ];
   for (const [action, at] of fallback) {
     if (!at) continue;
