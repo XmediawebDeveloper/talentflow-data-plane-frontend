@@ -6,6 +6,7 @@
 import axios from 'axios';
 import { safeLocalStorage, safeSessionStorage } from '@/lib/utils/browserCompat';
 import type { ProctorFrameConfig, ProctorFrameSendResult } from '@/lib/services/candidateAIInterviewService';
+import type { CaptureMeta } from '@/lib/utils/shareBarCapture';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
@@ -1306,13 +1307,15 @@ export const candidateService = {
   },
 
   /** Hide-share-bar vision gate (same verdict shape as the AI interview). */
-  async verifyShareBarHidden(token: string, frame: Blob): Promise<{
+  async verifyShareBarHidden(token: string, frame: Blob, captureMeta?: CaptureMeta): Promise<{
     enabled: boolean; hidden: boolean; pip_detected: boolean; recorder_overlay_detected: boolean;
     foreign_app_detected: boolean; foreign_app_label?: string; interview_screen_present?: boolean;
-    check_unavailable?: boolean; reason?: string;
+    check_unavailable?: boolean; frame_stale?: boolean; reason?: string;
   }> {
     const formData = new FormData();
     formData.append('file', frame, 'screen.jpg');
+    // How fresh the frame is (logged by the backend; a stale one is not judged).
+    if (captureMeta) formData.append('capture_meta', JSON.stringify(captureMeta));
     const headers: Record<string, string> = {};
     const sessionToken = sessionTokenManager.getToken?.();
     if (sessionToken) headers['X-Session-Token'] = sessionToken;
