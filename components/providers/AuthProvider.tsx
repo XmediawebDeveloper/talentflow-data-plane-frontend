@@ -641,11 +641,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Only clear tokens for actual auth failures (401), not temporary errors
           const apiError = error as { status?: number };
           if (apiError?.status === 401) {
-            console.log('[AUTH] Token invalid (401), showing session-expired modal');
-            // Don't clear tokens here — performSessionLogout() (called when the
-            // user clicks OK on the modal) will do the cleanup and redirect.
-            // Clearing here would let the dashboard layout's not-authenticated
-            // effect race the modal and redirect to /login first.
+            console.log('[AUTH] Token invalid (401), signing out');
+            // Don't clear tokens here — performSessionLogout() (run by
+            // SessionExpiredModal) does the cleanup and redirect, with the
+            // "session expired" notice for the login page.
             handleUnauthorized();
           } else {
             console.warn('[AUTH] Keeping tokens - error may be temporary:', apiError?.status);

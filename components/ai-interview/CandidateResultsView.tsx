@@ -72,7 +72,7 @@ import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
 import { formatScore1, truncate1 } from '@/lib/utils/matchStatus';
 import { useBreadcrumbOffset } from './AIInterviewStepIndicator';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
-import { getAccessToken } from '@/lib/services/api';
+import { getAccessToken, handleUnauthorized } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -987,9 +987,11 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
       ws.onerror = () => setLiveWsConnected(false);
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setLiveWsConnected(false);
         if (pingId) { clearInterval(pingId); pingId = null; }
+        // 4401: the recruiter's login session ended — sign out, don't reconnect.
+        if (event.code === 4401) { handleUnauthorized(); return; }
         // Reconnect after 3s unless torn down
         if (!dead) reconnectId = setTimeout(connect, 3000);
       };

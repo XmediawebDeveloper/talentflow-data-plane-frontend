@@ -2046,8 +2046,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark .border-gray-300 { border-color: var(--border-dark); }
 
 /* ── Divide colors ───────────────────────────────────────── */
-.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
-.dark .divide-gray-300 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border-dark); }
+.dark .divide-gray-200 > :not([hidden]) { border-color: var(--border); }
+.dark .divide-gray-300 > :not([hidden]) { border-color: var(--border-dark); }
 
 /* ── Ring / focus ring colors ────────────────────────────── */
 .dark .focus\:ring-gray-600:focus { --tw-ring-color: var(--text-muted); }
@@ -2300,8 +2300,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark .hover\:border-gray-400:hover { border-color: var(--text-muted); }
 
 /* ── Divide colors ───────────────────────────────────────── */
-.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
-.dark .divide-gray-50  > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+.dark .divide-gray-100 > :not([hidden]) { border-color: var(--border); }
+.dark .divide-gray-50  > :not([hidden]) { border-color: var(--border); }
 
 /* ── Additional colored background tints ────────────────── */
 .dark .bg-teal-50   { background-color: rgba(20, 184, 166, 0.15); }
@@ -2406,7 +2406,7 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark .text-slate-900 { color: var(--text-primary); }
 .dark .border-slate-200 { border-color: var(--border); }
 .dark .border-slate-700 { border-color: var(--border-dark); }
-.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+.dark .divide-slate-200 > :not([hidden]) { border-color: var(--border); }
 .dark .ring-slate-200 { --tw-ring-color: var(--border); }
 .dark .ring-slate-200\/60 { --tw-ring-color: rgba(55, 65, 81, 0.6); }
 
@@ -2639,8 +2639,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark .border-cyan-200\/80    { border-color: rgba(6, 182, 212, 0.35); }
 .dark .border-rose-200\/80    { border-color: rgba(244, 63, 94, 0.35); }
 .dark .border-violet-200\/80  { border-color: rgba(139, 92, 246, 0.35); }
-.dark .divide-slate-200\/80 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(55, 65, 81, 0.8); }
-.dark .divide-red-100 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(239, 68, 68, 0.25); }
+.dark .divide-slate-200\/80 > :not([hidden]) { border-color: rgba(55, 65, 81, 0.8); }
+.dark .divide-red-100 > :not([hidden]) { border-color: rgba(239, 68, 68, 0.25); }
 .dark .bg-blue-50\/30 { background-color: rgba(59, 130, 246, 0.08); }
 .dark .bg-blue-50\/50 { background-color: rgba(59, 130, 246, 0.12); }
 .dark .bg-blue-50\/60 { background-color: rgba(59, 130, 246, 0.14); }

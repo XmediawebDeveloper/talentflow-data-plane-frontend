@@ -3,7 +3,9 @@
 import JobIdBadge, { JOB_ID_BADGE_CLASS, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
 import { CREATE_SEND_BUTTON_CLASS, CANDIDATE_ACTION_BUTTON_CLASS } from '@/lib/constants/createSendActions';
-import { Target, Award, CheckCircle, XCircle, TrendingUp, Mail, Phone, MapPin, Briefcase, GraduationCap, Star, Calendar, Zap, FileText, AlertCircle, Download, Clock, Building2, ChevronLeft, ChevronRight, ChevronDown, Code, Languages, BarChart3, CheckSquare, MessageSquare, Minus, ThumbsUp, ThumbsDown, Loader2, UserPlus, History, File, HardDrive, User, X, Eye, Share2, Paperclip, Send, Plus, ClipboardList, Video } from 'lucide-react';
+import { Target, Award, CheckCircle, XCircle, TrendingUp, Mail, Phone, MapPin, Briefcase, GraduationCap, Star, Calendar, Zap, FileText, AlertCircle, Download, Clock, Building2, ChevronLeft, ChevronRight, ChevronDown, Code, Languages, BarChart3, CheckSquare, MessageSquare, Minus, ThumbsUp, ThumbsDown, Loader2, UserPlus, History, File, HardDrive, User, X, Eye, Share2, Paperclip, Send, Plus, ClipboardList, Video, Trash2 } from 'lucide-react';
+import { IllustratedEmptyState, IconTileIllustration } from '@/components/ui/illustrated-empty-state';
+import { RESUME_DELETED_ROW_MESSAGE } from '@/lib/permissions/resumeDelete';
 import DetailedScorecardTab from './DetailedScorecardTab';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -47,6 +49,8 @@ import { IconButton } from '@/components/ui/icon-button';
 interface ScoredResume {
   id: string;  // This is the SCORE ID, not resume ID!
   resumeId?: string;  // The actual resume ID (from API's resume_id field)
+  /** The account owner deleted this resume: score erased, page shows only the notice. */
+  resumeDeleted?: boolean;
   candidateName: string;
   email: string;
   phone: string;
@@ -591,6 +595,12 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     // overwrite the one now being loaded (fast Next, Next clicks).
     let cancelled = false;
     const fetchCompleteData = async () => {
+      // A deleted resume's row (2026-11-19): its score and resume are gone,
+      // so there is nothing to fetch - the page shows only the deleted notice.
+      if (resumeProp?.resumeDeleted) {
+        setIsDataReady(true);
+        return;
+      }
       console.log('[CandidateScoringDetailPage] Fetching complete data from API');
 
       // Always fetch from API when jobId is available to get latest data
@@ -1427,6 +1437,43 @@ Best regards`);
   // detail layout: the identity/score header card, the tab strip, and the
   // overview tab's stacked section cards, so the skeleton lines up with what
   // replaces it rather than being a generic block.
+  // Previous / Next landed on a row whose resume the account owner deleted:
+  // an empty page with the reason at its centre - no score, resume or
+  // personal details (erased), and the pager still steps on.
+  if (resumeProp.resumeDeleted) {
+    return (
+      <main className="tf-page min-w-0">
+        <div className="mx-auto w-full max-w-[1400px]">
+          <div className="tf-page-sheet min-h-[calc(100dvh-7rem)] flex flex-col">
+            <PageBreadcrumb
+              className="mb-4 md:mb-6"
+              actions={
+                <RecordPager
+                  currentIndex={currentIndex}
+                  totalCount={totalCount}
+                  onPrev={onPrev}
+                  onNext={onNext}
+                />
+              }
+              items={breadcrumbItems ?? [
+                { label: 'Dashboard', href: '/dashboard' },
+                { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
+                { label: jobTitle, href: `/recruitment/resume-scoring?jd_id=${jobId}` },
+                { label: resumeProp.candidateName || 'Candidate' },
+              ]}
+            />
+            <IllustratedEmptyState
+              className="flex-1 justify-center"
+              illustration={<IconTileIllustration icon={Trash2} />}
+              title="Resume was deleted"
+              description={RESUME_DELETED_ROW_MESSAGE}
+            />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!isDataReady) {
     return (
       <main className="tf-page min-w-0">
