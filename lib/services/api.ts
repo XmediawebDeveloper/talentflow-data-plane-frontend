@@ -416,7 +416,7 @@ const showSessionExpired = () => {
   if (typeof window === 'undefined') return;
   if (sessionExpiredDispatched) return;
   // Signed-out pages have no session to expire; a stray background 401 there
-  // must not raise the modal (its "Log In Again" would just reload the page).
+  // must not sign out again (that would just reload the login page).
   if (/^\/(login|signup|reset-password|set-password)(\/|$)/.test(window.location.pathname)) return;
   sessionExpiredDispatched = true;
   console.log('[API] Session cannot be refreshed - dispatching session-expired event');
