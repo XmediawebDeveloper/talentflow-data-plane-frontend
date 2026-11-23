@@ -934,16 +934,15 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       )}
 
       {/* Brand logo — shown in the header so the dashboard route (where the sidebar is hidden) still has a brand mark. */}
-      <Link href="/dashboard" aria-label="TalentFlow home" className="flex items-center mr-2 sm:mr-4 lg:mr-6 shrink-0">
+      <Link href="/dashboard" aria-label="TalentFlow home" className="flex items-center mr-1 2xs:mr-2 sm:mr-4 lg:mr-6 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={brandLogo.src}
           alt="TalentFlow"
           width={brandLogo.width}
           height={brandLogo.height}
-          // h-6 below 360px: at 320 the icon cluster on the right was
-          // clipped by a few px.
-          className="h-6 2xs:h-7 sm:h-10 lg:h-12 w-auto"
+          // Smaller below 360px so the icon row (with search) fits at 320.
+          className="h-[22px] 2xs:h-7 sm:h-10 lg:h-12 w-auto"
         />
       </Link>
 
@@ -951,13 +950,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       <GlobalSearch className="hidden lg:flex items-center flex-1 max-w-sm" />
 
       {/* Spacer for mobile to push icons to the right — with the search
-          button (phones / tablets) at its right end, before the icons. Not
-          under 360px (2xs), where the icon row is already at its limit. */}
+          button (phones / tablets) at its right end, before the icons.
+          Under 360px (2xs) the gaps tighten so it still fits. */}
       <div className="flex-1 lg:hidden flex justify-end">
-        <GlobalSearch variant="icon" className="hidden 2xs:block" />
+        <GlobalSearch variant="icon" />
       </div>
 
-      <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 lg:ml-8">
+      <div className="flex items-center gap-0.5 2xs:gap-1 sm:gap-2 lg:gap-3 lg:ml-8">
         {/* FIX-010: Keyboard Shortcuts Button with Tooltip - Hidden on mobile */}
         {onOpenShortcuts && (
           <Tooltip content="Keyboard Shortcuts (Cmd/Ctrl + /)" position="bottom">
@@ -985,26 +984,22 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
           </Button>
         )}
 
-        {/* Quick actions (UI/UX guidelines §1) — start a main workflow from any page. */}
-        <QuickActions
-          open={showQuickActions}
-          onOpenChange={(open) => {
-            setShowQuickActions(open);
-            if (open) {
-              setShowNotifications(false);
-              setShowPlanMenu(false);
-              setShowUserMenu(false);
-            }
-          }}
-          subscriptionExpired={subscriptionExpired}
-        />
-
         {/* Plan & Unit Balance Display - Clickable to show breakdown dropdown */}
+        {hasQuotaPermission && !canSeeUnits && (
+          /* Phones / tablets: icon only, like the other header icons. */
+          <div
+            title={UNITS_BLOCKED_MESSAGE}
+            aria-disabled="true"
+            className="lg:hidden p-1.5 sm:p-2 rounded-lg text-gray-500 opacity-60 cursor-not-allowed"
+          >
+            <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+        )}
         {hasQuotaPermission && !canSeeUnits && (
           <div
             title={UNITS_BLOCKED_MESSAGE}
             aria-disabled="true"
-            className="liquid-glass-card flex min-h-[36px] sm:min-h-[44px] cursor-not-allowed items-center gap-1.5 lg:gap-2 rounded-lg px-1.5 py-1 sm:px-2 sm:py-1.5 lg:px-2.5 opacity-60"
+            className="liquid-glass-card hidden lg:flex min-h-[36px] sm:min-h-[44px] cursor-not-allowed items-center gap-1.5 lg:gap-2 rounded-lg px-1.5 py-1 sm:px-2 sm:py-1.5 lg:px-2.5 opacity-60"
           >
             <div className="w-6 h-6 rounded-lg border border-slate-200 bg-slate-100 flex items-center justify-center dark:border-slate-700 dark:bg-slate-800">
               <CreditCard className="w-3.5 h-3.5 text-slate-500" strokeWidth={2.15} />
@@ -1017,13 +1012,34 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
         )}
         {hasQuotaPermission && canSeeUnits && (
           <div className="relative">
+            {/* Phones / tablets: icon only, like the other header icons; the
+                units preview (bar + %) shows at the top of the opened panel. */}
+            <div className="lg:hidden">
+            <Tooltip content={`${planName} — units`} position="bottom">
+              <button
+                onClick={() => {
+                  setShowPlanMenu(!showPlanMenu);
+                  setShowNotifications(false);
+                  setShowUserMenu(false);
+                }}
+                data-active={showPlanMenu || undefined}
+                className={`tf-hbtn relative p-1.5 sm:p-2 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25 ${
+                  showPlanMenu ? 'bg-brand-blue/5 text-brand-blue' : 'text-gray-500'
+                }`}
+                aria-label={`${planName}, units`}
+                aria-expanded={showPlanMenu}
+              >
+                <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            </Tooltip>
+            </div>
             <button
               onClick={() => {
                 setShowPlanMenu(!showPlanMenu);
                 setShowNotifications(false);
                 setShowUserMenu(false);
               }}
-              className="liquid-glass-card group flex min-h-[36px] sm:min-h-[44px] items-center gap-1.5 lg:gap-2 rounded-lg px-1.5 py-1 sm:px-2 sm:py-1.5 lg:px-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25"
+              className="liquid-glass-card group hidden lg:flex min-h-[36px] sm:min-h-[44px] items-center gap-1.5 lg:gap-2 rounded-lg px-1.5 py-1 sm:px-2 sm:py-1.5 lg:px-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/25"
             >
               <div className="w-6 h-6 rounded-lg border border-brand-blue/10 bg-brand-blue/[0.07] shadow-sm shadow-brand-blue/5 flex items-center justify-center">
                 <CreditCard className="w-3.5 h-3.5 text-brand-blue" strokeWidth={2.15} />
@@ -1154,6 +1170,47 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       <ArrowUpRight className="w-3 h-3" />
                     </Button>
                   </div>
+
+                  {/* Phones / tablets: the header shows only an icon, so the
+                      collapsed pill's preview (units left, bar, %) sits here. */}
+                  {!loadingQuota && !quotaError && (isPendingStatus || totalUnits.limit > 0) && (
+                    <div className="lg:hidden px-3 py-2 flex items-center gap-2 border-b border-gray-100">
+                      {isPendingStatus ? (
+                        <span className="text-2xs text-warning-strong font-medium">{tenantStatus}</span>
+                      ) : (
+                        <>
+                          <span className="shrink-0 flex items-baseline gap-1">
+                            <span className="text-xs font-bold text-brand-blue tabular-nums">{totalUnits.remaining.toLocaleString()}</span>
+                            <span className="tf-micro-hint">units left</span>
+                          </span>
+                          <div
+                            role="progressbar"
+                            aria-label="Units used"
+                            aria-valuenow={Math.min(100, Math.round(usagePercentage))}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden"
+                          >
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                usagePercentage > 90 ? 'bg-destructive' :
+                                usagePercentage > 70 ? 'bg-brand-orange' : 'bg-brand-blue dark:bg-blue-400'
+                              }`}
+                              style={{ width: `${Math.min(usagePercentage, 100)}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`shrink-0 text-2xs font-semibold tabular-nums ${
+                              usagePercentage > 90 ? 'text-destructive dark:text-red-400' :
+                              usagePercentage > 70 ? 'text-brand-orange-deep dark:text-orange-300' : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {percentLabel(usagePercentage, totalUnits.remaining)} used
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Unit balance breakdown */}
                   <div className="px-3 pt-1.5 text-2xs font-semibold tracking-wider text-gray-500 uppercase">
@@ -1298,6 +1355,20 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             )}
           </div>
         )}
+
+        {/* Quick actions (UI/UX guidelines §1) — start a main workflow from any page. */}
+        <QuickActions
+          open={showQuickActions}
+          onOpenChange={(open) => {
+            setShowQuickActions(open);
+            if (open) {
+              setShowNotifications(false);
+              setShowPlanMenu(false);
+              setShowUserMenu(false);
+            }
+          }}
+          subscriptionExpired={subscriptionExpired}
+        />
 
         {/* Chat — click opens the Chat page; hover shows the unread
             conversations with quick reply / open / mark as read. */}
@@ -1525,7 +1596,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               setShowUserMenu(!showUserMenu);
               setShowPlanMenu(false);
             }}
-            className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
+            className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-0.5 2xs:px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
           >
             <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="md" />
             <div className="hidden md:block text-left">

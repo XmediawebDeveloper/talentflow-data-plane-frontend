@@ -856,7 +856,8 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
             scrolls; the header, tabs and footer stay put. */}
         <div className={guided ? TRACKER_LOOK_BODY_CLASS : 'contents'}>
         {guided && (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2.5 sm:px-6 pt-3 flex-shrink-0">
+          /* Below lg: the hint and "Status guide" on one line. */
+          <div className="flex flex-wrap max-lg:flex-nowrap items-center max-lg:items-start justify-between gap-x-4 max-lg:gap-x-3 gap-y-1 px-2.5 sm:px-6 pt-3 max-lg:pt-2.5 flex-shrink-0 max-lg:[&>p]:text-xs">
             <TrackerTabHint tabs={statusTabs} active={filters.status} />
             <div className="flex items-center gap-3">
               {!isLoading && invitations.length > 0 && (
@@ -1445,7 +1446,8 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                 the paging is there. */}
             {!paginationBelowTable && resultsLabel}
           </p>
-          <div className="flex items-center justify-center sm:justify-end flex-wrap gap-1.5 sm:gap-2 order-1 sm:order-2">
+          {/* guided, phones: Cancel / Invite More share the width, side by side. */}
+          <div className={`flex items-center justify-center sm:justify-end flex-wrap gap-1.5 sm:gap-2 order-1 sm:order-2 ${guided ? 'max-sm:flex-nowrap max-sm:gap-2 max-sm:[&>button]:flex-1' : ''}`}>
             {totalPages > 1 && !paginationBelowTable && (
               <>
                 <div className="flex items-center gap-1.5">

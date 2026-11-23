@@ -62,8 +62,7 @@ interface TileTone {
   card: string;
   /** Icon chip: the glass bead's tint, glyph colour, rim and cast shadow. */
   iconChip: string;
-  /** Border picked up on hover, and the title/arrow colour that goes with it. */
-  hoverBorder: string;
+  /** Title/arrow colour picked up on hover. */
   hoverText: string;
 }
 
@@ -77,21 +76,18 @@ const TILE_TONES: TileTone[] = [
     card: 'bg-brand-blue/[0.04] dark:bg-brand-blue/[0.10]',
     iconChip:
       'bg-gradient-to-br from-brand-blue/35 via-brand-blue/15 to-brand-blue/[0.04] text-brand-blue ring-brand-blue/25 shadow-sm shadow-brand-blue/25',
-    hoverBorder: 'hover:border-brand-blue/60',
     hoverText: 'group-hover:text-brand-blue',
   },
   {
     card: 'bg-brand-cyan/[0.05] dark:bg-brand-cyan/[0.10]',
     iconChip:
       'bg-gradient-to-br from-brand-cyan/35 via-brand-cyan/15 to-brand-cyan/[0.04] text-brand-cyan ring-brand-cyan/25 shadow-sm shadow-brand-cyan/25',
-    hoverBorder: 'hover:border-brand-cyan/60',
     hoverText: 'group-hover:text-brand-cyan',
   },
   {
     card: 'bg-brand-orange/[0.06] dark:bg-brand-orange/[0.11]',
     iconChip:
       'bg-gradient-to-br from-brand-orange/35 via-brand-orange/15 to-brand-orange/[0.04] text-brand-orange ring-brand-orange/25 shadow-sm shadow-brand-orange/25',
-    hoverBorder: 'hover:border-brand-orange/60',
     hoverText: 'group-hover:text-brand-orange',
   },
 ];
@@ -214,7 +210,7 @@ function TileCard({ item, tone }: { item: NavItem; tone: TileTone }) {
   return (
     <Link
       href={href}
-      className={`group relative flex h-full items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 p-3 transition-[border-color,box-shadow,color,background-color] hover:shadow-[0_10px_28px_-14px_rgba(15,23,42,0.28)] dark:hover:shadow-[0_10px_28px_-18px_rgba(0,0,0,0.45)] sm:gap-3 sm:p-4 ${tone.card} ${tone.hoverBorder}`}
+      className={`group relative flex h-full items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 p-3 !transition-[translate,scale,box-shadow,color,background-color] !duration-300 !ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-0.5 hover:scale-[1.015] hover:shadow-[0_14px_30px_-14px_var(--tw-shadow-color)] hover:shadow-slate-900/25 dark:hover:shadow-black/60 motion-reduce:!transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100 sm:gap-3 sm:p-4 ${tone.card}`}
     >
       {inner}
     </Link>
