@@ -6256,7 +6256,8 @@ export default function AITalentMatchPage({
               };
               /* ⋮ (Preview / Score or View Scorecard / Invite) and ▾ (the score,
                  inline) — the row's Actions cell and the card's footer. */
-              const renderCandActions = (c: (typeof pagedCandidates)[number]) => {
+              // `inCard`: the phone record card — no invisible ▾ spacer, so rating · status · ⋮ fill the row.
+              const renderCandActions = (c: (typeof pagedCandidates)[number], inCard = false) => {
                 const { inviteRow, scoreId, scored, summaryOpen, jobScoreNav } = candRowInfo(c);
                 // An existing team member's resume: every action is disabled
                 // except View Scorecard, same as Resume Database.
@@ -6327,7 +6328,7 @@ export default function AITalentMatchPage({
                   >
                     <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
                   </IconButton>
-                ) : (
+                ) : inCard ? null : (
                   <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
                     <ChevronDown className="w-4 h-4" />
                   </span>
@@ -6353,9 +6354,8 @@ export default function AITalentMatchPage({
                     <>
                       {(() => {
                         /* Candidate cards — one per candidate (the table row's
-                           content). Shown in Grid mode, and ALWAYS below xl: the
-                           list table needs horizontal scrolling that cramps on
-                           phones/tablets, so the table only renders at xl+. */
+                           content). Shown in Grid mode; in List mode phones get
+                           the record cards and tablets / laptops (md+) the table. */
                         const candCards = (
                         <div className="space-y-2">
                           <button
@@ -6531,7 +6531,7 @@ export default function AITalentMatchPage({
                                       )}
                                     </>
                                   }
-                                  actions={renderCandActions(c)}
+                                  actions={renderCandActions(c, true)}
                                 >
                                   {summaryOpen && (
                                     <div className="mt-3 pt-3 border-t border-gray-100 dark:border-slate-700/60 cursor-default" onClick={(e) => e.stopPropagation()}>
@@ -6667,8 +6667,9 @@ export default function AITalentMatchPage({
                         );
                         return (
                           <>
-                            <div className="xl:hidden">{jobListDisplayMode === 'grid' ? candCards : candRecordCards}</div>
-                            <div className="hidden xl:block">{jobListDisplayMode === 'grid' ? candCards : candTable}</div>
+                            {/* Phones: record cards. Tablets / laptops / desktops: the desktop table. */}
+                            <div className="md:hidden">{jobListDisplayMode === 'grid' ? candCards : candRecordCards}</div>
+                            <div className="hidden md:block">{jobListDisplayMode === 'grid' ? candCards : candTable}</div>
                           </>
                         );
                       })()}
@@ -6828,6 +6829,10 @@ export default function AITalentMatchPage({
                         </span>
                       )}
                       {jobStatusPill}
+                      {/* ⋮ (View Details · Match History) — the card's top-right corner. */}
+                      <span className="tf-record-actions tf-jdv-actions !ml-auto" onClick={(e) => e.stopPropagation()}>
+                        {renderJobActionsMenu('h-7 w-7')}
+                      </span>
                     </>
                   }
                   fields={[
@@ -6866,17 +6871,17 @@ export default function AITalentMatchPage({
                       </>
                     )
                   }
-                  actions={
+                  /* View Candidates — full width under the rating tiles; the
+                     candidates open below it, as Resume Scoring's View by Job card. */
+                  expanded={(hasMatches || inlineCandidatesPanel || versionsPanel) ? (
                     <>
-                      {/* View Details and Match History — the row's ⋮ menu, as on desktop. */}
-                      {renderJobActionsMenu('h-7 w-7')}
                       {hasMatches && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
                           aria-expanded={isJobExpanded}
                           title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
-                          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                          className={`flex w-full h-8 items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
                             isJobExpanded
                               ? 'bg-gray-200 text-gray-900 border-gray-300 dark:bg-slate-700 dark:text-slate-50 dark:border-slate-600'
                               : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100 hover:text-gray-900 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
@@ -6895,17 +6900,15 @@ export default function AITalentMatchPage({
                             toggleAIMatchVersionHistory(historyKey, item.jobId, item.id);
                           }}
                           aria-expanded={expandedHistoryJobId === item.id}
-                          className="tf-btn tf-btn-primary h-7 px-2 text-xs bg-brand-blue hover:bg-brand-blue-2 shadow-none"
+                          className="tf-btn tf-btn-primary mt-2 w-full h-8 px-2 text-xs bg-brand-blue hover:bg-brand-blue-2 shadow-none"
                         >
                           {expandedHistoryJobId === item.id ? 'Hide Versions' : 'View Versions'}
                         </button>
                       )}
+                      {inlineCandidatesPanel}
+                      {versionsPanel}
                     </>
-                  }
-                  /* Candidates open at the bottom, under the rating tiles and the
-                     buttons — as Resume Scoring's View by Job card — instead of
-                     between the details and the tiles. */
-                  expanded={inlineCandidatesPanel || versionsPanel ? <>{inlineCandidatesPanel}{versionsPanel}</> : undefined}
+                  ) : undefined}
                 />
               );
               return { key: item.id, mobileCard, card: (
