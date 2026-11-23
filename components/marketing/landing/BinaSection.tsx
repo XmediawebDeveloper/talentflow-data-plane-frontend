@@ -159,13 +159,15 @@ function ReportCard() {
 export function BinaSection() {
   const signedIn = useSignedIn();
   return (
-    <section id="ai-interviews" aria-labelledby="bina-heading" className={SECTION}>
+    /* Figma: a full-bleed navy-to-indigo band (no inset card). */
+    <section
+      id="ai-interviews"
+      aria-labelledby="bina-heading"
+      className={`${SECTION} relative overflow-hidden bg-[linear-gradient(120deg,var(--mkt-navy)_0%,color-mix(in_srgb,var(--mkt-navy)_62%,var(--color-indigo-900))_55%,color-mix(in_srgb,var(--mkt-navy)_45%,var(--color-indigo-950))_100%)] text-white`}
+    >
       <div className={SHELL}>
         <RevealGroup y={40}>
-          <div
-            data-reveal
-            className="relative overflow-hidden rounded-[20px] bg-mkt-navy p-5 text-white dark:border dark:border-white/10 dark:bg-mkt-navy-surface sm:p-10 lg:p-14"
-          >
+          <div data-reveal className="relative">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p25),transparent)] sm:h-[34rem] sm:w-[34rem]"
