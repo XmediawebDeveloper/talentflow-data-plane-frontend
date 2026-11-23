@@ -3,7 +3,7 @@
  * Handles chat API calls and WebSocket connections
  */
 
-import api, { getTokens } from './api';
+import api, { getTokens, handleUnauthorized } from './api';
 
 export type ChatConnectionStatus = 'connecting' | 'open' | 'closed';
 
@@ -491,6 +491,11 @@ class ChatService {
       // 4001 (unauthorized) / 4003 (no access, e.g. removed from the team):
       // retrying can't succeed, so stop instead of looping every 30s.
       if (event.code === 4001 || event.code === 4003) {
+        return;
+      }
+      // 4401: the login session ended (idle timeout, logout, revoked device).
+      if (event.code === 4401) {
+        handleUnauthorized();
         return;
       }
       if (event.code !== 1000 && this.currentChannelId === channelId) {

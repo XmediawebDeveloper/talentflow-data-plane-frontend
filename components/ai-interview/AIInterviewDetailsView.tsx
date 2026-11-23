@@ -1701,7 +1701,8 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-2 flex-shrink-0 self-start flex-wrap">
+            {/* Phones/tablets: the actions sit at the card's bottom-right. */}
+            <div className="flex items-center gap-2 flex-shrink-0 self-start max-lg:self-end max-lg:justify-end flex-wrap">
               {/* Share — a dialog now, not a tab; same slot & styling the
                   Assessment Details header's Share button uses. */}
               {config.status === 'published' && (
@@ -1730,11 +1731,12 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                     });
                   }}
                   aria-disabled={inviteLocked || !canShareAIInterviews}
-                  className={`${(inviteLocked || !canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-                  title={inviteLocked ? inviteLockMessage : !canShareAIInterviews ? 'You do not have permission to invite candidates to an AI interview' : ''}
-                  icon={<Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+                  className={`${(inviteLocked || !canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50 max-lg:w-8 max-lg:px-0 max-lg:gap-0`}
+                  title={inviteLocked ? inviteLockMessage : !canShareAIInterviews ? 'You do not have permission to invite candidates to an AI interview' : 'Invite'}
+                  icon={<Mail className="w-4 h-4" />}
                 >
-                  Invite
+                  {/* Icon-only below lg; the label stays for screen readers. */}
+                  <span className="max-lg:sr-only">Invite</span>
                 </Button>
               )}
               {/* Edit + Duplicate - the Assessment Details pair. Edit is open only
@@ -1819,9 +1821,10 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                   size="sm"
                   disabled
                   title="Archived interviews cannot be shared"
-                  icon={<Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+                  icon={<Mail className="w-4 h-4" />}
+                  className="max-lg:w-8 max-lg:px-0 max-lg:gap-0"
                 >
-                  Invite
+                  <span className="max-lg:sr-only">Invite</span>
                 </Button>
                 <Button
                   variant="secondary"

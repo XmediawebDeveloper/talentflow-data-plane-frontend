@@ -98,7 +98,7 @@ import { formatCandidateFirstName } from '@/lib/utils/candidateNameDisplay';
 import { toOneDecimalScore } from '@/lib/utils/score';
 import NameAvatar from '@/components/ui/name-avatar';
 import { AssessmentIllustration, InterviewIllustration, ScoredResumesIllustration, TalentMatchIllustration } from '@/components/jobs/JobResultsIllustrations';
-import DeletedResumeRows from '@/components/resumes/DeletedResumeRows';
+import { RESUME_DELETED_ROW_MESSAGE, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_BADGE_CLASS } from '@/lib/permissions/resumeDelete';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
@@ -4679,18 +4679,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       )}
 
       {/* AI Talent Match Tab Content */}
-      {/* Results whose resume the account owner deleted (2026-11-19): name +
-          email only, listed apart until the job is run again. */}
-      {activeTab === 'ai-talent-match' && (
-        <DeletedResumeRows
-          rows={aiMatchCandidates.filter((c) => c.resumeDeleted).map((c) => ({ id: c.id, name: c.name, email: c.email }))}
-          className="mb-3"
-        />
-      )}
       {activeTab === 'ai-talent-match' && (
         <AIMatchTabContent
           toolbarPortal={tabToolbarSlot}
           candidates={aiMatchCandidates.filter((c) => !c.resumeDeleted)}
+          deletedCandidates={aiMatchCandidates.filter((c) => c.resumeDeleted)}
           scoredResumes={scoredResumes}
           scoredResumesLoaded={scoredResumesLoaded && !loadingScoredResumes}
           jobTitle={job.title}
@@ -5330,6 +5323,7 @@ function ScoreSelectedInfo({ message }: { message: string }) {
 function AIMatchTabContent({
   toolbarPortal,
   candidates,
+  deletedCandidates = [],
   scoredResumes,
   scoredResumesLoaded,
   jobTitle,
@@ -5351,6 +5345,10 @@ function AIMatchTabContent({
      table. Keeps all toolbar state local to this component. */
   toolbarPortal?: HTMLElement | null;
   candidates: MatchedCandidate[];
+  /* Results whose resume the account owner deleted (2026-11-19): name + email
+     only. Shown as greyed rows after every real row (the last page), like
+     Resume Scoring's, until the job is run again. Never selectable. */
+  deletedCandidates?: MatchedCandidate[];
   scoredResumes: any[];
   /* False until this job's scored-resumes fetch has settled — until then an
      empty `scoredResumes` can't be read as "nobody is scored". */
@@ -5537,6 +5535,21 @@ function AIMatchTabContent({
     (safeCurrentPage - 1) * itemsPerPage,
     safeCurrentPage * itemsPerPage
   );
+  const deletedQuery = searchQuery.toLowerCase();
+  const pageDeleted = safeCurrentPage === totalPages
+    ? deletedCandidates.filter((c) => !deletedQuery
+      || (c.name || '').toLowerCase().includes(deletedQuery)
+      || (c.email || '').toLowerCase().includes(deletedQuery))
+    : [];
+  const hasRows = filteredCandidates.length > 0 || pageDeleted.length > 0;
+  const deletedNote = (
+    <>
+      <span className={RESUME_DELETED_BADGE_CLASS}>{RESUME_DELETED_BADGE_LABEL}</span>
+      <span className="mt-1 block max-w-[320px] whitespace-normal text-2xs text-gray-500 dark:text-slate-400">
+        {RESUME_DELETED_ROW_MESSAGE} Removed from this list when you run AI Talent Match again.
+      </span>
+    </>
+  );
 
   const toggleSelect = (resumeId: string) => {
     setSelectedIds((prev) => {
@@ -5693,7 +5706,7 @@ function AIMatchTabContent({
     );
   }
 
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && deletedCandidates.length === 0) {
     return (
       <TabEmptyState
         bordered
@@ -6054,7 +6067,7 @@ function AIMatchTabContent({
       <div className="tf-card overflow-hidden">
         {effectiveDisplayMode === 'grid' ? (
           <div className="max-h-[calc(100dvh-20rem)] overflow-auto p-4">
-            {filteredCandidates.length === 0 ? (
+            {!hasRows ? (
               <NoMatchingCandidates query={searchQuery} />
             ) : (
               <div className="tf-grid-4">
@@ -6163,6 +6176,13 @@ function AIMatchTabContent({
                     </div>
                   );
                 })}
+                {pageDeleted.map((c) => (
+                  <div key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/40 p-4 flex flex-col gap-2">
+                    <p className="font-medium text-gray-700 dark:text-slate-200 truncate" title={c.name}>{formatCandidateFirstName(c.name)}</p>
+                    {c.email && <p className="tf-meta truncate" title={c.email}>{c.email}</p>}
+                    <div>{deletedNote}</div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -6182,8 +6202,8 @@ function AIMatchTabContent({
               email, pills, icon checkboxes and ⋮ row-action button. Same data,
               same handlers: the row opens the candidate, ⋮ offers that and the
               Attachments the old column held. */}
-          <table className={`w-full table-auto ${filteredCandidates.length === 0 ? '' : 'min-w-[1000px]'}`}>
-            {filteredCandidates.length > 0 && (
+          <table className={`w-full table-auto ${!hasRows ? '' : 'min-w-[1000px]'}`}>
+            {hasRows && (
             <thead className="sticky top-0 z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900 [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-slate-700">
               <tr>
                 {/* Leading select column — an EMPTY header cell: no Select-All
@@ -6200,7 +6220,7 @@ function AIMatchTabContent({
             </thead>
             )}
             <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
-              {filteredCandidates.length === 0 ? (
+              {!hasRows ? (
                 <tr>
                   <td colSpan={8} className="p-0">
                     <div className={TABLE_EMPTY_PANEL_CLASS}>
@@ -6468,12 +6488,42 @@ function AIMatchTabContent({
                   );
                 })
               )}
+              {/* Deleted resumes: name + email, the badge and why. No rating,
+                  selection, opening or actions (the match was erased). */}
+              {pageDeleted.map((c) => (
+                <tr key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="bg-gray-50/40 dark:bg-slate-800/20">
+                  <td className="tf-td tf-sticky-col-left" />
+                  <td className="tf-td text-center tf-body text-gray-500">—</td>
+                  <td className="tf-td">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-700 dark:text-slate-200 truncate max-w-[16rem]" title={c.name}>
+                        {formatCandidateFirstName(c.name)}
+                      </p>
+                      {c.email && <p className="tf-meta truncate max-w-[16rem]" title={c.email}>{c.email}</p>}
+                    </div>
+                  </td>
+                  <td className="tf-td" colSpan={2}>{deletedNote}</td>
+                  <td className="tf-td text-center whitespace-nowrap">
+                    <span className="tf-badge border bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700">
+                      v{c.resumeVersion ?? 1}
+                    </span>
+                  </td>
+                  <td className="tf-td tf-body text-gray-500 whitespace-nowrap">—</td>
+                  <td className="tf-td text-right tf-sticky-col">
+                    <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
+                      <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                        <MoreVertical className="w-4 h-4" />
+                      </IconButton>
+                    </span>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         {/* Mobile: candidates render as cards instead of a 1450px-wide horizontal-scroll table (§10). */}
         <div className="lg:hidden space-y-3">
-          {filteredCandidates.length === 0 ? (
+          {!hasRows ? (
             <div className="tf-panel">
               <NoMatchingCandidates query={searchQuery} />
             </div>
@@ -6563,6 +6613,13 @@ function AIMatchTabContent({
               );
             })
           )}
+          {pageDeleted.map((c) => (
+            <div key={`deleted-${c.id}`} className="tf-panel" title={RESUME_DELETED_ROW_MESSAGE}>
+              <p className="tf-row-title truncate" title={c.name}>{formatCandidateFirstName(c.name)}</p>
+              {c.email && <p className="tf-meta break-all">{c.email}</p>}
+              <div className="mt-2">{deletedNote}</div>
+            </div>
+          ))}
         </div>
         </>
         )}

@@ -25,6 +25,7 @@ import {
   ErrorOriginBadge,
   UnitTypeIcon,
   reasonLabel,
+  shortRef,
   unitLabel,
   type DisputeRecord,
 } from '@/components/subscription/unit-disputes/disputeRecord';
@@ -72,6 +73,7 @@ const TYPE_OPTIONS = [
   { value: 'AIU', label: 'AI Interview' },
   { value: 'AS', label: 'Assessment' },
   { value: 'RS', label: 'Resume Scoring' },
+  { value: 'RU', label: 'Resume Storage' },
 ];
 
 const ORIGIN_EXPORT_LABEL: Record<string, string> = {
@@ -89,7 +91,6 @@ const EXPORT_HEADERS = [
 const DISPUTES_PAGE_SIZE = 100;
 
 /** Short, shareable reference for support — not the raw ID. */
-const shortRef = (id: string) => (id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
 
 const statusLabel = (status: string) =>
   status === 'PENDING_REVIEW' ? 'Under review' : status === 'APPROVED' ? 'Approved' : status === 'REJECTED' ? 'Not approved' : status;
@@ -480,7 +481,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
         </div>
         <p className="mt-1 max-w-3xl tf-body-muted">
-          Ask for units back when an interview, assessment or scoring failed because of a platform problem. Each request is reviewed within 2&ndash;3 business days.
+          Ask for units back when an interview, assessment, scoring or resume upload failed because of a platform problem. Each request is reviewed within 2&ndash;3 business days.
         </p>
         </div>
 
@@ -577,7 +578,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             <p className="mx-auto mt-1 max-w-md tf-body-muted">
               {hasActiveFilters
                 ? 'Nothing matches these filters. Try changing them.'
-                : "You haven't asked for any units back. If an interview, assessment or scoring failed because of a platform problem, you can file a dispute."}
+                : "You haven't asked for any units back. If an interview, assessment, scoring or resume upload failed because of a platform problem, you can file a dispute."}
             </p>
             {hasActiveFilters ? (
               <button onClick={clearFilters}
@@ -749,8 +750,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         <FileDisputeModal
           open={showFileModal}
           onClose={() => setShowFileModal(false)}
-          onSubmitted={() => { setShowFileModal(false); fetchDisputes(); }}
+          // Refresh the list now; the modal stays open on its "sent" screen until Done.
+          onSubmitted={() => { fetchDisputes(); }}
           disputeStateByRecord={disputeStateByRecord}
+          disputesHref={null}
         />
       </>
   );

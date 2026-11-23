@@ -951,21 +951,18 @@ export default function AuditTrailPage() {
 
   // Get impact text (unit consumption impact)
   const getImpactText = (log: AuditLog): { text: string; negative: boolean; positive?: boolean } => {
-    // Units added by a Super Admin keep units_consumed = 0 (they are not usage);
-    // the amount added is in details.units_added.
-    const isAdminGrant = log.action === 'units_added_by_admin';
-    const units = isAdminGrant
-      ? Number(log.details?.units_added) || 0
+    // Admin grants and add-on/seat purchases ADD units: they keep
+    // units_consumed = 0 (not usage) and the amount added is in
+    // details.units_added (older purchase rows: details.credits_added, or
+    // units_consumed from before the backend moved it).
+    const isCredit = ['units_added_by_admin', 'addon_purchase', 'seats_purchase'].includes(log.action);
+    const units = isCredit
+      ? Number(log.details?.units_added ?? log.details?.credits_added ?? log.units_consumed) || 0
       : log.details?.units_consumed_actual ?? log.units_consumed;
-    // Addon/seat purchases and admin grants add credits — show as positive (green)
-    const isPurchase = isAdminGrant || ['addon_purchase', 'seats_purchase'].includes(log.action);
     if (units && units > 0 && log.unit_type) {
-      if (isAdminGrant) {
-        // e.g. "+2 Resume Upload" instead of "+2 RU"
+      if (isCredit) {
+        // Green, e.g. "+500 Resume Upload" instead of "+500 RU"
         return { text: `+${units} ${UNIT_TYPE_LABELS[log.unit_type] || log.unit_type}`, negative: false, positive: true };
-      }
-      if (isPurchase) {
-        return { text: `+${units} ${log.unit_type}`, negative: false, positive: true };
       }
       return { text: `-${units} ${log.unit_type}`, negative: true };
     }

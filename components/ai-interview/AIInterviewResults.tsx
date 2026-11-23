@@ -41,7 +41,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Eye, Loader2,
   Users, CheckCircle, Clock, Mail, XCircle, AlertTriangle,
   Ban, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, Download,
-  Play, MoreVertical, X,
+  Play, MoreVertical, X, Shield,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -70,6 +70,10 @@ import ResendLinkModal from '@/components/recruitment/ResendLinkModal';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+
+/** Sessions that started, so a unit was charged — the ones a dispute is for. */
+const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
 
 interface AIInterviewResultsProps {
   configId: string;
@@ -322,6 +326,10 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   // Export is RBAC-gated (`ai_interview:export`, also enforced by the audit
   // endpoint) — greyed with the reason when missing, never hidden.
   const { isTenantAdmin, hasPermissionCode } = useAuth();
+  /* ⋮ › Request unit refund — opens the Unit Dispute form on this
+     candidate's AI interview charge (a started session used a unit). */
+  const canFileDispute = useCanFileDispute();
+  const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExport = isTenantAdmin || hasPermissionCode('ai_interview:export');
   const EXPORT_DENIED = 'You do not have permission to export AI interviews';
   const [sessions, setSessions] = useState<AIInterviewResponse[]>([]);
@@ -1089,6 +1097,24 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
+        {canFileDispute && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+          <>
+            <DropdownMenuSeparator className="my-1 bg-gray-100" />
+            <DropdownMenuItem
+              className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
+              title="Ask for the unit back if the interview failed because of a platform problem"
+              onClick={() => setDisputeTarget({
+                unitType: 'AIU',
+                candidateEmail: session.candidate_email,
+                title: (session as { jd_title?: string }).jd_title || jdTitle || undefined,
+                label: session.candidate_name || session.candidate_email,
+              })}
+            >
+              <Shield className="w-4 h-4 text-gray-500" />
+              <span>Request unit refund</span>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1335,11 +1361,12 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             <Button
               variant="primary"
               size="sm"
-              onClick={() => { if (canExport) setShowExportModal(true); }}
-              aria-disabled={!canExport || undefined}
-              title={canExport ? undefined : EXPORT_DENIED}
+              onClick={() => { if (canExport && totalSessions > 0) setShowExportModal(true); }}
+              disabled={totalSessions === 0}
+              aria-disabled={!canExport || totalSessions === 0 || undefined}
+              title={canExport ? (totalSessions === 0 ? 'No results to export' : undefined) : EXPORT_DENIED}
               icon={<FileDown className="w-4 h-4" />}
-              className={`whitespace-nowrap !h-[38px] !text-sm ${canExport ? '' : 'opacity-50 cursor-not-allowed'}`}
+              className={`whitespace-nowrap !h-[38px] !text-sm ${canExport && totalSessions > 0 ? '' : 'opacity-50 cursor-not-allowed'}`}
             >
               Export{selected.size > 0 ? ` (${selected.size})` : ''}
             </Button>
@@ -2402,6 +2429,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         />
       )}
       {resumePreview.modal}
+      <FileDisputeModal
+        open={!!disputeTarget}
+        target={disputeTarget}
+        onClose={() => setDisputeTarget(null)}
+      />
     </>
   );
 
