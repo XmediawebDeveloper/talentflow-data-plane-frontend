@@ -8,7 +8,7 @@
  * session and the activity (audit) log, so it is shown read-only — the tenant
  * can explain in the description, but can't change the recorded facts.
  */
-import { ClipboardCheck, FileSearch, HelpCircle, Lock, ShieldAlert, ShieldCheck, Video, type LucideIcon } from 'lucide-react';
+import { ClipboardCheck, FileSearch, HelpCircle, Lock, ShieldAlert, ShieldCheck, Upload, Video, type LucideIcon } from 'lucide-react';
 import { formatIST } from '@/lib/utils/dateUtils';
 
 export type ErrorOrigin = 'SYSTEM' | 'TENANT' | 'NONE' | 'UNKNOWN';
@@ -51,12 +51,14 @@ export const UNIT_LABELS: Record<string, string> = {
 
 export const unitLabel = (unitType: string) => UNIT_LABELS[unitType] || unitType;
 
-const UNIT_ICONS: Record<string, LucideIcon> = { AIU: Video, AS: ClipboardCheck, RS: FileSearch };
+const UNIT_ICONS: Record<string, LucideIcon> = { AIU: Video, AS: ClipboardCheck, RS: FileSearch, RU: Upload };
 
 const UNIT_TONES: Record<string, string> = {
   AIU: 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/20',
   AS: 'bg-brand-teal/10 text-brand-teal ring-brand-teal/20',
   RS: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20',
+  // Violet: the orange the usage screens give RU is AI Interview's here.
+  RU: 'bg-violet-500/10 text-violet-600 ring-violet-500/20',
 };
 
 /** Reasons the review team accepts — the API values stay the same, only the words change. */
@@ -68,6 +70,35 @@ export const REASON_OPTIONS = [
 ];
 
 export const reasonLabel = (reason: string) => REASON_OPTIONS.find(r => r.value === reason)?.label || reason;
+
+/* The reasons that fit each kind of charge, in its own words. Same API values —
+   only which ones show and how they read. "Interrupted" and audio / video
+   problems mean nothing for a scoring or an upload. */
+const REASON_HINTS_BY_TYPE: Record<string, Partial<Record<string, string>>> = {
+  RS: {
+    SYSTEM_ERROR: 'Scoring crashed or never finished',
+    TECHNICAL_FAILURE: 'The score is missing or clearly wrong',
+    BILLING_ERROR: 'The same resume was scored twice for one job',
+  },
+  RU: {
+    SYSTEM_ERROR: 'The upload failed or froze, but a unit was used',
+    BILLING_ERROR: 'The same resume was charged twice',
+  },
+};
+
+/** The reason options for a charge's unit type (all four for interviews and assessments). */
+export function reasonOptionsFor(unitType: string): typeof REASON_OPTIONS {
+  const hints = REASON_HINTS_BY_TYPE[unitType];
+  if (!hints) return REASON_OPTIONS;
+  return REASON_OPTIONS.filter(o => hints[o.value]).map(o => ({ ...o, hint: hints[o.value]! }));
+}
+
+/** A record's suggested reason, when it is one of the options its type shows. */
+export const defaultReasonFor = (record: Pick<DisputeRecord, 'unit_type' | 'suggested_reason'>) =>
+  reasonOptionsFor(record.unit_type).some(o => o.value === record.suggested_reason) ? record.suggested_reason || '' : '';
+
+/** A dispute's short reference ("3F9A1C0B") — the id people quote to support. */
+export const shortRef = (id: string) => (id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
 
 export function UnitTypeIcon({ unitType, className = 'h-9 w-9' }: { unitType: string; className?: string }) {
   const Icon = UNIT_ICONS[unitType] || HelpCircle;
@@ -158,7 +189,7 @@ export function DisputeRecordSummary({ record, title = 'What happened' }: { reco
               {record.candidate_email && <span className="block tf-meta">{record.candidate_email}</span>}
             </Row>
           )}
-          {record.title && <Row label={record.unit_type === 'AS' ? 'Assessment' : 'Job'}>{record.title}</Row>}
+          {record.title && <Row label={record.unit_type === 'AS' ? 'Assessment' : record.unit_type === 'RU' ? 'Resume' : 'Job'}>{record.title}</Row>}
           {(record.started_at || record.ended_at) && (
             <Row label="Session">{when(record.started_at)} → {when(record.ended_at)}</Row>
           )}

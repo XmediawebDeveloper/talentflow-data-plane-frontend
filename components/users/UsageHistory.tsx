@@ -69,6 +69,10 @@ import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY 
 import { useTableSort, sortRows, ariaSort, SortableHeader, ClearSortChip } from '@/components/ui/sortable-header';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+
+/** Charges a Unit Dispute can be filed for (Unit Disputes' own types). */
+const DISPUTABLE_UNITS = new Set<string>(['AIU', 'AS', 'RS', 'RU']);
 
 type BadgeVariant = React.ComponentProps<typeof Badge>['variant'];
 
@@ -181,10 +185,11 @@ const CONSUMPTION_COLUMNS: Array<{
   icon: LucideIcon;
   iconClass: string;
 }> = [
+  // Display order on every tab: Resume Units, Resume Scoring, AI Assessment, AI Interview.
+  { key: 'RU', label: 'Resume Units', icon: Upload, iconClass: 'text-brand-orange' },
   { key: 'RS', label: 'Resume Scoring', icon: ClipboardList, iconClass: 'text-brand-blue' },
   { key: 'AS', label: 'AI Assessment', icon: ClipboardCheck, iconClass: 'text-brand-cyan' },
   { key: 'AIU', label: 'AI Interview', icon: Video, iconClass: 'text-success' },
-  { key: 'RU', label: 'Resume Units', icon: Upload, iconClass: 'text-brand-orange' },
 ];
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -204,7 +209,7 @@ type ExistingUser = ExistingUsageUser;
 type UnitKey = 'RS' | 'AS' | 'AIU' | 'RU';
 /** Lower bound sent for "All Time" to endpoints that otherwise default to a recent window. */
 const ALL_TIME_START = '2000-01-01';
-const UNIT_KEYS: UnitKey[] = ['RS', 'AS', 'AIU', 'RU'];
+const UNIT_KEYS: UnitKey[] = ['RU', 'RS', 'AS', 'AIU'];
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -431,6 +436,53 @@ function AnalyticsCards({
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {/* One card per row on phones, as the Job Openings stat cards; 2 / 3 / 5 as it widens.
           (A sideways-swiping strip hid the later cards.) */}
+      {/* RU — Resume Storage card, first: the tables' order (Resume Units, Scoring, Assessment, Interview) */}
+      {(() => {
+        const ru = subscriptionUnits?.RU;
+        const pct = ru ? (ru.is_unlimited ? 0 : Math.min(100, Math.round(ru.percentage_used))) : 0;
+        const barColor = getBarColor(pct);
+        return (
+          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all">
+            <div className="flex items-start justify-between mb-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-white shadow-sm shadow-brand-orange/25 ring-1 ring-white/10">
+                <Upload className="w-4 h-4" />
+              </div>
+              <span className="tf-badge text-2xs ring-1 ring-brand-orange/30 bg-brand-orange/10 text-brand-orange-deep">RU</span>
+            </div>
+            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
+            <div className="grid grid-cols-3 gap-1.5 mb-2.5">
+              <div className="min-w-0">
+                <p className="truncate tf-micro-hint">Limit</p>
+                <p className="tf-section-title max-sm:text-sm tabular-nums truncate">
+                  {ru ? (ru.is_unlimited ? '∞' : ru.limit.toLocaleString()) : '—'}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="truncate tf-micro-hint">Used</p>
+                <p className="tf-section-title max-sm:text-sm tabular-nums truncate">{ru?.used?.toLocaleString() ?? '—'}</p>
+              </div>
+              <div className="min-w-0">
+                <p className="truncate tf-micro-hint">Available</p>
+                <p className={`text-base max-sm:text-sm font-semibold tabular-nums truncate ${pct >= 90 ? 'text-destructive' : pct >= 70 ? 'text-brand-orange-deep' : 'text-success'}`}>
+                  {ru ? (ru.is_unlimited ? '∞' : ru.available.toLocaleString()) : '—'}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between tf-hint">
+                <span>Usage</span>
+                <span className={pct >= 90 ? 'text-destructive font-medium' : ''}>
+                  {ru?.is_unlimited ? 'Unlimited' : `${pct}%`}
+                </span>
+              </div>
+              <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                <div className={`h-1.5 rounded-full transition-all ${barColor}`} style={{ width: ru?.is_unlimited ? '0%' : `${pct}%` }} />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* RS, AS, AIU — use subscriptionUnits (dashboard) as primary, unit pool as fallback */}
       {unitTypes.map((type) => {
         const sub = subscriptionUnits?.[type as keyof typeof subscriptionUnits] as import('@/lib/services/dashboardService').UnitAvailability | undefined;
@@ -483,53 +535,6 @@ function AnalyticsCards({
           </div>
         );
       })}
-
-      {/* RU — Resume Storage card */}
-      {(() => {
-        const ru = subscriptionUnits?.RU;
-        const pct = ru ? (ru.is_unlimited ? 0 : Math.min(100, Math.round(ru.percentage_used))) : 0;
-        const barColor = getBarColor(pct);
-        return (
-          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all">
-            <div className="flex items-start justify-between mb-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-white shadow-sm shadow-brand-orange/25 ring-1 ring-white/10">
-                <FileText className="w-4 h-4" />
-              </div>
-              <span className="tf-badge text-2xs ring-1 ring-brand-orange/30 bg-brand-orange/10 text-brand-orange-deep">RU</span>
-            </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
-            <div className="grid grid-cols-3 gap-1.5 mb-2.5">
-              <div className="min-w-0">
-                <p className="truncate tf-micro-hint">Limit</p>
-                <p className="tf-section-title max-sm:text-sm tabular-nums truncate">
-                  {ru ? (ru.is_unlimited ? '∞' : ru.limit.toLocaleString()) : '—'}
-                </p>
-              </div>
-              <div className="min-w-0">
-                <p className="truncate tf-micro-hint">Used</p>
-                <p className="tf-section-title max-sm:text-sm tabular-nums truncate">{ru?.used?.toLocaleString() ?? '—'}</p>
-              </div>
-              <div className="min-w-0">
-                <p className="truncate tf-micro-hint">Available</p>
-                <p className={`text-base max-sm:text-sm font-semibold tabular-nums truncate ${pct >= 90 ? 'text-destructive' : pct >= 70 ? 'text-brand-orange-deep' : 'text-success'}`}>
-                  {ru ? (ru.is_unlimited ? '∞' : ru.available.toLocaleString()) : '—'}
-                </p>
-              </div>
-            </div>
-            <div className="space-y-1">
-              <div className="flex justify-between tf-hint">
-                <span>Usage</span>
-                <span className={pct >= 90 ? 'text-destructive font-medium' : ''}>
-                  {ru?.is_unlimited ? 'Unlimited' : `${pct}%`}
-                </span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                <div className={`h-1.5 rounded-full transition-all ${barColor}`} style={{ width: ru?.is_unlimited ? '0%' : `${pct}%` }} />
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Max Users card */}
       {(() => {
@@ -597,10 +602,40 @@ function FeatureWiseTab({
   isLoading: boolean;
 }) {
   const totalPages = Math.ceil(total / PAGE_SIZE);
+  // "Dispute" on a charge opens the Unit Dispute form straight on that charge.
+  const canFileDispute = useCanFileDispute();
+  const [disputeFor, setDisputeFor] = useState<ConsumptionLogEntry | null>(null);
+  const disputeTarget = useMemo<DisputeTarget | null>(() => disputeFor && {
+    unitType: disputeFor.unit_type as DisputeTarget['unitType'],
+    recordId: disputeFor.id,
+    label: disputeFor.entity_name || undefined,
+  }, [disputeFor]);
+  const canDispute = (entry: ConsumptionLogEntry) =>
+    canFileDispute && DISPUTABLE_UNITS.has(entry.unit_type) && entry.units_consumed > 0 && entry.refund_flag !== 'YES';
+  const disputeButton = (entry: ConsumptionLogEntry) => (
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={(e) => { e.stopPropagation(); setDisputeFor(entry); }}
+      aria-label={`Dispute ${entry.units_consumed} unit${entry.units_consumed === 1 ? '' : 's'}${entry.entity_name ? ` for ${entry.entity_name}` : ''}`}
+      title="Ask for these units back if it failed because of a platform problem"
+      className="!h-7 !px-2.5 !text-xs gap-1"
+    >
+      <Shield className="h-3.5 w-3.5" aria-hidden />
+      Dispute
+    </Button>
+  );
+  const disputeModal = (
+    <FileDisputeModal
+      open={!!disputeTarget}
+      target={disputeTarget}
+      onClose={() => setDisputeFor(null)}
+    />
+  );
 
   if (isLoading) {
-    // Feature, User, Entity, Units, Status, Balance After, Date & Time.
-    return <UsageTableSkeleton cols={['w-24', 'w-24', 'w-20', 'w-12', 'w-16', 'w-20', 'w-24']} />;
+    // Feature, User, Entity, Units, Status, Balance After, Date & Time (+ action).
+    return <UsageTableSkeleton cols={['w-24', 'w-24', 'w-20', 'w-12', 'w-16', 'w-20', 'w-24', ...(canFileDispute ? ['w-16'] : [])]} />;
   }
 
   if (!items.length) {
@@ -626,6 +661,7 @@ function FeatureWiseTab({
               <th className="tf-th-cell text-left tf-th">Status</th>
               <th className="tf-th-cell text-right tf-th">Balance After</th>
               <th className="tf-th-cell text-left tf-th">Date & Time</th>
+              {canFileDispute && <th className="tf-th-cell text-right tf-th"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -665,6 +701,9 @@ function FeatureWiseTab({
                   <p className="tf-meta">{formatISTDate(entry.created_at)}</p>
                   <p className="tf-hint">{formatIST(entry.created_at).split(', ')[1] || ''}</p>
                 </td>
+                {canFileDispute && (
+                  <td className="tf-td text-right">{canDispute(entry) && disputeButton(entry)}</td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -674,6 +713,7 @@ function FeatureWiseTab({
         {items.map((entry) => (
           <MobileRecordCard
             key={entry.id}
+            actions={canDispute(entry) ? disputeButton(entry) : undefined}
             badges={
               <>
                 <UnitTypeBadge type={entry.unit_type} />
@@ -698,6 +738,7 @@ function FeatureWiseTab({
       {totalPages > 1 && (
         <Pagination page={page} totalPages={totalPages} total={total} pageSize={PAGE_SIZE} onPageChange={onPageChange} />
       )}
+      {disputeModal}
     </div>
   );
 }
@@ -783,7 +824,7 @@ function UserWiseTab({
   const paginatedUsers = users.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   if (isLoading) {
-    // #, User, RS, AS, AIU, RU, Total, Success / Failed, Last Active.
+    // #, User, RU, RS, AS, AIU, Total, Success / Failed, Last Active.
     return <UsageTableSkeleton cols={['w-6', 'w-24', 'w-14', 'w-14', 'w-14', 'w-14', 'w-14', 'w-20', 'w-20']} />;
   }
 
@@ -977,8 +1018,8 @@ function TeamWiseTab({
   isLoading: boolean;
 }) {
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
-  const sort = useTableSort<'team_name' | UnitKey | 'jds_created' | 'assessments_created'>({
-    descFirst: [...UNIT_KEYS, 'jds_created', 'assessments_created'],
+  const sort = useTableSort<'team_name' | UnitKey>({
+    descFirst: [...UNIT_KEYS],
   });
   const handleSort = (key: Parameters<typeof sort.toggleSort>[0]) => {
     sort.toggleSort(key);
@@ -987,8 +1028,8 @@ function TeamWiseTab({
   const tableSort = { ...sort, toggleSort: handleSort };
 
   if (isLoading) {
-    // #, Team, RS, AS, AIU, RU, JDs Created, Assessments.
-    return <UsageTableSkeleton cols={['w-6', 'w-28', 'w-14', 'w-14', 'w-14', 'w-14', 'w-16', 'w-20']} />;
+    // #, Team, RU, RS, AS, AIU — units only.
+    return <UsageTableSkeleton cols={['w-6', 'w-28', 'w-14', 'w-14', 'w-14', 'w-14']} />;
   }
 
   if (!teamsData?.teams?.length) {
@@ -1009,8 +1050,6 @@ function TeamWiseTab({
     AS: (t) => t.by_type?.AS?.total_consumed ?? 0,
     AIU: (t) => t.by_type?.AIU?.total_consumed ?? 0,
     RU: (t) => t.by_type?.RU?.total_consumed ?? 0,
-    jds_created: (t) => t.jds_created,
-    assessments_created: (t) => t.assessments_created,
   });
   const paginatedTeams = sortedTeams.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const unitsOf = (t: (typeof teamsData.teams)[number]) => ({
@@ -1049,9 +1088,6 @@ function TeamWiseTab({
                     <span className="min-w-0 truncate">{team.team_name || 'Unnamed Team'}</span>
                   </span>
                 }
-                meta={[
-                  { icon: <FileText className="h-3.5 w-3.5" />, label: `${team.jds_created ?? 0} JDs · ${team.assessments_created ?? 0} assessments` },
-                ]}
                 footer={
                   <>
                     <MobileStatChip tone="info">{totalConsumed.toLocaleString()} units</MobileStatChip>
@@ -1094,7 +1130,7 @@ function TeamWiseTab({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', jds_created: 'JDs Created', assessments_created: 'Assessments' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
+          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1124,12 +1160,6 @@ function TeamWiseTab({
                   </th>
                 );
               })}
-              <th aria-sort={ariaSort(tableSort, 'jds_created')} className="tf-th-cell text-right tf-th">
-                <SortableHeader label="JDs Created" column="jds_created" sort={tableSort} align="right" />
-              </th>
-              <th aria-sort={ariaSort(tableSort, 'assessments_created')} className="tf-th-cell text-right tf-th">
-                <SortableHeader label="Assessments" column="assessments_created" sort={tableSort} align="right" />
-              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -1164,16 +1194,14 @@ function TeamWiseTab({
                         </div>
                       </div>
                     </td>
+                    <td className="tf-td text-right text-gray-700 font-medium">{ruConsumed ? ruConsumed.toLocaleString() : '—'}</td>
                     <td className="tf-td text-right text-gray-700 font-medium">{rsConsumed ? rsConsumed.toLocaleString() : '—'}</td>
                     <td className="tf-td text-right text-gray-700 font-medium">{asConsumed ? asConsumed.toLocaleString() : '—'}</td>
                     <td className="tf-td text-right text-gray-700 font-medium">{aiuConsumed ? aiuConsumed.toLocaleString() : '—'}</td>
-                    <td className="tf-td text-right text-gray-700 font-medium">{ruConsumed ? ruConsumed.toLocaleString() : '—'}</td>
-                    <td className="tf-td text-right text-gray-600">{team.jds_created?.toLocaleString() ?? '—'}</td>
-                    <td className="tf-td text-right text-gray-600">{team.assessments_created?.toLocaleString() ?? '—'}</td>
                   </tr>
                   {isExpanded && (
                     <tr className="bg-gradient-to-b from-brand-blue/[0.03] to-slate-50/70">
-                      <td colSpan={8} className="tf-td">
+                      <td colSpan={6} className="tf-td">
                         <InlineTeamMembersUsage
                           teamId={team.team_id}
                           teamName={team.team_name || 'Unnamed Team'}
@@ -1194,12 +1222,11 @@ function TeamWiseTab({
               <td className="tf-td" colSpan={2}>
                 <span className="tf-eyebrow">{teamsData.teams.length} team{teamsData.teams.length !== 1 ? 's' : ''} total</span>
               </td>
-              {(['RS', 'AS', 'AIU', 'RU'] as const).map((key) => (
+              {UNIT_KEYS.map((key) => (
                 <td key={key} className="tf-td text-right tf-row-title tabular-nums">
                   {grandTotals[key].toLocaleString()}
                 </td>
               ))}
-              <td colSpan={2} />
             </tr>
           </tfoot>
         </table>
@@ -1358,6 +1385,9 @@ function InlineTeamMembersUsage({
               <th aria-sort={ariaSort(sort, 'user_name')} className="tf-th-cell text-left tf-th">
                 <SortableHeader label="User" column="user_name" sort={sort} />
               </th>
+              <th aria-sort={ariaSort(sort, 'RU')} className="tf-th-cell text-right tf-th">
+                <SortableHeader label="Resume Units" column="RU" sort={sort} align="right" />
+              </th>
               <th aria-sort={ariaSort(sort, 'RS')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Resume Scoring" column="RS" sort={sort} align="right" />
               </th>
@@ -1366,9 +1396,6 @@ function InlineTeamMembersUsage({
               </th>
               <th aria-sort={ariaSort(sort, 'AIU')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="AI Interview" column="AIU" sort={sort} align="right" />
-              </th>
-              <th aria-sort={ariaSort(sort, 'RU')} className="tf-th-cell text-right tf-th">
-                <SortableHeader label="Resume Units" column="RU" sort={sort} align="right" />
               </th>
               <th aria-sort={ariaSort(sort, 'total')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Total" column="total" sort={sort} align="right" />
@@ -1396,10 +1423,10 @@ function InlineTeamMembersUsage({
                       </div>
                     </div>
                   </td>
+                  <td className="tf-td text-right text-gray-700 font-medium">{ru ? ru.toLocaleString() : '—'}</td>
                   <td className="tf-td text-right text-gray-700 font-medium">{rs ? rs.toLocaleString() : '—'}</td>
                   <td className="tf-td text-right text-gray-700 font-medium">{as ? as.toLocaleString() : '—'}</td>
                   <td className="tf-td text-right text-gray-700 font-medium">{aiu ? aiu.toLocaleString() : '—'}</td>
-                  <td className="tf-td text-right text-gray-700 font-medium">{ru ? ru.toLocaleString() : '—'}</td>
                   <td className="tf-td text-right font-bold text-brand-blue">{total.toLocaleString()}</td>
                   <td className="tf-td tf-meta">{member.last_activity ? formatIST(member.last_activity) : '—'}</td>
                 </tr>
@@ -1898,10 +1925,16 @@ export default function UsageHistory() {
     }
   };
 
-  const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
-    { id: 'user', label: 'User-Wise', icon: User },
-    { id: 'team', label: 'Team-Wise', icon: Users },
-    { id: 'refunds', label: 'Refunds', icon: RefreshCw },
+  /* The toggle's columns are equal (the sliding tile needs that), so every
+     tab is as wide as the longest label: `phone` below sm, `mid` up to xl, the
+     full `label` from xl — the four fit at every width. */
+  const TABS: { id: TabId; label: string; mid: string; phone: string; icon: LucideIcon }[] = [
+    { id: 'user', label: 'User-Wise', mid: 'User-Wise', phone: 'Users', icon: User },
+    { id: 'team', label: 'Team-Wise', mid: 'Team-Wise', phone: 'Teams', icon: Users },
+    // Every charge, one row each — where a single charge can be disputed.
+    { id: 'feature', label: 'Feature-Wise', mid: 'Feature-Wise', phone: 'Features', icon: Layers },
+    // Not only refunds: credits, deductions, renewals, upgrades and expiries too.
+    { id: 'refunds', label: 'Refunds & Adjustments', mid: 'Refunds', phone: 'Refunds', icon: RefreshCw },
   ];
 
   // Active filter tags: the period / date range as one tag (only once it moves
@@ -1998,8 +2031,9 @@ export default function UsageHistory() {
 
       {/* ── Filters + view toggle + table: one card ── */}
       <div className="tf-card-soft overflow-hidden">
-        {/* Toolbar: filters left, User-Wise / Team-Wise toggle right */}
-        <div className="flex flex-col gap-2.5 border-b border-gray-200 px-3 py-3 sm:gap-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+        {/* Toolbar: the view toggle on its own row (four tabs, too wide to
+            share a row with the filters), the filters under it. */}
+        <div className="flex flex-col gap-2.5 border-b border-gray-200 px-3 py-3 sm:gap-3 sm:px-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
             {/* Quick Period */}
             <label className="flex items-center gap-2 tf-label">
@@ -2099,7 +2133,7 @@ export default function UsageHistory() {
           <div
             role="radiogroup"
             aria-label="Usage view"
-            className="relative grid h-9 p-1 rounded-lg bg-brand-blue/5 ring-1 ring-brand-blue/10 order-first w-full shrink-0 sm:w-auto sm:self-start lg:order-none lg:self-auto"
+            className="relative grid h-9 p-1 rounded-lg bg-brand-blue/5 ring-1 ring-brand-blue/10 order-first w-full shrink-0 sm:w-auto sm:self-start"
             style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
           >
             <span
@@ -2120,12 +2154,15 @@ export default function UsageHistory() {
                   role="radio"
                   aria-checked={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-4 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
+                  title={tab.label !== tab.mid ? tab.label : undefined}
+                  className={`relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 px-1 sm:px-4 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
                     isActive ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
-                  {tab.label}
+                  <Icon className="hidden sm:block w-4 h-4 shrink-0" aria-hidden />
+                  <span className="sm:hidden">{tab.phone}</span>
+                  <span className="hidden sm:inline xl:hidden">{tab.mid}</span>
+                  <span className="hidden xl:inline">{tab.label}</span>
                 </button>
               );
             })}

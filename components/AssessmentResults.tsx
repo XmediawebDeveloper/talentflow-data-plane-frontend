@@ -1,4 +1,4 @@
-import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X } from 'lucide-react';
+import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -66,6 +66,10 @@ import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_L
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+
+/** Attempts that started, so a unit was charged — the ones a dispute is for. */
+const UNIT_USED_STATUSES = new Set(['Completed', 'Terminated', 'In Progress']);
 
 interface AssessmentResultsProps {
   /**
@@ -282,6 +286,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
      writes the audit row) is greyed with this reason when the permission is
      missing: listed, never hidden. */
   const { isTenantAdmin, hasPermissionCode } = useAuth();
+  /* ⋮ › Request unit refund — opens the Unit Dispute form on this
+     candidate's assessment charge (a started attempt used a unit). */
+  const canFileDispute = useCanFileDispute();
+  const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExportAssessments = isTenantAdmin || hasPermissionCode('assessments:export');
   const EXPORT_DENIED_REASON = 'You do not have permission to export assessments';
   const openExportModal = () => { if (canExportAssessments) setShowExportModal(true); };
@@ -1643,6 +1651,24 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
+          {canFileDispute && UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
+            <>
+              <DropdownMenuSeparator className="my-1 bg-gray-100" />
+              <DropdownMenuItem
+                className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
+                title="Ask for the unit back if the assessment failed because of a platform problem"
+                onClick={() => setDisputeTarget({
+                  unitType: 'AS',
+                  candidateEmail: candidate.email,
+                  title: assessmentTitleByAssessmentId.get(candidate.assessmentId) || assessmentTitle || undefined,
+                  label: candidate.name || candidate.email,
+                })}
+              >
+                <Shield className="w-4 h-4 text-gray-500" />
+                <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
   );
@@ -3422,6 +3448,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           onClose={() => setShowExportModal(false)}
         />
       )}
+      <FileDisputeModal
+        open={!!disputeTarget}
+        target={disputeTarget}
+        onClose={() => setDisputeTarget(null)}
+      />
         </div>
       </div>
     </div>
