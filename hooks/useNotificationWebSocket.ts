@@ -5,11 +5,14 @@
  * Falls back to polling if WebSocket connection fails.
  */
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { dispatchAccessRestrictedEvent, getAccessToken } from '@/lib/services/api';
+import { dispatchAccessRestrictedEvent, getAccessToken, handleUnauthorized } from '@/lib/services/api';
 
 // Server close code for "this account was deactivated" (app/routers/websocket.py).
 // Distinct from the generic auth failure so we can stop reconnecting.
 const WS_CLOSE_ACCOUNT_INACTIVE = 4403;
+// Server close code for "this login session ended" (idle timeout, logout,
+// revoked device; app/utils/ws_auth.py).
+const WS_CLOSE_SESSION_ENDED = 4401;
 
 interface WebSocketMessage {
   type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed';
@@ -295,6 +298,14 @@ export function useNotificationWebSocket({
           if (event.code === WS_CLOSE_ACCOUNT_INACTIVE) {
             console.log('[WebSocket] Closed: account deactivated — not reconnecting');
             dispatchAccessRestrictedEvent();
+            return;
+          }
+
+          // Login session ended — reconnecting can't succeed. A refresh attempt
+          // confirms it and signs the tab out.
+          if (event.code === WS_CLOSE_SESSION_ENDED) {
+            console.log('[WebSocket] Closed: login session ended — not reconnecting');
+            handleUnauthorized();
             return;
           }
 

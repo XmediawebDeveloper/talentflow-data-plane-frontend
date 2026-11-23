@@ -3,12 +3,9 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Clock, X, ArrowRight, Info } from 'lucide-react';
-import { clearTokens, getTokens } from '@/lib/services/api';
-import { getLoginUrl } from '@/lib/services/authService';
+import api, { getTokens, performSessionLogout, SESSION_EXPIRED_NOTICE } from '@/lib/services/api';
 import { userSettingsApi } from '@/lib/services/settingsService';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
-import { toast } from 'sonner';
-import { forceNavigate } from '@/lib/utils/forcedNavigation';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -48,9 +45,18 @@ const readSharedActivity = (): number => {
   try { return Number(localStorage.getItem(SHARED_ACTIVITY_KEY)) || 0; } catch { return 0; }
 };
 
+// The server counts only this heartbeat as the user being here (POST
+// /auth/activity); polling, sockets and token refreshes never extend the idle
+// timeout. Sent on real activity in this tab, at most once a minute.
+const HEARTBEAT_EVERY_MS = 60_000;
+
+// Removed from localStorage by clearTokens() when any tab of this browser signs
+// out (or its session is refused); the other tabs follow (see below).
+const SIGNED_IN_FLAG = 'tf_signed_in';
+
 export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: SessionTimeoutProviderProps) {
   const router = useRouter();
-  const [timeoutMinutes, setTimeoutMinutes] = useState(1440); // Default 24 hours
+  const [timeoutMinutes, setTimeoutMinutes] = useState(30); // Default 30 minutes
   const [isWarningVisible, setIsWarningVisible] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(WARNING_SECONDS);
 
@@ -60,6 +66,8 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
   const loggingOutRef = useRef(false);
   const lastActivityRef = useRef<number>(Date.now());
   const lastSharedWriteRef = useRef<number>(0);
+  const lastHeartbeatRef = useRef<number>(0);
+  const trailingHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
   // showWarning / handleLogout are created before resetTimer; they reach it here.
   const resetTimerRef = useRef<(fromOtherTab?: boolean) => void>(() => {});
 
@@ -143,16 +151,33 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
       console.warn('[SessionTimeout] Failed to log inactivity logout to backend:', error);
     }
 
-    const loginUrl = getLoginUrl();
-    clearTokens();
-    localStorage.removeItem('user');
-    sessionStorage.clear();
-    toast.error('Session expired due to inactivity. Please log in again.');
-    // Use hard redirect (not router.push) so the full page reloads and all
-    // React state is cleared — router.push leaves the current page mounted
-    // and the user stays on the page with no operations allowed. Forced, so a
-    // page's unsaved-changes prompt doesn't block the sign-out.
-    forceNavigate(loginUrl);
+    // Clears tokens and state, then a forced hard redirect to the login page
+    // (skips a page's unsaved-changes prompt), which shows the expiry notice.
+    performSessionLogout(SESSION_EXPIRED_NOTICE);
+  }, []);
+
+  // Tell the server the user is here. A 401 (idle-expired / ended session) is
+  // handled by the api interceptor, which signs the tab out. Activity inside the
+  // throttle window is still reported once the window ends, so the server never
+  // lags this tab's timer by more than its own write throttle.
+  const sendHeartbeat = useCallback((force = false) => {
+    const post = () => {
+      if (loggingOutRef.current || !getTokens().accessToken) return;
+      lastHeartbeatRef.current = Date.now();
+      api.post('/auth/activity').catch(() => { /* network / 5xx: try again on the next activity */ });
+    };
+    const wait = HEARTBEAT_EVERY_MS - (Date.now() - lastHeartbeatRef.current);
+    if (!force && wait > 0) {
+      if (!trailingHeartbeatRef.current) {
+        trailingHeartbeatRef.current = setTimeout(() => {
+          trailingHeartbeatRef.current = null;
+          post();
+        }, wait);
+      }
+      return;
+    }
+    if (trailingHeartbeatRef.current) { clearTimeout(trailingHeartbeatRef.current); trailingHeartbeatRef.current = null; }
+    post();
   }, []);
 
   // Show warning before logout
@@ -223,15 +248,22 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
   }, [timeoutMinutes, showWarning]); // isWarningVisible intentionally removed
   resetTimerRef.current = resetTimer;
 
-  // Continue session (dismiss warning)
+  // Continue session (dismiss warning). The forced heartbeat lets the server
+  // refuse it if the session already expired (e.g. the device slept).
   const continueSession = useCallback(() => {
     resetTimer();
-  }, [resetTimer]);
+    sendHeartbeat(true);
+  }, [resetTimer, sendHeartbeat]);
 
-  // Activity in another tab of this browser keeps this tab alive too.
+  // Activity in another tab of this browser keeps this tab alive too, and a
+  // sign-out in another tab signs this one out (same session cookie).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === SHARED_ACTIVITY_KEY && e.newValue) resetTimer(true);
+      if (e.key === SIGNED_IN_FLAG && e.oldValue && !e.newValue && !loggingOutRef.current) {
+        loggingOutRef.current = true;
+        performSessionLogout('You were signed out. Please log in again.');
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -251,7 +283,15 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
 
       throttleTimeout = setTimeout(() => {
         throttleTimeout = null;
+        // Back from sleep / a suspended tab past the timeout: the session is
+        // over, so this first input must not revive it.
+        const lastSeen = Math.max(lastActivityRef.current, readSharedActivity());
+        if (timeoutMinutesRef.current > 0 && Date.now() - lastSeen > timeoutMinutesRef.current * 60 * 1000) {
+          handleLogout();
+          return;
+        }
         resetTimer();
+        sendHeartbeat();
       }, 1000); // Throttle to once per second
     };
 
@@ -260,8 +300,9 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
       document.addEventListener(event, handleActivity, { passive: true });
     });
 
-    // Initial timer start
+    // Initial timer start. Opening / reloading a page is the user's own action.
     resetTimer();
+    sendHeartbeat();
 
     // Cleanup
     return () => {
@@ -272,8 +313,9 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
       if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current);
       if (countdownRef.current) clearInterval(countdownRef.current);
       if (throttleTimeout) clearTimeout(throttleTimeout);
+      if (trailingHeartbeatRef.current) { clearTimeout(trailingHeartbeatRef.current); trailingHeartbeatRef.current = null; }
     };
-  }, [resetTimer]);
+  }, [resetTimer, sendHeartbeat, handleLogout]);
 
   // Reset timer when timeout setting changes
   useEffect(() => {
