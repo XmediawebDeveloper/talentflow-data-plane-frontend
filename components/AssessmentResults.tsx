@@ -3406,6 +3406,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           candidateEmail={historyFor.email}
           load={() => loadInvitationHistory(historyFor.timelineSource, historyFor.assessmentId, historyFor.invitation_id || historyFor.id)}
           onClose={() => setHistoryFor(null)}
+          subject="Assessment"
         />
       )}
 

@@ -191,12 +191,12 @@ export function AIInterviewJobStatusBadge({ kind }: { kind: JobStatusBadgeKind }
   return <JobStatusBadge kind={kind} title={JOB_STATUS_TITLE[kind]} />;
 }
 
-function CreatedBy({ name }: { name: string }) {
+function CreatedBy({ name, avatar = true }: { name: string; avatar?: boolean }) {
   return (
     // Capped, so a long creator name ends in "…" (full name on hover)
     // instead of widening the Created column.
     <span className="inline-flex items-center gap-2 min-w-0 max-w-[10rem]">
-      <NameAvatar name={name} size="xs" title="" />
+      {avatar && <NameAvatar name={name} size="xs" title="" />}
       <span className="truncate tf-body-secondary" title={name}>
         {name}
       </span>
@@ -1622,7 +1622,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 { label: 'Interview Version', value: cellContent(row, 'interviewVersion') },
                 { label: 'Rounds', value: row.rounds.length > 0 ? <span className="inline-flex flex-wrap gap-1.5">{cellContent(row, 'rounds')}</span> : '—' },
                 { label: 'Created', value: <span className="tabular-nums">{formatISTStamp(row.createdAt)}</span> },
-                { label: 'By', value: <CreatedBy name={row.createdBy} /> },
+                { label: 'By', value: <CreatedBy name={row.createdBy} avatar={false} /> },
               ]}
               footer={
                 <>

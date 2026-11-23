@@ -36,17 +36,17 @@ export function WhySection() {
 
         <RevealGroup
           as="ul"
-          className="mt-8 grid grid-cols-1 gap-4 sm:mt-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5"
+          className="mt-8 grid grid-cols-2 gap-3 sm:mt-14 sm:gap-4 lg:grid-cols-3 lg:gap-5"
           stagger={0.06}
         >
           {CARDS.map(({ icon: Icon, title, text }) => (
-            <li key={title} data-reveal className={`${CARD} flex gap-4 p-5 sm:p-6`}>
+            <li key={title} data-reveal className={`${CARD} flex flex-col gap-3 p-4 sm:flex-row sm:gap-4 sm:p-6`}>
               <span aria-hidden="true" className={ICON_TILE}>
                 <Icon className="h-[18px] w-[18px]" />
               </span>
               <div>
-                <h3 className={`${DISPLAY} text-base font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
+                <h3 className={`${DISPLAY} text-[15px] font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
+                <p className="mt-1 text-[13px] leading-relaxed sm:text-sm text-slate-600 dark:text-slate-400">{text}</p>
               </div>
             </li>
           ))}

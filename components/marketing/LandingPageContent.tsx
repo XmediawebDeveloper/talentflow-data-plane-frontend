@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import Image from "next/image";
+import { ChartNoAxesCombined, ChevronRight, Files, FileText, GraduationCap, Headset, UserSearch, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { BillingToggle } from "./BillingToggle";
@@ -39,13 +40,13 @@ const PROBLEMS = [
 ];
 
 /** v2 §3 — How It Works. */
-const STEPS = [
-  { title: "Create the JD.", description: "AI writes it, or you paste your own." },
-  { title: "Add resumes.", description: "Bulk upload up to 100 at a time." },
-  { title: "Find the best fit.", description: "AI Talent Match ranks your whole database in seconds." },
-  { title: "Score in depth.", description: "Every shortlisted resume gets a clear score with reasons." },
-  { title: "Test skills.", description: "Send a proctored AI Assessment, coding round included." },
-  { title: "AI Interview.", description: "Bina interviews by voice and hands you a full report." },
+const STEPS: { title: string; description: string; icon: LucideIcon }[] = [
+  { title: "Create the JD.", description: "AI writes it, or you paste your own.", icon: FileText },
+  { title: "Add resumes.", description: "Bulk upload up to 100 at a time.", icon: Files },
+  { title: "Find the best fit.", description: "AI Talent Match ranks your whole database in seconds.", icon: UserSearch },
+  { title: "Score in depth.", description: "Every shortlisted resume gets a clear score with reasons.", icon: ChartNoAxesCombined },
+  { title: "Test skills.", description: "Send a proctored AI Assessment, coding round included.", icon: GraduationCap },
+  { title: "AI Interview.", description: "Bina interviews by voice and hands you a full report.", icon: Headset },
 ];
 
 const FAQ_QUESTION_COUNT = FAQ_CATEGORIES.reduce((n, c) => n + c.items.length, 0);
@@ -114,12 +115,14 @@ function Steps() {
       <span aria-hidden="true" className="absolute bottom-2 left-[11px] top-2 w-px bg-slate-900/10 dark:bg-white/10 lg:hidden">
         <span data-track="y" className="block h-full w-full origin-top bg-mkt-accent" />
       </span>
-      <span aria-hidden="true" className="absolute left-3 right-[calc(16.667%-2rem)] top-[11px] hidden h-px bg-slate-900/10 dark:bg-white/10 lg:block">
+      <span aria-hidden="true" className="absolute left-3 right-[calc(16.667%-2rem)] top-[91px] hidden h-px bg-slate-900/10 dark:bg-white/10 lg:block">
         <span data-track="x" className="block h-full w-full origin-left bg-mkt-accent" />
       </span>
 
-      {STEPS.map((step, index) => (
+      {STEPS.map(({ icon: StepIcon, ...step }, index) => (
         <li key={step.title} data-step className="relative">
+          {/* Figma: a line icon above each dot (from lg); beside the copy below lg. */}
+          <StepIcon aria-hidden="true" strokeWidth={1.5} className="mb-6 hidden h-14 w-14 text-mkt-ink lg:block" />
           <span
             aria-hidden="true"
             className="absolute -left-10 top-0 grid h-6 w-6 place-items-center rounded-full border border-slate-900/15 bg-mkt-canvas dark:border-white/20 lg:static"
@@ -127,6 +130,7 @@ function Steps() {
             <span data-dot className="h-2.5 w-2.5 rounded-full bg-mkt-accent" />
           </span>
           <div data-copy className="lg:mt-7">
+            <StepIcon aria-hidden="true" strokeWidth={1.5} className="mb-2 h-8 w-8 text-mkt-ink lg:hidden" />
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Step {index + 1}</p>
             <h3 className={`${DISPLAY} mt-1 text-lg font-bold tracking-[-0.025em] text-mkt-ink sm:text-xl`}>{step.title}</h3>
             <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-slate-600 dark:text-slate-400 sm:mt-2 sm:text-[15px]">
@@ -225,15 +229,33 @@ export function LandingPageContent() {
 
       {/* ---------------------------------------------------------- Hero */}
       <section id="home" ref={heroRef} className="relative overflow-hidden">
+        {/* Figma hero: the office photo full-bleed, the recruiter on the right;
+            a wash from the left keeps the copy readable over it. */}
+        <Image
+          src="/marketing/home/hero.webp"
+          alt=""
+          aria-hidden="true"
+          fill
+          sizes="100vw"
+          loading="eager"
+          fetchPriority="high"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_50%] max-sm:hidden lg:object-right"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 max-sm:hidden bg-[linear-gradient(90deg,var(--mkt-canvas)_0%,color-mix(in_srgb,var(--mkt-canvas)_85%,transparent)_42%,color-mix(in_srgb,var(--mkt-canvas)_35%,transparent)_70%,transparent_100%)] max-lg:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--mkt-canvas)_92%,transparent),color-mix(in_srgb,var(--mkt-canvas)_78%,transparent))] dark:bg-[linear-gradient(90deg,var(--mkt-canvas)_0%,color-mix(in_srgb,var(--mkt-canvas)_92%,transparent)_55%,color-mix(in_srgb,var(--mkt-canvas)_72%,transparent)_100%)]"
+        />
         <div
           data-glow
           aria-hidden="true"
           className="pointer-events-none absolute -right-48 -top-48 h-[520px] w-[520px] rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p16),transparent)] dark:bg-[radial-gradient(closest-side,var(--raw-rgba-76-123-232-0p2),transparent)] sm:h-[680px] sm:w-[680px]"
         />
-        <div className={`${SHELL} relative grid grid-cols-1 items-center gap-10 pb-10 pt-7 sm:gap-14 sm:pb-24 sm:pt-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:pb-28 lg:pt-20`}>
+        <div className={`${SHELL} relative grid grid-cols-1 items-center gap-10 pb-10 pt-7 sm:gap-14 sm:pb-24 sm:pt-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.85fr)] lg:gap-12 lg:pb-28 lg:pt-20 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.85fr)_minmax(0,0.3fr)]`}>
           <div className="max-w-2xl">
             <Typewriter
               lines={["Hire the right people.", "Faster. With AI."]}
+              highlight={["right", "Faster."]}
+              highlightClassName="-mb-[0.14em] pb-[0.14em] bg-[linear-gradient(100deg,var(--mkt-accent-solid),var(--mkt-cyan))] bg-clip-text text-transparent dark:bg-[linear-gradient(100deg,var(--mkt-hero-blue),var(--mkt-cyan))]"
               className={`${DISPLAY} text-[clamp(2rem,6.4vw,4.75rem)] font-extrabold leading-[1] tracking-[-0.045em] text-mkt-ink`}
             />
 
@@ -262,7 +284,7 @@ export function LandingPageContent() {
                 data-reveal
                 data-pre
                 aria-label="From JD to hire"
-                className={`${PRE} mt-6 flex flex-wrap items-center gap-x-1 gap-y-2 sm:mt-9`}
+                className={`${PRE} mt-6 flex flex-wrap items-center gap-x-1 gap-y-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 tf-hide-native-scrollbar sm:mt-9 [&>li]:shrink-0`}
               >
                 {FLOW.map((stage, i) => (
                   <Fragment key={stage}>
@@ -339,9 +361,9 @@ export function LandingPageContent() {
                 interview, without leaving TalentFlow.
               </p>
               <div data-reveal className="mt-7 sm:mt-14">
-                <FeatureShowcase />
+                <FeatureShowcase scoringArt="/marketing/home/resume-scoring.webp" artFirst />
               </div>
-              <div data-reveal className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
+              <div data-reveal className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10 sm:justify-center">
                 <Cta href={startHref} variant="secondary" size="sm">
                   Score resumes now
                 </Cta>
@@ -358,9 +380,9 @@ export function LandingPageContent() {
       {/* -------------------------------------------------- How it works */}
       <section id="how-it-works" className={`${SECTION} border-y ${RULE} bg-mkt-surface`}>
         <div className={SHELL}>
-          <RevealHeading text="From JD to hire, all with AI" className={H2} />
+          <RevealHeading text="From JD to hire, all with AI" className={`${H2} sm:text-center`} />
           <RevealGroup>
-            <p data-reveal className={LEAD}>
+            <p data-reveal className={`${LEAD} sm:mx-auto sm:text-center`}>
               Six steps, one platform. AI does the heavy lifting at every one.
             </p>
           </RevealGroup>
@@ -451,7 +473,7 @@ export function LandingPageContent() {
       {/* ----------------------------------------------------------- FAQ */}
       <section id="faq" className={SECTION}>
         <div className={SHELL}>
-          <MarketingFaq trialDays={trialDays} />
+          <MarketingFaq trialDays={trialDays} art="/marketing/home/questions-answered.webp" cards />
           <div className="mt-8 flex justify-end sm:mt-10">
             <ArrowLink href="/faq">Browse all {FAQ_QUESTION_COUNT} questions</ArrowLink>
           </div>
