@@ -2098,9 +2098,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       // endpoint itself now logs "Resume archived", so this filing move (a
       // side effect of the toggle, not a folder move the recruiter asked
       // for) must not log its own "Resume moved" row over it.
+      // Several: the count runs in one toast (the confirm is already closed).
+      let archived = 0;
       await Promise.all(resumeIds.map(async (id) => {
         await resumeService.archive(id, true);
         await resumeService.move(id, archivedFolder.id, true);
+        archived += 1;
+        if (resumeIds.length > 1) {
+          toast.loading(`Archiving ${resumeIds.length} resumes… ${archived}/${resumeIds.length}`, { id: 'resume-archive' });
+        }
       }));
 
       /* Archiving moves the resume into Archived Resumes, so it has left
@@ -2146,17 +2152,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
          listener re-reads the view (totals, what backfills from the next page)
          through fetchData's queue. A second, forced fetch here used to bypass
          that queue and race the listener's. */
-      toast.success(`${resumeIds.length} resume(s) archived`);
+      toast.success(`${resumeIds.length} resume(s) archived`, { id: 'resume-archive' });
     } catch (error) {
-      showErrorToast(error, "Couldn't archive the resumes");
+      showErrorToast(error, "Couldn't archive the resumes", { id: 'resume-archive' });
     }
   };
 
   const handleConfirmBulkArchive = async () => {
+    if (isArchivingResumes) return;
+    // Close the confirm right away; progress lives in the toast (as for ZIP).
     setIsArchivingResumes(true);
+    setIsArchiveModalOpen(false);
+    toast.loading(`Archiving ${selectedResumes.length} resume${selectedResumes.length === 1 ? '' : 's'}…${selectedResumes.length > 1 ? ` 0/${selectedResumes.length}` : ''}`, { id: 'resume-archive' });
     await handleArchiveResumes(selectedResumes);
     setIsArchivingResumes(false);
-    setIsArchiveModalOpen(false);
   };
 
   // Handle unarchive resumes - clears is_archived and restores each resume
@@ -2286,10 +2295,17 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
   // Handle ZIP download of multiple resumes
   const handleZipDownload = async () => {
-    if (selectedResumes.length === 0) return;
+    if (selectedResumes.length === 0 || isDownloadingZip) return;
 
+    // Close the confirm right away; progress lives in the toast so the
+    // recruiter can keep working while the ZIP is built.
     setIsDownloadingZip(true);
-    toast.loading(`Preparing ${selectedResumes.length} resumes for download...`, { id: 'zip-download' });
+    setIsZipDownloadModalOpen(false);
+    const progress = (done: number) => toast.loading(`Preparing ${selectedResumes.length} resumes… ${done}/${selectedResumes.length}`, {
+      id: 'zip-download',
+      description: 'You can keep working — the ZIP downloads when ready.',
+    });
+    progress(0);
 
     try {
       // Dynamically import fflate to avoid SSR issues
@@ -2312,6 +2328,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         } catch (err) {
           console.error(`Failed to download ${fileName}:`, err);
         }
+        progress(i + 1);
       }
 
       // Generate ZIP file
@@ -2327,9 +2344,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
 
-      toast.success(`${selectedResumes.length} resumes downloaded as ZIP`, { id: 'zip-download' });
+      toast.success(`${selectedResumes.length} resumes downloaded as ZIP`, { id: 'zip-download', description: undefined });
       setSelectedResumes([]);
-      setIsZipDownloadModalOpen(false);
     } catch (error) {
       console.error('ZIP download failed:', error);
       showErrorToast(error, "Couldn't create the ZIP file", { id: 'zip-download', retry: handleZipDownload });

@@ -92,7 +92,7 @@ import ExportFormatModal from '@/components/ExportFormatModal';
 import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { criterionScoringLabel, requirementBadge } from '@/lib/utils/scoringCriteria';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { formatCandidateFirstName } from '@/lib/utils/candidateNameDisplay';
 import { toOneDecimalScore } from '@/lib/utils/score';
@@ -4384,7 +4384,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       {/* Scored Resumes Tab Content */}
       {activeTab === 'scored-resumes' && (
         <div ref={scoredResumesSectionRef} className="mt-0 scroll-mt-5">
-          {loadingScoredResumes ? (
+          {/* Also before the first fetch starts (it runs from an effect). */}
+          {loadingScoredResumes || !scoredResumesLoaded ? (
             /* Mirrors ScoredResumesTable: a search / filter toolbar, then the
                scored-resumes table with the same columns in the same order
                (Candidate Name, Match Status, Score, Experience, Scored By /
@@ -4513,8 +4514,26 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               (a: any, b: any) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime(),
             )[0];
             if (!anchor) {
-              if (loadingAssessmentResults) {
-                return <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>;
+              // Also before the first fetch starts (it runs from an effect).
+              if (loadingAssessmentResults || (!assessmentExistenceChecked && hasPlanFeature('assessment'))) {
+                /* The embedded results' shape: stat cards, filter bar, table. */
+                return (
+                  <div className="space-y-4" role="status" aria-label="Loading assessment results">
+                    <div className="tf-grid-stats">
+                      {Array.from({ length: 4 }).map((_, i) => (
+                        <div key={i} className="tf-panel p-4 space-y-2">
+                          <Skeleton className="h-3.5 w-20 motion-reduce:animate-none" />
+                          <Skeleton className="h-7 w-16 motion-reduce:animate-none" />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="tf-panel p-4 flex items-center gap-3">
+                      <Skeleton className="h-10 flex-1 rounded-lg motion-reduce:animate-none" />
+                      <Skeleton className="h-10 w-32 rounded-lg motion-reduce:animate-none" />
+                    </div>
+                    <TableSkeleton rows={5} columns={6} toolbar={false} />
+                  </div>
+                );
               }
               /* No assessment yet: say so, and offer the invite popup, which
                  can create one (greyed out with its reason when it can't). */
@@ -4578,7 +4597,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           drops its own <main>/breadcrumb chrome and stays inside this page. */}
       {activeTab === 'ai-interview-results' && (
         <div className="mt-0 mb-5" ref={aiInterviewResultsSectionRef}>
-          {loadingAIInterviewConfig ? (
+          {/* Also before the first fetch starts (it runs from an effect). */}
+          {loadingAIInterviewConfig || (!aiInterviewExistenceChecked && hasPlanFeature('ai_interview') && features.ai_interview) ? (
             /* Mirrors the AIInterviewResults tab: a row of stat cards, a filter
                bar, then the candidate table with the same columns in order
                (CID, Candidate, Email, Status, Score, Duration, Started At,

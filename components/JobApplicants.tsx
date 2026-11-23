@@ -306,8 +306,7 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
           const MatchIcon = matchConfig.icon;
 
           return (
-            <div {...clickableProps}
-              key={applicant.id}
+            <div key={applicant.id} {...clickableProps}
               onClick={() => setSelectedApplicant(applicant)}
               className="tf-card-soft hover:shadow-lg hover:border-gray-300 transition-all overflow-hidden cursor-pointer group"
             >

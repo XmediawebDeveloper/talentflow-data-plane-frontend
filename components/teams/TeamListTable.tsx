@@ -94,8 +94,7 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
             {teams.map((team) => (
-              <tr {...clickableRowProps}
-                key={team.id}
+              <tr key={team.id} {...clickableRowProps}
                 onClick={() => onViewDetails(team.id)}
                 className="group cursor-pointer transition-colors hover:bg-brand-blue/[0.04]"
               >

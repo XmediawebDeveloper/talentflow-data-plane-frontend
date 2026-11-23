@@ -160,6 +160,8 @@ export default function AssessmentVersionHistoryModal({
    *  jd_version snapshot often reads 1 for later job versions). */
   const [jobVersionById, setJobVersionById] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
+  // False until the first load settles, so opening the dialog never flashes the "none created" line.
+  const [loaded, setLoaded] = useState(false);
   const [versionFilter, setVersionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [creatorFilter, setCreatorFilter] = useState('');
@@ -186,6 +188,7 @@ export default function AssessmentVersionHistoryModal({
       });
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [jobId]);
 
@@ -416,7 +419,7 @@ export default function AssessmentVersionHistoryModal({
               <FilterChips className="!mt-3" chips={activeFilterChips} />
             )}
 
-            {loading && versions.length === 0 ? (
+            {(loading || !loaded) && versions.length === 0 ? (
               <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No assessment has been created for this job yet.</div>
@@ -474,8 +477,7 @@ export default function AssessmentVersionHistoryModal({
                         const spin = <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground dark:text-gray-300 mx-auto" />;
                         const enabled = new Set(roundsOf(c).map((r) => r.type));
                         return (
-                          <tr {...clickableRowProps}
-                            key={c.id}
+                          <tr key={c.id} {...clickableRowProps}
                             onClick={() => setSelectedId(c.id)}
                             aria-selected={isSel}
                             className={`h-[53px] cursor-pointer transition-colors ${isSel

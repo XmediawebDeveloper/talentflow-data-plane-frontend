@@ -444,7 +444,11 @@ export const AUTH_THEME_CSS = `
 }
 .tf-auth-input:focus {
   border-color: var(--tf-brand);
-  box-shadow: 0 0 0 4px var(--tf-ring);
+}
+/* Same solid 2px ring as every other control (globals.css :focus-visible). */
+.tf-auth-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .tf-auth-input:disabled {
   background: var(--tf-surface-sunken);
@@ -485,6 +489,31 @@ export const AUTH_THEME_CSS = `
 .tf-auth-reveal:hover {
   color: var(--tf-ink);
   background: var(--tf-surface-sunken);
+}
+/* 44px touch target around the 26px icon, without changing how it looks. */
+.tf-auth-reveal::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+/* Keyboard focus on Show / Hide password: the same 2px ring as the inputs. */
+.tf-auth-reveal:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  color: var(--tf-ink);
+}
+/* Logo "Back to home": the ring hugs the logo instead of being clipped by it. */
+.tf-auth-logo-link {
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tf-auth-logo-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
 }
 .tf-auth-field-error,
 .tf-auth-field-success {
@@ -533,6 +562,17 @@ export const AUTH_THEME_CSS = `
   cursor: pointer;
   flex-shrink: 0;
 }
+/* Remember me / Forgot password: 44px-tall hit areas, same visual size. */
+.tf-auth-row .tf-auth-check,
+.tf-auth-row .tf-auth-link {
+  position: relative;
+}
+.tf-auth-row .tf-auth-check::before,
+.tf-auth-row .tf-auth-link::before {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
 
 .tf-auth-btn {
   width: 100%;
@@ -565,8 +605,8 @@ export const AUTH_THEME_CSS = `
   transform: translateY(0);
 }
 .tf-auth-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px var(--tf-ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .tf-auth-btn:disabled {
   background: var(--tf-surface-sunken);
@@ -696,11 +736,25 @@ export const AUTH_THEME_CSS = `
   padding-top: 0;
   border-top: 0;
 }
+/* Wrap before the link, never inside it. */
+.tf-auth-footer--outside .tf-auth-link {
+  white-space: nowrap;
+}
+/* Contact your administrator: a 24px+ hit area, same visual size. */
+.tf-auth-footer--outside .tf-auth-link {
+  position: relative;
+  display: inline-block;
+}
+.tf-auth-footer--outside .tf-auth-link::before {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
 .tf-auth-legal {
   margin-top: 10px;
   text-align: center;
   font-size: 12.5px;
-  color: var(--tf-ink-subtle);
+  color: var(--tf-ink-muted);
 }
 
 .tf-auth-otp-row {
@@ -1859,10 +1913,6 @@ export const AUTH_THEME_CSS = `
   .tf-login-card-top {
     flex-direction: column;
   }
-  .tf-auth-row {
-    flex-direction: column;
-    gap: 12px;
-  }
   .tf-auth-otp {
     width: 42px;
     height: 52px;
@@ -1873,6 +1923,22 @@ export const AUTH_THEME_CSS = `
   .tf-auth--split .tf-auth-eyebrow,
   .tf-auth--split .tf-auth-headline {
     font-size: 18px;
+  }
+}
+
+/* Remember me and Forgot password share one row down to 360px. */
+@media (max-width: 359px) {
+  .tf-auth-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+/* Phones and short stacked screens: drop the illustration so the login form
+   starts above the fold. */
+@media (max-width: 560px), (max-width: 1023px) and (max-height: 700px) {
+  .tf-auth--login .tf-hero-art {
+    display: none;
   }
 }
 

@@ -847,8 +847,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
             ) : (
               <div className="space-y-3">
                 {publishedJDs.map((jd) => (
-                  <div {...clickableProps}
-                    key={jd.id}
+                  <div key={jd.id} {...clickableProps}
                     className="flex items-start justify-between p-3 rounded-xl border border-gray-100 dark:border-slate-700/60 hover:border-brand-blue/30 hover:bg-brand-blue/[0.02] hover:shadow-sm hover:shadow-brand-blue/5 transition-all cursor-pointer"
                     onClick={() => handleViewJobDetails(jd)}
                   >

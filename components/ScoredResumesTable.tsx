@@ -3091,8 +3091,7 @@ Best regards`);
                   ? isGroupSelected(groupRows)
                   : selectedResumes.includes(resume.id);
                 return (
-                <div {...clickableProps}
-                  key={groupKey || resume.id}
+                <div key={groupKey || resume.id} {...clickableProps}
                   onClick={(e) => (groupKey ? toggleGroupExpanded(groupKey) : handleRowClick(resume.id, e))}
                   aria-expanded={groupKey ? cardExpanded : undefined}
                   className={`group relative text-left bg-white rounded-xl border border-gray-200 hover:shadow-md hover:border-[var(--border-dark)] transition-all p-4 flex flex-col gap-3 cursor-pointer ${
@@ -3298,8 +3297,7 @@ Best regards`);
                       onClick={(e) => e.stopPropagation()}
                     >
                       {groupRows.map((row) => (
-                        <div {...clickableProps}
-                          key={row.id}
+                        <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
                           onClick={(e) => handleRowClick(row.id, e)}
                           className={`rounded-lg border p-3 cursor-pointer transition-colors ${
@@ -3546,8 +3544,7 @@ Best regards`);
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
                                   {rows.map((row) => (
-                                    <tr {...clickableRowProps}
-                                      key={row.id}
+                                    <tr key={row.id} {...clickableRowProps}
                                       /* A click anywhere on this job's row opens its
                                          results — the same page the candidate's name
                                          opens. Buttons / menus keep their own click
@@ -3695,8 +3692,7 @@ Best regards`);
                        Match (eye) and ⋮ side by side, all on one line. */
                     <div className="-mt-3 rounded-b-lg border border-t-0 border-brand-blue/40 divide-y divide-gray-200 dark:divide-slate-700 overflow-hidden">
                       {rows.map((row) => (
-                        <div {...clickableProps}
-                          key={row.id}
+                        <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
                           onClick={(e) => handleRowClick(row.id, e)}
                           className="flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
@@ -3822,8 +3818,7 @@ Best regards`);
           <tbody>
             {paginatedResumes.map((resume, index) => {
               return (
-              <tr {...clickableRowProps}
-                key={resume.id}
+              <tr key={resume.id} {...clickableRowProps}
                 onClick={(e) => handleRowClick(resume.id, e)}
                 /* data-row-selected also tints the sticky checkbox / Actions
                    cells (globals.css), which carry their own background. */

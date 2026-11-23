@@ -291,7 +291,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
   // Addon states
   const [addons, setAddons] = useState<Addon[]>([]);
-  const [addonsLoading, setAddonsLoading] = useState(false);
+  // Starts true: add-ons are fetched on mount, so the first paint shows the
+  // skeleton rather than "No add-ons available".
+  const [addonsLoading, setAddonsLoading] = useState(true);
   const [showAddonModal, setShowAddonModal] = useState(false);
   const [selectedAddon, setSelectedAddon] = useState<Addon | null>(null);
   const [addonQuantity, setAddonQuantity] = useState(1);

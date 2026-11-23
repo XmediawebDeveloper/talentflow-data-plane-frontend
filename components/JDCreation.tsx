@@ -3048,7 +3048,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [sourceJdId, setSourceJdId] = useState<string | null>(null);
 
   // FIX-003: State for loading JD in embedded mode
-  const [loadingJD, setLoadingJD] = useState(false);
+  // Starts true when the effect below will fetch, so the blank form never flashes first.
+  const [loadingJD, setLoadingJD] = useState(() => !!(editingJDId && isEmbedded));
   const [loadedJDData, setLoadedJDData] = useState<EditingJDData | null>(null);
 
   // FIX-003: Fetch JD when editingJDId is provided (embedded mode)

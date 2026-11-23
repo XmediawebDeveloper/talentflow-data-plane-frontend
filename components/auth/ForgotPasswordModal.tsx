@@ -10,6 +10,7 @@ import PasswordLockArt from './PasswordLockArt';
 import ResetSuccessArt from './ResetSuccessArt';
 import SuccessAnimation from '@/components/ui/success-animation';
 import { IconButton } from '@/components/ui/icon-button';
+import { ModalA11y } from '@/components/ui/modal-a11y';
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -336,7 +337,9 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
   };
   const heading = HEADINGS[step];
 
+  // Focus moves in, Tab stays inside, Escape closes, focus goes back to "Forgot password?".
   return (
+    <ModalA11y innerDialog onClose={onClose}>
     <div className="tf-auth-scope tf-fp-overlay">
       <div
         role="dialog"
@@ -892,5 +895,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
         </div>
       </div>
     </div>
+    </ModalA11y>
   );
 }

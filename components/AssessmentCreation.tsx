@@ -4653,8 +4653,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                  element — so the read-only fieldset cannot reach it and the
                  handler and its cursor are dropped here instead. Same row,
                  same colours; it just no longer responds. */
-              <div {...((readOnly) ? {} : clickableProps)}
-                key={q.id}
+              <div key={q.id} {...((readOnly) ? {} : clickableProps)}
                 onClick={readOnly ? undefined : () => toggleHRQuestion(q.id)}
                 className={`flex items-center gap-2.5 p-2 rounded-lg transition-all text-xs ${
                   readOnly ? 'cursor-default' : 'cursor-pointer'

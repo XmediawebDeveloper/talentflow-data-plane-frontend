@@ -1414,8 +1414,7 @@ export default function BulkScoringProgressModal({
                           ? formatDateTimeIST(new Date())
                           : null;
                       return (
-                      <tr {...((canViewResult(item)) ? clickableRowProps : {})}
-                        key={item.id}
+                      <tr key={item.id} {...((canViewResult(item)) ? clickableRowProps : {})}
                         onClick={canViewResult(item) ? () => onViewResult!(item) : undefined}
                         className={`border-b border-gray-100 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors ${
                           index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800/50'
@@ -1583,8 +1582,7 @@ export default function BulkScoringProgressModal({
                   in a box of its own. */}
               <div className="lg:hidden space-y-2 pt-3">
                 {pagedData.map((item) => (
-                  <div {...((canViewResult(item)) ? clickableProps : {})}
-                    key={item.id}
+                  <div key={item.id} {...((canViewResult(item)) ? clickableProps : {})}
                     onClick={canViewResult(item) ? () => onViewResult!(item) : undefined}
                     className={`bg-white dark:bg-slate-900 border rounded-xl p-3 sm:p-4 shadow-sm ${selected.has(item.id) ? 'border-brand-blue/40 ring-1 ring-brand-blue/20' : 'border-gray-200 dark:border-slate-700'} ${canViewResult(item) ? 'cursor-pointer' : ''}`}
                   >

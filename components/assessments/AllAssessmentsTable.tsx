@@ -903,6 +903,10 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         : verb === 'unarchive' ? assessmentService.unarchive(row.id)
           : assessmentService.delete(row.id);
     setBulkRunning(true);
+    // Close the confirm right away; the count runs in one toast (as for ZIP).
+    setBulkVerb(null);
+    const label = `${BULK_COPY[verb].ing} ${eligible.length} assessment${eligible.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(eligible.length > 1 ? `${label} 0/${eligible.length}` : label);
     let done = 0;
     let failed = 0;
     const failedIds = new Set<string>();
@@ -918,18 +922,18 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           failed += 1;
           failedIds.add(row.id);
         }
+        if (eligible.length > 1) toast.loading(`${label} ${done + failed}/${eligible.length}`, { id: toastId });
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
     setBulkRunning(false);
-    setBulkVerb(null);
     /* Any success clears the selection (hiding the Actions menu); rows that
        failed stay ticked for a retry. All failed → selection kept as is. */
     if (done > 0) setSelectedIds(failedIds);
     const parts = [`${done} ${BULK_COPY[verb].past}`];
     if (skippedCount) parts.push(`${skippedCount} skipped`);
     if (failed) parts.push(`${failed} failed`);
-    (failed ? toast.error : done ? toast.success : toast.warning)(parts.join(' · '));
+    (failed ? toast.error : done ? toast.success : toast.warning)(parts.join(' · '), { id: toastId });
     refreshRows();
     onMutated?.();
   };

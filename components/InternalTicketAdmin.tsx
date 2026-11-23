@@ -25,6 +25,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
 import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
@@ -609,7 +610,9 @@ export default function InternalTicketAdmin() {
                 <Users className="relative w-8 h-8 mb-3" />
                 <h3 className="relative text-lg font-semibold text-white mb-1">Unassigned Tickets</h3>
                 <p className="relative text-sm text-white/85">
-                  {unassignedTickets} tickets need attention
+                  {stats ? unassignedTickets : statsFailed ? '—' : (
+                    <span role="status" aria-label="Loading count" className="inline-block h-3.5 w-5 rounded bg-white/30 align-middle animate-pulse motion-reduce:animate-none" />
+                  )} tickets need attention
                 </p>
               </button>
 
@@ -652,8 +655,14 @@ export default function InternalTicketAdmin() {
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-gray-600" />
+                <div className="space-y-3" aria-busy="true">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-gray-200 p-4">
+                      <Skeleton className="mb-2 h-3 w-40" />
+                      <Skeleton className="mb-2 h-4 w-2/3" />
+                      <div className="flex gap-2"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+                    </div>
+                  ))}
                 </div>
               ) : tickets.length === 0 ? (
                 <NoTeamTicketsState />
@@ -754,9 +763,7 @@ export default function InternalTicketAdmin() {
 
               {/* Tickets Table */}
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-gray-600" />
-                </div>
+                <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
                 <>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>

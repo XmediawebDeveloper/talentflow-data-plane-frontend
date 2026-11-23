@@ -863,6 +863,9 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
   const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* The invitation the shown entries belong to: until its own read settles
+     the dialog shows the spinner, never "No history" or the last candidate's. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -875,7 +878,7 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
         setEntries(buildFullTimeline(target, [...(target.timeline || []), ...logs]).reverse());
       })
       .catch((err: any) => setError(err?.message || 'Failed to load history'))
-      .finally(() => setLoading(false));
+      .finally(() => { setLoading(false); setLoadedFor(target.id); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.id]);
 
@@ -909,7 +912,7 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
             screens, and the dialog's overflow-hidden then cut the last card
             off. py-1 keeps the current card's ring clear of the scroll edge. */}
         <div className="flex-1 min-h-0 overflow-y-auto max-h-[70dvh] -mx-1 px-1 py-1">
-          {loading ? (
+          {loading || (!!target && loadedFor !== target.id) ? (
             <div className="flex items-center justify-center py-10">
               <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
             </div>

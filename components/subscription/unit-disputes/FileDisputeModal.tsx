@@ -141,7 +141,9 @@ export default function FileDisputeModal({
   const [records, setRecords] = useState<DisputeRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // True until the first list request settles (and again once closed), so opening
+  // shows the skeleton rather than "Nothing to dispute here yet".
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<DisputeRecord | null>(null);
@@ -237,7 +239,7 @@ export default function FileDisputeModal({
   }, [load, disputeStateByRecord]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setLoading(true); return; }
     setStep(1);
     setSelected(null);
     setTargetNote(null);

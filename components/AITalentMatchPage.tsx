@@ -1952,10 +1952,7 @@ export default function AITalentMatchPage({
       return byId ? (
         <p className="tf-body-muted">Score details aren't available for this candidate.</p>
       ) : (
-        <div className="flex items-center gap-2 tf-body-muted">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading score...
-        </div>
+        <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-20', 'w-16']} rows={1} />
       );
     }
     const rows = Object.values(byId)
@@ -3067,9 +3064,11 @@ export default function AITalentMatchPage({
                   <button type="button" onClick={close} className="text-brand-blue hover:underline">Back to AI Talent Match</button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 tf-body-muted">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading scorecard...
+                /* The scorecard's shape: header card, tab strip, first section. */
+                <div role="status" aria-label="Loading scorecard" className="space-y-4">
+                  <Skeleton className="h-28 w-full rounded-xl motion-reduce:animate-none" />
+                  <Skeleton className="h-9 w-80 max-w-full rounded-lg motion-reduce:animate-none" />
+                  <Skeleton className="h-48 w-full rounded-xl motion-reduce:animate-none" />
                 </div>
               )}
             </div>
@@ -4108,6 +4107,10 @@ export default function AITalentMatchPage({
           const statLoading = (
             <span className="inline-block h-6 w-8 bg-gray-100 dark:bg-slate-800 rounded animate-pulse align-middle" aria-label="Loading" />
           );
+          // The "N candidates" chip's placeholder, so the cards don't grow when it arrives.
+          const chipLoading = (
+            <span aria-hidden className="mt-1.5 block h-5 w-24 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
+          );
           const pickBand = (band: RatingBand) => {
             setCandidateRatingBand(prev => (prev === band ? null : band));
             setHistoryCurrentPage(1);
@@ -4146,7 +4149,7 @@ export default function AITalentMatchPage({
               + '. Click to view by job.'}
             onClick={() => openHistoryListView()}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4162,7 +4165,7 @@ export default function AITalentMatchPage({
                 + ' (one candidate matched to 3 jobs counts as 3). Click to view by candidate.'}
             onClick={() => { void openCandidatesView(); }}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4178,7 +4181,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('exact')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('exact')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('exact')} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4194,7 +4197,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('partial')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('partial')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('partial')} unit="candidate" /> : chipLoading}
           </StatsCard>
         </StatsCardGrid>
         </div>
@@ -4870,8 +4873,7 @@ export default function AITalentMatchPage({
                                 const jobScoreId = scoreIdFor(job.jobId, job.resumeId);
                                 const ticked = gridTickedJobIds.includes(job.historyId);
                                 return (
-                                  <div {...clickableProps}
-                                    key={job.historyId}
+                                  <div key={job.historyId} {...clickableProps}
                                     onClick={() => (jobScoreId ? openScoreDetail(job.jobId, job.jobTitle, jobScoreId, candScoreNav) : openCandidateMatch(job.historyId))}
                                     title={jobScoreId ? 'View Scorecard' : 'Open Match'}
                                     className={`rounded-lg border p-3 cursor-pointer transition-colors ${
@@ -5000,8 +5002,7 @@ export default function AITalentMatchPage({
                       );
                     }
                     return (
-                      <div {...clickableProps}
-                        key={row.key}
+                      <div key={row.key} {...clickableProps}
                         onClick={() => toggleCandidateGroupExpanded(row.key)}
                         aria-expanded={isExpanded}
                         className={`relative group rounded-xl border bg-white dark:bg-slate-900 p-3 shadow-sm cursor-pointer min-w-0 ${
@@ -5565,8 +5566,7 @@ export default function AITalentMatchPage({
                     </thead>
                     <tbody>
                       {paginatedAllResumeRows.map(({ key, row, job }, index) => (
-                        <tr {...clickableRowProps}
-                          key={key}
+                        <tr key={key} {...clickableRowProps}
                           onClick={() => openCandidateResume(row, sortedAllResumeRows.map(entry => entry.row))}
                           className={`border-b border-gray-100 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer ${
                             index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50/50 dark:bg-slate-800/30'
@@ -6341,10 +6341,7 @@ export default function AITalentMatchPage({
                   className="mt-3 pt-3 pl-3 sm:pl-6 border-t border-gray-100 dark:border-slate-700/60 cursor-default"
                 >
                   {!loaded ? (
-                    <div className="flex items-center gap-2 py-3 tf-body-muted">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Loading candidates...
-                    </div>
+                    <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-28', 'w-16']} rows={3} />
                   ) : panelCandidates.length === 0 ? (
                     <p className="py-3 tf-body-muted">
                       {candidateRatingBand ? 'No candidates in this rating for this job.' : 'No candidates matched for this job.'}
@@ -6378,8 +6375,7 @@ export default function AITalentMatchPage({
                             {pagedCandidates.map(c => {
                               const { ticked, scoreId, scored, summaryOpen, jobScoreNav } = candRowInfo(c);
                               return (
-                                <div {...clickableProps}
-                                  key={c.id}
+                                <div key={c.id} {...clickableProps}
                                   onClick={() => { if (scoreId) toggleScoreSummary(item.jobId, item.jobTitle, scoreId); }}
                                   title={scored ? (summaryOpen ? 'Hide score' : 'Show score') : undefined}
                                   className={`relative group rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${scored ? 'cursor-pointer' : ''} ${
@@ -6909,8 +6905,7 @@ export default function AITalentMatchPage({
                 />
               );
               return { key: item.id, mobileCard, card: (
-                <div {...clickableProps}
-                  key={item.id}
+                <div key={item.id} {...clickableProps}
                   /* No lift on hover: the card grows when opened inline, and
                      a translating card under the pointer reads as jumpy. */
                   className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all duration-150 ${hasMatches ? 'cursor-pointer' : ''} ${
@@ -8714,8 +8709,7 @@ export default function AITalentMatchPage({
               </thead>
               <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-700">
                 {paginatedCandidates.map((candidate, index) => (
-                  <tr {...clickableRowProps}
-                    key={candidate.id}
+                  <tr key={candidate.id} {...clickableRowProps}
                     data-row-selected={selectedCandidates.includes(candidate.id)}
                     className={`hover:bg-brand-blue/[0.03] transition-colors cursor-pointer ${
                       selectedCandidates.includes(candidate.id) ? 'bg-brand-blue/5' : ''
@@ -8935,8 +8929,7 @@ export default function AITalentMatchPage({
                   router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                 };
                 return (
-                  <div {...clickableProps}
-                    key={candidate.id}
+                  <div key={candidate.id} {...clickableProps}
                     onClick={openResume}
                     className={`group relative flex flex-col min-h-[340px] rounded-xl border p-5 shadow-sm transition-all cursor-pointer hover:shadow-md hover:-translate-y-0.5 ${
                       isSelected
