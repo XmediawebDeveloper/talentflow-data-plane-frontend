@@ -306,8 +306,8 @@ export function planQuotaRows(
 
   if (!plan.isTrial) {
     const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
-    if (ret && ret.ai > 0) rows.push({ label: "AI interview video retention", value: `${ret.ai} days` });
-    if (ret && ret.as > 0) rows.push({ label: "Assessment video retention", value: `${ret.as} days` });
+    if (ret && ret.ai > 0) rows.push({ label: "AI interview recording availability", value: `${ret.ai} ${ret.ai === 1 ? "day" : "days"}` });
+    if (ret && ret.as > 0) rows.push({ label: "Assessment recording availability", value: `${ret.as} ${ret.as === 1 ? "day" : "days"}` });
   }
 
   return rows;
