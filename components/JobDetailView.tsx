@@ -102,6 +102,7 @@ import { RESUME_DELETED_ROW_MESSAGE, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
@@ -3423,7 +3424,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             otherwise force (overflow-x:auto makes the browser compute
             overflow-y:auto, and the tabs were 1px taller than the row). */}
         <div className="border-b border-gray-200 dark:border-slate-700">
-          <div className="flex items-center gap-1 px-2 sm:px-3 -mb-px overflow-x-auto scrollbar-hide">
+          <div data-sliding-tabs className="relative flex items-center gap-1 px-2 sm:px-3 -mb-px overflow-x-auto scrollbar-hide">
           <button
             onClick={() => setActiveTab('overview')}
             className={detailTabClass(activeTab === 'overview')}
@@ -3532,6 +3533,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </span>
             </button>
           )}
+            <SlidingTabIndicator activeKey={activeTab} activeSelector=".tf-tab-line-active" className="" />
           </div>
         </div>
 

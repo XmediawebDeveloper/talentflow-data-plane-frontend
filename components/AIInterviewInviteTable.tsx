@@ -813,9 +813,9 @@ export default function AIInterviewInviteTable({
   const selectable = !!onToggleSelect;
   /* Row height: tighter when the table grows to its rows (autoHeight). */
   const cellY = autoHeight ? 'py-2' : 'py-3';
-  /* autoHeight (the paged trackers): the latest two timeline events in the
-     cell; the rest are one click away in View full history. */
-  const timelineLimit = autoHeight ? 2 : undefined;
+  /* The latest two timeline events in the cell, in every view; the rest are
+     one click away in View full history. */
+  const timelineLimit = 2;
   /* Track-look cards: the popup's two latest events everywhere, so View full
      history shows on the same rows it does in the popup. */
   const cardTimelineLimit = cardLook ? 2 : timelineLimit;
@@ -1137,7 +1137,7 @@ export default function AIInterviewInviteTable({
                     <span className={`truncate ${tone}`}>{label}: {formatIST(at)}</span>
                   </div>
                 )) : <span className="text-gray-400 dark:text-slate-500">—</span>}
-                {hasMoreTimelineHistory(inv, timelineLimit) && (
+                {events.length > 0 && (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); openTimeline(inv); }}
@@ -1441,7 +1441,7 @@ export default function AIInterviewInviteTable({
                     <TrackerTimeline
                       events={events}
                       hiddenCount={timelineEvents(inv, Infinity).length - events.length}
-                      onHistory={hasMoreTimelineHistory(inv, timelineLimit) ? () => openTimeline(inv) : undefined}
+                      onHistory={events.length > 0 ? () => openTimeline(inv) : undefined}
                     />
                   ) : (
                     <div className="tf-meta">
@@ -1457,7 +1457,8 @@ export default function AIInterviewInviteTable({
                       ) : (
                         <span className="text-gray-400 dark:text-slate-500">—</span>
                       )}
-                      {hasMoreTimelineHistory(inv, timelineLimit) && (
+                      {/* Desktop table: always offer the full trail, not only once the 4-event cap hides some. */}
+                      {events.length > 0 && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); openTimeline(inv); }}

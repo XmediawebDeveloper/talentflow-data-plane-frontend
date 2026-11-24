@@ -172,6 +172,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 
 /** What the version-history helpers below read off an assessment row — the
@@ -5485,7 +5486,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
    * keeps the metric columns starting on one line whatever word is inside.
    */
   const renderJobStatusPill = (status?: string) => (
-    <div className="flex-shrink-0 @4xl/job-row:w-[104px]">
+    <div className="flex-shrink-0 @5xl/job-row:w-[104px]">
       <span
         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${
           status === 'Active'
@@ -5616,7 +5617,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          fit four metric columns into ~100px: the icons, values and labels
          landed on top of each other and ran into View Versions.
 
-         `@4xl` (896px) is measured against THIS row instead. The page's row
+         `@5xl` (1024px) is measured against THIS row instead. The page's row
          clears it and is unchanged; the modal's row never does, so it takes
          the stacked layout the Job List itself uses on a narrow window - the
          same component answering the same question, against the width it has
@@ -5663,7 +5664,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           act on ONE assessment, and a job row is not one
           assessment - they are rendered per version inside View
           Versions, which already carried them. */}
-      <div className={`flex flex-col gap-3 @4xl/job-row:flex-row @4xl/job-row:items-center @4xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
+      <div className={`flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
         {/* Identity - icon, then the job name on its own line with the Job ID
             and the job's badge under it. On one line, the name was the only
             part allowed to shrink, so on a 320px phone a badged job showed an
@@ -5676,7 +5677,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : null;
           const jobTitle = assessment.job?.title || stripVersionFromTitle(assessment.title);
           return (
-            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @4xl/job-row:w-[360px] @4xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
+            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @5xl/job-row:w-[280px] @6xl/job-row:w-[360px] @5xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
               <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
                 <Briefcase className="h-4 w-4 text-brand-blue" />
               </div>
@@ -5737,7 +5738,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             list layout: one row of four metrics, not a 2 x 2 block. */}
         <div className={!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id
           ? 'grid grid-cols-2 gap-x-2 gap-y-3'
-          : 'tf-grid-stats @4xl/job-row:flex-1 @4xl/job-row:min-w-0'}>
+          : 'tf-grid-stats @5xl/job-row:flex-1 @5xl/job-row:min-w-0'}>
           {/* `selectMode` is exactly what the panel below is given as
               `hideDraftJobVersions`, so the row's Job Versions figure and the
               panel's "Job Versions (N)" heading count the same versions. */}
@@ -5761,7 +5762,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
         {/* Actions */}
         <div
-          className="flex flex-wrap items-center gap-2 max-w-full flex-shrink-0 self-start @4xl/job-row:flex-nowrap @4xl/job-row:self-auto @4xl/job-row:ml-auto"
+          className="flex flex-wrap items-center gap-2 max-w-full flex-shrink-0 self-start @5xl/job-row:flex-nowrap @5xl/job-row:self-auto @5xl/job-row:ml-auto"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Trigger only - the panel it opens is untouched. */}
@@ -9607,7 +9608,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               /* Settings Tab with Sub-tabs */
               <div className="space-y-4 sm:space-y-6">
                 {/* Settings Sub-tabs */}
-                <div role="tablist" aria-label="Settings sections" className="flex gap-2 sm:gap-4 border-b border-gray-200 dark:border-slate-700 overflow-x-auto scrollbar-hide">
+                <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-200 dark:border-slate-700 overflow-x-auto scrollbar-hide">
                   {/* Proctoring & Security — staging-only testing menu; hidden in production. */}
                   {!IS_PRODUCTION_ENV && (
                   <button
@@ -9656,6 +9657,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <span className="sm:hidden">Consent</span>
                   </button>
                   )}
+                  <SlidingTabIndicator activeKey={settingsSubTab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
                 </div>
 
                 {/* Content: Activity / Consent Logs for admins; otherwise
@@ -10263,7 +10265,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               <div className="space-y-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="tf-card-soft relative p-3 sm:p-4">
-                    <div className="flex flex-col gap-3 @4xl/job-row:flex-row @4xl/job-row:items-center @4xl/job-row:gap-4 lg:flex-row lg:items-center lg:gap-4">
+                    <div className="flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 lg:flex-row lg:items-center lg:gap-4">
                       {/* Identity */}
                       <div className="flex items-center gap-2.5 min-w-0 lg:w-[360px] lg:flex-shrink-0">
                         <Skeleton className="h-9 w-9 rounded-lg flex-shrink-0" />

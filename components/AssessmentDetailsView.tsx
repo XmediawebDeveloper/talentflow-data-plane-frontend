@@ -51,6 +51,7 @@ import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageL
 import { formatScore } from '@/lib/utils/score';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 interface AssessmentDetailsViewProps {
   assessment: any;
@@ -2261,7 +2262,7 @@ export default function AssessmentDetailsView({
           {/* Phones / tablets (globals.css, `.tf-detail-nav`): the Job Details page's
               underlined tab strip, scrolling sideways. From lg the vertical rail. */}
           <nav className="tf-detail-nav p-2 sm:p-3" aria-label="Assessment details sections">
-            <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            <div className="relative flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
               {detailTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
@@ -2310,6 +2311,7 @@ export default function AssessmentDetailsView({
                   </button>
                 </div>
               )}
+              <SlidingTabIndicator activeKey={activeTab} />
             </div>
           </nav>
         </div>
@@ -2317,7 +2319,7 @@ export default function AssessmentDetailsView({
         {/* Content — `min-w-0` so a wide table inside a tab scrolls in its own
             box instead of stretching the grid column and pushing the nav off
             the page. */}
-        <div className="min-w-0 overflow-x-auto scroll-mt-24 py-3 sm:py-4 lg:pt-0 lg:pb-6 w-full bg-white dark:bg-slate-900">
+        <div className="@container min-w-0 overflow-x-auto scroll-mt-24 py-3 sm:py-4 lg:pt-0 lg:pb-6 w-full bg-white dark:bg-slate-900">
 
         {/* Overview Tab */}
         {activeTab === 'overview' && (
@@ -2887,6 +2889,9 @@ export default function AssessmentDetailsView({
                  `.tf-tracker-stats`): 2 per row on phones, so every label shows in
                  full without a sideways-scrolling strip; 3 / 4 / 7 as it widens. */
               gridClassName="tf-tracker-stats"
+              /* Phones / tablets, and a narrow column (the content's `@container`):
+                 no cards — the Status dropdown below filters instead. */
+              className="max-lg:hidden @max-3xl:hidden"
               activeStatus={inviteFilters.status}
               onSelect={(status) => {
                 setInviteFilters({ ...inviteFilters, status });
