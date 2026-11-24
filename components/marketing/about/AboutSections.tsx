@@ -14,7 +14,6 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { Cta, TrialCta } from "@/components/marketing/Cta";
 import { DISPLAY } from "@/components/marketing/fonts";
 import { H2, LEAD, SECTION, SHELL } from "@/components/marketing/layout";
 import { RevealGroup, RevealHeading } from "@/components/marketing/motion";
@@ -187,47 +186,6 @@ export function AboutValues() {
               </div>
             </li>
           ))}
-        </RevealGroup>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ *
- * Closing band
- * ------------------------------------------------------------------ */
-
-export function AboutCta() {
-  return (
-    <section aria-labelledby="about-cta" className={SECTION}>
-      <div className={SHELL}>
-        <RevealGroup y={40}>
-          <div
-            data-reveal
-            className="relative grid grid-cols-1 gap-6 overflow-hidden rounded-[20px] bg-mkt-navy p-6 text-white sm:p-10 lg:grid-cols-[minmax(0,1.3fr)_auto] lg:items-end lg:gap-14 lg:p-14"
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p28),transparent)]"
-            />
-            <div className="relative max-w-xl">
-              <h2
-                id="about-cta"
-                className={`${DISPLAY} text-[clamp(1.5rem,3.4vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.03em]`}
-              >
-                Ready to hire smarter?
-              </h2>
-              <p className="mt-3 text-[15px] leading-relaxed text-white/70 sm:text-base">
-                Let AI do the heavy lifting, so your team can focus on people.
-              </p>
-            </div>
-            <div className="relative flex flex-col gap-2.5 sm:flex-row sm:gap-3">
-              <TrialCta variant="light" magnetic />
-              <Cta href="/contact" variant="outlineLight" arrow={null}>
-                Talk to Sales
-              </Cta>
-            </div>
-          </div>
         </RevealGroup>
       </div>
     </section>

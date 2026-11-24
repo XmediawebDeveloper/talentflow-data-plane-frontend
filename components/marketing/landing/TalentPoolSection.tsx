@@ -163,39 +163,44 @@ export function TalentPoolSection() {
           </p>
         </RevealGroup>
 
-        <div ref={railWrap} className="mt-8 max-w-[52rem] sm:mt-14 lg:w-[62%]">
-          <RevealGroup as="ul" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 ${PHONE_RAIL}`} stagger={0.08}>
-            {FACTS.map(({ icon: Icon, title, text }) => (
-              <li key={title} data-reveal className={`${CARD} p-5 sm:p-6 ${PHONE_RAIL_ITEM}`}>
-                <span aria-hidden="true" className={ICON_TILE}>
-                  <Icon className="h-[18px] w-[18px]" />
-                </span>
-                <h3 className={`${DISPLAY} mt-4 text-base font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
-              </li>
-            ))}
-          </RevealGroup>
-          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/75">
-            <span className="font-semibold text-white">Folders and archive.</span> Organise resumes your way
-            and download them as ZIP.{" "}
-            <span className="font-semibold text-white">Full candidate history.</span> Every score, test and
-            interview for a candidate on one card.
-          </p>
+        {/* lg+: facts and AI Talent Match side by side to keep the section short. */}
+        <div className="mt-8 max-w-[52rem] sm:mt-14 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-5">
+          <div ref={railWrap}>
+            <RevealGroup as="ul" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 ${PHONE_RAIL}`} stagger={0.08}>
+              {FACTS.map(({ icon: Icon, title, text }) => (
+                <li key={title} data-reveal className={`${CARD} p-5 sm:p-6 ${PHONE_RAIL_ITEM}`}>
+                  <div className="flex items-center gap-3">
+                    <span aria-hidden="true" className={`${ICON_TILE} shrink-0`}>
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <h3 className={`${DISPLAY} text-base font-bold tracking-[-0.02em] text-mkt-ink sm:text-lg`}>{title}</h3>
+                  </div>
+                  <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
+                </li>
+              ))}
+            </RevealGroup>
+            <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/75">
+              <span className="font-semibold text-white">Folders and archive.</span> Organise resumes your way
+              and download them as ZIP.{" "}
+              <span className="font-semibold text-white">Full candidate history.</span> Every score, test and
+              interview for a candidate on one card.
+            </p>
+          </div>
 
-          <RevealGroup y={40} className="mt-5 sm:mt-6">
-            <div data-reveal>
+          <RevealGroup y={40} className="mt-5 sm:mt-6 lg:mt-0">
+            <div data-reveal className="h-full">
               <TalentMatchCard href={start} />
             </div>
           </RevealGroup>
+        </div>
 
-          <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
-            <Cta href={start} variant="light" size="sm">
-              Upload resumes
-            </Cta>
-            <ArrowLink href="/features" className="!text-white focus-visible:ring-white">
-              Explore the Resume Database and AI Talent Match
-            </ArrowLink>
-          </div>
+        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-10">
+          <Cta href={start} variant="light" size="sm">
+            Upload resumes
+          </Cta>
+          <ArrowLink href="/features" className="!text-white focus-visible:ring-white">
+            Explore the Resume Database and AI Talent Match
+          </ArrowLink>
         </div>
       </div>
     </section>

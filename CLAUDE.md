@@ -99,11 +99,13 @@ Every colour must resolve to a variable defined in `app/globals.css`, so changin
 ## 8. Layout and responsive
 
 - Mobile first, checked at 320/375px, tablet (`sm` 640, `md` 768) and desktop (`lg` 1024). No horizontal page scroll; 12px (`left-3 right-3`) side gutter for fixed panels on phones.
+- Responsive fixes use Tailwind breakpoint variants only (`sm:`, `md:`, `lg:`, `max-lg:` …, named in the `@theme` block of `app/globals.css`; the `auth-*` ones are for the auth screens only — never `min-[400px]:`) on the element itself. Don't write `@media` width queries in CSS files or `<style>` blocks; if Tailwind truly can't express it, say so and ask first. Shared classes in `app/globals.css` (role classes, toolbars) take their breakpoints from Tailwind's `@variant sm { … }` / `@variant max-sm { … }` inside the rule, never a raw `@media`. A class placed right before `${…}` in a template literal (`…]${x}`) is not generated: leave a space.
+- Two global phone rules in `app/globals.css` (`@media (max-width: 767px)`) are kept on purpose for now: `html { font-size: 14px }` (every rem-based Tailwind size is ~12.5% smaller below `md`) and the `[role="tab"]` pill restyle. When a size looks right on phones but wrong on desktop (or the reverse), check these first; size the phone view with `max-md:` / base classes and leave the desktop classes alone.
 - Lists: table from `lg` (`DESKTOP_TABLE_ONLY`), `MobileRecordCard` below. Card details follow the AI Interview Results card: a role with an icon in `meta`, labelled lines (`Email:`, `Experience:`) in `fields`.
 - Long names truncate with `truncate` + `title={fullText}`; badges that must stay visible get `shrink-0`.
 - Header dropdowns/popovers (Quick actions, plan/units, notifications, chat) open with one reveal:
   `animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top md:origin-top-right` — Tailwind only, no new CSS.
-- Every animation must stop under reduced motion (`motion-reduce:animate-none` or a `prefers-reduced-motion` block).
+- Every animation must stop under reduced motion. Animations written as classes in JSX use `motion-reduce:` (`motion-reduce:animate-none`, `motion-reduce:transition-none`). A `prefers-reduced-motion` CSS block is only for animations defined in CSS (keyframe classes, `::before`/`::after`, parts inside an SVG), placed right next to that animation. JavaScript-driven motion (GSAP, auto-scroll) checks `matchMedia("(prefers-reduced-motion: reduce)")`.
 - Empty-state illustrations use `components/ui/illustrated-empty-state.tsx` (blue folder, dashed draft page, sparkle marks) — don't invent a new illustration style.
 - Quota/units bars: `total_remaining` is the source of truth; never show 100% while units are left (`percentLabel` in `components/Header.tsx`).
 
