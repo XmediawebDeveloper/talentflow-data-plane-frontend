@@ -171,6 +171,14 @@ function UsageTableSkeleton({ cols, rows = 8 }: { cols: string[]; rows?: number 
 
 const PAGE_SIZE = 10;
 
+/* Phones: smaller type in this page's record cards (the organization pages use the
+   Job Openings card, sized for job titles): title 14px, details 12px, slimmer chips. */
+const PHONE_CARD_TEXT =
+  'max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap)]:text-sm max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap)]:font-semibold ' +
+  'max-sm:[&_.tf-jd-card-info]:text-xs max-sm:[&_.tf-jdv-meta-item>svg]:size-3.5 max-sm:[&_.tf-jd-card-meta]:mt-2 ' +
+  'max-sm:[&_.tf-jdv-fields]:mt-2 max-sm:[&_.tf-jdv-footer]:mt-2.5 max-sm:[&_.tf-jdv-footer]:pt-2.5 ' +
+  'max-sm:[&_.tf-jdv-footer>.tf-stat-chip]:py-1.5 max-sm:[&_.tf-jdv-footer>.tf-stat-chip]:text-xs';
+
 type LucideIcon = React.FC<React.SVGProps<SVGSVGElement>>;
 
 const UNIT_TYPE_CONFIG: Record<UnitType, { label: string; icon: LucideIcon; color: string; bg: string; bar: string }> = {
@@ -709,7 +717,7 @@ function FeatureWiseTab({
           </tbody>
         </table>
       </div>
-      <MobileRecordList>
+      <MobileRecordList className={PHONE_CARD_TEXT}>
         {items.map((entry) => (
           <MobileRecordCard
             key={entry.id}
@@ -842,7 +850,7 @@ function UserWiseTab({
     <div>
       {/* Below lg: one card per user — name + total, the 4-unit breakdown,
           then success/failed and last active. */}
-      <MobileRecordList className="p-3">
+      <MobileRecordList className={`p-3 ${PHONE_CARD_TEXT}`}>
         {paginatedUsers.map((u) => (
           <MobileRecordCard
             key={u.userId}
@@ -868,7 +876,6 @@ function UserWiseTab({
             ]}
             footer={
               <>
-                <MobileStatChip tone="info">{u.total.toLocaleString()} units</MobileStatChip>
                 <UnitChips values={u.byType} />
               </>
             }
@@ -1070,10 +1077,9 @@ function TeamWiseTab({
     <div>
       {/* Below lg: one card per team. Tap to open its members (also cards);
           a totals card closes the list. */}
-      <div className="tf-record-list p-3 lg:hidden">
+      <div className={`tf-record-list p-3 lg:hidden ${PHONE_CARD_TEXT}`}>
         {paginatedTeams.map((team) => {
           const units = unitsOf(team);
-          const totalConsumed = units.RS + units.AS + units.AIU + units.RU;
           const isExpanded = expandedTeamId === team.team_id;
           return (
             <div key={team.team_id} className="space-y-2">
@@ -1090,7 +1096,6 @@ function TeamWiseTab({
                 }
                 footer={
                   <>
-                    <MobileStatChip tone="info">{totalConsumed.toLocaleString()} units</MobileStatChip>
                     <UnitChips values={units} />
                   </>
                 }
@@ -1340,7 +1345,7 @@ function InlineTeamMembersUsage({
       </div>
 
       {/* Below lg: one row per member */}
-      <MobileRecordList className="p-3">
+      <MobileRecordList className={`p-3 ${PHONE_CARD_TEXT}`}>
         {members.map((member) => {
           const values = {
             RS: member.by_type?.RS?.total_consumed ?? 0,
@@ -1348,7 +1353,6 @@ function InlineTeamMembersUsage({
             AIU: member.by_type?.AIU?.total_consumed ?? 0,
             RU: member.by_type?.RU?.total_consumed ?? 0,
           };
-          const total = values.RS + values.AS + values.AIU + values.RU;
           return (
             <MobileRecordCard
               key={member.user_id}
@@ -1363,7 +1367,6 @@ function InlineTeamMembersUsage({
               ]}
               footer={
                 <>
-                  <MobileStatChip tone="info">{total.toLocaleString()} units</MobileStatChip>
                   <UnitChips values={values} />
                 </>
               }
