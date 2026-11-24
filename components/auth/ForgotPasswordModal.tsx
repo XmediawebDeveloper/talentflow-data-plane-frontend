@@ -11,6 +11,7 @@ import ResetSuccessArt from './ResetSuccessArt';
 import SuccessAnimation from '@/components/ui/success-animation';
 import { IconButton } from '@/components/ui/icon-button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { OTP_LOTTIE_RESPONSIVE, OTP_STAGE_RESPONSIVE } from './authTheme';
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -347,19 +348,19 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
         aria-label={heading.title}
         className="tf-fp-modal"
       >
-        <IconButton bare label="Close" onClick={onClose} className="tf-fp-close">
+        <IconButton bare label="Close" onClick={onClose} className="tf-fp-close max-auth-560:![top:12px] max-auth-560:![right:12px] max-auth-560:![width:34px] max-auth-560:![height:34px]">
           <X style={{ width: 20, height: 20 }} />
         </IconButton>
 
-        <div className="tf-fp-body">
+        <div className="tf-fp-body max-auth-560:![padding:22px_18px] max-auth-560:[&_.tf-fp-btn]:![min-height:50px] max-auth-560:[&_.tf-fp-btn]:![font-size:15.5px]">
           {/* Header */}
           <div
-            className={`tf-fp-head${
+            className={`tf-fp-head max-auth-560:![padding-right:34px] max-auth-560:![gap:12px] ${
               step === 'otp' || step === 'password' ? ' tf-fp-head--badge' : ''
             }`}
           >
             {step === 'otp' && (
-              <span className="tf-fp-badge" aria-hidden="true">
+              <span className="tf-fp-badge max-auth-420:![width:48px] max-auth-420:![height:48px]" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="32" height="32">
                   <path fill="currentColor" d="M12 2l7.5 2.7v6.1c0 4.9-3.2 8.4-7.5 9.6-4.3-1.2-7.5-4.7-7.5-9.6V4.7z" />
                   <path
@@ -374,7 +375,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
               </span>
             )}
             {step === 'password' && (
-              <span className="tf-fp-badge tf-fp-badge--lg" aria-hidden="true">
+              <span className="tf-fp-badge tf-fp-badge--lg max-auth-560:![width:56px] max-auth-560:![height:56px]" aria-hidden="true">
                 <svg viewBox="0 0 40 40" width="40" height="40">
                   <path
                     className="fp-spark"
@@ -397,12 +398,12 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
               </span>
             )}
             <div>
-              <h2 className="tf-fp-title">{heading.title}</h2>
-              <p className="tf-fp-subtitle">{heading.subtitle}</p>
+              <h2 className="tf-fp-title max-auth-560:![font-size:22px]">{heading.title}</h2>
+              <p className={`tf-fp-subtitle max-auth-560:![font-size:14.5px] ${step === 'otp' || step === 'password' ? '' : ' max-auth-560:![margin-top:8px]'}`}>{heading.subtitle}</p>
             </div>
             {step === 'email' && <ResetPasswordArt />}
           </div>
-          <div className="tf-fp-rule" />
+          <div className="tf-fp-rule max-auth-560:![margin:18px_0_20px]" />
           {/* Error Message */}
           {error && (
             <div className="tf-auth-alert tf-auth-alert--danger">
@@ -475,7 +476,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
           {/* Step 2: OTP Verification */}
           {step === 'otp' && (
             <div>
-              <div className="tf-fp-prompt">
+              <div className="tf-fp-prompt max-auth-420:![gap:12px]">
                 <VerifyCodeArt />
                 <div>
                   <p className="tf-fp-prompt-title">Enter the 6-digit code we sent to your email</p>
@@ -485,7 +486,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                   </p>
                 </div>
               </div>
-              <div className={`tf-otp-stage tf-otp-stage--${otpPhase}`}>
+              <div className={`tf-otp-stage tf-otp-stage--${otpPhase} ${OTP_STAGE_RESPONSIVE}`}>
                 <div className="tf-otp-rotor" onPaste={handleOtpPaste}>
                   {otpCode.map((digit, index) => (
                     <input
@@ -524,7 +525,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                       this bar expects. */}
                   {otpPhase === 'done' && (
                     <SuccessAnimation
-                      className="tf-otp-lottie"
+                      className={`tf-otp-lottie ${OTP_LOTTIE_RESPONSIVE}`}
                       fallback={
                         <Check className="tf-otp-tick" style={{ width: 26, height: 26, opacity: 1, transform: 'none' }} />
                       }
@@ -854,14 +855,14 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             <div className="tf-ok">
               <ResetSuccessArt />
 
-              <h3 className="tf-ok-title">All set!</h3>
-              <p className="tf-ok-copy">
+              <h3 className="tf-ok-title max-auth-560:![font-size:21px]">All set!</h3>
+              <p className="tf-ok-copy max-auth-560:![font-size:14.5px]">
                 Your password has been reset successfully.
                 <br />
                 You will be redirected to sign in shortly.
               </p>
 
-              <div className="tf-ok-panel">
+              <div className="tf-ok-panel max-auth-560:![font-size:14.5px]">
                 <span className="tf-ok-panel-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="24" height="24">
                     <path fill="currentColor" d="M12 2l7.5 2.7v6.1c0 4.9-3.2 8.4-7.5 9.6-4.3-1.2-7.5-4.7-7.5-9.6V4.7z" />
@@ -883,7 +884,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
                 Return to sign in
               </button>
 
-              <p className="tf-ok-note">
+              <p className="tf-ok-note max-auth-560:![font-size:14.5px]">
                 <span className="tf-ok-note-icon" aria-hidden="true">
                   <Clock style={{ width: 19, height: 19 }} />
                 </span>

@@ -107,7 +107,7 @@ export function HowHeroStage() {
   return (
     <div
       ref={stageRef}
-      className="hhs-stage"
+      className="hhs-stage h-[500px] perspective-[1500px] max-xl:h-[470px] max-sm:h-[400px] max-sm:perspective-[2600px] max-xs:h-[370px]"
       role="img"
       aria-label="Six resumes are scored by AI, the two best are shortlisted, leaving the question of who is the best of six candidates"
     >
@@ -115,10 +115,10 @@ export function HowHeroStage() {
       <div className="hhs-halo" aria-hidden="true" />
       <div className="hhs-shadow" aria-hidden="true" />
 
-      <div ref={sceneRef} className="hhs-scene" aria-hidden="true">
-        <span className="hhs-chip hhs-chip--scan"><i /> AI screening</span>
-        <span className="hhs-chip hhs-chip--short"><i /> 2 shortlisted</span>
-        <span className="hhs-chip hhs-chip--count"><i /> <span ref={countRef}>6 resumes in</span></span>
+      <div ref={sceneRef} className="hhs-scene max-xl:[--hhs-scale:.92] max-sm:[--hhs-k:.94] max-sm:[--hhs-scale:.78] max-sm:[--hhs-tilt-x:4deg] max-sm:[--hhs-tilt-y:-5deg] max-xs:[--hhs-scale:.7]" aria-hidden="true">
+        <span className="hhs-chip hhs-chip--scan -left-[6px] max-sm:left-[4px]"><i /> AI screening</span>
+        <span className="hhs-chip hhs-chip--short -right-[14px] max-sm:right-[4px]"><i /> 2 shortlisted</span>
+        <span className="hhs-chip hhs-chip--count -left-[18px] max-sm:left-[4px]"><i /> <span ref={countRef}>6 resumes in</span></span>
 
         {RESUMES.map((r) => (
           <div
@@ -155,13 +155,13 @@ export function HowHeroStage() {
 }
 
 const CSS = `
-.hhs-stage { position: relative; width: 100%; height: 500px; display: flex; align-items: center; justify-content: center; perspective: 1500px; perspective-origin: 50% 46%; }
+.hhs-stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective-origin: 50% 46%; }
 .hhs-halo { position: absolute; inset: 4% 2% 2%; border-radius: 50%; pointer-events: none; filter: blur(9px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p15), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p08), transparent 82%); }
 .hhs-shadow { position: absolute; left: 50%; bottom: 26px; width: 380px; height: 66px; margin-left: -190px; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p18), transparent 74%); }
 .hhs-scene { position: relative; flex: none; width: 460px; height: 440px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--hhs-scale, 1)) rotateX(var(--rx, 6deg)) rotateY(var(--ry, -18deg)); }
+  transform: scale(calc(var(--hhs-scale, 1) * var(--hhs-k, 1))) rotateX(var(--hhs-tilt-x, var(--rx, 6deg))) rotateY(var(--hhs-tilt-y, var(--ry, -18deg))); }
 
 /* resumes */
 .hhs-resume { position: absolute; left: 50%; top: 92px; width: 210px; height: 258px; margin-left: -105px; border-radius: 14px; padding: 14px 14px 12px;
@@ -223,19 +223,16 @@ const CSS = `
 .hhs-chip { position: absolute; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; pointer-events: none; opacity: 0;
   background: var(--mkt-surface, var(--raw-ffffff)); border: 1px solid var(--raw-rgba-8-19-46-0p08); box-shadow: 0 14px 26px -18px var(--raw-rgba-8-31-92-0p5); font-size: 11.5px; font-weight: 700; color: var(--mkt-ink, var(--raw-08132e)); }
 .hhs-chip i { width: 6px; height: 6px; border-radius: 50%; display: block; }
-.hhs-chip--scan { left: -6px; top: 74px; transform: translateZ(170px); animation: hhs-chip-a ${CYCLE} ease-in-out infinite; }
-.hhs-chip--short { right: -14px; top: 300px; transform: translateZ(180px); animation: hhs-chip-b ${CYCLE} ease-in-out infinite; }
-.hhs-chip--count { left: -18px; top: 330px; transform: translateZ(150px); animation: hhs-chip-c ${CYCLE} ease-in-out infinite; }
+.hhs-chip--scan { top: 74px; transform: translateZ(170px); animation: hhs-chip-a ${CYCLE} ease-in-out infinite; }
+.hhs-chip--short { top: 300px; transform: translateZ(180px); animation: hhs-chip-b ${CYCLE} ease-in-out infinite; }
+.hhs-chip--count { top: 330px; transform: translateZ(150px); animation: hhs-chip-c ${CYCLE} ease-in-out infinite; }
 .hhs-chip--scan i { background: var(--raw-079cc4); } .hhs-chip--short i { background: var(--raw-14a06a); } .hhs-chip--count i { background: var(--raw-ed881c); }
 @keyframes hhs-chip-c { 0%, 20% { opacity: 0; translate: 0 8px; } 25%, 48% { opacity: 1; translate: 0 0; } 54%, 100% { opacity: 0; translate: 0 -6px; } }
 @keyframes hhs-chip-a { 0%, 32% { opacity: 0; translate: 0 8px; } 36%, 52% { opacity: 1; translate: 0 0; } 57%, 100% { opacity: 0; translate: 0 -6px; } }
 @keyframes hhs-chip-b { 0%, 56% { opacity: 0; translate: 0 8px; } 61%, 84% { opacity: 1; translate: 0 0; } 89%, 100% { opacity: 0; translate: 0 -6px; } }
 
-@media (max-width: 1279px) { .hhs-stage { height: 470px; } .hhs-scene { --hhs-scale: .92; } }
-@media (max-width: 620px) { .hhs-stage { height: 400px; } .hhs-scene { --hhs-scale: .78; } .hhs-chip--scan { left: 18px; } .hhs-chip--short { right: 12px; } .hhs-chip--count { left: 14px; } }
-@media (max-width: 400px) { .hhs-stage { height: 370px; } .hhs-scene { --hhs-scale: .7; } }
-/* Phones: face the scene almost straight on (the desktop side-tilt shifts it left and pushes chips off-screen), flatten depth, keep chips inside. */
-@media (max-width: 639px) { .hhs-stage { perspective: 2600px; } .hhs-scene { transform: scale(calc(var(--hhs-scale, 1) * .94)) rotateX(4deg) rotateY(-5deg) !important; } .hhs-chip--scan, .hhs-chip--count { left: 4px; } .hhs-chip--short { right: 4px; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / scene / chips (see the JSX).
+   Phones: face the scene almost straight on (the desktop side-tilt shifts it left and pushes chips off-screen), flatten depth, keep chips inside. */
 
 @media (prefers-reduced-motion: reduce) {
   .hhs-stage *, .hhs-stage *::before { animation: none !important; }

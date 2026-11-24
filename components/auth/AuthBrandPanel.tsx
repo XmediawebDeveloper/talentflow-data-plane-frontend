@@ -44,8 +44,8 @@ export default function AuthBrandPanel({
   );
 
   return (
-    <aside className="tf-auth-aside" aria-label={label}>
-      <div className="tf-auth-lockup">
+    <aside className="tf-auth-aside max-lg:!flex max-lg:![max-width:none] max-lg:![margin:0_auto_16px] max-lg:!items-center max-lg:!text-center" aria-label={label}>
+      <div className="tf-auth-lockup max-lg:!justify-center max-lg:![margin-bottom:12px]">
         {onBackToPublic ? (
           <button
             type="button"
@@ -60,11 +60,11 @@ export default function AuthBrandPanel({
         )}
       </div>
 
-      {eyebrow ? <p className="tf-auth-eyebrow">{eyebrow}</p> : null}
+      {eyebrow ? <p className="tf-auth-eyebrow max-lg:![margin:0_0_6px] max-lg:![font-size:20px] max-auth-420:![font-size:18px]">{eyebrow}</p> : null}
 
-      <h1 className="tf-auth-headline">{headline}</h1>
+      <h1 className="tf-auth-headline max-lg:![margin-top:0] max-lg:![margin-bottom:12px] max-lg:![font-size:20px] max-auth-420:![font-size:18px]">{headline}</h1>
 
-      <p className="tf-auth-lede">{lede}</p>
+      <p className="tf-auth-lede max-lg:!hidden">{lede}</p>
 
       <AuthHeroArt />
     </aside>

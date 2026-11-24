@@ -11,7 +11,7 @@
  */
 export default function VerifyCodeArt() {
   return (
-    <div className="tf-fp-art tf-fp-art--sm" aria-hidden="true">
+    <div className="tf-fp-art tf-fp-art--sm max-auth-560:![width:84px] max-auth-420:![width:76px]" aria-hidden="true">
       <svg viewBox="0 0 104 84" role="presentation" focusable="false">
         <defs>
           <clipPath id="tf-vc-envelope">

@@ -3,7 +3,6 @@
 import { ClipboardCheck, FileText, ListChecks, Mic, Sparkles, Upload } from "lucide-react";
 import { Cta, TrialCta } from "@/components/marketing/Cta";
 import { FeatureShowcase } from "@/components/marketing/FeatureShowcase";
-import { DISPLAY } from "@/components/marketing/fonts";
 import { CandidateSide } from "@/components/marketing/how/CandidateSide";
 import { HowHeroStage } from "@/components/marketing/how/HowHeroStage";
 import { InviteWays } from "@/components/marketing/how/InviteWays";
@@ -119,37 +118,6 @@ export default function HowItWorksPage() {
       <section className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <UnitRules />
-        </div>
-      </section>
-
-      {/* CTA band (v2, Section 14) */}
-      <section className="pb-12 sm:pb-24 lg:pb-28">
-        <div className={SHELL}>
-          <RevealGroup y={40}>
-            <div
-              data-reveal
-              className="relative overflow-hidden rounded-[20px] bg-mkt-navy p-6 text-white sm:p-12 lg:p-16"
-            >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p28),transparent)] sm:h-[28rem] sm:w-[28rem]"
-              />
-              <div className="relative max-w-2xl">
-                <h2 className={`${DISPLAY} text-[clamp(1.5rem,3.8vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.035em] text-balance`}>
-                  Ready to hire smarter?
-                </h2>
-                <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/70 sm:mt-4 sm:text-lg">
-                  Let AI do the heavy lifting, so your team can focus on people.
-                </p>
-                <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:gap-3">
-                  <TrialCta variant="light" />
-                  <Cta href="/contact" variant="outlineLight" arrow="upRight">
-                    Talk to Sales
-                  </Cta>
-                </div>
-              </div>
-            </div>
-          </RevealGroup>
         </div>
       </section>
     </MarketingPage>

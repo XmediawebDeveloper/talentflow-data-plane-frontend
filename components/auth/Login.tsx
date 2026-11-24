@@ -14,7 +14,12 @@ import { mapApiUserToUser } from '@/components/providers/AuthProvider';
 import { encodeParam, encodePlanId } from '@/lib/utils/planEncoder';
 import { detectSubdomain } from '@/lib/utils/subdomain';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { AUTH_THEME_CSS } from './authTheme';
+import {
+  AUTH_CONTROLS_RESPONSIVE,
+  AUTH_PAGE_PADDING_RESPONSIVE,
+  AUTH_ROOT_RESPONSIVE,
+  AUTH_THEME_CSS,
+} from './authTheme';
 import AuthBrandPanel from './AuthBrandPanel';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
@@ -371,10 +376,10 @@ export default function Login({ onBackToPublic }: LoginProps) {
   );
 
   return (
-    <div className="tf-auth tf-auth--login tf-auth--split">
+    <div className={`tf-auth tf-auth--login tf-auth--split ${AUTH_ROOT_RESPONSIVE} ${AUTH_PAGE_PADDING_RESPONSIVE} ${AUTH_CONTROLS_RESPONSIVE}`}>
       <style>{AUTH_THEME_CSS}</style>
 
-      <div className="tf-auth-shell">
+      <div className="tf-auth-shell max-auth-1120:![gap:34px] max-auth-1120:![grid-template-columns:minmax(0,1fr)_minmax(420px,540px)] max-lg:!block max-lg:![max-width:560px]">
         {/* Left column — shared brand panel (logo, headline, AI illustration).
             Reduced but still present on mobile. */}
         {/* On a workspace (tenant) address the home and contact pages redirect
@@ -394,11 +399,11 @@ export default function Login({ onBackToPublic }: LoginProps) {
         />
 
         {/* Right column — the form */}
-        <div className="tf-auth-main">
-          <div className="tf-auth-card">
+        <div className="tf-auth-main max-lg:![max-width:560px] max-lg:![margin:0_auto] max-lg:![justify-self:auto]">
+          <div className="tf-auth-card max-auth-560:![padding:20px_16px] max-auth-560:![border-radius:18px] max-auth-420:![padding:22px_16px]">
             {/* Back Button */}
             {/* Compact lockup — only rendered visibly on narrow viewports */}
-            <div className="tf-auth-lockup tf-auth-lockup--card">
+            <div className="tf-auth-lockup tf-auth-lockup--card max-lg:!justify-center max-lg:![margin-bottom:12px]">
               {onBackToPublic && !subdomain ? (
                 <button type="button" onClick={onBackToPublic} className="tf-auth-logo-link" aria-label="Back to home">
                   {brandLogo}
@@ -406,9 +411,9 @@ export default function Login({ onBackToPublic }: LoginProps) {
               ) : brandLogo}
             </div>
 
-            <div className="tf-login-card-top">
-              <div className="tf-login-workspace">
-                <span className="tf-login-workspace-icon">
+            <div className="tf-login-card-top max-auth-560:!items-start max-auth-560:![gap:12px] max-auth-560:![margin-bottom:28px] max-auth-420:!flex-col">
+              <div className="tf-login-workspace max-auth-560:![font-size:13px] max-auth-560:![gap:10px]">
+                <span className="tf-login-workspace-icon max-auth-560:![width:34px] max-auth-560:![height:34px]">
                   <Building2 style={{ width: 18, height: 18 }} />
                 </span>
                 <span>

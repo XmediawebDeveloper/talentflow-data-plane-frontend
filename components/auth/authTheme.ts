@@ -1221,39 +1221,6 @@ export const AUTH_THEME_CSS = `
   color: var(--tf-brand-ink);
 }
 
-@media (max-width: 560px) {
-  .tf-fp-body {
-    padding: 22px 18px;
-  }
-  .tf-fp-close {
-    top: 12px;
-    right: 12px;
-    width: 34px;
-    height: 34px;
-  }
-  .tf-fp-head {
-    padding-right: 34px;
-    gap: 12px;
-  }
-  .tf-fp-art {
-    width: 84px;
-  }
-  .tf-fp-title {
-    font-size: 22px;
-  }
-  .tf-fp-subtitle {
-    font-size: 14.5px;
-    margin-top: 8px;
-  }
-  .tf-fp-rule {
-    margin: 18px 0 20px;
-  }
-  .tf-fp-btn {
-    min-height: 50px;
-    font-size: 15.5px;
-  }
-}
-
 /* --- OTP success choreography ----------------------------------------------
    The six inputs are absolutely positioned inside a fixed-size stage and moved
    only with transforms, so each phase is a compositor transition rather than a
@@ -1447,58 +1414,6 @@ export const AUTH_THEME_CSS = `
   to   { opacity: 1; }
 }
 
-/* The six 56px cells need ~386px; below ~480px a card's padding leaves less
-   than that, so the smaller cells start here rather than at 420px. */
-@media (max-width: 480px) {
-  .tf-otp-stage {
-    --otp-w: 44px;
-    --otp-h: 56px;
-    --otp-gap: 8px;
-  }
-  .tf-otp-lottie {
-    width: 42px;
-    height: 42px;
-  }
-}
-@media (max-width: 420px) {
-  .tf-otp-stage {
-    --otp-w: 44px;
-    --otp-h: 56px;
-    --otp-gap: 8px;
-  }
-  /* Follows the shorter bar down, keeping the same clearance inside it. */
-  .tf-otp-lottie {
-    width: 42px;
-    height: 42px;
-  }
-  .tf-fp-prompt {
-    gap: 12px;
-  }
-  .tf-fp-art--sm {
-    width: 76px;
-  }
-  .tf-fp-badge {
-    width: 48px;
-    height: 48px;
-  }
-}
-
-/* 320–380px: 6×44 + 5×8 = 304px no longer fits a padded card (~240–270px). */
-@media (max-width: 380px) {
-  .tf-otp-stage {
-    --otp-w: 36px;
-    --otp-h: 48px;
-    --otp-gap: 6px;
-  }
-  .tf-otp-stage .tf-auth-otp {
-    font-size: 20px;
-  }
-  .tf-otp-lottie {
-    width: 36px;
-    height: 36px;
-  }
-}
-
 /* --- Create-new-password step ----------------------------------------------
    The reference sets this step apart from the email step: a larger header
    badge, controls whose leading icon is an inset rounded tile rather than a
@@ -1664,17 +1579,6 @@ export const AUTH_THEME_CSS = `
   color: var(--tf-ink-subtle);
 }
 
-@media (max-width: 560px) {
-  .tf-fp-badge--lg {
-    width: 56px;
-    height: 56px;
-  }
-  .tf-pw-art {
-    width: 108px;
-    opacity: 0.7;
-  }
-}
-
 /* --- Password-reset success step -------------------------------------------
    Centred column: success mark, headline, two lines of copy, a tinted
    reassurance pill, the return action, and the redirect countdown.
@@ -1763,92 +1667,10 @@ export const AUTH_THEME_CSS = `
   color: var(--tf-brand-ink);
 }
 
-@media (max-width: 560px) {
-  .tf-ok-art {
-    width: 116px;
-  }
-  .tf-ok-title {
-    font-size: 21px;
-  }
-  .tf-ok-copy,
-  .tf-ok-panel,
-  .tf-ok-note {
-    font-size: 14.5px;
-  }
-}
-
-@media (max-width: 1120px) {
-  .tf-auth-shell {
-    gap: 34px;
-    grid-template-columns: minmax(0, 1fr) minmax(420px, 540px);
-  }
-}
-
-/* Tightest two-column band: the column is narrow enough that the lede wraps
-   onto an extra line.
-   Give the illustration a smaller share so a 768px-tall window still fits. */
-@media (min-width: 1024px) and (max-width: 1119px) {
-  .tf-hero-art {
-    width: min(560px, 100%, 46vh);
-  }
-}
-
+/* Stacked layout (below 1024px): a lighter backdrop. A pseudo-element's layered
+   background, so it stays here; every other breakpoint is a Tailwind class (see
+   AUTH_* below and the components). */
 @media (max-width: 1023px) {
-  .tf-auth {
-    padding: 24px 16px;
-    align-items: flex-start;
-  }
-  .tf-auth-shell {
-    display: block;
-    max-width: 560px;
-  }
-  /* Screens with a brand panel keep it above the card: logo, a shortened
-     headline and a reduced illustration. Screens without one (reset/set
-     password) still get their in-card lockup from the base rule below. */
-  .tf-auth--split .tf-auth-aside {
-    display: flex;
-    max-width: none;
-    margin: 0 auto 16px;
-    align-items: center;
-    text-align: center;
-  }
-  .tf-auth--split .tf-auth-lockup {
-    justify-content: center;
-    margin-bottom: 12px;
-  }
-  .tf-auth--split .tf-auth-eyebrow {
-    margin: 0 0 6px;
-  }
-  .tf-auth--split .tf-auth-headline {
-    margin-top: 0;
-    margin-bottom: 12px;
-  }
-  .tf-auth--split .tf-auth-eyebrow,
-  .tf-auth--split .tf-auth-headline {
-    font-size: 20px;
-  }
-  /* The lede repeats what the card already says once stacked; drop it and let
-     the illustration carry the brand moment instead. */
-  .tf-auth--split .tf-auth-lede,
-  .tf-auth--split .tf-auth-features {
-    display: none;
-  }
-  .tf-auth--split .tf-hero-art {
-    width: min(320px, 82vw);
-    margin: 0 auto;
-  }
-  .tf-auth-main {
-    max-width: 560px;
-    margin: 0 auto;
-    justify-self: auto;
-  }
-  .tf-auth-lockup--card {
-    display: flex;
-  }
-  /* ...but not twice: the panel above already shows the logo. */
-  .tf-auth--split .tf-auth-lockup--card {
-    display: none;
-  }
   .tf-auth::before {
     background-image:
       radial-gradient(circle at 8% 6%, color-mix(in srgb, var(--brand-blue) 12%, transparent) 0%, transparent 48%),
@@ -1856,89 +1678,6 @@ export const AUTH_THEME_CSS = `
     background-position: 0 0, 0 0;
     background-size: 100% 100%, 100% 100%;
     opacity: 0.75;
-  }
-}
-
-@media (max-width: 560px) {
-  .tf-auth {
-    padding: 16px;
-  }
-  .tf-auth-card,
-  .tf-auth--login .tf-auth-card {
-    padding: 20px 16px;
-    border-radius: 18px;
-  }
-  .tf-login-card-top {
-    align-items: flex-start;
-    gap: 12px;
-    margin-bottom: 28px;
-  }
-  .tf-login-workspace {
-    font-size: 13px;
-    gap: 10px;
-  }
-  .tf-login-workspace-icon {
-    width: 34px;
-    height: 34px;
-  }
-  .tf-auth-title {
-    font-size: 23px;
-  }
-  .tf-auth-subtitle {
-    margin-bottom: 16px;
-  }
-  .tf-auth-input {
-    height: 46px;
-    font-size: 15px;
-  }
-  .tf-auth-btn {
-    min-height: 46px;
-    font-size: 15px;
-  }
-  .tf-auth-row {
-    align-items: flex-start;
-    margin-bottom: 18px;
-  }
-  .tf-auth-grid-2 {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-}
-
-@media (max-width: 420px) {
-  .tf-auth-card,
-  .tf-auth--login .tf-auth-card {
-    padding: 22px 16px;
-  }
-  .tf-login-card-top {
-    flex-direction: column;
-  }
-  .tf-auth-otp {
-    width: 42px;
-    height: 52px;
-  }
-  .tf-auth--split .tf-hero-art {
-    width: min(260px, 80vw);
-  }
-  .tf-auth--split .tf-auth-eyebrow,
-  .tf-auth--split .tf-auth-headline {
-    font-size: 18px;
-  }
-}
-
-/* Remember me and Forgot password share one row down to 360px. */
-@media (max-width: 359px) {
-  .tf-auth-row {
-    flex-direction: column;
-    gap: 12px;
-  }
-}
-
-/* Phones and short stacked screens: drop the illustration so the login form
-   starts above the fold. */
-@media (max-width: 560px), (max-width: 1023px) and (max-height: 700px) {
-  .tf-auth--login .tf-hero-art {
-    display: none;
   }
 }
 
@@ -1950,3 +1689,40 @@ export const AUTH_THEME_CSS = `
   }
 }
 `;
+
+/*
+ * Responsive part of the auth screens: Tailwind classes, not @media in the CSS above
+ * (CLAUDE.md section 8). That CSS is unlayered, so each override is `!important`; sizes are px
+ * because phones scale `html` to 14px. Breakpoints are the named ones in the @theme block of
+ * app/globals.css (`lg`, `auth-560`, `auth-420` …).
+ */
+
+/** Every `.tf-auth` root: stacked below 1024px, so the card starts at the top. */
+export const AUTH_ROOT_RESPONSIVE = 'max-lg:!items-start';
+
+/** Page padding (Login and the loading fallbacks; Sign up's .tf-signup-page keeps 0). */
+export const AUTH_PAGE_PADDING_RESPONSIVE = 'max-lg:![padding:24px_16px] max-auth-560:![padding:16px]';
+
+/** Shared controls on phones, set once on the screen root (reaches the Login modal too). */
+export const AUTH_CONTROLS_RESPONSIVE = [
+  'max-auth-560:[&_.tf-auth-title]:![font-size:23px]',
+  // The 2FA subtitle's inline margin-bottom: 0 keeps winning, as before.
+  'max-auth-560:[&_.tf-auth-subtitle:not([style])]:![margin-bottom:16px]',
+  'max-auth-560:[&_.tf-auth-input]:![height:46px] max-auth-560:[&_.tf-auth-input]:![font-size:15px]',
+  // Sign up's "Get code" button keeps its own compact size.
+  'max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![min-height:46px] max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![font-size:15px]',
+  'max-auth-560:[&_.tf-auth-row]:!items-start max-auth-560:[&_.tf-auth-row]:![margin-bottom:18px]',
+  'max-2xs:[&_.tf-auth-row]:!flex-col max-2xs:[&_.tf-auth-row]:![gap:12px]',
+  'max-auth-560:[&_.tf-auth-grid-2]:![grid-template-columns:1fr] max-auth-560:[&_.tf-auth-grid-2]:![gap:0]',
+  // OTP cells inside .tf-otp-stage size themselves from --otp-w / --otp-h instead.
+  'max-auth-420:[&_.tf-auth-otp:not(.tf-otp-cell)]:![width:42px] max-auth-420:[&_.tf-auth-otp:not(.tf-otp-cell)]:![height:52px]',
+].join(' ');
+
+/** OTP cell row (Forgot-password modal, candidate identity step): six cells must fit a padded card. */
+export const OTP_STAGE_RESPONSIVE = [
+  'max-auth-480:![--otp-w:44px] max-auth-480:![--otp-h:56px] max-auth-480:![--otp-gap:8px]',
+  'max-auth-380:![--otp-w:36px] max-auth-380:![--otp-h:48px] max-auth-380:![--otp-gap:6px] max-auth-380:[&_.tf-auth-otp]:![font-size:20px]',
+].join(' ');
+
+/** The success tick follows the shorter OTP bar down. */
+export const OTP_LOTTIE_RESPONSIVE = 'max-auth-480:![width:42px] max-auth-480:![height:42px] max-auth-380:![width:36px] max-auth-380:![height:36px]';
