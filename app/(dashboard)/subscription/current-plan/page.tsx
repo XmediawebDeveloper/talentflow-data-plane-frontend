@@ -3134,10 +3134,10 @@ function CurrentPlanContent() {
                             return [
                               { label: 'AI Interview Video Retention', days: ret?.ai ?? 0 },
                               { label: 'Assessment Video Retention', days: ret?.as ?? 0 },
-                            ].map(r => (
+                            ].filter(r => r.days > 0).map(r => (
                               <div key={r.label} className="flex items-center justify-between gap-2">
                                 <span className="text-gray-500 dark:text-slate-400">{r.label}</span>
-                                <span className={`font-semibold ${r.days > 0 ? 'text-gray-900 dark:text-slate-50' : 'text-gray-500 dark:text-slate-500'}`}>{r.days > 0 ? `${r.days} days` : '—'}</span>
+                                <span className="font-semibold text-gray-900 dark:text-slate-50">{r.days} days</span>
                               </div>
                             ));
                           })()}
