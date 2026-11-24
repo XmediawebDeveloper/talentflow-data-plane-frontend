@@ -301,10 +301,19 @@ const formatAgo = (ms: number) => {
 const ORIGIN_FILTER_LABELS: Record<string, string> = { TENANT: 'Tenant', SYSTEM: 'System', NONE: 'Normal' };
 const REFUND_FILTER_LABELS: Record<string, string> = { YES: 'Refunded', NO: 'Not refunded' };
 
+/** Bounce reasons (backend bounce_monitor._bounce_reason) that mean the email address itself is wrong. */
+const INVALID_EMAIL_BOUNCE_REASONS = new Set(['Email address not found', 'Email domain not found']);
+
 /* Long, data-driven filter lists (actions, entities, error codes) use the
    searchable dropdown; its trigger is sized to sit beside the FilterSelects. */
 const SEARCHABLE_FILTER_CLASS = 'w-full sm:w-[210px]';
-const SEARCHABLE_TRIGGER_CLASS = 'h-auto py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl text-sm';
+// Same text colour and chrome as the FilterSelect triggers (no lighter placeholder grey,
+// no tint when set), so all filters in the row look identical.
+const SEARCHABLE_TRIGGER_CLASS =
+  'h-auto py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl text-sm text-gray-900 dark:text-slate-50 bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700';
+// Menu grows to fit long labels ("Assessment: candidate consent accepted") instead
+// of truncating them at the trigger's width; capped so it never leaves the screen.
+const SEARCHABLE_MENU_CLASS = 'w-max min-w-full max-w-[min(28rem,calc(100vw-1.5rem))]';
 
 /** Readable text for an error code: known label, else "invalid_password" → "Invalid password". */
 const errorCodeLabel = (code: string) => {
@@ -839,7 +848,7 @@ export default function AuditTrailPage() {
   };
 
   const getColumnValue = (log: AuditLog, key: ExportColumnKey): string => {
-    const status = getActionStatus(log.action, log.error_origin);
+    const status = getActionStatus(log.action, log.error_origin, log.details);
     const impact = getImpactText(log);
     switch (key) {
       case 'timestamp':      return log.created_at;
@@ -950,7 +959,11 @@ export default function AuditTrailPage() {
   };
 
   // Derive status from action name and error_origin
-  const getActionStatus = (action: string, errorOrigin?: string | null): { label: string; color: string } => {
+  const getActionStatus = (action: string, errorOrigin?: string | null, details?: Record<string, any> | null): { label: string; color: string } => {
+    // A bounce to an address/domain that doesn't exist is a wrong email, not a
+    // system failure (the bounce reason comes from the mail server's NDR).
+    if (action.endsWith('email_bounced') && INVALID_EMAIL_BOUNCE_REASONS.has(String(details?.bounce_reason ?? '')))
+      return { label: 'Invalid email', color: 'bg-warning-subtle text-warning-strong border border-warning-line' };
     // Use error_origin for session-based events when available
     if (errorOrigin === 'SYSTEM')
       return { label: 'System Failure', color: 'bg-destructive-subtle text-destructive-strong border border-destructive-line' };
@@ -1001,7 +1014,7 @@ export default function AuditTrailPage() {
     // Use error_origin when available for session-based events
     if (log.error_origin === 'SYSTEM') return { label: 'High', color: 'text-destructive' };
     if (log.error_origin === 'TENANT') return { label: 'Medium', color: 'text-warning' };
-    const status = getActionStatus(log.action, log.error_origin);
+    const status = getActionStatus(log.action, log.error_origin, log.details);
     if (status.label === 'Failed' || status.label === 'System Failure') return { label: 'High', color: 'text-destructive' };
     if (status.label === 'Blocked') return { label: 'High', color: 'text-destructive' };
     if (status.label === 'Denied' || status.label === 'Tenant Interrupted') return { label: 'Medium', color: 'text-warning' };
@@ -1409,6 +1422,7 @@ export default function AuditTrailPage() {
                   emptyMessage="No matching actions"
                   className={SEARCHABLE_FILTER_CLASS}
                   triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                  menuClassName={SEARCHABLE_MENU_CLASS}
                 />
                 <SearchableSelect
                   ariaLabel="Filter by entity"
@@ -1421,6 +1435,7 @@ export default function AuditTrailPage() {
                   emptyMessage="No matching entities"
                   className={SEARCHABLE_FILTER_CLASS}
                   triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                  menuClassName={SEARCHABLE_MENU_CLASS}
                 />
                 <FilterSelect
                   ariaLabel="Date range"
@@ -1474,6 +1489,7 @@ export default function AuditTrailPage() {
                   emptyMessage="No matching error codes"
                   className={SEARCHABLE_FILTER_CLASS}
                   triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                  menuClassName={SEARCHABLE_MENU_CLASS}
                 />
                 <FilterSelect
                   ariaLabel="Filter by refund flag"
@@ -1543,7 +1559,7 @@ export default function AuditTrailPage() {
             {/* Mobile Card Layout */}
             <MobileRecordList className="p-3">
               {filteredLogs.map((log) => {
-                const actionStatus = getActionStatus(log.action, log.error_origin);
+                const actionStatus = getActionStatus(log.action, log.error_origin, log.details);
                 const impact = getImpactText(log);
                 const impactLevel = getImpactLevel(log);
                 return (
@@ -1624,7 +1640,7 @@ export default function AuditTrailPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                   {filteredLogs.map((log) => {
-                    const actionStatus = getActionStatus(log.action, log.error_origin);
+                    const actionStatus = getActionStatus(log.action, log.error_origin, log.details);
                     const impact = getImpactText(log);
                     return (
                       <tr key={log.id} {...clickableRowProps}
@@ -1876,7 +1892,7 @@ export default function AuditTrailPage() {
                     <div className="tf-grid-3">
                       <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
                         <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Status</p>
-                        {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
+                        {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin, selectedLog.details); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
                       </div>
                       <div className="hidden sm:block" /><div className="hidden sm:block" />
                     </div>
@@ -1906,7 +1922,7 @@ export default function AuditTrailPage() {
                     ) : <div className="hidden sm:block" />}
                     <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
                       <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Status</p>
-                      {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
+                      {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin, selectedLog.details); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
                     </div>
                   </div>
                 );
