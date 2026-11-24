@@ -2497,6 +2497,22 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 searchPlaceholder="Search result..."
                 ariaLabel="Filter by result"
               />
+              {/* Details page's Results tab, below lg: the status pills give way to this. */}
+              {embedded && (
+                <SearchableSelect
+                  className="w-full sm:w-44 lg:hidden"
+                  value={statusFilter === 'all' ? '' : statusFilter}
+                  onChange={(v) => {
+                    setStatusFilter((v || 'all') as typeof statusFilter);
+                    setCurrentPage(1);
+                  }}
+                  options={[{ value: 'In Progress', label: 'In Progress' }, { value: 'Completed', label: 'Completed' }, { value: 'Terminated', label: 'Terminated' }]}
+                  allLabel="All Candidates"
+                  placeholder="All Candidates"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Filter by status"
+                />
+              )}
               </div>
             )}
             trailing={portaled ? <ListViewToggle value={displayMode} onChange={setDisplayMode} className="h-9 [&>button]:p-2 [&_svg]:w-4 [&_svg]:h-4" /> : undefined}
@@ -2714,7 +2730,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               )}
               {/* Status pills — as the Job Openings page's All Jobs /
                   Published / Draft … Same state the dropdown drove. */}
-              <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Candidate status">
+              <div className={`tf-jobs-status-tabs contents ${embedded ? 'max-lg:!hidden' : ''}`} role="tablist" aria-label="Candidate status" data-status-dropdown={embedded || undefined}>
               {([
                 ['all', 'All Candidates'],
                 ['In Progress', 'In Progress'],

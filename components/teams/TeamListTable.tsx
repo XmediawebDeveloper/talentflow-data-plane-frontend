@@ -31,10 +31,11 @@ const TH = 'px-4 py-3 text-xs font-semibold text-gray-600 dark:text-slate-300';
 export default function TeamListTable({ teams, onViewDetails, footer, sortKey, sortDir, onSort, maxMembers = 0, unitsByTeam = null, unitsPeriod = 'last 30 days', onOpenUsage, createdBy = null }: TeamListTableProps) {
   const sort: TableSort<TeamListSortKey> = { sortKey, sortDir, toggleSort: onSort };
   return (
-    <section className="tf-card-soft overflow-hidden">
+    // Phones / tablets: no frame — the team cards sit straight on the page.
+    <section className="tf-card-soft overflow-hidden max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
       {/* Phones: compact rows instead of the 820px-wide table. Sorting stays
           on the toolbar's Sort dropdown. */}
-      <MobileRecordList className="p-3">
+      <MobileRecordList className="p-3 max-lg:p-0">
         {teams.map((team) => (
           <MobileRecordCard
             key={team.id}
@@ -163,7 +164,8 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
           </tbody>
         </table>
       </div>
-      {footer}
+      {/* The pager: the table card's footer on desktop, its own small box below lg. */}
+      <div className="empty:hidden max-lg:mt-3 max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:[&>*]:rounded-none max-lg:[&>*]:border-t-0 dark:max-lg:border-slate-700 dark:max-lg:bg-slate-900">{footer}</div>
     </section>
   );
 }

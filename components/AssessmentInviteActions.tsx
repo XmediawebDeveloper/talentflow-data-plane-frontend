@@ -182,6 +182,15 @@ const describeTimelineAction = (action: string): { label: string; Icon: LucideIc
   }
 };
 
+/** The audit actions describeTimelineAction has a real label for. */
+const KNOWN_TIMELINE_ACTIONS = new Set([
+  'assessment_invite', 'assessment_invite_resend', 'assessment_link_shared',
+  'assessment_invitation_revoke', 'assessment_invitation_edit',
+  'assessment_invitation_email_changed', 'assessment_start', 'assessment_exit',
+  'assessment_complete', 'assessment_invitation_expired', 'assessment_invite_failed',
+  'assessment_consent_accepted', 'assessment_email_bounced',
+]);
+
 /** Merges the invitation's embedded audit trail (`inv.timeline`, attached by
  *  the list endpoint) with a same-shaped fallback synthesized from the
  *  invitation's own plain columns — for rows from before this trail existed,
@@ -311,6 +320,13 @@ const buildFullTimeline = (
   // Started 10:00 -> Revoked 10:05 -> Started 10:10 must all still show.
   const seen = new Set<string>();
   const dedupedLogs = auditLogs.filter((log) => {
+    // Milestones only, as the AI Interview history: in-test audit rows
+    // (assessment_system_check, coding_language_selected, share_bar_verified,
+    // proctoring_violation...) have no entry in describeTimelineAction and
+    // would print as raw-key rows. Consent Accepted is the System Check
+    // itself, so it is dropped when that row exists.
+    if (!KNOWN_TIMELINE_ACTIONS.has(log.action)) return false;
+    if (log.action === 'assessment_consent_accepted' && inv.opened_at) return false;
     if (!log.created_at) return true;
     const key = `${log.action}|${eventMs(log.created_at)}`;
     if (seen.has(key)) return false;

@@ -29,7 +29,7 @@ import {
   TalentMatchMock,
 } from "@/components/marketing/features/ModuleMocks";
 import { ModuleSection } from "@/components/marketing/features/ModuleSection";
-import { AdminSection, ClosingCta } from "@/components/marketing/features/PlatformSections";
+import { AdminSection } from "@/components/marketing/features/PlatformSections";
 
 /** The modules, by v2 name, each linking to its section below. */
 const MODULES: { icon: LucideIcon; group: string; title: string; description: string; href: string }[] = [
@@ -333,7 +333,6 @@ export default function FeaturesPage() {
       />
 
       <AdminSection />
-      <ClosingCta />
     </MarketingPage>
   );
 }

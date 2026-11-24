@@ -1900,13 +1900,13 @@ export default function UserManagement() {
 
       {pageView === 'list' && (
       <>
-      {/* Users Table */}
-      <div className="tf-card tf-round-edges">
+      {/* Users Table. Phones: no outer frame — the user cards sit straight on the page. */}
+      <div className="tf-card tf-round-edges max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none max-sm:ring-0">
         {isLoading ? (
           /* Neutral skeleton matching the users table columns: User ID, User,
              Role, Status, Actions (access and dates open under a row); below lg, cards. */
           <>
-          <div className="tf-grid-2 overflow-hidden rounded-xl p-3 lg:hidden">
+          <div className="tf-grid-2 overflow-hidden rounded-xl p-3 max-sm:px-0 lg:hidden">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-slate-700">
                 <div className="flex items-start gap-3">
@@ -2092,7 +2092,7 @@ export default function UserManagement() {
               child, so tf-round-edges never rounds this list and its white rows
               squared off the card's corners. Bottom too unless pagination
               (shown above 5 users) closes the card. */}
-          <MobileRecordList className={`p-3 ${filteredUsers.length <= 5 ? 'rounded-b-xl' : ''}`}>
+          <MobileRecordList className={`p-3 max-sm:px-0 ${filteredUsers.length <= 5 ? 'rounded-b-xl' : ''}`}>
             {paginatedUsers.map((user) => {
               // Inactive users read faded (identity only — the toggle stays full strength).
               const fade = user.is_active ? '' : 'opacity-60';
@@ -2188,16 +2188,19 @@ export default function UserManagement() {
 
         {/* Pagination — the table card's footer, not a separate card. */}
         {!isLoading && filteredUsers.length > 0 && (
-          <ListPagination
-            attached
-            minimalOnMobile
-            currentPage={currentPage}
-            itemsPerPage={itemsPerPage}
-            totalItems={filteredUsers.length}
-            onPageChange={setCurrentPage}
-            onItemsPerPageChange={setItemsPerPage}
-            itemLabel="users"
-          />
+          /* Phones: no table frame to attach to, so the pager gets its own rounded box. */
+          <div className="empty:hidden max-sm:mt-1 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-gray-200 max-sm:[&>*]:rounded-none max-sm:[&>*]:border-t-0 dark:max-sm:border-slate-700">
+            <ListPagination
+              attached
+              minimalOnMobile
+              currentPage={currentPage}
+              itemsPerPage={itemsPerPage}
+              totalItems={filteredUsers.length}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              itemLabel="users"
+            />
+          </div>
         )}
       </div>
       </>

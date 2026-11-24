@@ -111,6 +111,7 @@ import { FolderIconIllustration, IconTileIllustration, IllustratedEmptyState } f
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
@@ -3123,16 +3124,16 @@ export default function AIInterview() {
     <>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-card-soft @container/ai-row p-3 sm:p-4">
-                  <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
-                    <div className="flex items-center gap-2.5 min-w-0 @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
+                  <div className="flex flex-col gap-3 @5xl/ai-row:flex-row @5xl/ai-row:items-center @5xl/ai-row:gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 @5xl/ai-row:w-[280px] @6xl/ai-row:w-[360px] @5xl/ai-row:flex-shrink-0">
                       <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
                       <Skeleton className="h-4 w-16 rounded-md shrink-0" />
                       <Skeleton className="h-4 w-40" />
                     </div>
-                    <div className="flex-shrink-0 @4xl/ai-row:w-[104px]">
+                    <div className="flex-shrink-0 @5xl/ai-row:w-[104px]">
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </div>
-                    <div className="tf-grid-stats @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
+                    <div className="tf-grid-stats @5xl/ai-row:flex-1 @5xl/ai-row:min-w-0">
                       {Array.from({ length: 4 }).map((_, j) => (
                         <div key={j} className="space-y-1.5">
                           <Skeleton className="h-3 w-16" />
@@ -3988,17 +3989,17 @@ export default function AIInterview() {
                             : 'cursor-default'
                         }`}
                       >
-                        <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
+                        <div className="flex flex-col gap-3 @5xl/ai-row:flex-row @5xl/ai-row:items-center @5xl/ai-row:gap-4">
                           {/* Header — identity left, status pill top-right on the
-                              same line (phones / tablets). From @4xl the wrapper
+                              same line (phones / tablets). From @5xl the wrapper
                               is `contents`, so both fall back into the desktop
                               row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @4xl/ai-row:contents">
+                          <div className="flex items-start justify-between gap-2 @5xl/ai-row:contents">
                           {/* Identity — icon, Job ID, title. As on the Job Openings
                               card (JobOpeningSummary): ID + name keep one line and
                               truncate, and the job badge wraps under them on a phone
-                              rather than squeezing the name; one line again from @4xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @4xl/ai-row:flex-none @4xl/ai-row:flex-nowrap @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
+                              rather than squeezing the name; one line again from @5xl. */}
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @5xl/ai-row:flex-none @5xl/ai-row:flex-nowrap @5xl/ai-row:w-[280px] @6xl/ai-row:w-[360px] @5xl/ai-row:flex-shrink-0">
                             <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
                               <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
                                 <Briefcase className="h-4 w-4 text-brand-blue" />
@@ -4023,7 +4024,7 @@ export default function AIInterview() {
                           {/* Status of the job's representative interview —
                               boxed to a fixed width so the metric columns line up. */}
                           {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className="flex-shrink-0 mt-1.5 @4xl/ai-row:mt-0 @4xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @4xl/ai-row:justify-start gap-1">
+                          <div className="flex-shrink-0 mt-1.5 @5xl/ai-row:mt-0 @5xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @5xl/ai-row:justify-start gap-1">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${statusPill}`}>
                               <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
                               {statusPillLabel}
@@ -4034,12 +4035,12 @@ export default function AIInterview() {
                           </div>
 
                           {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
-                              tiles. From @4xl: four columns in one divided row. */}
-                          <div className="grid grid-cols-2 gap-2 @4xl/ai-row:grid-cols-4 @4xl/ai-row:gap-0 @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
+                              tiles. From @5xl: four columns in one divided row. */}
+                          <div className="grid grid-cols-2 gap-2 @5xl/ai-row:grid-cols-4 @5xl/ai-row:gap-0 @5xl/ai-row:flex-1 @5xl/ai-row:min-w-0">
                             {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                               <div
                                 key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @4xl/ai-row:rounded-none @4xl/ai-row:!bg-transparent @4xl/ai-row:ring-0 @4xl/ai-row:py-0 @4xl/ai-row:border-l @4xl/ai-row:border-gray-100 dark:@4xl/ai-row:border-slate-700/60 @4xl/ai-row:first:border-l-0 @4xl/ai-row:first:pl-0"
+                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @5xl/ai-row:rounded-none @5xl/ai-row:!bg-transparent @5xl/ai-row:ring-0 @5xl/ai-row:py-0 @5xl/ai-row:border-l @5xl/ai-row:border-gray-100 dark:@5xl/ai-row:border-slate-700/60 @5xl/ai-row:first:border-l-0 @5xl/ai-row:first:pl-0"
                               >
                                 <div className="flex items-center gap-1.5">
                                   <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
@@ -4053,9 +4054,9 @@ export default function AIInterview() {
                           {/* Actions — View Versions, Track, Result. Phones /
                               tablets: a full-width footer row under a hairline,
                               each button an equal share (*:flex-1) with its label.
-                              From @4xl: right-aligned, natural widths. */}
+                              From @5xl: right-aligned, natural widths. */}
                           <div
-                            className="flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @4xl/ai-row:w-auto @4xl/ai-row:pt-0 @4xl/ai-row:border-t-0 @4xl/ai-row:*:flex-none @4xl/ai-row:ml-auto"
+                            className="flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @5xl/ai-row:w-auto @5xl/ai-row:pt-0 @5xl/ai-row:border-t-0 @5xl/ai-row:*:flex-none @5xl/ai-row:ml-auto"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {hasVersionHistory && (
@@ -5076,7 +5077,7 @@ export default function AIInterview() {
           {activeTab === 'settings' && (
             <div className="p-3 sm:p-6">
               {/* Settings Sub-tabs */}
-              <div role="tablist" aria-label="Settings sections" className="flex gap-3 sm:gap-4 mb-4 sm:mb-6 border-b border-gray-100 dark:border-slate-700/60">
+              <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-3 sm:gap-4 mb-4 sm:mb-6 border-b border-gray-100 dark:border-slate-700/60">
                 {[
                   { key: 'general', label: 'General' },
                   // Proctoring settings are a staging-only testing menu — hidden in
@@ -5099,6 +5100,7 @@ export default function AIInterview() {
                     {sub.label}
                   </button>
                 ))}
+                <SlidingTabIndicator activeKey={settingsSubTab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
               </div>
 
               {/* Activity Logs */}

@@ -113,7 +113,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={inter.className} suppressHydrationWarning>
+      <body className={`${inter.className} max-sm:wrap-break-word`} suppressHydrationWarning>
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

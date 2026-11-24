@@ -31,17 +31,17 @@ const SPARKS = [
 ];
 
 const CSS = `
-.ahs-stage { --ahs-ink: var(--raw-08132e); position: relative; width: 100%; height: 470px; display: flex; align-items: center; justify-content: center;
-  perspective: 1400px; perspective-origin: 50% 48%; }
+.ahs-stage { --ahs-ink: var(--raw-08132e); position: relative; width: 100%; display: flex; align-items: center; justify-content: center;
+  perspective-origin: 50% 48%; }
 .ahs-stage.is-paused * { animation-play-state: paused !important; }
 .ahs-halo { position: absolute; inset: 6% 4% 4%; border-radius: 50%; pointer-events: none; filter: blur(9px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p14), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p07), transparent 82%); }
-.ahs-floor { position: absolute; left: 50%; bottom: 54px; width: 420px; height: 70px; margin-left: -210px; border-radius: 50%; pointer-events: none;
+.ahs-floor { position: absolute; left: 50%; height: 70px; border-radius: 50%; pointer-events: none;
   filter: blur(11px); background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p16), transparent 74%); }
 .dark .ahs-floor { background: radial-gradient(closest-side, var(--raw-rgba-0-0-0-0p45), transparent 74%); }
 
 .ahs-scene { position: relative; flex: none; width: 500px; height: 400px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--ahs-scale, 1)) rotateX(var(--rx, 3deg)) rotateY(var(--ry, -10deg)); }
+  transform: scale(var(--ahs-scale, 1)) translateX(var(--ahs-tx, 0px)) rotateX(var(--ahs-tilt-x, var(--rx, 3deg))) rotateY(var(--ahs-tilt-y, var(--ry, -10deg))); }
 
 /* ---- robot ---- */
 .ahs-robot { position: absolute; left: 26px; top: 118px; width: 108px; height: 150px; transform-origin: 50% 100%;
@@ -174,15 +174,9 @@ const CSS = `
   animation: ahs-spark ${LOOP} ease-out infinite; }
 @keyframes ahs-spark { 0%, 66% { opacity: 0; transform: translate(0,0) scale(.4); } 68% { opacity: 1; transform: translate(0,0) scale(1); } 76%, 100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(.3); } }
 
-@media (max-width: 1279px) { .ahs-stage { height: 440px; } .ahs-scene { --ahs-scale: .92; } }
-@media (max-width: 1023px) { .ahs-stage { height: 400px; } .ahs-scene { --ahs-scale: .86; } }
-/* phones: almost straight-on (the desktop side-tilt shifts it sideways), scaled to the column */
-@media (max-width: 639px) {
-  .ahs-stage { height: 300px; perspective: 2400px; } .ahs-floor { bottom: 26px; width: 300px; margin-left: -150px; }
-  /* artwork spans x 26–394 of the 500px scene: shift +40 so it sits optically centred */
-  .ahs-scene { transform: scale(.78) translateX(40px) rotateX(2deg) rotateY(-3deg) !important; }
-}
-@media (max-width: 400px) { .ahs-stage { height: 280px; } .ahs-scene { transform: scale(.72) translateX(40px) rotateX(2deg) rotateY(-3deg) !important; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / floor / scene (see the JSX).
+   Phones: almost straight-on (the desktop side-tilt shifts it sideways); the artwork spans
+   x 26–394 of the 500px scene, so --ahs-tx shifts it +40px to sit optically centred. */
 
 @media (prefers-reduced-motion: reduce) {
   .ahs-stage *, .ahs-stage *::before, .ahs-stage *::after { animation: none !important; }
@@ -241,15 +235,15 @@ export function AboutHeroStage() {
   return (
     <div
       ref={stageRef}
-      className="ahs-stage"
+      className="ahs-stage h-[470px] perspective-[1400px] max-xl:h-[440px] max-lg:h-[400px] max-sm:h-[300px] max-sm:perspective-[2400px] max-xs:h-[280px]"
       role="img"
       aria-label="An AI robot beams an asterisk onto a résumé and a job suitcase, then stamps them as matched"
     >
       <style>{CSS}</style>
       <div className="ahs-halo" aria-hidden="true" />
-      <div className="ahs-floor" aria-hidden="true" />
+      <div className="ahs-floor bottom-[54px] -ml-[210px] w-[420px] max-sm:bottom-[26px] max-sm:-ml-[150px] max-sm:w-[300px]" aria-hidden="true" />
 
-      <div ref={sceneRef} className="ahs-scene" aria-hidden="true">
+      <div ref={sceneRef} className="ahs-scene max-xl:[--ahs-scale:.92] max-lg:[--ahs-scale:.86] max-sm:[--ahs-scale:.78] max-sm:[--ahs-tilt-x:2deg] max-sm:[--ahs-tilt-y:-3deg] max-sm:[--ahs-tx:40px] max-xs:[--ahs-scale:.72]" aria-hidden="true">
         {BEAMS.map((b) => (
           <span key={b.cls} className={`ahs-beam ${b.cls}`} style={{ width: b.len, transform: `rotate(${b.ang}deg)` }} />
         ))}

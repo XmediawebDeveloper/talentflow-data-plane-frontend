@@ -3,7 +3,6 @@ import { MarketingPage, PageHero } from "@/components/marketing/PageShell";
 import { AboutHeroStage } from "@/components/marketing/about/AboutHeroStage";
 import {
   AboutAudiences,
-  AboutCta,
   AboutValues,
   AboutWhy,
 } from "@/components/marketing/about/AboutSections";
@@ -25,7 +24,6 @@ export default function AboutPage() {
       <AboutWhy />
       <AboutAudiences />
       <AboutValues />
-      <AboutCta />
     </MarketingPage>
   );
 }

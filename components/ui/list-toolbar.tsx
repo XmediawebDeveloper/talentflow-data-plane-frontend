@@ -192,26 +192,47 @@ export interface ListToolbarProps {
  */
 const STACKED = {
   sm: {
-    row: 'flex flex-wrap items-center gap-3 mb-3 sm:flex-nowrap',
-    searchUnderLead: 'order-3 basis-full sm:order-none sm:basis-auto',
-    searchBesideTrailing: 'order-1 flex-1 min-w-0 sm:order-none',
+    row: 'flex flex-wrap items-center gap-3 mb-3',
+    searchUnderLead: 'order-3 basis-full sm:order-none sm:basis-auto sm:min-w-[11rem]',
+    searchBesideTrailing: 'order-1 flex-1 min-w-0 sm:order-none sm:min-w-[11rem]',
     controls: 'order-4 w-full [&>*]:grow [&>*]:basis-0 [&>[data-toolbar-sort]]:order-last [&>[data-toolbar-sort]]:basis-full [&_[data-toolbar-sort]>div]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:!w-full [&_[data-toolbar-filter]>*]:!w-full sm:order-none sm:w-auto sm:[&>*]:grow-0 sm:[&>*]:basis-auto sm:[&>[data-toolbar-sort]]:order-none sm:[&>[data-toolbar-sort]]:basis-auto sm:[&_[data-toolbar-sort]>div]:flex-none sm:[&_[data-toolbar-sort]>div>div:first-child]:!w-[9.5rem] sm:[&_[data-toolbar-filter]>*]:!w-auto',
     trailing: 'ml-auto order-2 sm:order-none',
   },
   '4xl': {
-    row: 'flex flex-wrap items-center gap-3 mb-3 @4xl/toolbar:flex-nowrap',
-    searchUnderLead: 'order-3 basis-full @4xl/toolbar:order-none @4xl/toolbar:basis-0',
-    searchBesideTrailing: 'order-1 flex-1 min-w-0 @4xl/toolbar:order-none',
+    row: 'flex flex-wrap items-center gap-3 mb-3',
+    searchUnderLead: 'order-3 basis-full @4xl/toolbar:order-none @4xl/toolbar:basis-0 @4xl/toolbar:min-w-[11rem]',
+    searchBesideTrailing: 'order-1 flex-1 min-w-0 @4xl/toolbar:order-none @4xl/toolbar:min-w-[11rem]',
     controls: 'order-4 w-full [&>*]:grow [&>*]:basis-0 [&>[data-toolbar-sort]]:order-last [&>[data-toolbar-sort]]:basis-full [&_[data-toolbar-sort]>div]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:!w-full [&_[data-toolbar-filter]>*]:!w-full @4xl/toolbar:order-none @4xl/toolbar:w-auto @4xl/toolbar:[&>*]:grow-0 @4xl/toolbar:[&>*]:basis-auto @4xl/toolbar:[&>[data-toolbar-sort]]:order-none @4xl/toolbar:[&>[data-toolbar-sort]]:basis-auto @4xl/toolbar:[&_[data-toolbar-sort]>div]:flex-none @4xl/toolbar:[&_[data-toolbar-sort]>div>div:first-child]:!w-[9.5rem] @4xl/toolbar:[&_[data-toolbar-filter]>*]:!w-auto',
     trailing: 'ml-auto order-2 @4xl/toolbar:order-none',
   },
   '5xl': {
-    row: 'flex flex-wrap items-center gap-3 mb-3 @5xl/toolbar:flex-nowrap',
-    searchUnderLead: 'order-3 basis-full @5xl/toolbar:order-none @5xl/toolbar:basis-0',
-    searchBesideTrailing: 'order-1 flex-1 min-w-0 @5xl/toolbar:order-none',
+    row: 'flex flex-wrap items-center gap-3 mb-3',
+    searchUnderLead: 'order-3 basis-full @5xl/toolbar:order-none @5xl/toolbar:basis-0 @5xl/toolbar:min-w-[11rem]',
+    searchBesideTrailing: 'order-1 flex-1 min-w-0 @5xl/toolbar:order-none @5xl/toolbar:min-w-[11rem]',
     controls: 'order-4 w-full [&>*]:grow [&>*]:basis-0 [&>[data-toolbar-sort]]:order-last [&>[data-toolbar-sort]]:basis-full [&_[data-toolbar-sort]>div]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:flex-1 [&_[data-toolbar-sort]>div>div:first-child]:!w-full [&_[data-toolbar-filter]>*]:!w-full @5xl/toolbar:order-none @5xl/toolbar:w-auto @5xl/toolbar:[&>*]:grow-0 @5xl/toolbar:[&>*]:basis-auto @5xl/toolbar:[&>[data-toolbar-sort]]:order-none @5xl/toolbar:[&>[data-toolbar-sort]]:basis-auto @5xl/toolbar:[&_[data-toolbar-sort]>div]:flex-none @5xl/toolbar:[&_[data-toolbar-sort]>div>div:first-child]:!w-[9.5rem] @5xl/toolbar:[&_[data-toolbar-filter]>*]:!w-auto',
     trailing: 'ml-auto order-2 @5xl/toolbar:order-none',
   },
+} as const;
+
+/**
+ * The fluid ("magnetic") row every list toolbar uses unless it has a trailing
+ * switch (`STACKED`) or is `singleLine`: one rule for every width, no
+ * per-screen line layout.
+ *   - The search grows first (flex-grow 999) and shrinks down to 11rem.
+ *   - The controls keep their natural width beside it while they fit.
+ *   - When they no longer fit they wrap, and the controls on a wrapped line
+ *     stretch edge to edge (each `flex: 1 1 auto`), so no line is half empty.
+ * On a shared line the controls take ~nothing of the spare width (1 vs 999),
+ * so they only stretch once they sit on a line of their own.
+ */
+const FLUID = {
+  row: 'flex flex-wrap items-center gap-3 mb-3',
+  search: 'relative flex-[999_1_11rem] min-w-[min(100%,11rem)]',
+  // `contents`: each control is its own item in the row, so they join the search's line
+  // one by one instead of wrapping as a single block.
+  // Phones skip the list pages' toolbars (`.tf-jobs-toolbar`, globals.css): they lay out their own
+  // phone lines (full-width Columns / Export, then Select All · Sort), which a utility would override.
+  controls: '!contents max-sm:[&:not(.tf-jobs-toolbar_*)>*]:flex-[1_1_auto] sm:[&>*]:flex-[1_1_auto]',
 } as const;
 
 export default function ListToolbar({
@@ -250,17 +271,6 @@ export default function ListToolbar({
      skips the tab-card layout. */
   const inPageSlot = useInListToolbarSlot();
   const moduleLayout = useMobileRecordCardVariant() === 'jd' && !inPageSlot;
-  const container = containerBreakpoint === '4xl'
-    ? {
-        row: 'flex flex-col @4xl/toolbar:flex-row @4xl/toolbar:items-center gap-3 mb-3',
-        search: 'relative w-full @4xl/toolbar:flex-1 @4xl/toolbar:min-w-[220px]',
-        controls: '@4xl/toolbar:ml-auto',
-      }
-    : {
-        row: 'flex flex-col @5xl/toolbar:flex-row @5xl/toolbar:items-center gap-3 mb-3',
-        search: 'relative w-full @5xl/toolbar:flex-1 @5xl/toolbar:min-w-[220px]',
-        controls: '@5xl/toolbar:ml-auto',
-      };
   // A row with a trailing switch stacks as `STACKED` describes until it is
   // wide enough for one line.
   const stacked = !singleLine && trailing
@@ -328,9 +338,7 @@ export default function ListToolbar({
           ? cn('flex flex-nowrap items-center gap-2 mb-3 p-0.5 -mx-0.5 -mt-0.5', overflowVisible ? 'overflow-visible' : 'overflow-x-auto scrollbar-hide')
           : stacked
           ? stacked.row
-          : fitToContainer
-          ? container.row
-          : 'flex flex-col sm:flex-row sm:items-center gap-3 mb-3',
+          : FLUID.row,
         // The group's own gap, so search → first control matches control → control.
         controlsFollowSearch && 'lg:gap-2',
         'tf-tb-row',
@@ -341,7 +349,7 @@ export default function ListToolbar({
       )}
     >
       {beforeSearch && <div className="tf-tb-lead flex flex-wrap items-center gap-2 flex-shrink-0">{beforeSearch}</div>}
-      <div className={cn('tf-tb-search', singleLine ? 'relative flex-1 min-w-[12rem]' : fitToContainer ? container.search : 'flex-1 relative', stacked && (hasLead ? stacked.searchUnderLead : stacked.searchBesideTrailing), searchClassName)}>
+      <div className={cn('tf-tb-search', singleLine ? 'relative flex-1 min-w-[12rem]' : stacked ? 'flex-1 relative' : FLUID.search, stacked && (hasLead ? stacked.searchUnderLead : stacked.searchBesideTrailing), searchClassName)}>
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-brand-blue/60" />
         <input
           type="text"
@@ -366,7 +374,7 @@ export default function ListToolbar({
           singleLine
             ? 'flex flex-nowrap items-center gap-2 flex-shrink-0 whitespace-nowrap [&>*]:flex-shrink-0'
             : 'flex flex-wrap items-center gap-2',
-          singleLine ? undefined : fitToContainer ? container.controls : 'sm:ml-auto',
+          singleLine ? undefined : stacked ? (fitToContainer ? undefined : 'sm:ml-auto') : FLUID.controls,
           stacked?.controls,
           // Controls follow the search box on desktop — see `controlsFollowSearch`.
           controlsFollowSearch && 'lg:ml-0',

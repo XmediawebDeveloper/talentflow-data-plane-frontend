@@ -5,7 +5,7 @@ import { ChartNoAxesCombined, ChevronRight, Files, FileText, GraduationCap, Head
 import { Fragment, useEffect, useRef, useState } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { BillingToggle } from "./BillingToggle";
-import { ArrowLink, Cta, TrialCta } from "./Cta";
+import { ArrowLink, Cta } from "./Cta";
 import { FeatureShowcase } from "./FeatureShowcase";
 import { BinaSection } from "./landing/BinaSection";
 import { JdSection } from "./landing/JdSection";
@@ -484,37 +484,6 @@ export function LandingPageContent() {
       <div className={`border-t ${RULE}`}>
         <WhySection />
       </div>
-
-      {/* ------------------------------------------------------ Final CTA */}
-      <section aria-labelledby="final-cta-heading" className="pb-12 sm:pb-24 lg:pb-28">
-        <div className={SHELL}>
-          <RevealGroup y={40}>
-            <div data-reveal className="relative overflow-hidden rounded-[20px] bg-mkt-navy p-6 text-white dark:border dark:border-white/10 dark:bg-mkt-navy-surface sm:p-12 lg:p-16">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p28),transparent)] sm:h-[28rem] sm:w-[28rem]"
-              />
-              <div className="relative max-w-2xl">
-                <h2
-                  id="final-cta-heading"
-                  className={`${DISPLAY} text-[clamp(1.5rem,3.8vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.035em] text-balance`}
-                >
-                  Ready to hire smarter?
-                </h2>
-                <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/70 sm:mt-4 sm:text-lg">
-                  Let AI do the heavy lifting, so your team can focus on people.
-                </p>
-                <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:gap-3">
-                  <TrialCta variant="light" />
-                  <Cta href="/contact" variant="outlineLight" arrow="upRight">
-                    Talk to sales
-                  </Cta>
-                </div>
-              </div>
-            </div>
-          </RevealGroup>
-        </div>
-      </section>
     </div>
   );
 }
