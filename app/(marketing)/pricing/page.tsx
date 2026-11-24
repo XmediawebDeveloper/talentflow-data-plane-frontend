@@ -94,6 +94,8 @@ interface ApiPlan {
   included_seats: number;
   features: PlanFeature[];
   quotas?: PlanQuotas;
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
   // Annual plans carry a discount percentage; read below as
   // `(groupedPlan as any).discount_percentage ?? annual?.discount_percentage`, where the
   // second read needed this declaration. Optional - monthly plans omit it.
@@ -119,6 +121,9 @@ interface DisplayPlan {
   // Separate quotas for monthly and annual - from API directly
   monthlyQuotas?: PlanQuotas;
   annualQuotas?: PlanQuotas;
+  // Recording availability days per billing period (undefined = plan has no such option)
+  monthlyRetention?: { ai: number; as: number };
+  annualRetention?: { ai: number; as: number };
   // Discount percentage from API
   discountPercentage?: number;
   // New fields for monthly/annual plan variants
@@ -359,6 +364,8 @@ export default function PricingPage() {
               // Store separate quotas for monthly and annual from API
               monthlyQuotas: monthly?.quotas,
               annualQuotas: annual?.quotas,
+              monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
+              annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
               // Discount percentage from API
               discountPercentage: (groupedPlan as any).discount_percentage ?? annual?.discount_percentage,
               // New fields for monthly/annual variants
@@ -534,6 +541,8 @@ export default function PricingPage() {
       quotas: plan.quotas,
       monthlyQuotas: plan.monthlyQuotas,
       annualQuotas: plan.annualQuotas,
+      monthlyRetention: plan.monthlyRetention,
+      annualRetention: plan.annualRetention,
     }));
 
   const gridPlans = trialCard ? [trialCard, ...paidPlans] : paidPlans;
