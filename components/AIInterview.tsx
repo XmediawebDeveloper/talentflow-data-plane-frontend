@@ -86,7 +86,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
-import QuotaBadge from '@/components/ui/quota-badge';
+import { UnitsBadge, UnitsNotice, unitState } from '@/components/ui/units';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import AssessmentVersionHistoryPanel, {
   ASSESSMENT_VOCABULARY,
@@ -111,6 +111,9 @@ import { FolderIconIllustration, IconTileIllustration, IllustratedEmptyState } f
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 
 /* The version panel's 3-dot menu trigger — the 32px bordered square matched to
    the Assessment page's `QUICK_ACTION_BASE` in Assessments.tsx, and to the
@@ -163,7 +166,7 @@ const ROUND_SHORT_LABELS: Record<string, string> = {
   nice_to_have_skills: 'NHS',
 };
 
-type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'audit' | 'consent' | 'settings';
+type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'consent' | 'settings';
 /* Phones: these leave the underlined tab strip for the status menu on the search line. */
 const PHONE_STATUS_TABS: TabKey[] = ['published', 'draft', 'completed', 'archived'];
 type OverviewCardKey = 'jobs' | 'interviews' | 'active' | 'draft' | 'interviewed';
@@ -180,6 +183,8 @@ const FULL_LIST_TABS: string[] = ['completed'];
    lost its pill — both land on Total Jobs instead of a stranded view. */
 const restorableTab = (tab: unknown): TabKey | null => {
   if (typeof tab !== 'string' || tab === 'consent') return null;
+  // Activity Logs is a Settings sub-tab now (it was its own page tab).
+  if (tab === 'audit') return 'settings';
   return (tab === 'completed' ? 'all' : tab) as TabKey;
 };
 const CONFIG_PAGE_SIZE = 10;
@@ -533,6 +538,9 @@ export default function AIInterview() {
   const [showStatusExportModal, setShowStatusExportModal] = useState(false);
   const [statusExportFormat, setStatusExportFormat] = useState<'csv' | 'xls'>('csv');
   const [downloadingStatusPdfs, setDownloadingStatusPdfs] = useState<{ done: number; total: number } | null>(null);
+  /* Invitation Status' Download PDF Reports asks first (the Resume Database
+     ZIP's confirm); the progress runs in a toast. */
+  const [confirmStatusPdfsOpen, setConfirmStatusPdfsOpen] = useState(false);
 
   // 3-dot menu
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -613,7 +621,7 @@ export default function AIInterview() {
 
   // Quota — AIU units from the shared QuotaContext (same fetch as the header;
   // Assessments uses the same hook for AS units).
-  const { availableUnits, totalUnits, isUnlimited } = useModuleQuota('AIU');
+  const { availableUnits, totalUnits, isUnlimited, isActivePlan: isAiuPlanActive } = useModuleQuota('AIU');
 
   // Settings form
   const [settingsDuration, setSettingsDuration] = useState(30);
@@ -621,7 +629,7 @@ export default function AIInterview() {
   const [settingsAutoRecord, setSettingsAutoRecord] = useState(true);
   const [settingsReminders, setSettingsReminders] = useState(true);
   const [settingsSentiment, setSettingsSentiment] = useState(true);
-  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'proctoring'>('general');
+  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'proctoring' | 'activity'>('general');
 
   // Proctoring
   const [proctoringEnabled, setProctoringEnabled] = useState(false);
@@ -670,6 +678,10 @@ export default function AIInterview() {
      portal needs the node to already be mounted to target it, and a ref alone
      doesn't re-render this component when it first attaches. */
   const [toolbarSlotEl, setToolbarSlotEl] = useState<HTMLDivElement | null>(null);
+  /* The pill row's Select all slot (as on Assessments): the tab on screen —
+     All Interviews / Active / Draft / Archived / Results / Invitation Status —
+     draws its own Select all there. */
+  const [selectAllSlotEl, setSelectAllSlotEl] = useState<HTMLDivElement | null>(null);
   const sortSlotEl = useListSortSlot(toolbarSlotEl);
   // Beside Refresh in the pill row: the All Interviews table portals its
   // Clear Sort button here.
@@ -1311,7 +1323,9 @@ export default function AIInterview() {
       if (s.inviteStatusColumnFilters && typeof s.inviteStatusColumnFilters === 'object') setInviteStatusColumnFilters({ ...EMPTY_INVITE_COLUMN_FILTERS, ...s.inviteStatusColumnFilters });
       if (typeof s.inviteStatusItemsPerPage === 'number') setInviteStatusItemsPerPage(s.inviteStatusItemsPerPage);
       if (typeof s.inviteStatusPage === 'number') setInviteStatusPage(s.inviteStatusPage);
-      if (s.settingsSubTab === 'general' || s.settingsSubTab === 'proctoring') setSettingsSubTab(s.settingsSubTab);
+      if (s.settingsSubTab === 'general' || s.settingsSubTab === 'proctoring' || s.settingsSubTab === 'activity') setSettingsSubTab(s.settingsSubTab);
+      // Left on the old Activity Logs tab: its Settings sub-tab.
+      if ((s.activeTab as string) === 'audit') setSettingsSubTab('activity');
     },
   );
 
@@ -1435,6 +1449,32 @@ export default function AIInterview() {
     const configId = inv._config_id || inv.config_id;
     const config = configId ? [...configs, ...archivedConfigs].find((c) => c.id === configId) : null;
     return isJdDisabled(config?.jd_status);
+  };
+  /* Invitation Status "Select all" — every invitation matching the current
+     search / filters, across pages: read page by page with the tab's own
+     query (a Disabled / Archived job's rows can't be ticked, as in the table).
+     The rows are cached, since Actions and Export read the ticked rows. */
+  const [selectingAllStatusInvites, setSelectingAllStatusInvites] = useState(false);
+  const selectAllMatchingStatusInvites = async () => {
+    if (selectingAllStatusInvites) return;
+    setSelectingAllStatusInvites(true);
+    try {
+      const ids: string[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await aiInterviewService.listAllInvitationsPage({ ...inviteStatusQueryRef.current, page, page_size: 100 });
+        const rows = res.items ?? [];
+        for (const row of rows) {
+          inviteStatusRowCacheRef.current.set(row.id, row);
+          if (!isInviteJdDisabled(row)) ids.push(row.id);
+        }
+        if (rows.length < 100 || page >= (res.total_pages || 1)) break;
+      }
+      setSelectedStatusInviteIds(new Set(ids));
+    } catch (err) {
+      showErrorToast(err, "Couldn't select every invitation");
+    } finally {
+      setSelectingAllStatusInvites(false);
+    }
   };
   const blockIfInviteJdDisabled = (inv: { jd_status?: string; _config_id?: string; config_id?: string } | null | undefined) => {
     if (!isInviteJdDisabled(inv)) return false;
@@ -2963,19 +3003,28 @@ export default function AIInterview() {
      the rows go straight to downloadSessionReports — the same zip, progress
      and toasts as the Candidate Results tab's item. */
   const handleStatusBulkPdfs = async (rows: any[]) => {
-    if (!canDownloadAIReports) return;
+    setConfirmStatusPdfsOpen(false);
+    if (!canDownloadAIReports || downloadingStatusPdfs) return;
     setDownloadingStatusPdfs({ done: 0, total: 0 });
+    const TOAST = { id: 'ai-invite-pdfs' } as const;
+    const KEEP = 'You can keep working — the download starts when ready.';
+    toast.loading('Preparing PDF reports…', { ...TOAST, description: KEEP });
     try {
       const zipName = `AI_Interview_Invitation_Reports_${new Date().toISOString().slice(0, 10)}.zip`;
       const { downloaded, skipped, failed } = await downloadSessionReports(
-        rows, zipName, (done, total) => setDownloadingStatusPdfs({ done, total }),
+        rows, zipName, (done, total) => {
+          setDownloadingStatusPdfs({ done, total });
+          if (total > 1) toast.loading(`Preparing PDF reports… ${done}/${total}`, { ...TOAST, description: KEEP });
+        },
       );
       if (downloaded === 0 && failed === 0) {
-        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.');
+        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.', { ...TOAST, description: undefined });
       } else if (failed > 0) {
-        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`);
+        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`, { ...TOAST, description: undefined });
       } else if (skipped > 0) {
-        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`);
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`, { ...TOAST, description: undefined });
+      } else {
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}`, { ...TOAST, description: undefined });
       }
       // Download went through — clear the ticks (hides the Actions bar). Kept
       // when nothing downloaded or some reports failed, so the user can retry.
@@ -2983,8 +3032,8 @@ export default function AIInterview() {
     } catch (err) {
       console.error('[AIInterview] Invitation Status bulk PDF download failed:', err);
       showErrorToast(err, "Couldn't download the reports", isForbiddenError(err)
-        ? { description: AI_REPORT_DOWNLOAD_DENIED }
-        : { retry: () => { void handleStatusBulkPdfs(rows); } });
+        ? { id: 'ai-invite-pdfs', description: AI_REPORT_DOWNLOAD_DENIED }
+        : { id: 'ai-invite-pdfs', retry: () => { void handleStatusBulkPdfs(rows); } });
     } finally {
       setDownloadingStatusPdfs(null);
     }
@@ -3224,11 +3273,11 @@ export default function AIInterview() {
           <div className="max-sm:grid max-sm:grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap xl:flex-nowrap">
             {/* AI Interview Quota Card */}
             {totalUnits > 0 && (
-              <QuotaBadge
-                label="AI Interview Quota"
-                availableUnits={availableUnits}
-                totalUnits={totalUnits}
-                isUnlimited={isUnlimited}
+              <UnitsBadge
+                module="AI Interview"
+                available={availableUnits}
+                total={totalUnits}
+                unlimited={isUnlimited}
               />
             )}
             <button
@@ -3285,6 +3334,15 @@ export default function AIInterview() {
             </Button>
           </div>
         </div>
+
+        {/* AI Interview units, in the shared units system: a reminder once 90%
+            or more are used, a warning (what is paused) when none are left. */}
+        {isAiuPlanActive && !isUnlimited && totalUnits > 0 && availableUnits !== null && unitState(availableUnits, totalUnits) === 'low' && (
+          <UnitsNotice kind="low" module="AI Interview" available={availableUnits} total={totalUnits} className="mb-4 sm:mb-6" />
+        )}
+        {isAiuPlanActive && !isUnlimited && totalUnits > 0 && availableUnits !== null && availableUnits <= 0 && (
+          <UnitsNotice kind="out" module="AI Interview" paused="Sending AI interview invites" className="mb-4 sm:mb-6" />
+        )}
 
         {/* Stats Cards — clicking a card drills into the list with the matching tab applied */}
         {(() => {
@@ -3550,6 +3608,23 @@ export default function AIInterview() {
             Descriptions page's status-pill row (no "Show:" label). */}
         <div className="tf-jobs-contents flex items-start justify-between gap-2 flex-wrap">
         <div className="tf-jobs-contents flex items-center gap-1.5 flex-wrap w-full">
+          {/* Select all, before the pills (as on Assessments). The tab on screen
+              draws its own into this slot; Configured Jobs — and Activity Logs /
+              Settings, which have no rows — show it greyed out. `tf-jobs-select`:
+              phones put it on the Sort · Refresh line (globals.css). */}
+          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
+            {!(['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) && (
+              <ToolbarSelectAll
+                disabled
+                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                selectedCount={0}
+                allSelected={false}
+                pageCount={0}
+                onSelectPage={() => {}}
+                onClear={() => {}}
+              />
+            )}
+          </div>
           {/* `contents` from sm (the row as before). Phones (--line): an underlined
               strip of the VIEW tabs across the card's top; Active / Draft /
               Archived move into the status menu on the search line below. */}
@@ -3633,7 +3708,6 @@ export default function AIInterview() {
           </div>
           <div className="max-md:contents flex items-center gap-1.5 flex-wrap md:ml-1 md:border-l-2 md:border-gray-400 dark:md:border-slate-500 md:pl-2">
             {([
-              { key: 'audit', label: 'Activity Logs' },
               { key: 'settings', label: 'Settings' },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
@@ -3711,8 +3785,9 @@ export default function AIInterview() {
               is on screen: the config-list/processing/invitation-status/
               settings tabs this component owns directly, plus a bump of
               `refreshSignal` for the three that manage their own data.
-              Hidden on Settings — a form, not a list. */}
-          {activeTab !== 'settings' && (
+              Hidden on Settings — a form, not a list — except on its
+              Activity Logs sub-tab, which is a list. */}
+          {(activeTab !== 'settings' || settingsSubTab === 'activity') && (
           <Button
             variant="secondary"
             size="sm"
@@ -3748,7 +3823,7 @@ export default function AIInterview() {
               the same shape as the Assessments page's "All Assessments"
               table, as opposed to the Total Jobs tab's one-card-per-job
               (collapsed lineage) list below. */}
-          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
+          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
 
           {/* Active/Draft/Archived, Ungrouped — the same flat table as All
               Interviews, locked to this tab's own status so no other status's
@@ -3757,6 +3832,7 @@ export default function AIInterview() {
             <AllInterviewsTable
               key={activeTab}
               toolbarSlot={toolbarSlotEl}
+              selectAllSlot={selectAllSlotEl}
               sortActionSlot={sortActionSlotEl}
               defaultSort={sortBy === 'oldest' ? 'oldest' : 'newest'}
               seedConfigs={tableSeedConfigs}
@@ -4268,7 +4344,7 @@ export default function AIInterview() {
               interview, the same table the per-interview results view shows. */}
           {activeTab === 'candidate-results' && (
             <div className="p-3 sm:p-6">
-              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
             </div>
           )}
 
@@ -4450,6 +4526,8 @@ export default function AIInterview() {
                 const statusBulkItems: {
                   key: string; label: string; Icon: ComponentType<{ className?: string }>; iconClass: string;
                   reason: string; run: () => void; destructive?: boolean;
+                  /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ. */
+                  info?: string | null;
                 }[] = [
                   {
                     key: 'export', label: 'Export', Icon: FileDown, iconClass: 'text-menu-icon-download',
@@ -4463,6 +4541,9 @@ export default function AIInterview() {
                       : statusResendableSelectedRows.length === 0
                         ? 'None of the selected invitations can be resent — only expired links that were never started'
                         : '',
+                    info: canInviteAIInterviews
+                      ? bulkSkipInfo({ eligible: statusResendableSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Only expired links that were never started can be resent' })
+                      : null,
                     run: () => setStatusBulkResendOpen(true),
                   },
                   {
@@ -4472,13 +4553,14 @@ export default function AIInterview() {
                       : revocableSelectedRows.length === 0
                         ? 'None of the selected invitations can be revoked — only Invited links that have not expired'
                         : '',
+                    info: canInviteAIInterviews
+                      ? bulkSkipInfo({ eligible: revocableSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Only Invited links that have not expired can be revoked' })
+                      : null,
                     run: () => setStatusBulkRevokeOpen(true),
                   },
                   {
                     key: 'pdf',
-                    label: downloadingStatusPdfs
-                      ? (downloadingStatusPdfs.total > 1 ? `Preparing ${downloadingStatusPdfs.done}/${downloadingStatusPdfs.total}…` : 'Preparing…')
-                      : bulkCountLabel('Download PDF Reports', reportSelectedRows.length),
+                    label: bulkCountLabel('Download PDF Reports', reportSelectedRows.length),
                     Icon: Download, iconClass: 'text-menu-icon-download',
                     reason: !canDownloadAIReports
                       ? AI_REPORT_DOWNLOAD_DENIED
@@ -4487,7 +4569,10 @@ export default function AIInterview() {
                       : reportSelectedRows.length === 0
                         ? 'No evaluation report yet for the selected candidates — available once an interview is completed and evaluated'
                         : '',
-                    run: () => void handleStatusBulkPdfs(reportSelectedRows),
+                    info: canDownloadAIReports
+                      ? bulkSkipInfo({ eligible: reportSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Reports are available once an interview is completed and evaluated' })
+                      : null,
+                    run: () => setConfirmStatusPdfsOpen(true),
                   },
                 ];
                 const statusBulkActions = selectedStatusRows.length > 0 ? (
@@ -4503,7 +4588,7 @@ export default function AIInterview() {
                             <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                             <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                           </span>
-                          {isBulkRevoking || isStatusBulkResending || downloadingStatusPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                          {isBulkRevoking || isStatusBulkResending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                           Actions ({selectedStatusRows.length})
                           <ChevronDown className="w-4 h-4" />
                         </button>
@@ -4512,14 +4597,14 @@ export default function AIInterview() {
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                           {selectedStatusRows.length.toLocaleString()} selected
                         </div>
-                        {statusBulkItems.map(({ key, label, Icon, iconClass, reason, run, destructive }) => (
+                        {statusBulkItems.map(({ key, label, Icon, iconClass, reason, info, run, destructive }) => (
                           /* A blocked item stays listed, greyed, with its reason
                              on hover: aria-disabled rather than Radix `disabled`,
                              whose pointer-events:none would swallow the title. */
                           <DropdownMenuItem
                             key={key}
                             aria-disabled={reason ? true : undefined}
-                            title={reason || undefined}
+                            title={info ? undefined : reason || undefined}
                             onSelect={(e) => { if (reason) { e.preventDefault(); return; } run(); }}
                             className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${
                               reason ? 'text-gray-400 cursor-not-allowed opacity-60' : destructive ? 'cursor-pointer text-destructive' : 'cursor-pointer'
@@ -4527,6 +4612,7 @@ export default function AIInterview() {
                           >
                             <Icon className={`w-4 h-4 ${reason ? 'text-muted-foreground dark:text-gray-300' : iconClass}`} />
                             <span>{label}</span>
+                            {info && <BulkItemInfo reason={info} />}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
@@ -4665,6 +4751,22 @@ export default function AIInterview() {
                    sat below the pills. */
                 const inviteStatusToolbar = (
                   <>
+                    {/* Select all in the pill row — this page, or every matching invitation. */}
+                    {selectAllSlotEl && createPortal(
+                      <ToolbarSelectAll
+                        selectedCount={selectedStatusInviteIds.size}
+                        allSelected={inviteStatusTotal > 0 && selectedStatusInviteIds.size >= inviteStatusTotal}
+                        pageCount={pageIds.length}
+                        pageSelected={allPageSelected}
+                        onSelectPage={() => { if (!allPageSelected) toggleSelectAllOnPage(); }}
+                        onDeselectPage={() => { if (allPageSelected) toggleSelectAllOnPage(); }}
+                        totalCount={inviteStatusTotal}
+                        onSelectAll={() => { void selectAllMatchingStatusInvites(); }}
+                        onClear={() => setSelectedStatusInviteIds(new Set())}
+                        itemLabel="invitations"
+                      />,
+                      selectAllSlotEl,
+                    )}
                     <ListToolbar
                       searchValue={inviteStatusFilters.search}
                       onSearchChange={(value) => updateInviteStatusFilters({ search: value })}
@@ -4857,6 +4959,18 @@ export default function AIInterview() {
 
                     {toolbarSlotEl ? createPortal(inviteStatusToolbar, toolbarSlotEl) : inviteStatusToolbar}
 
+                    <DownloadConfirmDialog
+                      open={confirmStatusPdfsOpen}
+                      title="Download PDF Reports"
+                      subtitle="Invitations selected"
+                      count={reportSelectedRows.length}
+                      countLabel={reportSelectedRows.length === 1 ? 'candidate with a report' : 'candidates with a report'}
+                      description="Each evaluated candidate's PDF report is downloaded — several come together in a ZIP file."
+                      question="Do you want to download the PDF reports for the selected invitations?"
+                      onCancel={() => setConfirmStatusPdfsOpen(false)}
+                      onConfirm={() => { void handleStatusBulkPdfs(reportSelectedRows); }}
+                    />
+
                     <div className="mt-4">
                       <AIInterviewInviteTable
                         invitations={pageItems}
@@ -4951,13 +5065,6 @@ export default function AIInterview() {
             </div>
           )}
 
-          {/* Activity Logs Tab */}
-          {activeTab === 'audit' && (
-            <div className="p-3 sm:p-6">
-              <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
-            </div>
-          )}
-
           {/* Consent Logs Tab */}
           {activeTab === 'consent' && (
             <div className="p-3 sm:p-6">
@@ -4975,10 +5082,12 @@ export default function AIInterview() {
                   // Proctoring settings are a staging-only testing menu — hidden in
                   // production, where proctoring runs on enforced defaults.
                   ...(IS_PRODUCTION_ENV ? [] : [{ key: 'proctoring', label: 'Proctoring' }]),
+                  // Activity Logs — moved in here from its own page tab.
+                  { key: 'activity', label: 'Activity Logs' },
                 ].map(sub => (
                   <button
                     key={sub.key}
-                    onClick={() => setSettingsSubTab(sub.key as 'general' | 'proctoring')}
+                    onClick={() => setSettingsSubTab(sub.key as 'general' | 'proctoring' | 'activity')}
                     role="tab"
                     aria-selected={settingsSubTab === sub.key}
                     className={`tf-tab-line ${
@@ -4991,6 +5100,11 @@ export default function AIInterview() {
                   </button>
                 ))}
               </div>
+
+              {/* Activity Logs */}
+              {settingsSubTab === 'activity' && (
+                <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+              )}
 
               {/* General Settings */}
               {settingsSubTab === 'general' && (

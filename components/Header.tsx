@@ -30,6 +30,7 @@ import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
 import { getAccessToken } from '@/lib/services/api';
 import { IconButton } from '@/components/ui/icon-button';
+import { unitState } from '@/components/ui/units';
 
 /* Highest unread count the bell badge spells out. 1-9 show as themselves;
    anything from 10 up reads "9+" — the count keeps growing behind the scenes
@@ -743,6 +744,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   const planName = getPlanDisplayName();
   const usagePercentage = totalUnits.limit > 0 ? ((totalUnits.capacityUsed / totalUnits.limit) * 100) : 0;
+  /* Bar + percentage colour follow the shared units rule (components/ui/units.tsx):
+     amber from 90% used, red when no units are left. */
+  const unitsSt = unitState(totalUnits.remaining, totalUnits.limit);
+  const unitsBarClass = unitsSt === 'out' ? 'bg-red-500' : unitsSt === 'low' ? 'bg-amber-500' : 'bg-brand-blue dark:bg-blue-400';
+  const unitsTextClass = unitsSt === 'out' ? 'text-red-700' : unitsSt === 'low' ? 'text-amber-800' : 'text-slate-600 dark:text-slate-300';
   /* Shown beside a usage bar: whole percent, "<1%" for a sliver of use (so a
      little use never reads as 0%), capped at 100%. */
   /* Never "100%" while units are left (e.g. 3,013 of 3,023 is 99.7%, which
@@ -1097,18 +1103,12 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     className="w-10 lg:w-12 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden"
                   >
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        usagePercentage > 90 ? 'bg-destructive' :
-                        usagePercentage > 70 ? 'bg-brand-orange' : 'bg-brand-blue dark:bg-blue-400'
-                      }`}
+                      className={`h-full rounded-full transition-all ${unitsBarClass}`}
                       style={{ width: `${Math.min(usagePercentage, 100)}%` }}
                     />
                   </div>
                   <span
-                    className={`min-w-[2.1rem] text-right text-2xs font-semibold tabular-nums leading-none ${
-                      usagePercentage > 90 ? 'text-destructive dark:text-red-400' :
-                      usagePercentage > 70 ? 'text-brand-orange-deep dark:text-orange-300' : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                    className={`min-w-[2.1rem] text-right text-2xs font-semibold tabular-nums leading-none ${unitsTextClass}`}
                   >
                     {percentLabel(usagePercentage, totalUnits.remaining)}
                   </span>
@@ -1212,18 +1212,12 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                             className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden"
                           >
                             <div
-                              className={`h-full rounded-full transition-all ${
-                                usagePercentage > 90 ? 'bg-destructive' :
-                                usagePercentage > 70 ? 'bg-brand-orange' : 'bg-brand-blue dark:bg-blue-400'
-                              }`}
+                              className={`h-full rounded-full transition-all ${unitsBarClass}`}
                               style={{ width: `${Math.min(usagePercentage, 100)}%` }}
                             />
                           </div>
                           <span
-                            className={`shrink-0 text-2xs font-semibold tabular-nums ${
-                              usagePercentage > 90 ? 'text-destructive dark:text-red-400' :
-                              usagePercentage > 70 ? 'text-brand-orange-deep dark:text-orange-300' : 'text-slate-600 dark:text-slate-300'
-                            }`}
+                            className={`shrink-0 text-2xs font-semibold tabular-nums ${unitsTextClass}`}
                           >
                             {percentLabel(usagePercentage, totalUnits.remaining)} used
                           </span>

@@ -66,6 +66,7 @@ import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_L
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
@@ -1426,8 +1427,20 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     }
   };
 
-  // AS-26: Handle bulk PDF download as ZIP
+  /* AS-26: bulk PDF download as ZIP. Asked first (the Resume Database ZIP's
+     confirm); Continue closes it and the progress runs in a toast, not in
+     the button / Actions menu. */
+  const [confirmBulkPdfOpen, setConfirmBulkPdfOpen] = useState(false);
+  const openBulkPdfConfirm = () => {
+    if (downloadingBulkPDF || selectedRows.length === 0) return;
+    if (!candidateResults.some(c => selectedRows.includes(c.id) && canDownloadResultPdf(c))) {
+      toast.error('Select at least one fully scored result to download PDFs.');
+      return;
+    }
+    setConfirmBulkPdfOpen(true);
+  };
   const handleDownloadBulkPDFs = async () => {
+    setConfirmBulkPdfOpen(false);
     if (downloadingBulkPDF || selectedRows.length === 0) return;
 
     const eligibleCandidates = candidateResults.filter(c => selectedRows.includes(c.id) && canDownloadResultPdf(c));
@@ -1435,12 +1448,13 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       toast.error('Select at least one fully scored result to download PDFs.');
       return;
     }
-
-    if (eligibleCandidates.length !== selectedRows.length) {
-      toast.info(`${selectedRows.length - eligibleCandidates.length} result(s) were skipped because scoring is not completed yet.`);
-    }
+    const skipped = selectedRows.length - eligibleCandidates.length;
 
     setDownloadingBulkPDF(true);
+    toast.loading(`Preparing ${eligibleCandidates.length} PDF report${eligibleCandidates.length === 1 ? '' : 's'}…`, {
+      id: 'bulk-pdfs',
+      description: 'You can keep working — the ZIP downloads when ready.',
+    });
     try {
       /* The endpoint takes result ids belonging to ONE assessment, and a
          selection can span the job's versions — so the rows are grouped by the
@@ -1473,11 +1487,16 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
       }
+      toast.success(
+        `Downloaded ${eligibleCandidates.length} PDF report${eligibleCandidates.length === 1 ? '' : 's'}`
+        + (skipped > 0 ? `. ${skipped} result${skipped === 1 ? ' was' : 's were'} skipped — scoring is not completed yet.` : '.'),
+        { id: 'bulk-pdfs', description: undefined },
+      );
       // Download done — clear the selection (hides the bulk bar); no reload.
       setSelectedRows([]);
     } catch (error) {
       console.error('Failed to download bulk PDFs:', error);
-      showErrorToast(error, "Couldn't download the PDF reports", { retry: handleDownloadBulkPDFs });
+      showErrorToast(error, "Couldn't download the PDF reports", { id: 'bulk-pdfs', retry: handleDownloadBulkPDFs });
     } finally {
       setDownloadingBulkPDF(false);
     }
@@ -2073,19 +2092,14 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               {selectedRows.length > 0 && (
                 <Button
                   variant="primary"
-                  onClick={canBatchDownload ? handleDownloadBulkPDFs : undefined}
-                  disabled={downloadingBulkPDF}
+                  onClick={canBatchDownload ? openBulkPdfConfirm : undefined}
                   aria-disabled={!canBatchDownload}
                   title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                   className={`whitespace-nowrap ${!canBatchDownload ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  icon={downloadingBulkPDF ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Download className="w-4 h-4" />
-                  )}
+                  icon={<Download className="w-4 h-4" />}
                 >
-                  <span className="hidden sm:inline">{downloadingBulkPDF ? 'Downloading...' : `Download PDFs (${selectedRows.length})`}</span>
-                  <span className="sm:hidden">{downloadingBulkPDF ? '...' : `PDFs (${selectedRows.length})`}</span>
+                  <span className="hidden sm:inline">{`Download PDFs (${selectedRows.length})`}</span>
+                  <span className="sm:hidden">{`PDFs (${selectedRows.length})`}</span>
                 </Button>
               )}
               <Button
@@ -2551,8 +2565,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                       <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                     </span>
-                    {downloadingBulkPDF ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    Actions ({selectedRows.length})
+                                        Actions ({selectedRows.length})
                     <ChevronDown className="w-4 h-4" />
                   </button>
                 </DropdownMenuTrigger>
@@ -2579,12 +2592,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                     title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                     onSelect={(e) => {
                       if (!canBatchDownload) { e.preventDefault(); return; }
-                      handleDownloadBulkPDFs();
+                      openBulkPdfConfirm();
                     }}
                   >
                     <Download className={`w-4 h-4 ${canBatchDownload ? 'text-menu-icon-download' : 'text-gray-300'}`} />
                     <span className={MENU_ITEM_SCALE_CLASS}>
-                      {downloadingBulkPDF ? 'Downloading...' : 'Download PDF Reports'}
+                      Download PDF Reports
                     </span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2661,8 +2674,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                         <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                       </span>
-                      {downloadingBulkPDF ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      Actions ({selectedRows.length})
+                                            Actions ({selectedRows.length})
                       <ChevronDown className="w-4 h-4" />
                     </button>
                   </DropdownMenuTrigger>
@@ -2677,12 +2689,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                       onSelect={(e) => {
                         if (!canBatchDownload) { e.preventDefault(); return; }
-                        handleDownloadBulkPDFs();
+                        openBulkPdfConfirm();
                       }}
                     >
                       <Download className={`w-4 h-4 ${canBatchDownload ? 'text-menu-icon-download' : 'text-gray-300'}`} />
                       <span className={MENU_ITEM_SCALE_CLASS}>
-                        {downloadingBulkPDF ? 'Downloading...' : 'Download PDF Reports'}
+                        Download PDF Reports
                       </span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -3424,6 +3436,18 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           })))}
         />
       )}
+
+      <DownloadConfirmDialog
+        open={confirmBulkPdfOpen}
+        title="Download PDF Reports"
+        subtitle="Assessment results selected"
+        count={selectedRows.length}
+        countLabel={selectedRows.length === 1 ? 'result selected' : 'results selected'}
+        description="Each fully scored result's PDF report is packed in a ZIP file — one per job version."
+        question="Do you want to download the PDF reports for the selected results?"
+        onCancel={() => setConfirmBulkPdfOpen(false)}
+        onConfirm={() => { void handleDownloadBulkPDFs(); }}
+      />
 
       {/* Export — the Score Resume tab's popup: format, then the columns to
           include (starting from Customize Columns), then Cancel / Export.

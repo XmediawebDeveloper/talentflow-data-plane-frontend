@@ -270,7 +270,7 @@ export interface VersionPermissions {
   canPublish: boolean;
   canArchive: boolean;
   canInvite: boolean;
-  /** AI interview Draft's Delete (the AI Interviews page's delete permission). */
+  /** Delete — the Assessments / AI Interviews page's delete permission. */
   canDelete?: boolean;
 }
 
@@ -369,6 +369,20 @@ const archiveItem = (v: InviteVersion, perms: VersionPermissions): VersionAction
   },
 });
 
+/* Delete — only a version no candidate has been sent yet (once sent, its
+   invitations and results point at it: Archive it instead). Any status. */
+const deleteItem = (v: InviteVersion, perms: VersionPermissions): VersionActionItem => ({
+  action: 'delete',
+  label: 'Delete',
+  disabledReason: perms.canDelete ? undefined : 'You do not have permission to delete',
+  confirm: {
+    title: `Delete v${v.version}?`,
+    message: `${v.name} v${v.version} has not been sent to any candidate. It is deleted for good — this cannot be undone.`,
+    confirmText: 'Delete',
+    destructive: true,
+  },
+});
+
 /** A Draft's Publish — the AI interview ⋯ menu's (the Invite to Assessment
  *  popup offers no Publish: a Draft there is View / Edit only). */
 export function publishAction(v: InviteVersion, perms: VersionPermissions): VersionActionItem | null {
@@ -402,6 +416,8 @@ export function publishAction(v: InviteVersion, perms: VersionPermissions): Vers
  * Continue Editing (the wizard popup, where it publishes), View Details,
  * Delete. An Active version: View, Edit (only while never sent), Duplicate
  * (only once sent), Archive. Any other status: View, Duplicate, Archive.
+ *
+ * Both: any version never sent to a candidate also offers Delete (last).
  */
 export function versionActions(v: InviteVersion, versions: InviteVersion[], perms: VersionPermissions): VersionActionItem[] {
   const items = baseVersionActions(v, versions, perms);
@@ -433,6 +449,7 @@ function baseVersionActions(v: InviteVersion, versions: InviteVersion[], perms: 
         },
       });
     }
+    if (!hasBeenSent(v)) items.push(deleteItem(v, perms));
     return items;
   }
 
@@ -440,17 +457,7 @@ function baseVersionActions(v: InviteVersion, versions: InviteVersion[], perms: 
     return [
       { action: 'edit', label: 'Continue Editing', disabledReason: perms.canUpdate ? undefined : noUpdate },
       { action: 'view', label: 'View Details' },
-      {
-        action: 'delete',
-        label: 'Delete',
-        disabledReason: perms.canDelete ? undefined : 'You do not have permission to delete',
-        confirm: {
-          title: `Delete v${v.version}?`,
-          message: `The ${v.name} v${v.version} draft is deleted. This cannot be undone.`,
-          confirmText: 'Delete',
-          destructive: true,
-        },
-      },
+      deleteItem(v, perms),
     ];
   }
 
@@ -498,12 +505,14 @@ function baseVersionActions(v: InviteVersion, versions: InviteVersion[], perms: 
       },
     });
   }
+  if (!hasBeenSent(v)) items.push(deleteItem(v, perms));
   return items;
 }
 
-/** An AI interview Draft's Delete — the AI Interviews page's. */
+/** A never-sent version's Delete — the Assessments / AI Interviews page's. */
 export async function deleteVersion(v: InviteVersion): Promise<void> {
-  await aiInterviewService.delete(v.id);
+  if (v.kind === 'assessment') await assessmentService.delete(v.id);
+  else await aiInterviewService.delete(v.id);
 }
 
 /** Runs a non-navigating action. */

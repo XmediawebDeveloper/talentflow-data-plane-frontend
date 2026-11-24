@@ -3,6 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListBulkActions } from '@/components/ui/list-toolbar-slot';
 import { createPortal } from 'react-dom';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Search, X, Video, MoreVertical, Eye, Pencil, AlertTriangle, RefreshCw, SlidersHorizontal,
@@ -346,6 +348,9 @@ export interface AllInterviewsTableProps {
   /** Told the configs on screen each time a page lands — the host reads the
    *  versions of THESE jobs for its row menus instead of every config. */
   onVisibleRowsChange?: (rows: AIInterviewResponse[]) => void;
+  /** The host's pill-row slot: this table's Select all (this page, or every
+   *  matching row) is drawn there, before the tab pills. */
+  selectAllSlot?: HTMLElement | null;
 }
 
 export type BulkActionKind = 'archive' | 'unarchive' | 'delete';
@@ -404,7 +409,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1173,11 +1178,17 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                     const none = eligibleCount === 0;
                     // No ticked row qualifies: greyed with the reason, never hidden (RBAC rule).
                     const firstReason = reasons.find((r) => r !== null) ?? '';
+                    /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ.
+                       Permission-locked: the hover text alone, as there. */
+                    const allowed = kind === 'delete' ? bulkActions.canDelete : bulkActions.canArchive;
+                    const tally = new Map<string, number>();
+                    for (const r of reasons) if (r) tally.set(r, (tally.get(r) ?? 0) + 1);
+                    const info = allowed ? bulkSkipInfo({ eligible: eligibleCount, total, noun: 'interviews', reason: tally }) : null;
                     return (
                       <DropdownMenuItem
                         key={kind}
                         aria-disabled={none || undefined}
-                        title={none ? `None of the selected can be ${label === 'Delete' ? 'deleted' : `${label.toLowerCase()}d`} — ${firstReason}` : undefined}
+                        title={info ? undefined : none ? `None of the selected can be ${label === 'Delete' ? 'deleted' : `${label.toLowerCase()}d`} — ${firstReason}` : undefined}
                         onSelect={(e) => { if (none) { e.preventDefault(); return; } void runBulk(kind); }}
                         className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${
                           none ? 'text-gray-400 cursor-not-allowed opacity-60' : kind === 'delete' ? 'cursor-pointer text-destructive' : 'cursor-pointer'
@@ -1185,6 +1196,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                       >
                         <Icon className={`w-4 h-4 ${none ? 'text-muted-foreground dark:text-gray-300' : className}`} />
                         <span>{label} ({eligibleCount === total ? total : `${eligibleCount} of ${total}`})</span>
+                        {info && <BulkItemInfo reason={info} />}
                       </DropdownMenuItem>
                     );
                   })}
@@ -1291,6 +1303,22 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   return (
     <div className="p-3 sm:p-6">
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+      {/* Select all in the host's pill row — this page, or every matching interview. */}
+      {selectAllSlot && createPortal(
+        <ToolbarSelectAll
+          selectedCount={selectedIds.size}
+          allSelected={total > 0 && selectedIds.size >= total}
+          pageCount={pageRows.length}
+          pageSelected={allOnPageSelected}
+          onSelectPage={() => { if (!allOnPageSelected) toggleAllOnPage(); }}
+          onDeselectPage={() => { if (allOnPageSelected) toggleAllOnPage(); }}
+          totalCount={total}
+          onSelectAll={() => { if (!selectingAll) void selectAllMatching(); }}
+          onClear={() => setSelectedIds(new Set())}
+          itemLabel="interviews"
+        />,
+        selectAllSlot,
+      )}
       {clearSortButton && (sortActionSlot
         ? createPortal(clearSortButton, sortActionSlot)
         : <div className="flex justify-end mb-3">{clearSortButton}</div>)}

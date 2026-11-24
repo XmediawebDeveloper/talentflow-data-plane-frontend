@@ -203,7 +203,10 @@ function DraggableResumeRow({ resume, selectedResumes, children, className, onVi
         isOver ? 'ring-2 ring-inset ring-brand-blue/60' : ''
       } ${onViewDetails ? 'cursor-pointer' : ''}`}
       data-row-selected={selectedResumes.includes(resume.id)}
-      onClick={onViewDetails ? () => onViewDetails(resume) : undefined}
+      /* `detail > 1`: the second click of a double-click. Archive/Unarchive
+         close their menu or confirm on the first click, so the second one
+         lands on whatever row was underneath and opened that resume. */
+      onClick={onViewDetails ? (e) => { if (e.detail > 1) return; onViewDetails(resume); } : undefined}
     >
       {/* Drag handle — pinned with the tick column, same solid background.
           Its width is pinned to exactly 40px (and the tick column starts at
@@ -828,7 +831,7 @@ export default function ResumeTable({
                     <div className="flex items-center gap-2">
                       {onViewDetails && !isBlocked ? (
                         <button
-                          onClick={(e) => { e.stopPropagation(); onViewDetails(resume); }}
+                          onClick={(e) => { e.stopPropagation(); if (e.detail > 1) return; onViewDetails(resume); }}
                           className="text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors"
                         >
                           {highlightQuery ? highlightText(resume.name, highlightQuery) : resume.name}
