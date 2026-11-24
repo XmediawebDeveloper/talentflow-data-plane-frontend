@@ -400,7 +400,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
 
   // ── Export: what the list shows, every page (filters applied) ──
   const describeForExport = describeEntryDetails;
-  const runExport = async (format: ExportFileFormat) => {
+  const runExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
     let rows: TeamHistoryEntry[];
     if (advancedOn) {
       rows = batchFiltered;
@@ -415,10 +415,15 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
       }
     }
     const date = toISODateIST(new Date());
+    // Only the columns ticked in the export popup, in their usual order.
+    const keep = EXPORT_HEADERS.map((h, i) => (!pickedColumns || pickedColumns.includes(h) ? i : -1)).filter((i) => i >= 0);
     await exportRows(
       format,
-      EXPORT_HEADERS,
-      rows.map((e) => [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)]),
+      keep.map((i) => EXPORT_HEADERS[i]),
+      rows.map((e) => {
+        const cells = [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)];
+        return keep.map((i) => cells[i]);
+      }),
       `teams-history-${date}`,
       { sheetName: 'Teams History' },
     );
@@ -873,6 +878,8 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         title="Export Teams History"
         recordCount={advancedOn ? total : Math.min(serverTotal, EXPORT_CAP)}
         columns={EXPORT_HEADERS}
+        // Pick the columns, as on the other exports; remembered for next time.
+        columnPrefsKey="teamsHistoryExportColumns"
         onExport={runExport}
       />
     </div>

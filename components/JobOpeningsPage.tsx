@@ -21,7 +21,6 @@ import {
   TrendingUp,
   Archive,
   Power,
-  AlertCircle,
   X,
   ChevronLeft,
   ChevronRight
@@ -38,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { prefetchJobCandidateCounts } from '@/lib/hooks/useJobCandidateCounts';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
 
 type FilterStatus = 'all' | 'published' | 'draft' | 'closed' | 'disabled' | 'archived';
 
@@ -732,73 +732,21 @@ export default function JobOpeningsPage() {
 
       {/* Insufficient Units Modal - when RS, RU, AS are all 0 */}
       {showInsufficientUnitsModal && (
-        <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-          <div className="bg-white rounded-xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col">
-            {/* Header */}
-            <div className="px-5 sm:px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
-              <h3 className="tf-section-title sm:text-xl">Insufficient Units</h3>
-              <IconButton bare label="Close"
-                onClick={() => setShowInsufficientUnitsModal(false)}
-                className="text-gray-500 hover:text-gray-600 p-1"
-              >
-                <X className="w-5 h-5 text-gray-500" />
-              </IconButton>
-            </div>
-
-            {/* Body */}
-            <div className="px-5 sm:px-6 py-5 overflow-y-auto flex-1">
-              <div className="text-center">
-                <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle className="w-8 h-8 text-orange-600" />
-                </div>
-                <p className="text-gray-600 mb-4">
-                  You cannot create a new job because all your units have been exhausted.
-                </p>
-
-                {/* Unit Details */}
-                <div className="bg-gray-50 rounded-lg p-4 text-left">
-                  <p className="tf-label mb-2">Current Unit Balance:</p>
-                  <div className="space-y-1.5 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Resume Storage (RU)</span>
-                      <span className={`font-medium ${unitQuotas?.RU === 0 ? 'text-destructive' : 'text-success'}`}>
-                        {unitQuotas?.RU || 0} units
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Resume Scoring (RS)</span>
-                      <span className={`font-medium ${unitQuotas?.RS === 0 ? 'text-destructive' : 'text-success'}`}>
-                        {unitQuotas?.RS || 0} units
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Assessment (AS)</span>
-                      <span className={`font-medium ${unitQuotas?.AS === 0 ? 'text-destructive' : 'text-success'}`}>
-                        {unitQuotas?.AS || 0} units
-                      </span>
-                    </div>
-                  </div>
-                  <p className="tf-meta mt-3">
-                    At least one unit type must have available units to create a job.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-5 sm:px-6 py-4 border-t border-gray-200 flex gap-3 justify-center shrink-0">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setShowInsufficientUnitsModal(false);
-                  router.push('/subscription/usage-quotas');
-                }}
-              >
-                Buy Units
-              </Button>
-            </div>
-          </div>
-        </div></ModalA11y>
+        <InsufficientUnitsDialog
+          message="You cannot create a new job because all your units have been exhausted."
+          units={[
+            { key: 'RU', available: unitQuotas?.RU || 0 },
+            { key: 'RS', available: unitQuotas?.RS || 0 },
+            { key: 'AS', available: unitQuotas?.AS || 0 },
+          ]}
+          note="At least one unit type must have available units to create a job."
+          onBuyUnits={() => {
+            setShowInsufficientUnitsModal(false);
+            router.push('/subscription/usage-quotas');
+          }}
+          onSecondary={() => setShowInsufficientUnitsModal(false)}
+          secondaryLabel="Back to Job Openings"
+        />
       )}
     </div>
   );

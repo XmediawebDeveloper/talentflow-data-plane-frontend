@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, LogOut, Mail, ExternalLink } from 'lucide-react';
+import { FileText, LogOut, ExternalLink, ShieldCheck, ArrowRight, Headphones } from 'lucide-react';
 import { useTerms } from '@/components/providers/TermsProvider';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { getLoginUrl } from '@/lib/services/authService';
@@ -30,53 +30,71 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
   };
 
   return (
-    <ModalA11y><div className="fixed inset-0 z-[95]">
-      <div className="min-h-[100dvh] bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
-        <div className="max-w-[95vw] sm:max-w-2xl w-full">
-          <div className="bg-white rounded-2xl shadow-2xl border-2 border-blue-200 overflow-hidden">
+    <ModalA11y><div className="fixed inset-0 z-[95] overflow-y-auto">
+      <div className="min-h-[100dvh] bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-3 sm:p-6">
+        <div className="w-full max-w-2xl">
+          <div className="bg-white rounded-3xl shadow-2xl shadow-blue-900/10 border border-blue-100 overflow-hidden">
             {/* Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
-                  <FileText className="w-8 h-8 text-white" />
+            <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 px-5 py-5 sm:px-8 sm:py-7">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-16 h-48 w-72 rounded-full bg-indigo-400/20" />
+              <div className="relative flex items-center gap-4 sm:gap-6">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 bg-white/15 ring-1 ring-white/25 rounded-2xl flex items-center justify-center">
+                  <FileText className="w-6 h-6 sm:w-8 sm:h-8 text-white" aria-hidden="true" />
                 </div>
-                <div>
-                  <h1 className="tf-page-title text-white">Terms & Conditions Update</h1>
-                  <p className="text-blue-100 text-sm mt-1">Action required to continue using TalentFlow</p>
+                <div className="min-w-0 sm:border-l sm:border-white/30 sm:pl-6">
+                  <h1 className="text-xl sm:text-2xl font-bold text-white">Terms & Conditions Update</h1>
+                  <p className="text-blue-100 text-sm sm:text-base mt-1">Action required to continue using TalentFlow</p>
                 </div>
               </div>
             </div>
 
             {/* Content */}
-            <div className="px-8 py-8">
-              <div className="bg-blue-50 border-l-4 border-blue-500 p-6 rounded-r-lg mb-8">
-                {isTenantAdmin ? (
-                  <>
-                    <p className="text-blue-800 font-medium mb-2">
-                      Our Terms & Conditions have been updated and require your acceptance to continue.
-                    </p>
-                    <p className="text-blue-600 text-sm">
-                      The grace period for accepting the updated terms has expired. Please review and accept them to regain access.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-blue-800 font-medium mb-2">
-                      Your organization&apos;s administrator needs to accept the updated Terms & Conditions.
-                    </p>
-                    <p className="text-blue-600 text-sm">
-                      Access has been restricted until the account owner accepts the updated terms. Please contact your administrator{user?.tenantAdminEmail ? ` at ${user.tenantAdminEmail}` : ''} to restore access.
-                    </p>
-                  </>
-                )}
+            <div className="px-4 py-5 sm:px-8 sm:py-7">
+              {/* Notice */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 rounded-2xl bg-blue-50/80 border border-blue-100 p-4 sm:p-6 mb-6">
+                {/* Document + shield illustration */}
+                <div aria-hidden="true" className="relative mx-auto sm:mx-0 h-24 w-28 shrink-0">
+                  <div className="absolute left-0 top-6 h-16 w-16 rounded-full bg-blue-100" />
+                  <div className="absolute left-4 top-1 h-[84px] w-16 rotate-[-6deg] rounded-xl bg-white shadow-lg shadow-blue-900/10 ring-1 ring-blue-100 px-2.5 py-3 space-y-1.5">
+                    <div className="h-1.5 w-8 rounded-full bg-blue-500" />
+                    <div className="h-1.5 w-10 rounded-full bg-blue-200" />
+                    <div className="h-1.5 w-9 rounded-full bg-blue-200" />
+                    <div className="h-1.5 w-6 rounded-full bg-blue-200" />
+                  </div>
+                  <div className="absolute bottom-0 right-0 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-600/30">
+                    <ShieldCheck className="h-6 w-6 text-white" />
+                  </div>
+                </div>
+                <div className="min-w-0 sm:border-l sm:border-blue-200 sm:pl-6">
+                  {isTenantAdmin ? (
+                    <>
+                      <p className="text-base sm:text-lg font-semibold text-gray-900 mb-1.5">
+                        Our Terms & Conditions have been updated and require your acceptance to continue.
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        The grace period for accepting the updated terms has expired. Please review and accept them to regain access.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-base sm:text-lg font-semibold text-gray-900 mb-1.5">
+                        Your organization&apos;s administrator needs to accept the updated Terms & Conditions.
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        Access has been restricted until the account owner accepts the updated terms. Please contact your administrator{user?.tenantAdminEmail ? ` at ${user.tenantAdminEmail}` : ''} to restore access.
+                      </p>
+                    </>
+                  )}
+                </div>
               </div>
 
-              <div className="space-y-4 mb-8">
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-indigo-600 text-sm font-bold">!</span>
+              <div className="divide-y divide-gray-100 mb-6">
+                <div className="flex items-start gap-4 pb-4">
+                  <div className="w-11 h-11 bg-blue-50 rounded-full flex items-center justify-center shrink-0">
+                    <span className="text-blue-700 text-lg font-bold" aria-hidden="true">!</span>
                   </div>
-                  <div>
+                  <div className="min-w-0 pt-0.5">
                     <h3 className="font-semibold text-gray-900 mb-1">What do I need to do?</h3>
                     <p className="tf-body-secondary">
                       Review the updated terms and accept them to restore full access to your account and all features.
@@ -85,11 +103,11 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                 </div>
 
                 {currentTerms && (
-                  <div className="flex items-start gap-3">
-                    <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <div className="flex items-start gap-4 pt-4">
+                    <div className="w-11 h-11 bg-blue-50 rounded-full flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5 text-blue-700" aria-hidden="true" />
                     </div>
-                    <div>
+                    <div className="min-w-0 pt-0.5">
                       <h3 className="font-semibold text-gray-900 mb-1">Updated Terms</h3>
                       <p className="tf-body-secondary">
                         {currentTerms.title} - Version {currentTerms.version}
@@ -100,36 +118,38 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
               </div>
 
               {/* Actions */}
-              <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex flex-col sm:flex-row gap-3">
                 {isTenantAdmin && (
                   <button
                     onClick={openAcceptanceModal}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
+                    className="group sm:flex-[3] px-5 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-600/25 hover:shadow-xl flex items-center justify-center gap-2.5"
                   >
-                    <FileText className="w-5 h-5" />
+                    <FileText className="w-5 h-5" aria-hidden="true" />
                     Review & Accept Terms
+                    <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
                   </button>
                 )}
 
                 <button
                   onClick={handleSignOut}
-                  className="flex-1 px-6 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 transition-all flex items-center justify-center gap-2 border border-gray-300"
+                  className="sm:flex-[2] px-5 py-3.5 bg-white text-gray-800 rounded-xl font-semibold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2.5 border border-gray-300"
                 >
-                  <LogOut className="w-5 h-5" />
+                  <LogOut className="w-5 h-5" aria-hidden="true" />
                   Sign Out
                 </button>
               </div>
 
               {/* Support footer */}
-              <div className="mt-8 pt-6 border-t border-gray-200">
-                <p className="text-center tf-body-muted">
-                  Need help? Contact us at{' '}
+              <div className="mt-6 pt-5 border-t border-gray-100">
+                <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center tf-body-muted">
+                  <Headphones className="w-4 h-4 text-gray-500" aria-hidden="true" />
+                  Need help? Contact us at
                   <button
                     onClick={handleContactSupport}
                     className="text-blue-600 hover:text-blue-700 font-medium underline inline-flex items-center gap-1"
                   >
                     support@talentflow.com
-                    <ExternalLink className="w-3 h-3" />
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </p>
               </div>

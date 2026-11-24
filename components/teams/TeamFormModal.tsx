@@ -174,6 +174,8 @@ export default function TeamFormModal({
     variant: 'secondary',
     disabled: busy || step === 1,
     icon: <ArrowLeft className="h-4 w-4" />,
+    // Edit, phones: Back | Next joined into one split button (left half).
+    className: isEdit ? 'max-sm:order-3 max-sm:rounded-r-none' : undefined,
   };
   const nextAction: AppModalAction = {
     label: 'Next',
@@ -183,6 +185,8 @@ export default function TeamFormModal({
     disabled: busy || step === 2,
     icon: <ArrowRight className="h-4 w-4" />,
     title: step === 1 && nameError && nameTouched ? nameError : undefined,
+    // …and its right half, sharing Back's border.
+    className: isEdit ? 'max-sm:order-4 max-sm:-ml-px max-sm:rounded-l-none' : undefined,
   };
   const submitAction: AppModalAction = {
     label: isSubmitting ? (isEdit ? 'Saving...' : 'Creating...') : isEdit ? 'Save Changes' : 'Create Team',
@@ -191,6 +195,7 @@ export default function TeamFormModal({
     loading: isSubmitting,
     icon: isEdit ? undefined : <Plus className="h-4 w-4" />,
     title: !isValid && nameError ? nameError : undefined,
+    className: isEdit ? 'max-sm:order-1 max-sm:col-span-2' : undefined,
   };
   const actions: AppModalAction[] = [];
   if (isEdit) {
@@ -202,6 +207,7 @@ export default function TeamFormModal({
         label: isDeleting ? 'Deleting...' : 'Delete Team',
         onClick: canDelete ? onDelete : () => {},
         variant: 'destructive',
+        className: 'max-sm:order-2 max-sm:col-span-2',
         disabled: busy || !canDelete,
         loading: isDeleting,
         title: !canDelete ? 'You do not have permission to delete teams' : undefined,
@@ -233,6 +239,8 @@ export default function TeamFormModal({
         title={isEdit ? 'Edit Team' : 'Create New Team'}
         subtitle={`Step ${step} of 2 · ${STEPS[step - 1].label}`}
         actions={actions}
+        /* Edit, phones: Save and Delete full width, then Back | Next as one split button. */
+        footerRowClassName={isEdit ? 'max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-0 max-sm:gap-y-2' : undefined}
         footerStart={
           step === 2 ? (
             <span className="text-xs">
