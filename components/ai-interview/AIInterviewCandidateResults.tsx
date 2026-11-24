@@ -1152,8 +1152,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                     };
                     const key = rowKey(row);
                     return (
-                      <tr {...clickableRowProps}
-                        key={key}
+                      <tr key={key} {...clickableRowProps}
                         /* Clicking anywhere on the row acts as View; the checkbox,
                            links and action buttons keep their own behaviour.
                            Clicks inside a portal (menu / download dialog) bubble

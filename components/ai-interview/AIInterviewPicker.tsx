@@ -470,8 +470,7 @@ export default function AIInterviewPicker({
                     const pick = () => toggle(config);
                     const lockReason = lockReasonOf(config);
                     return (
-                      <tr {...clickableRowProps}
-                        key={config.id}
+                      <tr key={config.id} {...clickableRowProps}
                         onClick={pick}
                         aria-selected={isSelected}
                         aria-disabled={lockReason ? true : undefined}
@@ -661,8 +660,7 @@ export default function AIInterviewPicker({
               if (opening) jdLineage.ensureLoaded(jdId, jdId);
             };
             return (
-              <div {...clickableProps}
-                key={jobKey}
+              <div key={jobKey} {...clickableProps}
                 /* Clicking the card opens its versions. */
                 onClick={toggleExpanded}
                 aria-disabled={lockReason ? true : undefined}

@@ -1622,7 +1622,9 @@ export default function UsageHistory() {
   const [adjustmentTotal, setAdjustmentTotal] = useState(0);
   const [existingUsers, setExistingUsers] = useState<ExistingUser[]>([]);
   const [usersUsage, setUsersUsage] = useState<UsersUsageResponse | null>(null);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  // Tab flags start true: each tab's first render comes before its load effect,
+  // so it would otherwise flash its empty state.
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const [billingPeriod, setBillingPeriod] = useState<{ start: string; end: string | null } | null>(null);
   const usersSeqRef = useRef(0);
   const [subscriptionUnits, setSubscriptionUnits] = useState<SubscriptionUnits | null>(null);
@@ -1630,9 +1632,9 @@ export default function UsageHistory() {
 
   // Loading states
   const [isLoadingPools, setIsLoadingPools] = useState(true);
-  const [isLoadingConsumption, setIsLoadingConsumption] = useState(false);
-  const [isLoadingTeams, setIsLoadingTeams] = useState(false);
-  const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(false);
+  const [isLoadingConsumption, setIsLoadingConsumption] = useState(true);
+  const [isLoadingTeams, setIsLoadingTeams] = useState(true);
+  const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Export

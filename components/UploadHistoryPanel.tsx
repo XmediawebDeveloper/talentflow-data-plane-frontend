@@ -103,8 +103,7 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                 const hasIssues = record.duplicated > 0 || record.versioned > 0 || record.errors > 0;
 
                 return (
-                  <div {...clickableProps}
-                    key={record.id}
+                  <div key={record.id} {...clickableProps}
                     onClick={() => setSelectedRecord(record)}
                     className="tf-panel p-4 sm:p-6 hover:border-brand-blue/30 hover:shadow-lg transition-all cursor-pointer"
                   >

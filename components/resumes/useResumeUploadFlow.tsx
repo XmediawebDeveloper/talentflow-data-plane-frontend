@@ -33,11 +33,13 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import { setUploadHistoryOpener } from '@/lib/backgroundTasks';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Dynamic import to avoid SSR issues with docx-preview dependency
 const DuplicateResumeModal = dynamic(() => import('@/components/DuplicateResumeModal'), {
   ssr: false,
-  loading: () => <div>Loading...</div>
+  // Nothing while the chunk loads: a bare "Loading..." line used to show in the page.
+  loading: () => null
 });
 
 const formatDateTimeIST = formatIST;
@@ -113,6 +115,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [uploadHistory, setUploadHistory] = useState<any[]>([]);
+  // The first upload-history fetch has settled: until then the modal shows a
+  // skeleton instead of "No upload history yet".
+  const [uploadHistoryLoaded, setUploadHistoryLoaded] = useState(false);
 
   // Duplicate detection state
   const [duplicateFiles, setDuplicateFiles] = useState<DuplicateFile[]>([]);
@@ -338,6 +343,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       }
     } catch (error) {
       console.error('Failed to fetch upload history:', error);
+    } finally {
+      setUploadHistoryLoaded(true);
     }
   };
 
@@ -1566,8 +1573,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                               const canAct = file.id && !recordIsTemp && !String(file.id).startsWith('temp-')
                                 && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
                               return (
-                                <li {...clickableProps}
-                                  key={`${record.id}:${file.id || i}`}
+                                <li key={`${record.id}:${file.id || i}`} {...clickableProps}
                                   onClick={() => {
                                     if (isVersioned) {
                                       // Open resolution modal for this single versioned file
@@ -1743,7 +1749,24 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                       </div>
                       )}
 
-                      {showFullEmptyState ? (
+                      {showFullEmptyState && !uploadHistoryLoaded ? (
+                        /* First fetch still out: the status card and report rows' shape. */
+                        <div className="space-y-3" role="status" aria-label="Loading upload history">
+                          <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900 space-y-3">
+                            <div className="flex items-start gap-3">
+                              <Skeleton className="h-8 w-8 shrink-0 rounded-lg motion-reduce:animate-none" />
+                              <div className="flex-1 min-w-0 space-y-2">
+                                <Skeleton className="h-4 w-48 max-w-full motion-reduce:animate-none" />
+                                <Skeleton className="h-3 w-64 max-w-full motion-reduce:animate-none" />
+                              </div>
+                            </div>
+                            <Skeleton className="h-2 w-full rounded-full motion-reduce:animate-none" />
+                          </div>
+                          {[0, 1, 2].map((i) => (
+                            <Skeleton key={i} className="h-16 w-full rounded-xl motion-reduce:animate-none" />
+                          ))}
+                        </div>
+                      ) : showFullEmptyState ? (
                         <>
                           <UploadHistoryEmptyState
                             title={

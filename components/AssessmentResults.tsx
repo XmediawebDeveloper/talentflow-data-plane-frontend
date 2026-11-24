@@ -2935,8 +2935,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   );
                 }
                 return (
-                  <div {...clickableProps}
-                    key={candidate.id}
+                  <div key={candidate.id} {...clickableProps}
                     onClick={() => viewCandidateDetails(candidate)}
                     className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md ${
                       isSelected ? 'border-brand-blue/30 bg-blue-50/60 dark:bg-slate-800/50' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
@@ -3406,6 +3405,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           candidateEmail={historyFor.email}
           load={() => loadInvitationHistory(historyFor.timelineSource, historyFor.assessmentId, historyFor.invitation_id || historyFor.id)}
           onClose={() => setHistoryFor(null)}
+          subject="Assessment"
         />
       )}
 

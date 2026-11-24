@@ -1015,6 +1015,8 @@ export default function AssessmentDetailsView({
   const [invitePage, setInvitePage] = useState(1);
   const [inviteFilters, setInviteFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
   const [inviteLoading, setInviteLoading] = useState(false);
+  // False until the first rows read settles, so the table shows its skeleton, not "No invitations", on the tab's first frame.
+  const [inviteSettled, setInviteSettled] = useState(false);
   const [inviteRefreshing, setInviteRefreshing] = useState(false);
   /* The unfiltered summary the cards read. Held apart from the rows on
      purpose: selecting a bucket narrows the table without collapsing the
@@ -1046,7 +1048,7 @@ export default function AssessmentDetailsView({
      screen yet: the spinner is the whole body. Rows already there and being
      re-read: they stay put under a veil, so a page turn or a filter change
      cannot resize the panel. */
-  const inviteInitialLoading = inviteLoading && inviteRows.length === 0;
+  const inviteInitialLoading = (inviteLoading || !inviteSettled) && inviteRows.length === 0;
   const inviteRefreshVeil = (inviteLoading || inviteRefreshing) && inviteRows.length > 0;
 
   /* This assessment's job version: Disabled OR Archived locks its invite
@@ -1108,6 +1110,7 @@ export default function AssessmentDetailsView({
       setInviteTotalPages(1);
     } finally {
       setInviteLoading(false);
+      setInviteSettled(true);
     }
   };
 
@@ -1328,6 +1331,8 @@ export default function AssessmentDetailsView({
   // Powers the "Versions" tab.
   const [versionHistory, setVersionHistory] = useState<any[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  // False until the first history read settles: the tab's first frame is the skeleton, not "No version history".
+  const [versionsSettled, setVersionsSettled] = useState(false);
   // Sibling versions = every assessment sharing this assessment's jd_id
   // (V1 + any clones). Powers the "New Versions" tab.
   /* Held WITH the job version it was fetched for, and read only when the two
@@ -1446,6 +1451,7 @@ export default function AssessmentDetailsView({
         });
       } finally {
         setVersionsLoading(false);
+        setVersionsSettled(true);
       }
     };
     fetchVersions();
@@ -3202,8 +3208,7 @@ export default function AssessmentDetailsView({
                       const isClickable = showScores && !!activity.attempt_id;
 
                       return (
-                        <div {...((isClickable) ? clickableProps : {})}
-                          key={`${activity.id}-${activity._eventType}-${idx}`}
+                        <div key={`${activity.id}-${activity._eventType}-${idx}`} {...((isClickable) ? clickableProps : {})}
                           onClick={isClickable ? () => openCompletedResult(activity) : undefined}
                           title={isClickable ? 'View candidate results' : undefined}
                           className={`px-3 sm:px-4 lg:px-6 py-3 sm:py-4 transition-colors ${isClickable ? 'cursor-pointer hover:bg-brand-blue/5' : ''}`}
@@ -3301,7 +3306,7 @@ export default function AssessmentDetailsView({
               <p className="tf-body-secondary">Complete timeline of all changes made to this assessment</p>
             </div>
 
-            {versionsLoading ? (
+            {versionsLoading || !versionsSettled ? (
               <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="flex items-start gap-2 sm:gap-3 lg:gap-4">

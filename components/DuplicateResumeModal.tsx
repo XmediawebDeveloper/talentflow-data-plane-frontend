@@ -1,7 +1,7 @@
 'use client';
 
 import { FileText, Trash2, RefreshCw, GitBranch, AlertTriangle, Eye, Calendar, Check, Ban, ShieldX, Info, Loader2, User, Mail, Folder, UserPlus } from 'lucide-react';
-import { useState, useEffect, useMemo, ComponentType } from 'react';
+import { useState, useEffect, useMemo, ComponentType, type ReactNode } from 'react';
 import { resumeService } from '@/lib/services';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
@@ -92,6 +92,11 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   /* Who uploaded the resume already on file. The duplicate response doesn't
      carry it, so it is read from the resume record once the dialog opens. */
   const [existingUploaders, setExistingUploaders] = useState<Record<string, string>>({});
+  const [uploadersLoaded, setUploadersLoaded] = useState(false);
+  /* A placeholder until the lookup lands, not a "-" that then becomes a name. */
+  const uploaderValue = (resumeId: string): ReactNode => (uploadersLoaded
+    ? existingUploaders[resumeId] || '-'
+    : <span role="status" aria-label="Loading" className="inline-block h-4 w-24 rounded bg-gray-200/80 dark:bg-slate-700/50 animate-pulse motion-reduce:animate-none align-middle" />);
 
   useEffect(() => {
     const allDuplicates = [...exactDuplicates, ...versionsWithChanges];
@@ -106,6 +111,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     ).then(pairs => {
       if (cancelled) return;
       setExistingUploaders(prev => ({ ...prev, ...Object.fromEntries(pairs.filter(([, name]) => name)) }));
+      setUploadersLoaded(true);
     });
 
     return () => {
@@ -302,7 +308,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   }: {
     icon?: ComponentType<{ className?: string }>;
     label: string;
-    value: string;
+    value: ReactNode;
   }) => (
     <div className="flex items-start gap-2 py-2.5 text-sm">
       {Icon && <Icon className="w-4 h-4 text-gray-500 flex-shrink-0 mt-0.5" />}
@@ -371,7 +377,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
                         <DetailRow label="Location" value={existingLocation} />
                         <div className="border-t border-gray-100 my-1" />
                         <DetailRow label="Upload Date" value={existing.upload_date ? formatIST(existing.upload_date) : '-'} />
-                        <DetailRow label="Upload By" value={existingUploaders[existing.id] || '-'} />
+                        <DetailRow label="Upload By" value={uploaderValue(existing.id)} />
                         <div className="border-t border-gray-100 my-1" />
                         <DetailRow
                           label="File Name"
@@ -542,7 +548,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
                     <DetailRow icon={Mail} label="Email" value={existing.email} />
                     <DetailRow icon={Folder} label="Location" value={existingLocation} />
                     <DetailRow icon={Calendar} label="Upload Date" value={formatISTDate(existing.upload_date)} />
-                    <DetailRow icon={UserPlus} label="Upload By" value={existingUploaders[existing.id] || '-'} />
+                    <DetailRow icon={UserPlus} label="Upload By" value={uploaderValue(existing.id)} />
                     <DetailRow icon={FileText} label="File Name" value={existing.file_name} />
                     <DetailRow icon={Info} label="File Size" value={formatFileSize(existing.file_size)} />
                     {existing.version > 1 && (

@@ -394,6 +394,24 @@ export default function DisputeHistoryPage() {
           </div>
         </div>
 
+        {/* First load: card-shaped placeholders so the cards don't pop in above the list. */}
+        {!stats && loading && (
+          <div className="tf-grid-3 mb-5" aria-busy="true">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-900 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3 w-24" />
+                    <Skeleton className="h-7 w-20" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                  <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Stats Cards — clicking a card drills into the dispute list with the matching filter applied */}
         {stats && (
           <div className="tf-grid-3 mb-5">

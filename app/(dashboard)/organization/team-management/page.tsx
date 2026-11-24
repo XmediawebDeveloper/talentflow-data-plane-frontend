@@ -1171,8 +1171,7 @@ export default function TeamManagementPage() {
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                             {pagedMembers.map((row) => (
-                              <tr {...clickableRowProps}
-                                key={row.id}
+                              <tr key={row.id} {...clickableRowProps}
                                 onClick={() => handleViewDetails(row.teamId)}
                                 title={`Open ${row.teamName}`}
                                 className="cursor-pointer transition-colors hover:bg-brand-blue/[0.04]"

@@ -510,6 +510,9 @@ export default function AIInterview() {
      are applied when two overlap (tab open, poll, refresh after an action). */
   const inviteStatusSeqRef = useRef(0);
   const [isLoadingInviteStatus, setIsLoadingInviteStatus] = useState(false);
+  /* False until the first read settles (or a snapshot stands in), so opening
+     the tab draws the skeleton rather than "No invitations sent yet". */
+  const [inviteStatusSettled, setInviteStatusSettled] = useState(() => !!inviteStatusSnapshot);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
   const [inviteStatusFilters, setInviteStatusFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
   /* The tab's per-column filters — kept beside InviteFilterState (shared
@@ -1102,7 +1105,10 @@ export default function AIInterview() {
     } finally {
       /* Cleared by the latest run, silent or not: a poll that superseded a
          visible load must still end that load's spinner. */
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        setInviteStatusSettled(true);
+      }
     }
   }, []);
 
@@ -1498,6 +1504,11 @@ export default function AIInterview() {
     if (!bulkConfirm || bulkRunning) return;
     const { kind, eligible, skipped, resolve } = bulkConfirm;
     setBulkRunning(true);
+    // Close the confirm right away; the count runs in one toast (as for ZIP).
+    setBulkConfirm(null);
+    const ing = kind === 'archive' ? 'Archiving' : kind === 'unarchive' ? 'Unarchiving' : 'Deleting';
+    const label = `${ing} ${eligible.length} AI interview${eligible.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(eligible.length > 1 ? `${label} 0/${eligible.length}` : label);
     const call = kind === 'archive'
       ? (id: string) => aiInterviewService.archive(id)
       : kind === 'unarchive'
@@ -1517,6 +1528,7 @@ export default function AIInterview() {
             console.error(`[AIInterview] bulk ${kind} failed for ${config.id}:`, error);
             failed += 1;
           }
+          if (eligible.length > 1) toast.loading(`${label} ${done + failed}/${eligible.length}`, { id: toastId });
         }
       }),
     );
@@ -1532,10 +1544,9 @@ export default function AIInterview() {
       skippedCount ? `${skippedCount} skipped` : null,
       failed ? `${failed} failed` : null,
     ].filter(Boolean).join(' · ');
-    if (failed) toast.error(summary);
-    else toast.success(summary);
+    if (failed) toast.error(summary, { id: toastId });
+    else toast.success(summary, { id: toastId });
     setBulkRunning(false);
-    setBulkConfirm(null);
     // The table clears its ticks only when something went through — if every
     // item failed, the selection stays so the user can retry.
     resolve(done > 0);
@@ -3143,6 +3154,48 @@ export default function AIInterview() {
     ? 'warning'
     : 'neutral';
 
+  /* Phones: the status menu on the search line — ( search ) [● Active 231 ▾] [⚙]
+     — standing in for the Active / Draft / Archived tabs the underlined strip
+     drops. Drawn beside the grouped list's toolbar, and inside the ungrouped
+     table's search line once Active / Draft / Archived is picked, so it stays. */
+  const phoneStatusMenu = isConfigListTab ? (() => {
+    const statusOptions = [
+      { key: 'all' as const, label: 'All jobs', count: stats?.total_jobs ?? 0, dot: 'bg-brand-blue' },
+      { key: 'published' as const, label: 'Active', count: stats?.published_configs ?? 0, dot: 'bg-success' },
+      { key: 'draft' as const, label: 'Draft', count: stats?.draft_configs ?? 0, dot: 'bg-brand-orange' },
+      { key: 'archived' as const, label: 'Archived', count: stats?.archived_configs ?? 0, dot: 'bg-gray-400' },
+    ];
+    const current = statusOptions.find((o) => o.key === activeTab) ?? statusOptions[0];
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="tf-ai-statusmenu sm:hidden inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900 hover:border-brand-blue/40 data-[state=open]:border-brand-blue/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            aria-label={`Status: ${current.label}, ${current.count}`}
+          >
+            <span className={`h-2 w-2 rounded-full flex-shrink-0 ${current.dot}`} aria-hidden="true" />
+            {current.label}
+            <span className="font-medium text-gray-500 dark:text-slate-400 tabular-nums">{current.count.toLocaleString()}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
+          <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey)}>
+            {statusOptions.map((o) => (
+              <DropdownMenuRadioItem key={o.key} value={o.key}>
+                <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
+                <span className="flex-1">{o.label}</span>
+                <span className="text-xs font-semibold text-gray-500 tabular-nums">{o.count.toLocaleString()}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  })() : null;
+
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -3603,46 +3656,8 @@ export default function AIInterview() {
             })}
           </div>
           </div>
-          {/* Phones: the status menu on the search line — ( search ) [● Active 231 ▾] [⚙]
-              — standing in for the Active / Draft / Archived tabs the underlined
-              strip drops. Only on the job lists it filters. */}
-          {isConfigListTab && !showUngroupedList && (() => {
-            const statusOptions = [
-              { key: 'all' as const, label: 'All jobs', count: stats?.total_jobs ?? 0, dot: 'bg-brand-blue' },
-              { key: 'published' as const, label: 'Active', count: stats?.published_configs ?? 0, dot: 'bg-success' },
-              { key: 'draft' as const, label: 'Draft', count: stats?.draft_configs ?? 0, dot: 'bg-brand-orange' },
-              { key: 'archived' as const, label: 'Archived', count: stats?.archived_configs ?? 0, dot: 'bg-gray-400' },
-            ];
-            const current = statusOptions.find((o) => o.key === activeTab) ?? statusOptions[0];
-            return (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="tf-ai-statusmenu sm:hidden inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900 hover:border-brand-blue/40 data-[state=open]:border-brand-blue/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                    aria-label={`Status: ${current.label}, ${current.count}`}
-                  >
-                    <span className={`h-2 w-2 rounded-full flex-shrink-0 ${current.dot}`} aria-hidden="true" />
-                    {current.label}
-                    <span className="font-medium text-gray-500 dark:text-slate-400 tabular-nums">{current.count.toLocaleString()}</span>
-                    <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
-                  <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey)}>
-                    {statusOptions.map((o) => (
-                      <DropdownMenuRadioItem key={o.key} value={o.key}>
-                        <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
-                        <span className="flex-1">{o.label}</span>
-                        <span className="text-xs font-semibold text-gray-500 tabular-nums">{o.count.toLocaleString()}</span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            );
-          })()}
+          {/* Phones: the status menu (see phoneStatusMenu). */}
+          {!showUngroupedList && phoneStatusMenu}
           {/* Phones: Clear Sort, the Sort menu and Refresh on a line of their own, right. */}
           <div className="tf-jobs-tools contents">
           {/* Clear Sort (portalled in by All Interviews) and Sort by — in the
@@ -3747,6 +3762,7 @@ export default function AIInterview() {
               seedConfigs={tableSeedConfigs}
               refreshSignal={refreshSignal}
               fixedStatus={activeTab as 'published' | 'draft' | 'archived'}
+              afterSearch={phoneStatusMenu}
               renderRowActions={renderInterviewVersionActions}
               displayMode={listDisplayMode}
               onDisplayModeChange={setListDisplayMode}
@@ -4270,7 +4286,7 @@ export default function AIInterview() {
                  building it only once the rows had loaded left that slot empty —
                  the search bar vanished on every load and Refresh, then popped
                  back in. */
-              const inviteStatusStateBody = isLoadingInviteStatus ? (
+              const inviteStatusStateBody = isLoadingInviteStatus || !inviteStatusSettled ? (
                 /* Skeleton — the Assessments page's Invitation Status tab
                    skeleton, shaped to this tab: seven status segments plus the
                    completion-rate meter, the filter bar, then the invite

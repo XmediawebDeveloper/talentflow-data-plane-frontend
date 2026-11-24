@@ -3698,7 +3698,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 table directly (GET /ai-interview/{id}/environment-verifications),
                 not from proctoring_violations. See the fetch effect above for why. */}
             {!evaluationPending && activeTab === 'verification' && (
-              envVerificationsLoading && envVerifications === null ? (
+              envVerificationsLoading || envVerifications === null ? (
                 <div className="space-y-4">
                   {Array.from({ length: 2 }).map((_, i) => (
                     <div key={i} className="tf-card-soft overflow-hidden">

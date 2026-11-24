@@ -1782,7 +1782,9 @@ export default function UserManagement() {
                       active ? 'bg-white/20 text-white' : 'bg-white text-gray-900 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700'
                     }`}
                   >
-                    {userCountsFailed ? '—' : count}
+                    {userCountsFailed ? '—' : !userCounts && isLoading ? (
+                      <span role="status" aria-label="Loading count" className="inline-block h-3 w-4 rounded-sm bg-current align-middle opacity-30 animate-pulse motion-reduce:animate-none" />
+                    ) : count}
                     {of !== null && <span className={active ? 'text-white/70' : 'text-gray-500 dark:text-slate-500'}> / {of}</span>}
                   </span>
                 </button>

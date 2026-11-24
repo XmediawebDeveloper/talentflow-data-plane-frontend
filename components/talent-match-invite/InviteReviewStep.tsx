@@ -312,8 +312,7 @@ export default function InviteReviewStep({
                 const skipped = r.status === 'skipped';
                 const on = !skipped && isIn(r);
                 return (
-                <tr {...clickableRowProps}
-                  key={r.key}
+                <tr key={r.key} {...clickableRowProps}
                   onClick={() => { if (!skipped) toggle(r); }}
                   className={`${skipped ? '' : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-800/60'} ${on || skipped ? '' : 'text-gray-500 dark:text-slate-500'}`}
                 >

@@ -1,6 +1,7 @@
 'use client';
 
-import { CheckSquare, FileText, RefreshCw, Square, Users } from 'lucide-react';
+import { CheckSquare, FileText, Square, Users } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { scrollHandoffRef } from '@/lib/scrollHandoff';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -397,9 +398,17 @@ export default function JobVersionHistoryPanel({
         <p className="tf-row-title">Version History</p>
       </div>
       {loading && !versions ? (
-        <div className="flex items-center gap-2 py-2 tf-meta">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-          Loading versions...
+        <div className="space-y-2.5" role="status" aria-label="Loading versions">
+          {[0, 1].map((i) => (
+            <div key={i} className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-5 w-10 rounded-md motion-reduce:animate-none" />
+                <Skeleton className="h-4 w-48 max-w-full motion-reduce:animate-none" />
+                <Skeleton className="ml-auto h-5 w-16 rounded-full motion-reduce:animate-none" />
+              </div>
+              <Skeleton className="h-3 w-2/3 motion-reduce:animate-none" />
+            </div>
+          ))}
         </div>
       ) : jobVersions.length === 0 ? (
         <p className="py-2 tf-meta">No versions recorded for this job.</p>
@@ -580,8 +589,7 @@ export default function JobVersionHistoryPanel({
                      the containing block for its cells, which silently kills
                      position:sticky on the pinned Action cell. The hover pop
                      lives on the Job Title text instead (group-hover below). */
-                  <tr {...((onRowClick) ? clickableRowProps : {})}
-                    key={version.id}
+                  <tr key={version.id} {...((onRowClick) ? clickableRowProps : {})}
                     /* The latest version carries a faint brand tint, so it
                        reads as the live one among the superseded rows. Kept
                        below the selected tint, which is the state the user just

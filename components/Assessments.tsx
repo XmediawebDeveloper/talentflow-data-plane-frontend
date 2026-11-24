@@ -1609,6 +1609,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const inviteStatusRowsRef = useRef(inviteStatusRows);
   inviteStatusRowsRef.current = inviteStatusRows;
   const [isLoadingInviteStatus, setIsLoadingInviteStatus] = useState(false);
+  /* False until the first read settles (rows from a snapshot count), so the
+     tab opens on its skeleton rather than a one-frame "No Invitations Sent Yet". */
+  const [inviteStatusSettled, setInviteStatusSettled] = useState(() => inviteStatusRows.length > 0);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
   const [inviteStatusPage, setInviteStatusPage] = useState(1);
   const [inviteStatusFilters, setInviteStatusFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
@@ -3573,7 +3576,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       return true;
     } finally {
       inviteStatusInFlightRef.current -= 1;
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        // An unsupported server hands over to the full read, which settles it.
+        if (!inviteServerUnsupportedRef.current) setInviteStatusSettled(true);
+      }
     }
   };
 
@@ -3743,7 +3750,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       /* Only the latest load clears the spinner; a superseded one must not
          end the newer load's, and a silent latest one may clear what a load
          it superseded had set. */
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        setInviteStatusSettled(true);
+      }
     }
   };
 
@@ -5559,8 +5569,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       activeSelection?: { jobVersion: number; assessmentId: string } | null;
     } = {},
   ) => (
-    <div {...clickableProps}
-      key={assessment.id}
+    <div key={assessment.id} {...clickableProps}
       /* The anchor the return-from-a-detail-page scroll aims at — see
          `restoreScrollTargetRef`. Only on the Job List: the Send Invite picker
          renders these same jobs inside a dialog, and an attribute on both
@@ -8124,8 +8133,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                             {pageItems.map((result) => {
                               return (
-                                <tr {...clickableRowProps}
-                                  key={`${result._assessment_id}-${result.invitation_id}`}
+                                <tr key={`${result._assessment_id}-${result.invitation_id}`} {...clickableRowProps}
                                   onClick={() => openCandidateResult(result, filteredResults)}
                                   className="transition-colors hover:bg-brand-blue/5 cursor-pointer"
                                   title={`View ${result.candidate_name || 'candidate'}'s result`}
@@ -8878,10 +8886,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </ListFilterPanel>
                       )}
                     </ListToolbarPortal>
-                  {isLoadingInviteStatus && listDisplayMode === 'grid' ? (
+                  {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
                     /* Card view loads as card skeletons, not a table. */
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
-                  ) : isLoadingInviteStatus ? (
+                  ) : isLoadingInviteStatus || !inviteStatusSettled ? (
                     <>
                       {/* Summary + status filter row */}
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4 sm:mb-5">

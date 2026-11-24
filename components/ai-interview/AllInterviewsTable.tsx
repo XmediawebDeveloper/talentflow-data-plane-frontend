@@ -163,7 +163,9 @@ function StatusBadge({ status }: { status: string }) {
 /* Job versions blue, interview versions cyan — the same two colours the
    Interview/Assessment Version History panels already use for the same
    roles, so a V3 means the same thing wherever it is read. */
-export function VersionPill({ kind, version }: { kind: 'job' | 'interview'; version: number }) {
+/** `labelled`: "Job V1" / "Interview V1" — where the two pills sit side by
+ *  side with no column header to tell them apart (the phone cards). */
+export function VersionPill({ kind, version, labelled = false }: { kind: 'job' | 'interview'; version: number; labelled?: boolean }) {
   return (
     <span
       className={`inline-flex items-center justify-center min-w-[2.25rem] px-1.5 py-0.5 rounded-md text-xs font-semibold tabular-nums ring-1 ${
@@ -172,7 +174,7 @@ export function VersionPill({ kind, version }: { kind: 'job' | 'interview'; vers
           : 'text-brand-cyan bg-brand-cyan/10 ring-brand-cyan/20 dark:bg-brand-cyan/20 dark:text-cyan-200 dark:ring-brand-cyan/35'
       }`}
     >
-      V{version}
+      {labelled && (kind === 'job' ? 'Job ' : 'Interview ')}V{version}
     </span>
   );
 }
@@ -189,12 +191,12 @@ export function AIInterviewJobStatusBadge({ kind }: { kind: JobStatusBadgeKind }
   return <JobStatusBadge kind={kind} title={JOB_STATUS_TITLE[kind]} />;
 }
 
-function CreatedBy({ name }: { name: string }) {
+function CreatedBy({ name, avatar = true }: { name: string; avatar?: boolean }) {
   return (
     // Capped, so a long creator name ends in "…" (full name on hover)
     // instead of widening the Created column.
     <span className="inline-flex items-center gap-2 min-w-0 max-w-[10rem]">
-      <NameAvatar name={name} size="xs" title="" />
+      {avatar && <NameAvatar name={name} size="xs" title="" />}
       <span className="truncate tf-body-secondary" title={name}>
         {name}
       </span>
@@ -315,6 +317,8 @@ export interface AllInterviewsTableProps {
    * Interviews" tab, which spans every status.
    */
   fixedStatus?: 'published' | 'draft' | 'archived';
+  /** Drawn right after the search box (the page's phone status menu). */
+  afterSearch?: React.ReactNode;
   /**
    * The Actions cell for one row. The AI Interview page passes the same 3-dot
    * menu its Total Jobs Interview Versions table uses, so both tabs offer the
@@ -400,7 +404,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1088,6 +1092,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
               </IconButton>
             )}
           </div>
+          {afterSearch}
 
           {/* Active filter tags: hover popup on More Filters (lg+). */}
           <FilterChipsHover chips={chips}>
@@ -1617,7 +1622,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 { label: 'Interview Version', value: cellContent(row, 'interviewVersion') },
                 { label: 'Rounds', value: row.rounds.length > 0 ? <span className="inline-flex flex-wrap gap-1.5">{cellContent(row, 'rounds')}</span> : '—' },
                 { label: 'Created', value: <span className="tabular-nums">{formatISTStamp(row.createdAt)}</span> },
-                { label: 'By', value: <CreatedBy name={row.createdBy} /> },
+                { label: 'By', value: <CreatedBy name={row.createdBy} avatar={false} /> },
               ]}
               footer={
                 <>

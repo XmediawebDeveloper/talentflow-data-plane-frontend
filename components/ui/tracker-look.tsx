@@ -216,8 +216,13 @@ export type TrackerTab = { key: string; label: string; value: number };
  *  Compact (2026-11-11): tight padding, a 24px icon box and a slim count. */
 export function TrackerStatusTabs({ tabs, active, onSelect }: { tabs: TrackerTab[]; active: string; onSelect: (key: string) => void }) {
   return (
-    <div className="shrink-0 px-2.5 sm:px-6 pt-2 border-b border-gray-200 dark:border-slate-700">
-      <div className="flex gap-1 overflow-x-auto overflow-y-hidden" role="tablist" aria-label="Filter by status">
+    /* Below lg (phones / tablets): the app's segmented tab strip — the Job
+       Openings All / AI / Manual toggle, which globals.css gives every
+       [role=tab] up to 767px — drawn the same way up to lg: a tinted track,
+       plain labels, the picked tab a white chip, counts as small chips. No
+       icon boxes or underline there. */
+    <div className="shrink-0 px-2.5 sm:px-6 pt-2 max-lg:pb-2.5 border-b border-gray-200 dark:border-slate-700">
+      <div className="flex gap-1 overflow-x-auto overflow-y-hidden scrollbar-hide max-lg:gap-0 max-lg:p-1 max-lg:rounded-lg max-lg:bg-brand-blue/5 max-lg:ring-1 max-lg:ring-brand-blue/10" role="tablist" aria-label="Filter by status">
         {tabs.map((t) => {
           const tone = TAB_TONES[t.key] ?? TAB_TONES.all;
           const on = active === t.key;
@@ -225,12 +230,14 @@ export function TrackerStatusTabs({ tabs, active, onSelect }: { tabs: TrackerTab
             <button key={t.key} type="button" role="tab" aria-selected={on}
               title={t.key === 'all' ? 'Everyone you invited.' : tabHelp(t.key)}
               onClick={() => onSelect(t.key)}
-              className={`inline-flex items-center gap-1.5 px-2 py-2.5 text-sm font-bold border-b-[3px] whitespace-nowrap rounded-t-lg transition-colors ${on ? `${tone.line} ${tone.text}` : `border-transparent text-gray-900 dark:text-slate-100 ${tone.hover} hover:bg-slate-50 dark:hover:bg-slate-800/50`}`}>
-              <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${tone.soft}`}>
+              className={`inline-flex items-center gap-1.5 px-2 py-2.5 text-sm font-bold border-b-[3px] whitespace-nowrap rounded-t-lg transition-colors max-lg:flex-[1_0_auto] max-lg:justify-center max-lg:gap-1 max-lg:h-7 max-lg:py-0 max-lg:px-2.5 max-lg:border-0 max-lg:rounded-md max-lg:font-medium ${on ? `${tone.line} ${tone.text} max-lg:bg-white max-lg:text-brand-blue-2 max-lg:shadow-sm dark:max-lg:bg-slate-900` : `border-transparent text-gray-900 dark:text-slate-100 max-lg:text-gray-600 dark:max-lg:text-slate-300 ${tone.hover} hover:bg-slate-50 dark:hover:bg-slate-800/50`}`}>
+              <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 max-lg:hidden ${tone.soft}`}>
                 <tone.Icon className={`w-3.5 h-3.5 ${tone.text}`} />
               </span>
               {t.label}
-              <span className={`min-w-[1.25rem] rounded-full px-1 py-0.5 text-center text-xs font-semibold tabular-nums ${on ? tone.badge : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300'}`}
+              {/* Below lg the count is a plain number beside the label — no
+                  chip or border. `!` beats globals.css's phone tab-count chip. */}
+              <span className={`min-w-[1.25rem] rounded-full px-1 py-0.5 text-center text-xs font-semibold tabular-nums max-lg:!min-w-0 max-lg:!p-0 max-lg:!bg-transparent max-lg:!shadow-none max-lg:!ring-0 dark:max-lg:!bg-transparent ${on ? `${tone.badge} max-lg:!text-brand-blue dark:max-lg:!text-white` : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 max-lg:!text-gray-500 dark:max-lg:!text-slate-400'}`}
                 title={t.value > 99 ? `${t.value}` : undefined}>
                 {t.value > 99 ? '99+' : t.value}
               </span>

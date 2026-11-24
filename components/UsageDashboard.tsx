@@ -199,7 +199,7 @@ function formatNum(n: number): string {
 
 // Per-module icon, colour and one-line add-on blurb for the quota and add-on cards.
 const QUOTA_THEME: Record<string, { icon: LucideIcon; tile: string; bar: string; text: string; blurb: string }> = {
-  RU: { icon: FileText, tile: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300', bar: 'bg-blue-600', text: 'text-blue-600 dark:text-blue-400', blurb: 'Upload and process resumes' },
+  RU: { icon: FileText, tile: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300', bar: 'bg-blue-600', text: 'text-blue-600 dark:text-blue-400', blurb: 'Store and process resumes' },
   RS: { icon: BarChart3, tile: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300', bar: 'bg-indigo-600', text: 'text-indigo-600 dark:text-indigo-400', blurb: 'Score candidate resumes' },
   AS: { icon: Target, tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300', bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400', blurb: 'Create and run assessments' },
   AIU: { icon: Sparkles, tile: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', bar: 'bg-fuchsia-600', text: 'text-fuchsia-600 dark:text-fuchsia-400', blurb: 'Conduct AI Interviews' },
@@ -207,6 +207,16 @@ const QUOTA_THEME: Record<string, { icon: LucideIcon; tile: string; bar: string;
   max_jobs: { icon: Briefcase, tile: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300', bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400', blurb: 'Post more job openings' },
   default: { icon: Package, tile: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-brand-blue', text: 'text-brand-blue', blurb: 'Extend your quota' },
 };
+
+// Display name for an add-on card/modal. The CP catalog still calls the RU
+// pack "Resume Upload Credits"; RU is "Resume Storage" everywhere else in the
+// app. Display only — the raw name is still sent to /addons/purchase.
+function addonDisplayName(addon: { name?: string; addon_name?: string }, fallback = 'Credit Pack'): string {
+  return (addon.name || addon.addon_name || fallback)
+    .replace(/\s*-?\s*Pro$/i, '')
+    .replace(/resume\s+upload/i, 'Resume Storage')
+    .trim();
+}
 
 // Maps an add-on's display name to a QUOTA_THEME key.
 function addonThemeKey(name: string): string {
@@ -291,7 +301,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
   // Addon states
   const [addons, setAddons] = useState<Addon[]>([]);
-  const [addonsLoading, setAddonsLoading] = useState(false);
+  // Starts true: add-ons are fetched on mount, so the first paint shows the
+  // skeleton rather than "No add-ons available".
+  const [addonsLoading, setAddonsLoading] = useState(true);
   const [showAddonModal, setShowAddonModal] = useState(false);
   const [selectedAddon, setSelectedAddon] = useState<Addon | null>(null);
   const [addonQuantity, setAddonQuantity] = useState(1);
@@ -910,7 +922,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       console.log('[UsageDashboard] Razorpay order created:', orderData);
 
       // Step 2: Open Razorpay checkout modal
-      const cleanName = (selectedAddon.name || 'Addon').replace(/\s*-?\s*Pro$/i, '').trim();
+      const cleanName = addonDisplayName(selectedAddon, 'Addon');
       let paymentResponse;
       try {
         paymentResponse = await openCheckout({
@@ -1570,9 +1582,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   })
                   .map((addon) => {
                   // Clean addon name: remove "Pro" suffix
-                  const displayName = (addon.name || addon.addon_name || 'Credit Pack')
-                    .replace(/\s*-?\s*Pro$/i, '')
-                    .trim();
+                  const displayName = addonDisplayName(addon);
 
                   const addonKey = addonFeatureKey(addon);
                   const addonNotInPlan = !!addonKey && isNotInPlan(addonKey);
@@ -1834,7 +1844,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
       {/* Addon Purchase Modal — bottom sheet on mobile, centred dialog on desktop */}
       {showAddonModal && selectedAddon && (() => {
-        const addonName = (selectedAddon.name || selectedAddon.addon_name || 'Credit Pack').replace(/\s*-?\s*Pro$/i, '').trim();
+        const addonName = addonDisplayName(selectedAddon);
         const packPrice = selectedAddon.price || selectedAddon.unit_price || 0;
         const packUnits = selectedAddon.credit_amount || 0;
         const closeAddonModal = () => {

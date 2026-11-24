@@ -45,7 +45,7 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
-import { TableSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -304,6 +304,8 @@ export default function AuditTrailPage() {
      cards' drill-down popups are faceted by them. Both follow the date range,
      which each card names ("Last N days"). */
   const [cardStats, setCardStats] = useState<AuditStats | null>(null);
+  // First stats read settled (ok or failed) — until then the cards show placeholders.
+  const [statsSettled, setStatsSettled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -584,6 +586,8 @@ export default function AuditTrailPage() {
       }
     } catch (err) {
       console.error('Error fetching stats:', err);
+    } finally {
+      if (!isStale()) setStatsSettled(true);
     }
   }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter]);
 
@@ -951,21 +955,18 @@ export default function AuditTrailPage() {
 
   // Get impact text (unit consumption impact)
   const getImpactText = (log: AuditLog): { text: string; negative: boolean; positive?: boolean } => {
-    // Units added by a Super Admin keep units_consumed = 0 (they are not usage);
-    // the amount added is in details.units_added.
-    const isAdminGrant = log.action === 'units_added_by_admin';
-    const units = isAdminGrant
-      ? Number(log.details?.units_added) || 0
+    // Admin grants and add-on/seat purchases ADD units: they keep
+    // units_consumed = 0 (not usage) and the amount added is in
+    // details.units_added (older purchase rows: details.credits_added, or
+    // units_consumed from before the backend moved it).
+    const isCredit = ['units_added_by_admin', 'addon_purchase', 'seats_purchase'].includes(log.action);
+    const units = isCredit
+      ? Number(log.details?.units_added ?? log.details?.credits_added ?? log.units_consumed) || 0
       : log.details?.units_consumed_actual ?? log.units_consumed;
-    // Addon/seat purchases and admin grants add credits — show as positive (green)
-    const isPurchase = isAdminGrant || ['addon_purchase', 'seats_purchase'].includes(log.action);
     if (units && units > 0 && log.unit_type) {
-      if (isAdminGrant) {
-        // e.g. "+2 Resume Upload" instead of "+2 RU"
+      if (isCredit) {
+        // Green, e.g. "+500 Resume Upload" instead of "+500 RU"
         return { text: `+${units} ${UNIT_TYPE_LABELS[log.unit_type] || log.unit_type}`, negative: false, positive: true };
-      }
-      if (isPurchase) {
-        return { text: `+${units} ${log.unit_type}`, negative: false, positive: true };
       }
       return { text: `-${units} ${log.unit_type}`, negative: true };
     }
@@ -1075,6 +1076,24 @@ export default function AuditTrailPage() {
             </div>
           }
         />
+
+        {/* First stats read still in flight: card-shaped placeholders so the cards don't pop in. */}
+        {!(stats && cardStats) && !statsSettled && (
+          <div className="tf-grid-stats mb-4 sm:mb-6 lg:mb-8" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-900 max-sm:p-3 sm:p-6">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-24" />
+                    <Skeleton className="h-7 w-16" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                  <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Stats Cards — Total Actions opens the list; the other three open a
             filter popup that lets the user drill into a specific user/action/entity. */}
@@ -1507,8 +1526,7 @@ export default function AuditTrailPage() {
                     const actionStatus = getActionStatus(log.action, log.error_origin);
                     const impact = getImpactText(log);
                     return (
-                      <tr {...clickableRowProps}
-                        key={log.id}
+                      <tr key={log.id} {...clickableRowProps}
                         onClick={() => setSelectedLog(log)}
                         className="hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >

@@ -18,6 +18,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
 import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
@@ -571,8 +572,14 @@ export default function InternalHelpDesk() {
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                <div className="space-y-3" aria-busy="true">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-gray-200 p-4">
+                      <Skeleton className="mb-2 h-3 w-40" />
+                      <Skeleton className="mb-2 h-4 w-2/3" />
+                      <div className="flex gap-2"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+                    </div>
+                  ))}
                 </div>
               ) : tickets.length === 0 ? (
                 <div className="text-center py-12">
@@ -782,9 +789,7 @@ export default function InternalHelpDesk() {
 
               {/* Tickets Table */}
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                </div>
+                <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
                 <>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
