@@ -1242,8 +1242,8 @@ function CurrentPlanContent() {
             // Store separate quotas for monthly and annual from API
             monthlyQuotas: monthly?.quotas,
             annualQuotas: annual?.quotas,
-            monthlyRetention: { ai: monthly?.ai_interview_retention_days ?? 0, as: monthly?.assessment_retention_days ?? 0 },
-            annualRetention: { ai: annual?.ai_interview_retention_days ?? 0, as: annual?.assessment_retention_days ?? 0 },
+            monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
+            annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
             // Discount percentage from API
             discountPercentage: (groupedPlan as any).discount_percentage ?? (annual as any)?.discount_percentage,
             isCurrent,
@@ -3130,7 +3130,8 @@ function CurrentPlanContent() {
                             );
                           })}
                           {(() => {
-                            const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
+                            // Same fallback as the quota rows: a plan without the selected period shows the period it has
+                            const ret = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
                             return [
                               { label: 'AI Interview Recording Availability', days: ret?.ai ?? 0 },
                               { label: 'Assessment Recording Availability', days: ret?.as ?? 0 },
