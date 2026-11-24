@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import ListPagination from '@/components/ListPagination';
 import ActivityHistoryList, { type ActivityItemLine } from './ActivityHistoryList';
 import { useModuleQuota } from '@/contexts/QuotaContext';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 export type ActivityKind = 'assessment' | 'interview' | 'scoring';
 
@@ -69,7 +70,7 @@ export const ACTIVITY_MODULE: Record<ActivityKind, {
   scoring: { label: 'Resume Scoring', short: 'Scoring', Icon: FileText, text: 'text-brand-cyan', verb: 'Scored', unit: 'RS', again: 'Re-score' },
 };
 const KINDS: ActivityKind[] = ['assessment', 'interview', 'scoring'];
-const UNIT_NOUN: Record<ActivityKind, string> = { assessment: 'AI Assessment', interview: 'AI Interview', scoring: 'Resume Scoring' };
+const UNIT_NOUN: Record<ActivityKind, string> = { assessment: 'Assessment',interview: 'AI Interview', scoring: 'Resume Scoring' };
 
 const n = (v: number) => (v ?? 0).toLocaleString('en-IN');
 const pctOf = (r: Pick<ActivityRow, 'total' | 'queue'>) => (r.total > 0 ? Math.round(((r.total - r.queue) / r.total) * 100) : 0);
@@ -489,14 +490,12 @@ export default function ActivitiesOverviewModal({
         <div className="space-y-2">
           <p className="tf-body-secondary">
             {n(retryCount)} failed or cancelled {kind === 'scoring' ? 'resumes are scored again' : 'candidates are sent again'}.
-            This uses up to <b>{n(retryCount)} {UNIT_NOUN[kind]} units</b>
-            {quota.isUnlimited ? ' (unlimited plan).' : knownUnits ? ` · ${n(available ?? 0)} available.` : '.'}
+            {!quota.isUnlimited && !knownUnits && <> This uses up to <b>{n(retryCount)} {UNIT_NOUN[kind]} units</b>.</>}
           </p>
-          {shortUnits && (
-            <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-2 text-xs text-destructive">
-              Not enough units. Add units in Usage &amp; Quotas first.
-            </p>
+          {(quota.isUnlimited || knownUnits) && (
+            <UnitsCost module={UNIT_NOUN[kind]} uses={retryCount} available={available ?? 0} unlimited={quota.isUnlimited} />
           )}
+          {shortUnits && <UnitsNotice kind="short" module={UNIT_NOUN[kind]} available={available ?? 0} need={retryCount} />}
         </div>
       </AppModal>
     </>

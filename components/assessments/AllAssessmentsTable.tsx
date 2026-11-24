@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import {
   X, ClipboardList, MoreVertical, Eye, Pencil, AlertTriangle, RefreshCw,
   Archive, ArchiveRestore, BarChart, Trash2,
@@ -365,6 +368,9 @@ interface AllAssessmentsTableProps {
    *  read what its row menus need (the versions of THESE jobs) instead of
    *  downloading every assessment. */
   onVisibleRowsChange?: (rows: AssessmentResponse[]) => void;
+  /** The host's pill-row slot: this table's Select all (this page's rows)
+   *  is drawn there, before the tab pills. */
+  selectAllSlot?: HTMLElement | null;
 }
 
 const fixedStatusLabel = (status?: FixedAssessmentStatus) =>
@@ -406,7 +412,7 @@ export async function prefetchAssessmentRows(fixedStatus?: FixedAssessmentStatus
   writeListSnapshot(`assessments:rows:${fixedStatus ?? 'all'}`, rows);
 }
 
-export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange }: AllAssessmentsTableProps = {}) {
+export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, selectAllSlot }: AllAssessmentsTableProps = {}) {
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
@@ -672,6 +678,30 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       else pageRows.forEach((row) => next.add(row.id));
       return next;
     });
+  /* Select all — every assessment matching the search / filters, across
+     pages: the ids from /assessments/ids (same filters), and the rows not
+     shown yet read by id, since Actions and Export work from the rows. */
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAllMatching = async () => {
+    if (selectingAll) return;
+    setSelectingAll(true);
+    try {
+      const ids = await assessmentService.listIds(listFilters);
+      const missing = ids.filter((id) => !knownRowsRef.current.has(id));
+      for (let i = 0; i < missing.length; i += 100) {
+        const chunk = missing.slice(i, i + 100);
+        const res = await assessmentService.listPage({
+          status: listFilters.status, page: 1, page_size: chunk.length, ids: chunk.join(','), include: ASSESSMENT_PAGE_INCLUDE,
+        });
+        for (const a of res.items || []) knownRowsRef.current.set(a.id, toRow(a));
+      }
+      setSelectedIds(new Set(ids));
+    } catch (err) {
+      showErrorToast(err, "Couldn't select every assessment");
+    } finally {
+      setSelectingAll(false);
+    }
+  };
   const selectedRows = useMemo(
     () => [...selectedIds].map((id) => knownRowsRef.current.get(id)).filter((row): row is AssessmentRow => !!row),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1056,12 +1086,15 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
             /* RBAC rule: nothing hidden — with no eligible row the item stays,
                greyed, its reason on hover, and the click does nothing. */
             const reason = n === 0 ? [...skipped.keys()].join(' · ') : undefined;
+            /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ.
+               Permission-locked: the hover text alone, as there. */
+            const info = canDeleteAssessment ? bulkSkipInfo({ eligible: n, total, noun: 'assessments', reason: skipped }) : null;
             const Icon = verb === 'archive' ? Archive : verb === 'unarchive' ? ArchiveRestore : Trash2;
             return (
               <DropdownMenuItem
                 key={verb}
                 aria-disabled={n === 0 || bulkRunning || undefined}
-                title={reason}
+                title={info ? undefined : reason}
                 onSelect={(e) => {
                   if (n === 0 || bulkRunning) { e.preventDefault(); return; }
                   setBulkVerb(verb);
@@ -1072,6 +1105,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               >
                 <Icon className={`w-4 h-4 ${n === 0 ? 'text-muted-foreground dark:text-gray-300' : verb === 'delete' ? 'text-destructive' : 'text-menu-icon-archive'}`} />
                 <span>{BULK_COPY[verb].label} ({n === total ? n : `${n} of ${total}`})</span>
+                {info && <BulkItemInfo reason={info} />}
               </DropdownMenuItem>
             );
           })}
@@ -1389,6 +1423,22 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
 
   return (
     <div className={embedded ? 'w-full' : 'tf-page'}>
+      {/* Select all — this page's rows — in the host's pill row. */}
+      {selectAllSlot && createPortal(
+        <ToolbarSelectAll
+          selectedCount={selectedIds.size}
+          allSelected={totalMatching > 0 && selectedIds.size >= totalMatching}
+          pageCount={pageRows.length}
+          pageSelected={allOnPageSelected}
+          onSelectPage={() => { if (!allOnPageSelected) toggleAllOnPage(); }}
+          onDeselectPage={() => { if (allOnPageSelected) toggleAllOnPage(); }}
+          totalCount={totalMatching}
+          onSelectAll={() => { void selectAllMatching(); }}
+          onClear={() => setSelectedIds(new Set())}
+          itemLabel="assessments"
+        />,
+        selectAllSlot,
+      )}
       <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-[1400px]'}>
         <div className={embedded ? 'w-full' : 'tf-page-sheet'}>
           {!embedded && (

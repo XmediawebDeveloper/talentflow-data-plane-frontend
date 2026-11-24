@@ -23,6 +23,7 @@ import { formatOverallScore } from '@/lib/utils/matchStatus';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 // Utility function to format date to IST (Asia/Kolkata timezone)
 function formatDateTimeIST(date: Date | string | undefined): { date: string; time: string } {
@@ -1915,17 +1916,17 @@ export default function BulkScoringProgressModal({
                 </li>
               )}
             </ul>
-            <div className={`mt-4 rounded-lg px-3 py-2.5 ring-1 ${short ? 'bg-destructive-subtle ring-destructive-line' : 'bg-brand-blue/5 ring-brand-blue/15'}`}>
-              <p className="tf-body flex items-center gap-2">
-                <Coins className="w-4 h-4 text-brand-blue" />
-                Uses up to <b>{n}</b> unit{n === 1 ? '' : 's'}
-                {rsQuota.isUnlimited ? ' · unlimited plan' : known ? ` · ${available} available` : ''}
-              </p>
-              <p className={`tf-meta mt-0.5 ${short ? '!text-destructive' : ''}`}>
-                {short
-                  ? `Not enough units — you need ${n - available!} more. Add units from Subscription.`
-                  : 'Units are used only for resumes that finish scoring.'}
-              </p>
+            <div className="mt-4 space-y-2">
+              {rsQuota.isUnlimited || known ? (
+                <UnitsCost module="Resume Scoring" uses={n} available={available ?? 0} unlimited={rsQuota.isUnlimited} />
+              ) : (
+                <p className="tf-body flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-brand-blue" aria-hidden />
+                  Uses up to <b>{n}</b> Resume Scoring unit{n === 1 ? '' : 's'}
+                </p>
+              )}
+              <p className="tf-meta">Units are used only for resumes that finish scoring.</p>
+              {short && <UnitsNotice kind="short" module="Resume Scoring" available={available!} need={n} />}
             </div>
           </AppModal>
         );

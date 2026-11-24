@@ -27,11 +27,12 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import api, { dispatchUnitsConsumed } from '@/lib/services/api';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, BatchScoringStatus } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import RecordPager from '@/components/RecordPager';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
+import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { useFreshQuota } from '@/lib/hooks/useFreshQuota';
 import { Resume as SharedResume } from '@/lib/types/types';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -46,7 +47,8 @@ import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import QuotaBadge from '@/components/ui/quota-badge';
+import { UnitsBadge, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
+import { useModuleQuota } from '@/contexts/QuotaContext';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
@@ -594,6 +596,22 @@ export default function ResumeScoringPage({
     syncScoringJob,
     attachBatch,
   } = useScoringProgress();
+  /* A progress popup's batch snapshot (its poll, Cancel all / Retry) into the
+     corner widget's run. This page's own poll only moves rows forward and
+     skips Cancelled, so without it a Cancel all left the widget showing the
+     cancelled resumes as still waiting. */
+  /* Resume Scoring units, in the shared units system (components/ui/units):
+     the header badge, the reminder (90%+ used) / warning (none left) under
+     the header, and Score Resumes blocked when none are left. */
+  const rsQuota = useModuleQuota('RS');
+  const rsState = rsQuota.isUnlimited ? 'unlimited'
+    : rsQuota.availableUnits === null ? null
+      : unitState(rsQuota.availableUnits, rsQuota.totalUnits);
+  const rsOut = rsState === 'out';
+  const syncRunFromBatch = (status: BatchScoringStatus) => {
+    const run = activeScoringJobs.find(j => j.batchId === status.batch_id);
+    if (run) applyBatchStatusToRun({ updateItemStatus }, run, status);
+  };
   // Stable per-instance id for the ref-counted panel-visibility registry —
   // see `setPanelVisibility` on ScoringProgressContext.
   const panelOwnerId = useId();
@@ -1203,7 +1221,6 @@ export default function ResumeScoringPage({
   const { quotaData: sharedQuotaData, loading: sharedQuotaLoading } = useFreshQuota();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sharedQuotas = sharedQuotaData?.quotas as any;
-  const availableUnits: number | null = sharedQuotas?.RS ? (sharedQuotas.RS.total_remaining || 0) : null;  // RS quota for scoring
   // FIX: Use AS (Assessment) quota for invite button, not RS
   const availableASUnits: number | null = sharedQuotas?.AS ? (sharedQuotas.AS.total_remaining || 0) : null;  // AS quota for invites
 
@@ -3450,6 +3467,7 @@ export default function ResumeScoringPage({
           <BulkScoringProgressModal
             progressData={progressData}
             batchId={batchProgress?.batchId ?? progressBatchId}
+            onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             onClose={() => {
@@ -3884,11 +3902,13 @@ export default function ResumeScoringPage({
                   <ArrowLeft className="w-4 h-4" />
                 </IconButton>
               )}
-              {/* Available Units Display */}
-              {availableUnits !== null && (
-                <QuotaBadge
-                  label="Available Units"
-                  availableUnits={availableUnits}
+              {/* Resume Scoring units — the shared units badge. */}
+              {rsState !== null && (
+                <UnitsBadge
+                  module="Resume Scoring"
+                  available={rsQuota.availableUnits}
+                  total={rsQuota.totalUnits}
+                  unlimited={rsQuota.isUnlimited}
                 />
               )}
 
@@ -3896,7 +3916,7 @@ export default function ResumeScoringPage({
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (!canRunScoring) {
+                  if (!canRunScoring || rsOut) {
                     return;
                   }
                   setViewMode('new');
@@ -3905,9 +3925,9 @@ export default function ResumeScoringPage({
                   setSelectedResumes([]);
                   requestJobPickerScroll();
                 }}
-                aria-disabled={!canRunScoring}
-                className={`flex-1 min-w-0 sm:flex-none ${!canRunScoring ? 'opacity-50 cursor-not-allowed' : ''}`}
-                title={!canRunScoring ? 'You do not have permission to score resumes' : ''}
+                aria-disabled={!canRunScoring || rsOut}
+                className={`flex-1 min-w-0 sm:flex-none ${!canRunScoring || rsOut ? 'opacity-50 cursor-not-allowed' : ''}`}
+                title={!canRunScoring ? 'You do not have permission to score resumes' : rsOut ? noUnitsReason('Resume Scoring') : ''}
                 icon={<ClipboardList className="w-4 h-4" />}
               >
                 Score Resumes
@@ -3915,6 +3935,14 @@ export default function ResumeScoringPage({
             </div>
           }
         />
+
+        {/* Running low (90%+ used): a reminder; none left: what is paused. */}
+        {rsQuota.isActivePlan && rsState === 'low' && (
+          <UnitsNotice kind="low" module="Resume Scoring" available={rsQuota.availableUnits ?? 0} total={rsQuota.totalUnits} className="mb-4" />
+        )}
+        {rsQuota.isActivePlan && rsOut && (
+          <UnitsNotice kind="out" module="Resume Scoring" paused="Scoring resumes" className="mb-4" />
+        )}
 
         {/* Verdict cards — the Job Descriptions page's StatsCards (icon,
             count, a "N candidates" chip under it, highlighted when selected).
@@ -5526,6 +5554,7 @@ export default function ResumeScoringPage({
           <BulkScoringProgressModal
             progressData={progressData}
             batchId={batchProgress?.batchId ?? progressBatchId}
+            onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             onClose={() => {
@@ -6391,6 +6420,7 @@ export default function ResumeScoringPage({
         <BulkScoringProgressModal
           progressData={progressData}
           batchId={batchProgress?.batchId ?? progressBatchId}
+          onBatchStatus={syncRunFromBatch}
           // View / a settled row: the scoring result in place, not a new tab.
           onViewResult={openProgressResult}
           onClose={() => {

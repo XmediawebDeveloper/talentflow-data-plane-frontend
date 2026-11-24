@@ -32,7 +32,8 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import BulkScoringProgressModal, { ScoringProgressItem } from './BulkScoringProgressModal';
 import { useResumeUploadFlow } from './resumes/useResumeUploadFlow';
 import UploadHistoryButton from './resumes/UploadHistoryButton';
-import { useScoringProgress, toMatchResult } from '@/contexts/ScoringProgressContext';
+import { useScoringProgress } from '@/contexts/ScoringProgressContext';
+import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import ResumeBulkConfirmModal, { type ResumeBulkConfirmKind } from '@/components/resumes/ResumeBulkConfirmModal';
@@ -942,18 +943,12 @@ export default function SelectSourceModal({
       failed: batchStatus.failed,
     });
 
-    // Sync status updates into the persistent context (drives GlobalScoringProgressIndicator)
-    for (const batchItem of (batchStatus.items || [])) {
-      const itemId = `${jobId}-${batchItem.resume_id}`;
-      const itemStatus = normalizeScoringStatus(batchItem.status);
-      if (itemStatus === 'completed') {
-        updateItemStatus(jobId, itemId, 'Scored successfully', { score: batchItem.overall_score, overallRating10: batchItem.overall_rating_10, matchResult: toMatchResult(batchItem.match_status) });
-      } else if (itemStatus === 'failed') {
-        updateItemStatus(jobId, itemId, 'Failed', { errorReason: batchItem.error_message || 'Scoring failed' });
-      } else if (itemStatus === 'processing') {
-        updateItemStatus(jobId, itemId, 'Scoring in progress');
-      }
-    }
+    /* Sync into the persistent context (drives GlobalScoringProgressIndicator).
+       The shared mapping covers every status — Cancelled (Cancel all) and
+       back to Queued (Retry) too, which this loop used to skip, leaving the
+       corner widget showing cancelled resumes as still waiting. */
+    const run = activeScoringJobs.find(j => j.jobId === jobId);
+    if (run) applyBatchStatusToRun({ updateItemStatus }, run, batchStatus);
 
     const aggregateStatus = normalizeScoringStatus(batchStatus.status);
     const allDone = aggregateStatus === 'completed' || aggregateStatus === 'failed' ||

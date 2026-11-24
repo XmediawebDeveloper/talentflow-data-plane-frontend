@@ -4,13 +4,12 @@ import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type Comp
 import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, User, Trash2, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePathname, useRouter } from 'next/navigation';
-import { type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
+import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/hooks/useAuth';
-import api, { dispatchUnitsConsumed } from '@/lib/services/api';
+import api from '@/lib/services/api';
 
-const USAGE_QUOTAS_URL = '/subscription/usage-quotas';
 import VersionList, { STATUS_PILL, VersionTitle, VersionUsage } from './VersionList';
 import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerSelection } from './ServerCandidatePicker';
 import ExtraCandidatesInput, { MAX_EXTRA_CANDIDATES, type EmailCheck, type ExistingCandidateMatch, type ExtraCounts, type ExtraMode, type PickedPerson } from './ExtraCandidatesInput';
@@ -65,6 +64,7 @@ import {
   type VersionPermissions,
 } from './inviteVersions';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { noUnitsReason } from '@/components/ui/units';
 import { IconButton } from '@/components/ui/icon-button';
 
 interface PendingConfirm {
@@ -212,6 +212,8 @@ export default function VersionInviteDialog({
         canArchive: can('canDeleteAssessments'),
         // What the server checks on send: Assessment → Invite Candidates.
         canInvite: isTenantAdmin || hasPermissionCode('assessments:invite'),
+        // A never-sent version's Delete — the Assessments page's delete permission.
+        canDelete: can('canDeleteAssessments'),
       }
     : {
         canCreate: can('canCreateAIInterviews'),
@@ -346,6 +348,8 @@ export default function VersionInviteDialog({
   const [creatingFirst, setCreatingFirst] = useState<{ topics: ComponentProps<typeof AssessmentConfigureModal>['topicSettings'] | null } | null>(null);
   /* AI interview create / edit: the wizard, in its popup, from this address. */
   const [wizardHref, setWizardHref] = useState<string | null>(null);
+  /* The job version of the interview in the wizard, for its header. */
+  const [wizardJobVersion, setWizardJobVersion] = useState<number | undefined>(undefined);
   const [busyId, setBusyId] = useState<string | null>(null);
   const reloadOnFocus = useRef(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -662,7 +666,7 @@ export default function VersionInviteDialog({
     else requestClose();
   });
   useEffect(() => {
-    const onFocus = () => { reloadAfterReturn(); refreshUnitsAfterTab(); };
+    const onFocus = () => { reloadAfterReturn(); };
     const onKey = (e: KeyboardEvent) => closeOnEscape(e);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
@@ -725,6 +729,7 @@ export default function VersionInviteDialog({
       return;
     }
     if (versions.length === 0) {
+      setWizardJobVersion(ownJobVer);
       setWizardHref(createPageHref(kind, job.jdId, job.jdTitle, returnUrl));
       return;
     }
@@ -752,6 +757,7 @@ export default function VersionInviteDialog({
               });
             }
           } else if (draft) {
+            setWizardJobVersion(draft.jobVersion ?? ownJobVer);
             setWizardHref(await versionHref(draft, 'edit', job.jdTitle, returnUrl));
           }
         } finally {
@@ -781,7 +787,7 @@ export default function VersionInviteDialog({
     if (item.action === 'view' || item.action === 'edit') {
       setBusyId(v.id);
       void versionHref(v, item.action, job.jdTitle, returnUrl)
-        .then(setWizardHref)
+        .then((href) => { setWizardJobVersion(v.jobVersion ?? ownJobVer); setWizardHref(href); })
         .finally(() => setBusyId(null));
       return;
     }
@@ -793,7 +799,10 @@ export default function VersionInviteDialog({
         try {
           if (item.action === 'delete') {
             await deleteVersion(v);
-            toast.success(`v${v.version} deleted.`);
+            /* Which job it was deleted from: JD ID · role · job version. */
+            const jobVer = v.jobVersion ?? ownJobVer;
+            const jobLine = [job.jdCode, job.jdTitle, jobVer != null ? `Job v${jobVer}` : null].filter(Boolean).join(' · ');
+            toast.success(`${label.singular} v${v.version} deleted`, { description: jobLine || undefined });
           } else if (item.action === 'duplicate') {
             const fresh = (await reload()) ?? versions;
             const why = createBlockedReason(fresh, perms, kind, fresh.find((x) => x.id === v.id) ?? v);
@@ -857,25 +866,46 @@ export default function VersionInviteDialog({
     revealPick.current?.({ source: p.sourceKey as InviteCandidateSourceTab, resumeId: p.resumeId, email: p.email });
   };
 
-  /* Add units: Usage & Quotas in a new tab. Without access to it, who to
-     ask instead. */
+  /* Add units (and the header's Add-ons): Usage & Quotas in THIS tab. The
+     popup saves itself first — what it was opened with and how far it got
+     (version, list picks, typed / Excel rows, open tab, message) — with this
+     page and its breadcrumb. Usage & Quotas shows that trail and Back to
+     invite / Continue to invite; going back lands on this page and
+     InviteDialogProvider reopens the popup as it was, units re-read.
+     Without the billing permission, who to ask instead. */
   const router = useRouter();
   // Buying units is a billing action (2026-11-10): Upgrade Plan, same as the add-on API.
   const canAddUnits = can('canUpgradePlan');
-  /* Usage & Quotas opens in a NEW TAB (2026-11-17): the recruiter stays on
-     this page with the popup open, exactly as it was. When they come back to
-     this tab the units are fetched again (see refreshUnitsAfterTab). */
-  const unitsTabOpened = useRef(false);
   const addUnits = () => {
-    unitsTabOpened.current = true;
-    window.open(USAGE_QUOTAS_URL, '_blank', 'noopener');
+    saveInviteUnitsHandoff({
+      request: {
+        kind,
+        job: job ? { jdId: job.jdId, jdCode: job.jdCode, jdTitle: job.jdTitle, versionNumber: job.jobVersionNumber } : undefined,
+        versionId: fixedVersionId,
+        candidates,
+        preselect,
+        pickInto,
+        openOn,
+        hideDuplicate,
+        inviteGate: { allowed: inviteAllowed, reason: inviteDeniedReason },
+      },
+      restore: {
+        step: current === 'version' ? 'version' : 'candidates',
+        versionId,
+        selection: serverSelection,
+        extras,
+        addTab,
+        ...(messageTouched.current ? { message, expiryDays } : {}),
+      },
+      noun: unitsNoun,
+      candidateCount: recipientCount,
+    });
+    // The popup's own history entry is swapped for Usage & Quotas (replace),
+    // so Back from there lands on this page — not taken off with history.back().
+    guard.current.active = false;
+    onClose();
+    router.replace(USAGE_QUOTAS_FROM_INVITE_URL);
   };
-  const refreshUnitsAfterTab = useEffectEvent(() => {
-    if (!unitsTabOpened.current || document.visibilityState === 'hidden') return;
-    unitsTabOpened.current = false;
-    setQuotaKey((k) => k + 1);
-    dispatchUnitsConsumed();
-  });
   const addUnitsAction: ReactNode = canAddUnits ? (
     <Button variant="primary" size="sm" onClick={addUnits} className="shrink-0 whitespace-nowrap">
       Add units
@@ -1154,7 +1184,7 @@ export default function VersionInviteDialog({
               : deniedTitle
                 ? deniedTitle
               : noUnits
-                ? 'No units left — add units to continue.'
+                ? noUnitsReason(label.singular)
               : current === 'candidates' && recipientCount === 0
                 ? 'Add at least one candidate to continue'
                 : current === 'review' && reviewCounts && selectedNow === 0
@@ -1205,21 +1235,21 @@ export default function VersionInviteDialog({
   }
   if (inSteps && verNote) alerts.push({ tone: 'info', text: verNote, onDismiss: () => setVerNote(null) });
   if (inSteps && noUnits && current === 'version') {
-    alerts.push({ tone: 'danger', text: `No ${unitsNoun} units left. You can view versions, but invites can't be sent until units are added.`, action: addUnitsAction });
+    alerts.push({ tone: 'danger', text: `No ${label.singular} units left — sending is paused until units are added. You can still view versions.`, action: addUnitsAction });
   }
   if (inSteps && quotaShort && current !== 'version' && noUnits) {
     // Nothing to deselect towards: the picks are kept for when units are added.
-    alerts.push({ tone: 'danger', text: `${plural(willInvite, 'candidate')} ${willInvite === 1 ? 'is' : 'are'} selected, but no ${unitsNoun} units are left. Add units to send, or close and come back later.`, action: addUnitsAction });
+    alerts.push({ tone: 'danger', text: `No ${label.singular} units left — sending is paused until units are added. ${plural(willInvite, 'candidate')} ${willInvite === 1 ? 'stays' : 'stay'} selected for then.`, action: addUnitsAction });
   } else if (inSteps && quotaShort && current !== 'version') {
-    alerts.push({ tone: 'danger', text: `Only ${plural(quotaAvailable ?? 0, 'unit')} ${quotaAvailable === 1 ? 'is' : 'are'} available for ${plural(willInvite, 'candidate')}. Deselect ${shortBy.toLocaleString()} to continue, or add units.` });
+    alerts.push({ tone: 'danger', text: `Not enough ${label.singular} units — needs ${willInvite.toLocaleString()} · ${(quotaAvailable ?? 0).toLocaleString()} available. Deselect ${shortBy.toLocaleString()}, or add units.` });
   }
   // No units at all is said on the lists themselves (greyed, with the reason).
   if (inSteps && current === 'candidates' && !quotaShort && unitsRoom === 0 && !noUnits) {
     alerts.push({
       tone: 'warn',
       text: recipientCount === 0
-        ? `No ${label.singular} units left. Add units to invite candidates.`
-        : `Units full (${recipientCount.toLocaleString()}/${(quotaAvailable ?? 0).toLocaleString()}). Remove someone to add more.`,
+        ? noUnitsReason(label.singular)
+        : `${label.singular} units: 0 left after ${plural(recipientCount, 'candidate')} — remove someone to add more.`,
     });
   }
   const ALERT_TONE = {
@@ -1576,7 +1606,7 @@ export default function VersionInviteDialog({
                     },
                     {
                       term: 'Units after send',
-                      value: quotaUnlimited ? 'Unlimited' : unitsAfter !== null ? Math.max(0, unitsAfter).toLocaleString() : '—',
+                      value: quotaUnlimited ? 'Unlimited' : unitsAfter !== null ? (unitsAfter < 0 ? `${(-unitsAfter).toLocaleString()} short` : `${unitsAfter.toLocaleString()} left`) : '—',
                       bad: unitsAfter !== null && unitsAfter < 0,
                     },
                   ].map((d) => (
@@ -1633,7 +1663,7 @@ export default function VersionInviteDialog({
                   room={unitsRoom}
                   addedEmails={addedEmails}
                   revealRef={revealPick}
-                  noUnitsNoun={noUnits ? unitsNoun : null}
+                  noUnitsNoun={noUnits ? label.singular : null}
                   noUnitsAction={addUnitsAction}
                   addPanel={(
                     <ExtraCandidatesInput
@@ -1650,7 +1680,7 @@ export default function VersionInviteDialog({
                       onUseExisting={useExistingCandidate}
                       picked={pickedPeople}
                       onViewPicked={viewPicked}
-                      noUnitsNoun={noUnits ? unitsNoun : null}
+                      noUnitsNoun={noUnits ? label.singular : null}
                       noUnitsAction={addUnitsAction}
                       initialRows={restore?.extras}
                       maxRows={extraMaxRows}
@@ -1714,7 +1744,7 @@ export default function VersionInviteDialog({
                       disabled={!inSteps || (nextDisabled && !(current === 'send' && !perms.canInvite))}
                       aria-disabled={!inSteps || nextDisabled}
                       aria-label={primaryLabel}
-                      title={current !== 'version' && noUnits ? `No ${unitsNoun} units left.` : current === 'send' ? deniedTitle : undefined}
+                      title={current !== 'version' && noUnits ? noUnitsReason(label.singular) : current === 'send' ? deniedTitle : undefined}
                       className={`flex-1 sm:flex-none min-w-0 max-sm:basis-full flex items-center justify-center gap-2 px-4 py-2 text-sm whitespace-nowrap bg-brand-blue hover:bg-brand-blue-2 text-white rounded-lg transition-colors shadow-md shadow-brand-blue/25 ring-1 ring-white/10 disabled:opacity-50 disabled:cursor-not-allowed ${nextDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : current === 'send' ? <Mail className="w-4 h-4" /> : null}
@@ -1821,6 +1851,7 @@ export default function VersionInviteDialog({
           startHref={wizardHref}
           jdCode={job.jdCode}
           jdTitle={job.jdTitle}
+          jobVersion={wizardJobVersion}
           onClose={() => {
             setWizardHref(null);
             void fetchVersions();

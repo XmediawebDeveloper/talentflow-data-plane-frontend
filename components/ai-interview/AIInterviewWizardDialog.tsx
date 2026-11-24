@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Brain } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import JobIdBadge from '@/components/jobs/JobIdBadge';
+import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import AIInterviewConfig from './AIInterviewConfig';
 import AIInterviewClusters from './AIInterviewClusters';
 import AIInterviewPreview from './AIInterviewPreview';
@@ -33,11 +33,14 @@ export default function AIInterviewWizardDialog({
   startHref,
   jdCode,
   jdTitle,
+  jobVersion,
   onClose,
 }: {
   startHref: string;
   jdCode?: string;
   jdTitle?: string;
+  /** The job version this interview belongs to, for the header. */
+  jobVersion?: number | null;
   onClose: () => void;
 }) {
   /* The steps visited, so a step's Back returns to the one before. */
@@ -87,9 +90,14 @@ export default function AIInterviewWizardDialog({
               <h2 className="tf-section-title sm:text-xl tracking-tight min-w-0 truncate">
                 Configure AI Interview
               </h2>
-              <p className="tf-body-secondary min-w-0 flex items-center gap-1.5 flex-wrap">
-                {jdCode && <JobIdBadge className="flex-shrink-0">{jdCode}</JobIdBadge>}
-                <span className="min-w-0 break-words">{jdTitle || 'this job'}</span>
+              {/* The job as JD ID · role · job version — the Assessment
+                  Configure popup's line. Wraps, so the version is never cut. */}
+              <p className="tf-body-secondary min-w-0 break-words">
+                {jdCode || jdTitle || jobVersion != null ? (
+                  <AssessmentJobBinding jobId={jdCode} role={jdTitle} version={jobVersion} />
+                ) : (
+                  'this job'
+                )}
               </p>
             </div>
           </div>

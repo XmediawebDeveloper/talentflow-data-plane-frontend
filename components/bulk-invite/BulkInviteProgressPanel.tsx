@@ -6,6 +6,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import { UNIT_LABELS } from '@/lib/constants/unitColors';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
@@ -800,6 +801,7 @@ export default function BulkInviteProgressPanel({
         const available = units.availableUnits;
         const known = !units.isUnlimited && available !== null && available >= 0;
         const short = known && n > available!;
+        const unitsModule = isInterviewSend ? 'AI Interview' : 'Assessment';
         return (
           <AppModal
             open={!!confirmSendAgain}
@@ -825,15 +827,20 @@ export default function BulkInviteProgressPanel({
             <p className="tf-body-secondary">
               Failed candidates are tried once more; skipped and cancelled ones are sent now. Candidates already sent are never sent twice.
             </p>
-            <div className={`mt-4 rounded-lg px-3 py-2.5 ring-1 ${short ? 'bg-destructive-subtle ring-destructive-line' : 'bg-brand-blue/5 ring-brand-blue/15'}`}>
-              <p className="tf-body flex items-center gap-2">
-                <Coins className="w-4 h-4 text-brand-blue" />
-                Uses up to <b>{n}</b> {isInterviewSend ? 'AI Interview' : 'AI Assessment'} unit{n === 1 ? '' : 's'}
-                {units.isUnlimited ? ' · unlimited plan' : known ? ` · ${available} available` : ''}
-              </p>
-              <p className={`tf-meta mt-0.5 ${short ? '!text-destructive' : ''}`}>
-                {short ? `Not enough units — you need ${n - available!} more. Add units from Subscription.` : 'Units are used only for invitations that are sent.'}
-              </p>
+            <div className="mt-4 space-y-2">
+              {units.isUnlimited || available !== null ? (
+                <UnitsCost module={unitsModule} uses={n} available={available ?? 0} unlimited={units.isUnlimited} />
+              ) : (
+                <p className="tf-body flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-brand-blue" aria-hidden="true" />
+                  Uses {n} {unitsModule} unit{n === 1 ? '' : 's'}
+                </p>
+              )}
+              {short ? (
+                <UnitsNotice kind="short" module={unitsModule} available={available!} need={n} />
+              ) : (
+                <p className="tf-meta">Units are used only for invitations that are sent.</p>
+              )}
             </div>
           </AppModal>
         );
