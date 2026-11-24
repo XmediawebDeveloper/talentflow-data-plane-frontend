@@ -24,6 +24,7 @@ import {
   ShoppingCart,
   TrendingUp,
   Shield,
+  RotateCcw,
   Cpu,
   Loader2 as Loader2Icon,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import FilterSelect from '@/components/ui/filter-select';
+import SearchableSelect from '@/components/ui/searchable-select';
 import FilterChips from '@/components/ui/filter-chips';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -127,6 +129,8 @@ interface AuditStats {
   }>;
   // Distinct users with audit activity in the period.
   active_users_count?: number;
+  // Error codes present in the period -> count (Error Code filter options).
+  actions_by_error_code?: Record<string, number>;
 }
 
 const actionColors: Record<string, string> = {
@@ -295,6 +299,19 @@ const formatAgo = (ms: number) => {
 };
 
 const ORIGIN_FILTER_LABELS: Record<string, string> = { TENANT: 'Tenant', SYSTEM: 'System', NONE: 'Normal' };
+const REFUND_FILTER_LABELS: Record<string, string> = { YES: 'Refunded', NO: 'Not refunded' };
+
+/* Long, data-driven filter lists (actions, entities, error codes) use the
+   searchable dropdown; its trigger is sized to sit beside the FilterSelects. */
+const SEARCHABLE_FILTER_CLASS = 'w-full sm:w-[210px]';
+const SEARCHABLE_TRIGGER_CLASS = 'h-auto py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl text-sm';
+
+/** Readable text for an error code: known label, else "invalid_password" → "Invalid password". */
+const errorCodeLabel = (code: string) => {
+  if (ERROR_CODE_LABELS[code]) return ERROR_CODE_LABELS[code];
+  const words = code.toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 const entityIcons: Record<string, React.ElementType> = {
   user: Users,
@@ -341,6 +358,8 @@ export default function AuditTrailPage() {
   const isCustomRange = dateRange === 'custom';
   const customRangeReady = !!customFrom && !!customTo && customFrom <= customTo;
   const [errorOriginFilter, setErrorOriginFilter] = useState<'' | ErrorOrigin>('');
+  const [errorCodeFilter, setErrorCodeFilter] = useState('');
+  const [refundFilter, setRefundFilter] = useState<'' | RefundFlag>('');
   // user_id selected from the Active Users popup; sent to the API as user_id.
   const [userFilter, setUserFilter] = useState('');
   // Which stats card popup is open (Active Users / Action Types / Entity Types).
@@ -385,10 +404,12 @@ export default function AuditTrailPage() {
     setEntityFilter('');
     setUserFilter('');
     setErrorOriginFilter('');
+    setErrorCodeFilter('');
+    setRefundFilter('');
     setSearchQuery('');
     setPage(1);
   };
-  const anyFilterActive = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || searchQuery);
+  const anyFilterActive = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || errorCodeFilter || refundFilter || searchQuery);
 
   /** Adds the list's date window to a request: a preset ("last N days") or the custom range. */
   const appendListDateRange = (params: URLSearchParams) => {
@@ -445,7 +466,7 @@ export default function AuditTrailPage() {
 
   // Prevent duplicate fetches in development mode
   const hasFetched = useRef(false);
-  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, userFilter });
+  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter });
   /* Bumped by every fetchAuditLogs / fetchStats run, so only the latest
      request applies. The mount fetch runs with default filters before the
      saved ones are restored, then again with them; whichever landed last
@@ -460,7 +481,7 @@ export default function AuditTrailPage() {
   const rootRef = useScrollRestoration<HTMLElement>('audits-trail', !loading, [pageView]);
   useListStatePersistence(
     'audits-trail',
-    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, userFilter, page, pageSize },
+    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter, page, pageSize },
     (s) => {
       if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
@@ -471,6 +492,8 @@ export default function AuditTrailPage() {
       if (typeof s.dateRange === 'string') setDateRange(s.dateRange);
       if (typeof s.pageSize === 'number' && PAGE_SIZE_OPTIONS.includes(s.pageSize)) setPageSize(s.pageSize);
       if (typeof s.errorOriginFilter === 'string') setErrorOriginFilter(s.errorOriginFilter as '' | ErrorOrigin);
+      if (typeof s.errorCodeFilter === 'string') setErrorCodeFilter(s.errorCodeFilter);
+      if (s.refundFilter === '' || s.refundFilter === 'YES' || s.refundFilter === 'NO') setRefundFilter(s.refundFilter);
       if (typeof s.userFilter === 'string') setUserFilter(s.userFilter);
       if (typeof s.page === 'number') setPage(s.page);
     },
@@ -506,6 +529,12 @@ export default function AuditTrailPage() {
       }
       if (errorOriginFilter) {
         params.append('error_origin', errorOriginFilter);
+      }
+      if (errorCodeFilter) {
+        params.append('error_code', errorCodeFilter);
+      }
+      if (refundFilter) {
+        params.append('refund_flag', refundFilter);
       }
 
       appendListDateRange(params);
@@ -552,7 +581,7 @@ export default function AuditTrailPage() {
       if (!isStale()) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- appendListDateRange reads only the range values listed here
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, userFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter]);
 
   const fetchStats = useCallback(async () => {
     if (isCustomRange && !customRangeReady) return;
@@ -572,11 +601,13 @@ export default function AuditTrailPage() {
       if (entityFilter) statsParams.append('entity_type', entityFilter);
       if (userFilter) statsParams.append('user_id', userFilter);
       if (errorOriginFilter) statsParams.append('error_origin', errorOriginFilter);
+      if (errorCodeFilter) statsParams.append('error_code', errorCodeFilter);
+      if (refundFilter) statsParams.append('refund_flag', refundFilter);
       const headers = {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       };
-      const faceted = !!(actionFilter || entityFilter || userFilter || errorOriginFilter);
+      const faceted = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || errorCodeFilter || refundFilter);
       // The cards' unfiltered totals: a second read only while a filter is on
       // (with none, the response below already is the unfiltered one).
       const [response, cardResponse] = await Promise.all([
@@ -604,7 +635,7 @@ export default function AuditTrailPage() {
     } finally {
       if (!isStale()) setStatsSettled(true);
     }
-  }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter]);
+  }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter, errorCodeFilter, refundFilter]);
 
   const fetchFilters = useCallback(async () => {
     try {
@@ -688,14 +719,16 @@ export default function AuditTrailPage() {
       prev.customFrom !== customFrom ||
       prev.customTo !== customTo ||
       prev.errorOriginFilter !== errorOriginFilter ||
+      prev.errorCodeFilter !== errorCodeFilter ||
+      prev.refundFilter !== refundFilter ||
       prev.userFilter !== userFilter;
 
     if (filtersChanged && hasFetched.current) {
-      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, userFilter };
+      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter };
       fetchAuditLogs();
       fetchStats();
     }
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, userFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter]);
 
   // Fetch AI generation audit data when an assessment-related log is selected
   useEffect(() => {
@@ -829,7 +862,7 @@ export default function AuditTrailPage() {
       case 'balance_before': return String(log.balance_before ?? log.details?.balance_before ?? '');
       case 'balance_after':  return String(log.balance_after ?? log.details?.balance_after ?? '');
       case 'error_origin':   return log.error_origin;
-      case 'error_code':     return log.error_code ? (ERROR_CODE_LABELS[log.error_code] || log.error_code) : '';
+      case 'error_code':     return log.error_code ? errorCodeLabel(log.error_code) : '';
       case 'session_start':  return log.session_start_time || '';
       case 'session_end':    return log.session_end_time || '';
       case 'duration':       return String(log.total_session_duration ?? '');
@@ -853,6 +886,8 @@ export default function AuditTrailPage() {
       if (entityFilter) params.append('entity_type', entityFilter);
       if (userFilter) params.append('user_id', userFilter);
       if (errorOriginFilter) params.append('error_origin', errorOriginFilter);
+      if (errorCodeFilter) params.append('error_code', errorCodeFilter);
+      if (refundFilter) params.append('refund_flag', refundFilter);
 
       if (exportDateMode === 'preset' && exportPresetDays) {
         const endDate = new Date();
@@ -1018,7 +1053,7 @@ export default function AuditTrailPage() {
       (log.entity_type && log.entity_type.toLowerCase().includes(search)) ||
       (log.ip_address && log.ip_address.includes(search)) ||
       (log.actor_role && log.actor_role.toLowerCase().includes(search)) ||
-      (log.error_code && (ERROR_CODE_LABELS[log.error_code] || log.error_code).toLowerCase().includes(search))
+      (log.error_code && errorCodeLabel(log.error_code).toLowerCase().includes(search))
     );
   });
 
@@ -1039,6 +1074,8 @@ export default function AuditTrailPage() {
       clear: () => { setUserFilter(''); setPage(1); },
     },
     errorOriginFilter && { key: 'origin', name: 'Origin', value: ORIGIN_FILTER_LABELS[errorOriginFilter] ?? errorOriginFilter, clear: () => { setErrorOriginFilter(''); setPage(1); } },
+    errorCodeFilter && { key: 'error_code', name: 'Error code', value: errorCodeLabel(errorCodeFilter), clear: () => { setErrorCodeFilter(''); setPage(1); } },
+    refundFilter && { key: 'refund', name: 'Refund', value: REFUND_FILTER_LABELS[refundFilter] ?? refundFilter, clear: () => { setRefundFilter(''); setPage(1); } },
   ].filter(Boolean) as Array<{ key: string; name: string; value: string; clear: () => void }>;
 
   return (
@@ -1360,18 +1397,30 @@ export default function AuditTrailPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3">
-                <FilterSelect
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-3">
+                <SearchableSelect
                   ariaLabel="Filter by action"
                   value={actionFilter}
                   onChange={(v) => { setActionFilter(v); setPage(1); }}
-                  options={[{ value: '', label: 'All Actions' }, ...availableActions]}
+                  options={availableActions}
+                  placeholder="All Actions"
+                  allLabel="All Actions"
+                  searchPlaceholder="Search actions..."
+                  emptyMessage="No matching actions"
+                  className={SEARCHABLE_FILTER_CLASS}
+                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
                 />
-                <FilterSelect
+                <SearchableSelect
                   ariaLabel="Filter by entity"
                   value={entityFilter}
                   onChange={(v) => { setEntityFilter(v); setPage(1); }}
-                  options={[{ value: '', label: 'All Entities' }, ...availableEntities]}
+                  options={availableEntities}
+                  placeholder="All Entities"
+                  allLabel="All Entities"
+                  searchPlaceholder="Search entities..."
+                  emptyMessage="No matching entities"
+                  className={SEARCHABLE_FILTER_CLASS}
+                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
                 />
                 <FilterSelect
                   ariaLabel="Date range"
@@ -1404,6 +1453,37 @@ export default function AuditTrailPage() {
                     { value: 'TENANT', label: 'Tenant' },
                     { value: 'SYSTEM', label: 'System' },
                     { value: 'NONE', label: 'Normal' },
+                  ]}
+                />
+                <SearchableSelect
+                  ariaLabel="Filter by error code"
+                  value={errorCodeFilter}
+                  onChange={(v) => { setErrorCodeFilter(v); setPage(1); }}
+                  options={[
+                    // Codes that occur in this period (with the other filters applied)
+                    ...Object.entries(stats?.actions_by_error_code ?? cardStats?.actions_by_error_code ?? {})
+                      .sort(([a], [b]) => errorCodeLabel(a).localeCompare(errorCodeLabel(b)))
+                      .map(([code, count]) => ({ value: code, label: errorCodeLabel(code), hint: `${count} records` })),
+                    // Keep a restored/selected code selectable even if it is not in this period
+                    ...(errorCodeFilter && !(stats?.actions_by_error_code ?? {})[errorCodeFilter]
+                      ? [{ value: errorCodeFilter, label: errorCodeLabel(errorCodeFilter) }] : []),
+                  ]}
+                  placeholder="All Error Codes"
+                  allLabel="All Error Codes"
+                  searchPlaceholder="Search error codes..."
+                  emptyMessage="No matching error codes"
+                  className={SEARCHABLE_FILTER_CLASS}
+                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                />
+                <FilterSelect
+                  ariaLabel="Filter by refund flag"
+                  icon={RotateCcw}
+                  value={refundFilter}
+                  onChange={(v) => { setRefundFilter(v as '' | RefundFlag); setPage(1); }}
+                  options={[
+                    { value: '', label: 'All Refund Flags' },
+                    { value: 'YES', label: 'Refunded' },
+                    { value: 'NO', label: 'Not refunded' },
                   ]}
                 />
               </div>
@@ -1531,13 +1611,12 @@ export default function AuditTrailPage() {
                   <tr className="bg-white dark:bg-slate-900 backdrop-blur-sm shadow-[inset_0_-1px_0_0_rgb(229_231_235)] dark:shadow-[inset_0_-1px_0_0_rgb(51_65_85_/_0.6)]">
                     {/* User = name + role + user ID; Status = status + impact (error origin is
                         already in the status label, and stays in the details modal and export). */}
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Timestamp</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">User</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Action</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Details</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Status</th>
+                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Origin</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Code</th>
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Duration</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Refund Flag</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Units</th>
                     <th className="px-4 py-4 text-center tf-th whitespace-nowrap tf-sticky-col">Actions</th>
@@ -1552,12 +1631,6 @@ export default function AuditTrailPage() {
                         onClick={() => setSelectedLog(log)}
                         className="hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       >
-                        <td className="tf-td whitespace-nowrap">
-                          <div className="flex items-center gap-2 tf-body-secondary">
-                            <Clock className="w-4 h-4 text-gray-500 dark:text-slate-500" />
-                            <span>{formatDate(log.created_at)}</span>
-                          </div>
-                        </td>
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex items-center gap-3">
                             <NameAvatar name={log.user_name} fallback={log.user_email} userId={log.user_id} size="md" />
@@ -1595,8 +1668,12 @@ export default function AuditTrailPage() {
                           </span>
                         </td>
                         <td className="tf-td">
-                          <span className="tf-body max-w-[180px] truncate block" title={getDetailsSummary(log)}>
+                          <span className="tf-body max-w-[220px] truncate block" title={getDetailsSummary(log)}>
                             {getDetailsSummary(log)}
+                          </span>
+                          <span className="mt-0.5 flex items-center gap-1 tf-meta whitespace-nowrap">
+                            <Clock aria-hidden className="w-3 h-3 text-gray-500 dark:text-slate-500" />
+                            {formatDate(log.created_at)}
                           </span>
                         </td>
                         <td className="tf-td whitespace-nowrap">
@@ -1617,18 +1694,14 @@ export default function AuditTrailPage() {
                           })()}
                         </td>
                         <td className="tf-td whitespace-nowrap">
-                          {log.error_code ? (
-                            <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${ERROR_CODE_COLORS[log.error_code] || 'bg-gray-50 text-gray-600'}`}>
-                              {ERROR_CODE_LABELS[log.error_code] || log.error_code}
-                            </span>
-                          ) : (
-                            <span className="tf-body-muted">—</span>
-                          )}
+                          <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${ERROR_ORIGIN_COLORS[log.error_origin] || ERROR_ORIGIN_COLORS.NONE}`}>
+                            {ERROR_ORIGIN_LABELS[log.error_origin] || log.error_origin}
+                          </span>
                         </td>
                         <td className="tf-td whitespace-nowrap">
-                          {log.total_session_duration != null ? (
-                            <span className="tf-label">
-                              {formatSessionDuration(log.total_session_duration)}
+                          {log.error_code ? (
+                            <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${ERROR_CODE_COLORS[log.error_code] || 'bg-gray-50 text-gray-600'}`}>
+                              {errorCodeLabel(log.error_code)}
                             </span>
                           ) : (
                             <span className="tf-body-muted">—</span>
@@ -1898,7 +1971,7 @@ export default function AuditTrailPage() {
                       <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
                         <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Error Code</span>
                         <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-semibold ${ERROR_CODE_COLORS[selectedLog.error_code] || 'bg-gray-50 text-gray-600'}`}>
-                          {ERROR_CODE_LABELS[selectedLog.error_code] || selectedLog.error_code}
+                          {errorCodeLabel(selectedLog.error_code)}
                         </span>
                       </div>
                     )}
