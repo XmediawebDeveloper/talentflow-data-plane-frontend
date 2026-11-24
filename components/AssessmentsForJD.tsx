@@ -40,6 +40,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 interface AssessmentsForJDProps {
   jdId: string;
@@ -202,13 +203,14 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
+        <div data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="flex items-center gap-1.5 sm:gap-2 pb-2.5 sm:pb-3 shrink-0">
               <Skeleton className="h-4 w-16" />
               <Skeleton className="h-5 w-6 rounded-full" />
             </div>
           ))}
+          <SlidingTabIndicator activeKey={activeTab} activeSelector=".tf-tab-line-active" className="" />
         </div>
 
         {/* Assessments Table */}
@@ -293,7 +295,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
+      <div data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
         {[
           { id: 'all', label: 'All', count: stats.total },
           { id: 'active', label: 'Active', count: stats.active },
@@ -319,6 +321,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
             </span>
           </button>
         ))}
+        <SlidingTabIndicator activeKey={activeTab} activeSelector=".tf-tab-line-active" className="" />
       </div>
 
       {/* Empty State */}

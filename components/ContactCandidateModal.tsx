@@ -5,6 +5,7 @@ import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 interface ContactCandidateModalProps {
   candidateName: string;
@@ -112,7 +113,7 @@ export default function ContactCandidateModal({
 
         {/* Contact Method Tabs */}
         <div className="border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 flex-shrink-0">
-          <div className="flex px-4 sm:px-6 overflow-x-auto">
+          <div data-sliding-tabs className="relative flex px-4 sm:px-6 overflow-x-auto">
             <button
               onClick={() => setContactMethod('email')}
               className={`tf-tab-line ${
@@ -146,6 +147,7 @@ export default function ContactCandidateModal({
               <Calendar className="w-4 h-4" />
               Schedule Interview
             </button>
+            <SlidingTabIndicator activeKey={contactMethod} activeSelector=".tf-tab-line-active" className="" />
           </div>
         </div>
 
