@@ -88,6 +88,8 @@ interface ApiPlan {
   included_seats: number;
   features: PlanFeature[];
   quotas?: PlanQuotas;
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 const getBillingPeriodLabel = (period: string): string => {
@@ -124,6 +126,9 @@ interface DisplayPlan {
   // Separate quotas for monthly and annual - from API directly
   monthlyQuotas?: PlanQuotas;
   annualQuotas?: PlanQuotas;
+  // Recording retention (days) per billing period; 0 = module not on the plan
+  monthlyRetention?: { ai: number; as: number };
+  annualRetention?: { ai: number; as: number };
   // Discount percentage from API
   discountPercentage?: number;
   isCurrent: boolean;
@@ -1237,6 +1242,8 @@ function CurrentPlanContent() {
             // Store separate quotas for monthly and annual from API
             monthlyQuotas: monthly?.quotas,
             annualQuotas: annual?.quotas,
+            monthlyRetention: { ai: monthly?.ai_interview_retention_days ?? 0, as: monthly?.assessment_retention_days ?? 0 },
+            annualRetention: { ai: annual?.ai_interview_retention_days ?? 0, as: annual?.assessment_retention_days ?? 0 },
             // Discount percentage from API
             discountPercentage: (groupedPlan as any).discount_percentage ?? (annual as any)?.discount_percentage,
             isCurrent,
@@ -3122,6 +3129,18 @@ function CurrentPlanContent() {
                               </div>
                             );
                           })}
+                          {(() => {
+                            const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
+                            return [
+                              { label: 'AI Interview Video Retention', days: ret?.ai ?? 0 },
+                              { label: 'Assessment Video Retention', days: ret?.as ?? 0 },
+                            ].map(r => (
+                              <div key={r.label} className="flex items-center justify-between gap-2">
+                                <span className="text-gray-500 dark:text-slate-400">{r.label}</span>
+                                <span className={`font-semibold ${r.days > 0 ? 'text-gray-900 dark:text-slate-50' : 'text-gray-500 dark:text-slate-500'}`}>{r.days > 0 ? `${r.days} days` : '—'}</span>
+                              </div>
+                            ));
+                          })()}
                         </div>
                       );
                     })()}
