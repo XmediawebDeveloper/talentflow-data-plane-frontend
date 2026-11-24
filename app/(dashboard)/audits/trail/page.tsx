@@ -959,7 +959,7 @@ export default function AuditTrailPage() {
   };
 
   // Derive status from action name and error_origin
-  const getActionStatus = (action: string, errorOrigin?: string | null, details?: Record<string, any> | null): { label: string; color: string } => {
+  const getActionStatus = (action: string, errorOrigin?: string | null, details?: Record<string, unknown> | null): { label: string; color: string } => {
     // A bounce to an address/domain that doesn't exist is a wrong email, not a
     // system failure (the bounce reason comes from the mail server's NDR).
     if (action.endsWith('email_bounced') && INVALID_EMAIL_BOUNCE_REASONS.has(String(details?.bounce_reason ?? '')))
