@@ -3132,12 +3132,12 @@ function CurrentPlanContent() {
                           {(() => {
                             const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
                             return [
-                              { label: 'AI Interview Video Retention', days: ret?.ai ?? 0 },
-                              { label: 'Assessment Video Retention', days: ret?.as ?? 0 },
+                              { label: 'AI Interview Recording Availability', days: ret?.ai ?? 0 },
+                              { label: 'Assessment Recording Availability', days: ret?.as ?? 0 },
                             ].filter(r => r.days > 0).map(r => (
                               <div key={r.label} className="flex items-center justify-between gap-2">
                                 <span className="text-gray-500 dark:text-slate-400">{r.label}</span>
-                                <span className="font-semibold text-gray-900 dark:text-slate-50">{r.days} days</span>
+                                <span className="font-semibold text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
                               </div>
                             ));
                           })()}
