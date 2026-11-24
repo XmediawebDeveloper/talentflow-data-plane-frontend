@@ -1705,12 +1705,15 @@ export const AUTH_PAGE_PADDING_RESPONSIVE = 'max-lg:![padding:24px_16px] max-aut
 
 /** Shared controls on phones, set once on the screen root (reaches the Login modal too). */
 export const AUTH_CONTROLS_RESPONSIVE = [
-  'max-auth-560:[&_.tf-auth-title]:![font-size:23px]',
+  // Phones: one step down from the desktop sizes, so the card doesn't read oversized.
+  'max-auth-560:[&_.tf-auth-title]:![font-size:20px]',
+  'max-auth-560:[&_.tf-auth-subtitle]:![font-size:13px] max-auth-560:[&_.tf-auth-label]:![font-size:13px] max-auth-560:[&_.tf-auth-check]:![font-size:13.5px]',
+  'max-auth-560:[&_.tf-auth-field]:![margin-bottom:14px]',
   // The 2FA subtitle's inline margin-bottom: 0 keeps winning, as before.
   'max-auth-560:[&_.tf-auth-subtitle:not([style])]:![margin-bottom:16px]',
-  'max-auth-560:[&_.tf-auth-input]:![height:46px] max-auth-560:[&_.tf-auth-input]:![font-size:15px]',
+  'max-auth-560:[&_.tf-auth-input]:![height:42px] max-auth-560:[&_.tf-auth-input]:![font-size:14px]',
   // Sign up's "Get code" button keeps its own compact size.
-  'max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![min-height:46px] max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![font-size:15px]',
+  'max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![min-height:42px] max-auth-560:[&_.tf-auth-btn:not(.tf-su-email-btn)]:![font-size:14px]',
   'max-auth-560:[&_.tf-auth-row]:!items-start max-auth-560:[&_.tf-auth-row]:![margin-bottom:18px]',
   'max-2xs:[&_.tf-auth-row]:!flex-col max-2xs:[&_.tf-auth-row]:![gap:12px]',
   'max-auth-560:[&_.tf-auth-grid-2]:![grid-template-columns:1fr] max-auth-560:[&_.tf-auth-grid-2]:![gap:0]',

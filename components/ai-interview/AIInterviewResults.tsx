@@ -1332,6 +1332,19 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   searchPlaceholder="Search result..."
                   ariaLabel="Filter by result"
                 />
+                {/* Details page's Results tab, below lg: the status pills give way to this. */}
+                {embedded && (
+                  <SearchableSelect
+                    className="w-full sm:w-44 lg:hidden"
+                    value={statusFilter === 'all' ? '' : statusFilter}
+                    onChange={(v) => search.setFilter('status', v || 'all')}
+                    options={RESULT_STATUS_OPTIONS.filter((opt) => opt.value !== 'all').map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                    allLabel="All Statuses"
+                    placeholder="All Statuses"
+                    searchPlaceholder="Search status..."
+                    ariaLabel="Filter by status"
+                  />
+                )}
                 </div>
               )}
               {portaled && sortControl}
@@ -1790,7 +1803,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             )}
             {/* Status pills — as the Job Openings page's All Jobs /
                 Published / Draft … Same state the dropdown drove. */}
-            <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Result status">
+            <div className={`tf-jobs-status-tabs contents ${embedded ? 'max-lg:!hidden' : ''}`} role="tablist" aria-label="Result status" data-status-dropdown={embedded || undefined}>
             {RESULT_STATUS_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
