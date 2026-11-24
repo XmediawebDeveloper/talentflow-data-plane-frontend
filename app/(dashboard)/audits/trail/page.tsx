@@ -101,6 +101,17 @@ interface AuditLog {
   module_type: string | null;
   actor_role: string | null;
   created_at: string;
+  // Readable presentation built by the backend (app/services/audit_presenter.py).
+  // Optional so an older backend without these fields still renders.
+  target?: string | null;
+  record?: { label: string; value: string } | null;
+  display_details?: DetailRow[];
+  technical_details?: DetailRow[];
+}
+
+interface DetailRow {
+  label: string;
+  value: string;
 }
 
 interface AuditStats {
@@ -141,8 +152,8 @@ const EXPORT_COLUMNS = [
   { key: 'role',           label: 'Role' },
   { key: 'action',         label: 'Action' },
   { key: 'module',         label: 'Module' },
-  { key: 'entity_type',    label: 'Entity Type' },
-  { key: 'entity_id',      label: 'Entity ID' },
+  { key: 'target',         label: 'Target' },
+  { key: 'record',         label: 'Record' },
   { key: 'status',         label: 'Status' },
   { key: 'details',        label: 'Details' },
   { key: 'impact',         label: 'Impact' },
@@ -157,6 +168,10 @@ const EXPORT_COLUMNS = [
   { key: 'duration',       label: 'Duration (s)' },
   { key: 'refund',         label: 'Refund Flag' },
   { key: 'ip_address',     label: 'IP Address' },
+  // Raw identifiers, kept at the end for support/investigations
+  { key: 'entity_type',    label: 'Entity Type (technical)' },
+  { key: 'entity_id',      label: 'Entity ID (technical)' },
+  { key: 'technical',      label: 'Technical Details' },
 ] as const;
 
 type ExportColumnKey = typeof EXPORT_COLUMNS[number]['key'];
@@ -239,7 +254,7 @@ const EXPORT_LIMIT = 1000;
 /** Rows per request while exporting — the list's own page sizes go up to 100. */
 const EXPORT_PAGE_SIZE = 100;
 
-/** Candidates act without a tenant account: no user ID, and the API masks their name. */
+/** Candidates act without a tenant account: no user ID (older rows also carry a masked name). */
 const isCandidateActor = (log: Pick<AuditLog, 'actor_role' | 'user_display_id' | 'user_name'>) =>
   log.actor_role?.toLowerCase() === 'candidate' ||
   (!log.user_display_id && !!log.user_name && log.user_name.includes('*'));
@@ -801,8 +816,13 @@ export default function AuditTrailPage() {
       case 'module':         return log.module_type || '';
       case 'entity_type':    return log.entity_type || '';
       case 'entity_id':      return log.entity_id || '';
+      case 'target':         return getDetailsSummary(log);
+      case 'record':         return log.record ? `${log.record.label}: ${log.record.value}` : '';
+      case 'technical':      return (log.technical_details || []).map(r => `${r.label}: ${r.value}`).join('; ');
       case 'status':         return status.label;
-      case 'details':        return getDetailsSummary(log);
+      case 'details':        return log.display_details
+        ? log.display_details.map(r => `${r.label}: ${r.value}`).join('; ')
+        : getDetailsSummary(log);
       case 'impact':         return impact.text;
       case 'unit_type':      return log.unit_type || '';
       case 'units_impact':   return String(log.units_consumed || '');
@@ -912,6 +932,8 @@ export default function AuditTrailPage() {
 
   // Brief details summary; a logout's raw reason code becomes a sentence.
   const getDetailsSummary = (log: AuditLog): string => {
+    // Backend-built target: readable name + real ID, never a UUID.
+    if (log.target !== undefined) return log.target || '—';
     const summary = getRawDetailsSummary(log);
     if (log.action.includes('logout')) return LOGOUT_REASON_LABELS[summary.toLowerCase()] ?? summary;
     return summary;
@@ -1450,7 +1472,7 @@ export default function AuditTrailPage() {
                     title={
                       <span className="flex min-w-0 items-center gap-2">
                         <NameAvatar name={log.user_name} fallback={log.user_email} userId={log.user_id} size="sm" />
-                        <span className="min-w-0 truncate" title={isCandidateActor(log) ? 'Candidate name is masked for privacy' : undefined}>{log.user_name || 'Unknown'}</span>
+                        <span className="min-w-0 truncate" title={log.user_email || undefined}>{log.user_name || 'Unknown'}</span>
                       </span>
                     }
                     badges={
@@ -1542,7 +1564,7 @@ export default function AuditTrailPage() {
                             <div className="min-w-0">
                               <p
                                 className="tf-row-name"
-                                title={isCandidateActor(log) ? 'Candidate name is masked for privacy' : log.user_email || undefined}
+                                title={log.user_email || undefined}
                               >
                                 {log.user_name || 'Unknown'}
                               </p>
@@ -1740,7 +1762,7 @@ export default function AuditTrailPage() {
                 <div className="flex-1 min-w-0">
                   <p className="tf-section-title">{selectedLog.user_name || 'Unknown User'}</p>
                   {isCandidateActor(selectedLog) ? (
-                    <p className="tf-body-muted">Candidate · name masked for privacy</p>
+                    <p className="tf-body-muted truncate">Candidate{selectedLog.user_email ? ` · ${selectedLog.user_email}` : ''}</p>
                   ) : selectedLog.actor_role && (
                     <p className="tf-body-muted truncate capitalize">
                       {formatRole(selectedLog.actor_role)}{selectedLog.user_display_id ? ` · ${selectedLog.user_display_id}` : ''}
@@ -1750,12 +1772,6 @@ export default function AuditTrailPage() {
                 <span className={`inline-flex px-2 sm:px-3 py-1 sm:py-1.5 rounded-md sm:rounded-lg text-xs font-semibold flex-shrink-0 ${getActionColor(selectedLog.action)}`}>
                   {selectedLog.action_label}
                 </span>
-              </div>
-
-              {/* Log ID */}
-              <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Log ID</p>
-                <p className="tf-meta font-mono break-all">{selectedLog.id}</p>
               </div>
 
               {/* Summary Info */}
@@ -1823,8 +1839,14 @@ export default function AuditTrailPage() {
                 );
               })()}
 
-              {/* Entity ID (if present) */}
-              {selectedLog.entity_id && (
+              {/* Record acted on: name + the ID users see elsewhere (e.g. "Python Developer (JD-378)").
+                  Older backends without `record` fall back to the raw entity ID. */}
+              {selectedLog.record ? (
+                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
+                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">{selectedLog.record.label}</p>
+                  <p className="tf-body truncate" title={selectedLog.record.value}>{selectedLog.record.value}</p>
+                </div>
+              ) : selectedLog.entity_id && selectedLog.display_details === undefined && (
                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
                   <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Entity ID</p>
                   <p className="tf-body font-mono truncate" title={selectedLog.entity_id}>{selectedLog.entity_id}</p>
@@ -1896,8 +1918,41 @@ export default function AuditTrailPage() {
                 </div>
               )}
 
-              {/* Event Details - Friendly key-value display */}
-              {selectedLog.details && Object.entries(selectedLog.details).filter(([k, v]) => {
+              {/* Event Details - readable rows built by the backend */}
+              {selectedLog.display_details && selectedLog.display_details.length > 0 && (
+                <div>
+                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-1.5 sm:mb-2.5">Event Details</p>
+                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
+                    {selectedLog.display_details.map((row, i) => (
+                      <div key={`${row.label}-${i}`} className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
+                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">{row.label}</span>
+                        <span className="tf-body break-words whitespace-pre-line min-w-0">{row.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Technical details - raw IDs for support, collapsed by default */}
+              {selectedLog.technical_details && selectedLog.technical_details.length > 0 && (
+                <details className="group">
+                  <summary className="tf-micro-hint sm:text-2xs uppercase tracking-wider cursor-pointer select-none inline-flex items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-brand-blue">
+                    <ChevronDown aria-hidden className="w-3 h-3 -rotate-90 group-open:rotate-0 transition-transform motion-reduce:transition-none" />
+                    Technical details
+                  </summary>
+                  <div className="mt-1.5 sm:mt-2.5 bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
+                    {selectedLog.technical_details.map((row, i) => (
+                      <div key={`${row.label}-${i}`} className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 gap-0.5 sm:gap-4">
+                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0">{row.label}</span>
+                        <span className="tf-meta font-mono break-all select-all min-w-0">{row.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+
+              {/* Event Details - fallback for an older backend without display_details */}
+              {selectedLog.display_details === undefined && selectedLog.details && Object.entries(selectedLog.details).filter(([k, v]) => {
                 const HIDDEN_KEYS = ['units_consumed_actual', 'balance_before', 'balance_after', 'units_deducted', 'pii_compliant'];
                 if (HIDDEN_KEYS.includes(k)) return false;
                 if (v === null || v === undefined) return false;
