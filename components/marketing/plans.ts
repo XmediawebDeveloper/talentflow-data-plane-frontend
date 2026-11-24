@@ -146,8 +146,8 @@ export async function fetchMarketingPlans(
         quotas: base.quotas,
         monthlyQuotas: monthly?.quotas,
         annualQuotas: annual?.quotas,
-        monthlyRetention: { ai: monthly?.ai_interview_retention_days ?? 0, as: monthly?.assessment_retention_days ?? 0 },
-        annualRetention: { ai: annual?.ai_interview_retention_days ?? 0, as: annual?.assessment_retention_days ?? 0 },
+        monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
+        annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
       };
     })
     .filter((plan): plan is MarketingPlan => plan !== null)
@@ -305,7 +305,8 @@ export function planQuotaRows(
     rows.push({ label: "AI interviews", value: interviews.toLocaleString() });
 
   if (!plan.isTrial) {
-    const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
+    // Same fallback as the quota rows: a plan without the selected period shows the period it has
+    const ret = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
     if (ret && ret.ai > 0) rows.push({ label: "AI interview recording availability", value: `${ret.ai} ${ret.ai === 1 ? "day" : "days"}` });
     if (ret && ret.as > 0) rows.push({ label: "Assessment recording availability", value: `${ret.as} ${ret.as === 1 ? "day" : "days"}` });
   }
