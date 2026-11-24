@@ -30,6 +30,8 @@ interface ApiBillingOption {
   discount_percentage?: number;
   trial_period_days?: number;
   quotas?: RawQuotas;
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
   features?: Array<{ feature_name: string; is_enabled?: boolean }>;
 }
 
@@ -67,6 +69,9 @@ export interface MarketingPlan {
   quotas?: RawQuotas;
   monthlyQuotas?: RawQuotas;
   annualQuotas?: RawQuotas;
+  /** Video retention days per billing period; 0 = module not on the plan */
+  monthlyRetention?: { ai: number; as: number };
+  annualRetention?: { ai: number; as: number };
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: "$", INR: "₹", EUR: "€", GBP: "£" };
@@ -141,6 +146,8 @@ export async function fetchMarketingPlans(
         quotas: base.quotas,
         monthlyQuotas: monthly?.quotas,
         annualQuotas: annual?.quotas,
+        monthlyRetention: { ai: monthly?.ai_interview_retention_days ?? 0, as: monthly?.assessment_retention_days ?? 0 },
+        annualRetention: { ai: annual?.ai_interview_retention_days ?? 0, as: annual?.assessment_retention_days ?? 0 },
       };
     })
     .filter((plan): plan is MarketingPlan => plan !== null)
@@ -296,6 +303,12 @@ export function planQuotaRows(
     rows.push({ label: "Assessments", value: assessments.toLocaleString() });
   if (interviews !== undefined && interviews >= 1)
     rows.push({ label: "AI interviews", value: interviews.toLocaleString() });
+
+  if (!plan.isTrial) {
+    const ret = isYearly ? plan.annualRetention : plan.monthlyRetention;
+    if (ret && ret.ai > 0) rows.push({ label: "AI interview video retention", value: `${ret.ai} days` });
+    if (ret && ret.as > 0) rows.push({ label: "Assessment video retention", value: `${ret.as} days` });
+  }
 
   return rows;
 }
