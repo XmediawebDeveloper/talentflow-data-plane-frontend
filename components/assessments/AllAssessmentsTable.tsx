@@ -292,8 +292,10 @@ const COLUMNS: ColumnDef[] = [
   { key: 'status', label: 'Status' },
   { key: 'invitations', label: 'Invitations Sent', align: 'center' },
   { key: 'completed', label: 'Completed', align: 'center' },
-  /* Created On + Created By in one column: date, with who underneath. */
-  { key: 'createdAt', label: 'Created' },
+  /* Created On + Created By in one column: date, with who underneath.
+     From xl: at 1024 it sat entirely past the card edge (the table scrolled
+     sideways and Completed slid under the pinned Actions column). */
+  { key: 'createdAt', label: 'Created', hideBelow: 'xl' },
 ];
 
 const HIDE_CLASS: Record<string, string> = {
@@ -1852,7 +1854,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                           {/* Fixed width on the span (a table cell's own
                               max-width is ignored): same column width on every
                               row, longer names end in "…", full name on hover. */}
-                          <div className="flex items-center gap-1.5 w-[10rem] sm:w-[12rem]">
+                          <div className="flex items-center gap-1.5 w-[10rem] sm:w-[12rem] lg:w-[10rem] xl:w-[12rem]">
                             <span
                               className="block min-w-0 truncate font-medium text-gray-900 dark:text-slate-50"
                               title={row.jobName}
@@ -1897,7 +1899,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                         </td>
 
                         {/* 7. Created — date and time, with who created it underneath. */}
-                        <td className="tf-td">
+                        <td className={`tf-td ${HIDE_CLASS.xl}`}>
                           <div className="flex flex-col gap-1 min-w-0">
                             <span className="text-gray-600 dark:text-slate-400 tabular-nums">
                               {formatISTStamp(row.createdAt)}

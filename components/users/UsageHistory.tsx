@@ -57,7 +57,6 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -515,7 +514,7 @@ function AnalyticsCards({
               </div>
               <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full ring-1 ${ringByType[type]} ${cfg.bg} ${cfg.color}`}>{type}</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate">{cfg.label}</h3>
+            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">{cfg.label}</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Purchased</p>
@@ -558,7 +557,7 @@ function AnalyticsCards({
               </div>
               <span className="tf-badge tf-micro-hint ring-1 ring-gray-200 bg-gray-100 dark:bg-slate-800">MAX</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate">User Seats</h3>
+            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">User Seats</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Max Users</p>
@@ -902,7 +901,7 @@ function UserWiseTab({
                 const Icon = column.icon;
                 const key = column.key as UnitKey;
                 return (
-                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th">
+                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th tf-wrap">
                     <SortableHeader
                       label={
                         <span className="inline-flex items-center gap-1">
@@ -920,10 +919,12 @@ function UserWiseTab({
               <th aria-sort={ariaSort(tableSort, 'total')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Total" column="total" sort={tableSort} align="right" />
               </th>
-              <th aria-sort={ariaSort(tableSort, 'successCount')} className="tf-th-cell text-center tf-th">
+              <th aria-sort={ariaSort(tableSort, 'successCount')} className="tf-th-cell text-center tf-th tf-wrap">
                 <SortableHeader label="Success / Failed" column="successCount" sort={tableSort} align="center" />
               </th>
-              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th">
+              {/* Last Active from xl: at 1024 the table ran past the card and
+                  Success / Failed was cut at the edge. */}
+              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th hidden xl:table-cell">
                 <SortableHeader label="Last Active" column="lastUsed" sort={tableSort} />
               </th>
             </tr>
@@ -959,7 +960,7 @@ function UserWiseTab({
                     </Badge>
                   </div>
                 </td>
-                <td className="tf-td tf-meta">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
+                <td className="tf-td tf-meta hidden xl:table-cell">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -979,7 +980,7 @@ function UserWiseTab({
                 <span className="font-bold text-brand-blue">{grandTotal.toLocaleString()}</span>
               </td>
               <td className="tf-td" />
-              <td className="tf-td" />
+              <td className="tf-td hidden xl:table-cell" />
             </tr>
           </tfoot>
         </table>
@@ -1151,7 +1152,7 @@ function TeamWiseTab({
                 const Icon = column.icon;
                 const key = column.key as UnitKey;
                 return (
-                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th">
+                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th tf-wrap">
                     <SortableHeader
                       label={
                         <span className="inline-flex items-center gap-1">
@@ -1943,55 +1944,6 @@ export default function UsageHistory() {
     { id: 'refunds', label: 'Refunds & Adjustments', mid: 'Refunds', phone: 'Refunds', icon: RefreshCw },
   ];
 
-  // Active filter tags: the period / date range as one tag (only once it moves
-  // off the default "Current Billing Period") and Status where it shows.
-  // Labels match the dropdowns' options.
-  const PERIOD_CHIP_LABELS: Record<string, string> = {
-    last_week: 'Last Week',
-    last_month: 'Last Month',
-    last_quarter: 'Last Quarter',
-    last_year: 'Last Year',
-  };
-  const STATUS_CHIP_LABELS: Record<string, string> = {
-    SUCCESS: 'Success',
-    FAILED: 'Failed',
-    INSUFFICIENT_UNITS: 'Insufficient Units',
-    ABANDONED: 'Abandoned',
-    INTERRUPTED: 'Interrupted',
-  };
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime())
-      ? v
-      : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const activeFilterChips: FilterChip[] = [
-    quickPeriod !== 'billing' && {
-      key: 'date',
-      label: 'Date',
-      value: quickPeriod
-        ? PERIOD_CHIP_LABELS[quickPeriod] ?? quickPeriod
-        : startDateInput && endDateInput
-          ? `${formatChipDate(startDateInput)} – ${formatChipDate(endDateInput)}`
-          : startDateInput
-            ? `From ${formatChipDate(startDateInput)}`
-            : endDateInput
-              ? `Until ${formatChipDate(endDateInput)}`
-              : 'All Time',
-      // Back to the default period — the Period dropdown's 'billing' branch.
-      onRemove: () => {
-        setQuickPeriod('billing');
-        setStartDateInput(billingPeriod?.start ? billingPeriod.start.slice(0, 10) : '');
-        setEndDateInput(billingPeriod?.start ? formatDateForInput(new Date()) : '');
-      },
-    },
-    activeTab === 'feature' && filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: STATUS_CHIP_LABELS[filterStatus] ?? filterStatus,
-      onRemove: () => setFilterStatus('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   return (
     // Card, breadcrumb, organization tabs and the tab panel come from
@@ -2128,9 +2080,6 @@ export default function UsageHistory() {
               </label>
             )}
 
-            {/* Active filter tags — full width, so they wrap onto their own line
-                under the filters; the row's gap spaces them. */}
-            {activeFilterChips.length > 0 && <FilterChips className="w-full" chips={activeFilterChips} />}
           </div>
 
           {/* View toggle — the sliding white tile from Resume Scoring's "View by"

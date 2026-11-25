@@ -1189,7 +1189,8 @@ export default function ResumeTable({
       </div>
 
       {/* FIX-008: Mobile Card View - visible only on mobile */}
-      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 ${flushCards ? 'py-3' : 'px-2'}`}>
+      {/* Phones: candidate names a step smaller (~13px semibold) than the job-card title size. */}
+      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!text-[0.9375rem] max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!font-semibold ${flushCards ? 'py-3' : 'px-2'}`}>
         {paginatedItems.map((resume) => {
           const isBlocked = isBlockedResume(resume);
           return (

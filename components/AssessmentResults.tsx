@@ -377,7 +377,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   const [selectedFormat, setSelectedFormat] = useState<'csv' | 'excel'>('excel');

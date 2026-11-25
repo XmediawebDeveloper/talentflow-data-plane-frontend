@@ -3984,7 +3984,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           interviewMode={interview.interview_mode}
           totalQuestions={interview.total_questions}
           environmentVerificationEnabled={Boolean((interview as { environment_verification_enabled?: boolean }).environment_verification_enabled)}
-          recordingStorageDays={(interview as { recording_storage_days?: number }).recording_storage_days}
+          recordingStorageDays={(interview as { recording_storage_days?: number | null }).recording_storage_days}
+          recordingHardDeleteDays={(interview as { recording_hard_delete_days?: number }).recording_hard_delete_days}
         />
       </PreInterviewLayout>
     );

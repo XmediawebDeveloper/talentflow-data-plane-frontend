@@ -853,7 +853,7 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
                           {allReasoningOpen
                             ? <ChevronsDownUp className="w-3.5 h-3.5" />
                             : <ChevronsUpDown className="w-3.5 h-3.5" />}
-                          {allReasoningOpen ? 'Collapse all' : 'Expand all'}
+                          {allReasoningOpen ? 'Collapse' : 'Expand'}
                         </button>
                       )}
                     </div>

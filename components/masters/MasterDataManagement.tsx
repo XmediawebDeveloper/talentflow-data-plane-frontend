@@ -413,7 +413,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 <Icon className="h-6 w-6 text-white" />
               </div>
               <div>
-                <h1 className="tf-page-title">{config.title}</h1>
+                <h1 className="tf-page-title !text-white">{config.title}</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">{config.description}</p>
               </div>
             </div>
@@ -504,7 +504,10 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                 {paginatedItems.map((item) => (
                   <tr key={item.id} className="transition-colors hover:bg-brand-blue/[0.02]">
-                    <td className="tf-td">
+                    {/* Long labels wrap (min 12rem) so the table fits at 1024
+                        instead of sliding Sort Order / Status under the pinned
+                        Actions column. */}
+                    <td className="tf-td tf-wrap min-w-[12rem]">
                       <span className="tf-row-title">{item.label}</span>
                     </td>
                     <td className="tf-td">
@@ -635,11 +638,10 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                   >
                     {item.is_active ? 'Active' : 'Inactive'}
                   </span>
-                </>
-              }
-              title={item.label}
-              actions={
-                showDeleteConfirm === item.id ? (
+                  {/* ⋮ at the end of this line, not alone on a footer row (the plain
+                      card always gives the actions a row of its own). */}
+                  <span className="ml-auto inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+                {showDeleteConfirm === item.id ? (
                   <div className="flex items-center gap-1">
                     <IconButton bare label="Confirm permanent delete"
                       onClick={() => handleDelete(item.id)}
@@ -680,8 +682,12 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )
+                )}
+                  </span>
+                </>
               }
+              title={item.label}
+
               fields={[
                 { label: config.columns[2], value: renderExtraColumn(item) },
                 { label: config.columns[3], value: item.sort_order },

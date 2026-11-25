@@ -525,7 +525,10 @@ export default function Settings() {
         {/* Left Sidebar - Tabs */}
         <div className="w-full lg:w-64 flex-shrink-0">
           <div className="tf-card-soft p-2 lg:sticky lg:top-8">
-            <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
+            {/* Phones / tablets: the items wrap at their own width. They were
+                full-width in a sideways scroller, so only "My Profile" showed
+                and the other sections were unreachable without a swipe. */}
+            <nav className="flex flex-wrap lg:flex-nowrap lg:flex-col gap-1">
               {shownTabs.map((tab) => {
                 const Icon = tab.icon;
                 const locked = !tab.visible;
@@ -535,7 +538,7 @@ export default function Settings() {
                     onClick={() => { if (!locked) setActiveTab(tab.id); }}
                     aria-disabled={locked}
                     title={locked ? (tab.deniedMessage || PERMISSION_DENIED_MESSAGE) : undefined}
-                    className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                    className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                       locked
                         ? 'text-gray-400 cursor-not-allowed opacity-60'
                         : activeTab === tab.id
@@ -567,7 +570,7 @@ export default function Settings() {
                         aria-disabled={locked}
                         title={locked ? link.deniedMessage : undefined}
                         aria-current={activeTab === link.id ? 'page' : undefined}
-                        className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                        className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                           locked
                             ? 'text-gray-400 cursor-not-allowed opacity-60'
                             : activeTab === link.id

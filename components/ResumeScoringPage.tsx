@@ -1266,11 +1266,13 @@ export default function ResumeScoringPage({
   const [jobBulkAction, setJobBulkAction] = useState<BulkActionKind | null>(null);
   const [jobBulkDownloading, setJobBulkDownloading] = useState(false);
   const jobActionPerms = useScoringActionPermissions(true);
+  /* One job's candidates open at a time (list and grid) — opening another
+       closes the one that was open. Expand still opens every job. */
   const toggleJobExpanded = (key: string) =>
     setExpandedJobKeys(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
+      else return new Set([key]);
       return next;
     });
   const [isLoadingGlobal, setIsLoadingGlobal] = useState(false);
@@ -1728,6 +1730,9 @@ export default function ResumeScoringPage({
     void fetchGlobalScoredResumes({ silent: true });
   };
   const needsGlobalScores = expandedJobKeys.size > 0
+    // Grid view: fetched (silently, once) as soon as the grid shows, so
+    // "View Candidates" opens with the list ready instead of "Loading…".
+    || jobListDisplayMode === 'grid'
     || selectedHistoryItems.size > 0
     || Object.values(partialJobRows).some(ids => ids.length > 0);
   useEffect(() => {
@@ -4048,8 +4053,10 @@ export default function ResumeScoringPage({
         /* Phones (globals.css, `.tf-jobs-toolbar`): the verdict pills become the Job
            Openings list's underlined status tabs and View by its full-width
            segmented row; from sm unchanged. */
+        /* lg: `contents`, so the pills and View by flow on Select All's line
+           instead of wrapping as one block and leaving Select All alone. */
         const viewPills = (
-        <div className="tf-jobs-contents flex items-center gap-2 flex-wrap">
+        <div className="tf-jobs-contents flex items-center gap-2 flex-wrap lg:contents">
           <div role="group" aria-label="Filter by match" className="tf-jobs-status-tabs flex items-center gap-2 flex-wrap">
             {verdictFilters.map(f => {
               const active = matchFilter === f.id;
@@ -4071,7 +4078,7 @@ export default function ResumeScoringPage({
             })}
           </div>
 
-          <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
+          <span aria-hidden className="hidden sm:block lg:max-2xl:hidden h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
 
           {/* "View by" once, then a sliding tile toggle: two equal halves on
               one track, and a white tile that slides under the active one. */}
@@ -4224,9 +4231,10 @@ export default function ResumeScoringPage({
               // Breaks on the toolbar's own width, not the viewport's: from
               // sm the viewport-based row gave the two 12rem selects and the
               // buttons their full width and crushed the search box to an
-              // icon on a tablet. Below 56rem the search gets its own line.
+              // icon on a tablet. Below 64rem (the default) the search gets
+              // its own line — at 1024 the 56rem break left it squeezed beside
+              // the selects with Sort by wrapping alone, unlike Job Openings.
               fitToContainer
-              containerBreakpoint="4xl"
               onToggleFilters={() => setShowHistoryFilters(!showHistoryFilters)}
               // Active filter tags: a popup on hovering More Filters (laptop / desktop).
               filterChips={historyFilterChips}
@@ -4419,12 +4427,13 @@ export default function ResumeScoringPage({
                   })
                 }
                 aria-pressed={allOpen}
-                title={allOpen ? 'Collapse all' : 'Expand all'}
+                title={allOpen ? 'Collapse' : 'Expand'}
                 /* Phones: an icon square beside Sort, like the Job Openings list's Refresh. */
                 className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
               >
                 {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                {/* "Expand" / "Collapse" (short labels); phones: icon only. */}
+                <span className="max-sm:sr-only">{allOpen ? 'Collapse' : 'Expand'}</span>
               </button>
             );
           })()}
@@ -4717,7 +4726,10 @@ export default function ResumeScoringPage({
                       {isLoadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
                     </IconButton>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
+                  {/* Grid: the ⋮ is the card's bottom-left button, so the menu
+                      opens from its left edge (align start); list rows keep it
+                      right-aligned under their right-hand ⋮. */}
+                  <DropdownMenuContent align={jobListDisplayMode === 'grid' ? 'start' : 'end'} className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openJobDetails}>
                       <FileText className="w-4 h-4" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
@@ -4775,8 +4787,30 @@ export default function ResumeScoringPage({
               const inlineCandidatesPanel = isJobExpanded ? (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="mt-3 pt-3 sm:pl-6 border-t border-gray-100 dark:border-slate-700/60 cursor-default"
+                  /* Grid: a "Candidates" heading with ✕ over the candidate
+                     cards, full width under the card, no indent and no second
+                     frame (the cards' own panel is the frame). List: as before. */
+                  className={jobListDisplayMode === 'grid'
+                    ? 'cursor-default'
+                    : 'mt-3 pt-3 sm:pl-6 border-t border-gray-100 dark:border-slate-700/60 cursor-default'}
                 >
+                  {jobListDisplayMode === 'grid' && (
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <p className="tf-section-title flex items-center gap-2">
+                        <Users className="h-4 w-4 text-brand-blue" />
+                        Candidates
+                        {/* The strip sits apart from its card, so it names the job. */}
+                        <span className="font-normal text-gray-500 dark:text-slate-400">· {item.jobTitle}</span>
+                      </p>
+                      <IconButton bare label="Hide candidates" tooltip="Close"
+                        type="button"
+                        onClick={() => toggleJobExpanded(jobKey)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-white hover:text-gray-900 dark:hover:bg-slate-900 dark:hover:text-slate-100"
+                      >
+                        <X className="h-4 w-4" />
+                      </IconButton>
+                    </div>
+                  )}
                   {!globalLoaded ? (
                     <TableSkeleton rows={3} columns={5} toolbar={false} />
                   ) : (
@@ -4838,8 +4872,8 @@ export default function ResumeScoringPage({
                           hideMatchStatusFilter
                           // The job card above already shows the JD ID and title.
                           hiddenColumnIds={['jdId', 'jobTitle']}
-                          // Follows the page's List / Grid toggle, so Grid shows
-                          // the candidates as cards instead of a table.
+                          // Follows the page's List / Grid toggle: Grid shows
+                          // the candidates as cards, List as the table.
                           displayMode={jobListDisplayMode}
                           enableInternalAIInterviewInvite
                           onViewCandidate={(resume) => {
@@ -4856,12 +4890,17 @@ export default function ResumeScoringPage({
               ) : null;
 
                 return { key: item.id, card: (
+                  /* Grid: the card keeps its size when opened; its candidates
+                     are a full-width strip that follows it (col-span-full), and
+                     the grid's dense flow keeps the rest of that row's cards
+                     beside it instead of below the strip. */
+                  <Fragment key={item.id}>
                   <div key={item.id} {...clickableProps}
                     /* No lift on hover: the card grows when opened inline, and
                        a translating card under the pointer reads as jumpy. */
                     className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all duration-150 cursor-pointer ${
                       isJobExpanded || isSelected || isPartlySelected ? 'border-brand-blue/40 dark:border-brand-blue/40' : 'border-gray-300 dark:border-slate-700/60'
-                    } ${isSelected ? '!bg-brand-blue/[0.06] dark:!bg-brand-blue/15' : ''} ${jobListDisplayMode === 'grid' ? `relative group flex flex-col min-w-0 ${gridCardSelectedClass(isSelected)}` : ''} ${jobListDisplayMode === 'grid' && isJobExpanded ? 'col-span-full' : ''}`}
+                    } ${isSelected ? '!bg-brand-blue/[0.06] dark:!bg-brand-blue/15' : ''} ${jobListDisplayMode === 'grid' ? `relative group flex flex-col min-w-0 ${gridCardSelectedClass(isSelected)}` : ''}`}
                     // The row opens its candidates in place; the job title (and
                     // the View Details button) still go to the job's own page.
                     onClick={() => toggleJobExpanded(jobKey)}
@@ -4882,10 +4921,15 @@ export default function ResumeScoringPage({
                       {/* No leading icon — the row starts at its JD ID badge. */}
                       <div className="flex-1 min-w-0 w-full">
                         {/* Title row — matches JD list card */}
-                        <div className={`flex flex-wrap items-center gap-2 mb-2 ${jobListDisplayMode === 'grid' ? 'pl-7' : ''}`}>
+                        <div className={`flex gap-2 mb-2 ${jobListDisplayMode === 'grid' ? 'flex-nowrap items-start pl-7' : 'flex-wrap items-center'}`}>
                           {/* Checkbox + Job ID + Job Name: one nowrap line at
-                              every width — see JOB_HEADLINE_ROW. */}
-                          <div className={JOB_HEADLINE_ROW}>
+                              every width — see JOB_HEADLINE_ROW. Grid:
+                              `contents`, so the name comes first (order-first,
+                              wrapping in full) and the ID, version and status
+                              chips sit together at the right of the top line —
+                              a long name used to push the version chip onto a
+                              line of its own. */}
+                          <div className={jobListDisplayMode === 'grid' ? 'contents' : JOB_HEADLINE_ROW}>
                           {/* Tick the job for Export. Stops the click so it
                               doesn't also open / close the row. */}
                           {jobListDisplayMode !== 'grid' && !item.isProcessing && (
@@ -4910,7 +4954,11 @@ export default function ResumeScoringPage({
                             <JobIdBadge className={JOB_ID_BADGE_FIT} title={jdCodeOf(item)}>{jdCodeOf(item)}</JobIdBadge>
                           )}
                           <h3 {...clickableLinkProps}
-                            className="text-sm sm:text-base font-medium text-gray-900 dark:text-slate-50 truncate min-w-0 cursor-pointer hover:text-brand-blue transition-colors"
+                            className={`text-sm sm:text-base font-medium text-gray-900 dark:text-slate-50 min-w-0 cursor-pointer hover:text-brand-blue transition-colors ${
+                              /* Grid: first on the line, taking the room the chips
+                                 leave, in full (wraps). */
+                              jobListDisplayMode === 'grid' ? 'order-first flex-1 break-words font-semibold' : 'truncate'
+                            }`}
                             title={item.jobTitle}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -4999,17 +5047,19 @@ export default function ResumeScoringPage({
                               {scoredCountValue(item.totalScored, verdictTally)} {item.totalScored === 1 ? 'candidate' : 'candidates'} scored
                             </span>
                           ) : (
-                            <span className="flex flex-wrap items-center gap-1.5">
+                            /* Grid: three equal tiles on their own line —
+                               count first, then the verdict. */
+                            <span className="grid basis-full grid-cols-3 gap-2 mt-1">
                               {([
-                                { id: 'Exact Match' as const, label: 'Exact Match', count: verdictTally.exact, cls: 'bg-success-subtle text-success border-success/20' },
-                                { id: 'Partial Match' as const, label: 'Partial Match', count: verdictTally.partial, cls: 'bg-warning-subtle text-warning border-warning/20' },
+                                { id: 'Exact Match' as const, label: 'Exact', count: verdictTally.exact, cls: 'bg-success-subtle text-success border-success/20' },
+                                { id: 'Partial Match' as const, label: 'Partial', count: verdictTally.partial, cls: 'bg-warning-subtle text-warning border-warning/20' },
                                 { id: 'No Match' as const, label: 'No Match', count: verdictTally.none, cls: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50' },
                               ])
                                 .filter(c => !matchFilter || c.id === matchFilter)
                                 .map(c => (
-                                  <span key={c.id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border ${c.cls}`}>
-                                    {c.label}
+                                  <span key={c.id} title={`${c.count} ${c.id}`} className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs whitespace-nowrap ${c.cls}`}>
                                     <span className="font-semibold tabular-nums">{c.count}</span>
+                                    {c.label}
                                   </span>
                                 ))}
                             </span>
@@ -5084,6 +5134,9 @@ export default function ResumeScoringPage({
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleJobExpanded(jobKey); }}
                           aria-expanded={isJobExpanded}
+                          // Start loading the candidates on hover, so the click
+                          // opens them ready (a no-op once loaded).
+                          onPointerEnter={ensureGlobalScoredResumes}
                           title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
                           /* Grey in list and grid alike, like the icon buttons
                              beside it — a column of blue buttons down the list
@@ -5102,8 +5155,14 @@ export default function ResumeScoringPage({
                         </div>
                       </div>
                     </div>
-                    {inlineCandidatesPanel}
+                    {jobListDisplayMode !== 'grid' && inlineCandidatesPanel}
                   </div>
+                  {jobListDisplayMode === 'grid' && inlineCandidatesPanel && (
+                    <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900">
+                      {inlineCandidatesPanel}
+                    </div>
+                  )}
+                  </Fragment>
                 ), mobileCard: (
                   /* Below xl: the same job as the card above, in the shared
                      MobileRecordCard layout (the job-openings card) — same
@@ -5253,6 +5312,9 @@ export default function ResumeScoringPage({
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleJobExpanded(jobKey); }}
                           aria-expanded={isJobExpanded}
+                          // Start loading the candidates on hover, so the click
+                          // opens them ready (a no-op once loaded).
+                          onPointerEnter={ensureGlobalScoredResumes}
                           title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
                           className={`h-7 px-3 rounded-lg transition-all text-xs font-medium flex items-center gap-1.5 justify-center whitespace-nowrap border ${
                             isJobExpanded
@@ -5407,7 +5469,7 @@ export default function ResumeScoringPage({
                 List (fits cleanly at this width), cards for Grid. */}
             <div className="hidden xl:block">
               {jobListDisplayMode === 'grid' ? (
-                <div className="grid grid-cols-2 2xl:grid-cols-3 gap-3 items-stretch">
+                <div className="grid grid-flow-row-dense grid-cols-2 2xl:grid-cols-3 gap-3 items-stretch">
                   {rowNodes.map(n => n.card)}
                 </div>
               ) : (

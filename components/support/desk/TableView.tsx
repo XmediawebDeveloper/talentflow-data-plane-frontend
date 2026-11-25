@@ -6,11 +6,12 @@
    ticket in the drawer. */
 
 import { useState, type ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
+import { Archive, CheckCircle2, CircleDot, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListFilterPanel from '@/components/ui/list-filter-panel';
-import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListPagination from '@/components/ListPagination';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { can, type Status } from './model';
@@ -36,7 +37,8 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
   return (
     <div className="space-y-4">
       {/* KPI cards — each one filters the table */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Phones: the 5th card spans the row instead of sitting alone at half width. */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {kpis.map(k => {
           const active = f.status === k.key;
           return (
@@ -89,22 +91,37 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
           />
         ) : (
           <>
-          {/* Below lg: one card per ticket (primary info only); tap opens the ticket. */}
+          {/* Phones / tablets: cards (the list rule — table from lg). The
+              760px table scrolled sideways on a phone with Category, Priority
+              and Status off-screen. */}
           <MobileRecordList className="p-3">
             {desk.rows.map(t => (
               <MobileRecordCard
                 key={t.id}
-                onClick={() => void desk.open(t.id, t)}
+                className="tf-jdv-actions-inline"
                 selected={desk.openId === t.id}
-                idBadge={<span className="font-mono text-xs font-semibold text-brand-blue">#{t.number}</span>}
+                onClick={() => void desk.open(t.id, t)}
+                idBadge={<span className="inline-block max-w-full truncate tf-id-chip">#{t.number}</span>}
                 title={t.title}
-                badges={<span className="shrink-0"><StatusBadge status={t.status} /></span>}
-                meta={[{ label: <CategoryTag scope={t.scope} category={t.category} /> }]}
+                wrapTitle
+                badges={
+                  <>
+                    <PriorityBadge priority={t.priority} />
+                    <StatusBadge status={t.status} />
+                    <WaitingTag t={t} />
+                    <ForwardedTag t={t} />
+                    <UnassignedTag t={t} />
+                  </>
+                }
                 fields={[
-                  { label: 'Priority', value: <PriorityBadge priority={t.priority} /> },
-                  { label: 'Created', value: formatISTDate(t.createdAt) },
+                  { label: 'Category', value: <CategoryTag scope={t.scope} category={t.category} /> },
+                  { label: 'Created', value: `${formatISTDate(t.createdAt)}, ${formatISTTime(t.createdAt)}` },
                 ]}
-                footer={<span className="flex flex-wrap gap-1"><WaitingTag t={t} /><ForwardedTag t={t} /><UnassignedTag t={t} /></span>}
+                actions={
+                  <IconButton bare label={`View ticket ${t.number}`} tooltip="View" type="button" onClick={() => void desk.open(t.id, t)} className="tf-icon-btn-outline">
+                    <Eye />
+                  </IconButton>
+                }
               />
             ))}
           </MobileRecordList>

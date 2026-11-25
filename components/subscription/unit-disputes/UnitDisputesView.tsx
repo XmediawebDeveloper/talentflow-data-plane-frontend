@@ -17,7 +17,6 @@ import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FileDisputeModal, { type DisputeStateByRecord } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import {
@@ -337,29 +336,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   };
 
   const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || startDate || endDate);
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const activeFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && {
-      key: 'status', label: 'Status',
-      value: STATUS_OPTIONS.find(o => o.value === statusFilter)?.label ?? statusFilter,
-      onRemove: () => setStatusFilter('all'),
-    },
-    typeFilter !== 'all' && {
-      key: 'type', label: 'Type',
-      value: TYPE_OPTIONS.find(o => o.value === typeFilter)?.label ?? typeFilter,
-      onRemove: () => setTypeFilter('all'),
-    },
-    (startDate || endDate) && {
-      key: 'date', label: 'Filed',
-      value: startDate && endDate
-        ? `${formatChipDate(startDate)} – ${formatChipDate(endDate)}`
-        : startDate ? `From ${formatChipDate(startDate)}` : `Until ${formatChipDate(endDate)}`,
-      onRemove: () => { setStartDate(''); setEndDate(''); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -530,7 +506,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
           {hasActiveFilters && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {activeFilterChips.length > 0 && <FilterChips chips={activeFilterChips} />}
               <button
                 onClick={clearFilters}
                 className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] px-3 py-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10 transition-colors hover:bg-brand-blue/[0.12]"

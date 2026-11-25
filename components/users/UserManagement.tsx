@@ -39,7 +39,6 @@ import SeatQuotaCard from './SeatQuotaCard';
 import AddSeatsModal from './AddSeatsModal';
 const SEATS_BLOCKED_MESSAGE = "Your role can't buy seats or add-ons. Ask the account owner or a Billing Manager.";
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import ListPagination from '@/components/ListPagination';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useQuota } from '@/contexts/QuotaContext';
@@ -640,22 +639,6 @@ export default function UserManagement() {
     setCurrentPage(1);
   };
   const hasRoleFilter = roleFilterOptions.length > 1;
-  // Active filter tags — the status pill and role dropdown that
-  // `isUserListNarrowed` counts (search shows in its own box).
-  const activeFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: statusFilter === 'active' ? 'Active' : 'Inactive',
-      onRemove: () => { setStatusFilter('all'); setCurrentPage(1); },
-    },
-    roleFilter !== 'all' && {
-      key: 'role',
-      label: 'Role',
-      value: roleFilterOptions.find(([code]) => code === roleFilter)?.[1] ?? roleFilter,
-      onRemove: () => setRoleFilter('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
   // Role filter dropdown — rendered in two spots (beside search from sm up, on a
   // second line on phones) so the phone search box keeps its full width.
   const renderRoleFilter = (className: string) =>
@@ -1906,10 +1889,6 @@ export default function UserManagement() {
           <div className="mt-2 lg:hidden">
             <AccessLegend />
           </div>
-        )}
-        {/* Active filter tags: always the card's last line, as on Job Openings. */}
-        {pageView === 'list' && activeFilterChips.length > 0 && (
-          <FilterChips className="mt-3" chips={activeFilterChips} />
         )}
       </div>
 

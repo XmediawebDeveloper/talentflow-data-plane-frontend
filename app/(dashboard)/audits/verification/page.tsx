@@ -27,7 +27,6 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 
 const STATUS_CONFIG: Record<VerificationStatus, { label: string; color: string; icon: LucideIcon }> = {
@@ -122,14 +121,6 @@ export default function LogVerificationPage() {
 
     return entries;
   }, [pending, statusFilter, searchQuery]);
-
-  // Active filter tag for the Status dropdown (search shows in its own box).
-  const VERIFICATION_STATUS_LABELS: Record<string, string> = {
-    PENDING: 'Pending', MATCH: 'Match', MISMATCH: 'Mismatch', NOT_FOUND: 'Not Found', ERROR: 'Error',
-  };
-  const activeFilterChips = statusFilter
-    ? [{ key: 'status', label: 'Status', value: VERIFICATION_STATUS_LABELS[statusFilter] ?? statusFilter, onRemove: () => setStatusFilter('') }]
-    : [];
 
   const handleVerifyAll = useCallback(async () => {
     const unverifiedCount = pending.filter(e => !e.verified).length;
@@ -324,7 +315,7 @@ export default function LogVerificationPage() {
                   <Sparkles className="h-3 w-3 text-brand-orange" />
                   Integrity check
                 </div>
-                <h1 className="tf-page-title">Log Verification</h1>
+                <h1 className="tf-page-title !text-white">Log Verification</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">Verify audit log consistency after data plane actions.</p>
               </div>
             </div>
@@ -504,9 +495,6 @@ export default function LogVerificationPage() {
                 className="h-10 data-[size=default]:h-10 sm:data-[size=default]:h-10 py-0 sm:py-0 pl-3 sm:pl-4"
               />
             </div>
-            {activeFilterChips.length > 0 && (
-              <FilterChips className="mt-3" chips={activeFilterChips} />
-            )}
           </div>
 
           {/* Results Table */}

@@ -1230,7 +1230,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           onCancel={handleCloseUploadHistory}
           cancelLabel="Close"
           size="xl"
-          widthClassName="sm:max-w-4xl"
+          /* ~20% shorter than the default cap (100dvh less the margins): 75% of the
+             screen at most; the body scrolls inside. Extra box classes ride widthClassName. */
+          widthClassName="sm:max-w-4xl !max-h-[75dvh]"
           tone="plain"
           density="compact"
           zIndexClass="z-50"
@@ -1737,7 +1739,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                         Updated
                                       </span>
                                     )}
-                                    <div className="tf-meta mt-0.5 truncate" title={st.reason}>{st.reason}</div>
+                                    <div className="tf-meta mt-0.5 break-words [overflow-wrap:anywhere]">{st.reason}</div>
                                   </div>
                                   {opts.showUpload && (
                                     <div className="min-w-0 tf-meta">
@@ -1952,7 +1954,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                           {/* Status pills — click one to see only those files. Hover
                               (or focus) a pill to read what it means. */}
                           <div>
-                            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter files by status">
+                            {/* Phones: out of the global phone tab bar (globals.css [role=tablist]) — the
+                                same small wrapping pills as on desktop; empty ones (0) are left out. */}
+                            <div className="flex flex-wrap items-center gap-1.5 max-md:!flex max-md:!flex-wrap max-md:!gap-1.5 max-md:!p-0 max-md:!bg-transparent max-md:!shadow-none max-md:!overflow-visible" role="tablist" aria-label="Filter files by status">
                               {pills.map(({ key, n }) => {
                                 const info = key ? STATUS_INFO[key] : null;
                                 const Icon = info?.icon ?? Layers;
@@ -1970,16 +1974,18 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                       if (key !== null && !selected) setUploadHistoryView('table');
                                     }}
                                     title={info?.hint ?? 'Total — every file in these uploads.'}
-                                    className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors ${
+                                    className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors max-md:!flex-none max-md:!h-7 max-md:!gap-1 max-md:!rounded-full max-md:!border max-md:!px-2.5 max-md:!text-xs max-md:!font-normal ${
                                       selected
-                                        ? 'border-brand-blue/50 ring-1 ring-brand-blue/20 bg-brand-blue/[0.06]'
-                                        : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900'
-                                    } ${muted ? 'opacity-70' : ''}`}
+                                        ? 'border-brand-blue/50 ring-1 ring-brand-blue/20 bg-brand-blue/[0.06] max-md:!border-brand-blue/50 max-md:!bg-brand-blue/[0.06]'
+                                        : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900 max-md:!border-gray-200 max-md:!bg-white dark:max-md:!border-slate-700 dark:max-md:!bg-slate-900'
+                                    } ${muted ? 'opacity-70 max-md:!hidden' : ''}`}
                                   >
                                     <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${info?.tone ?? 'text-gray-500'} ${key === 'pending' && isRunningScope && n > 0 ? 'animate-pulse' : ''}`} />
                                     <span className="text-gray-600 dark:text-slate-400">{info?.label ?? 'Total'}:</span>
+                                    {/* [font-variant-numeric] not .tabular-nums: the global phone tab rule
+                                        boxes a tab's .tabular-nums child as a chip. */}
                                     <span
-                                      className="font-bold tabular-nums text-gray-900 dark:text-slate-50"
+                                      className="font-bold [font-variant-numeric:tabular-nums] text-gray-900 dark:text-slate-50"
                                       title={n > 99 ? `${n.toLocaleString('en-IN')} files` : undefined}
                                     >
                                       {n > 99 ? '99+' : n.toLocaleString('en-IN')}
@@ -2192,14 +2198,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                     className="rounded-xl border border-gray-200 bg-white pb-3.5 dark:border-slate-700 dark:bg-slate-900"
                                   >
                                     {/* Header: name + when, status on the right */}
-                                    <div className="flex items-start justify-between gap-3 px-3.5 pt-3.5">
-                                      <div className="flex items-start gap-3 min-w-0">
+                                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-3.5 pt-3.5">
+                                      <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
                                         <div className="w-8 h-8 bg-brand-blue/10 rounded-lg flex items-center justify-center flex-shrink-0">
                                           <FileText className="w-4 h-4 text-brand-blue" />
                                         </div>
                                         <div className="min-w-0">
                                           <span className="tf-row-title block truncate">{record.fileName}</span>
-                                          <span className="tf-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                          {/* Started / Finished: one line each on phones, side by side from sm. */}
+                                          <span className="tf-meta mt-0.5 flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
                                             {record.date && (
                                               <span className="inline-flex items-center gap-1">
                                                 <Calendar className="w-3 h-3 flex-shrink-0" />
@@ -2220,9 +2227,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                                   ? `${m}m ${s}s`
                                                   : `${s}s`;
                                               return (
-                                                <span className="inline-flex items-center gap-1">
-                                                  <CheckCircle className="w-3 h-3 flex-shrink-0 text-success" />
-                                                  Finished {formatDateTimeIST(record.completedAt)} · took <span className="font-medium text-gray-700 dark:text-slate-200">{duration}</span>
+                                                <span className="inline-flex items-start gap-1 sm:items-center">
+                                                  <CheckCircle className="mt-0.5 w-3 h-3 flex-shrink-0 text-success sm:mt-0" />
+                                                  {/* One text run, so it wraps as a sentence instead of splitting into columns. */}
+                                                  <span>Finished {formatDateTimeIST(record.completedAt)} · took <b className="font-medium text-gray-700 dark:text-slate-200">{duration}</b></span>
                                                 </span>
                                               );
                                             })()}

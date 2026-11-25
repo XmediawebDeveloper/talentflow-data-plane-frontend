@@ -215,7 +215,7 @@ export default function BrandingPage() {
                   <Sparkles className="h-3 w-3 text-brand-orange" />
                   White-label studio
                 </div>
-                <h1 className="tf-page-title">Branding & White Label</h1>
+                <h1 className="tf-page-title !text-white">Branding & White Label</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80">Customize your portal&apos;s look — logo, colors, custom domain.</p>
               </div>
             </div>

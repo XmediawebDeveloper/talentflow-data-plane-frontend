@@ -22,7 +22,6 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useDetailAutoRefresh, isOlder, announceNewReplies } from '@/lib/hooks/useDetailAutoRefresh';
@@ -387,20 +386,6 @@ export default function InternalHelpDesk() {
 
   // Search runs on the server now (across every page), so rows show as returned.
   const filteredTickets = tickets;
-  const activeFilterChips: FilterChip[] = [
-    filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: STATUS_FILTER_OPTIONS.find(o => o.value === filterStatus)?.label ?? filterStatus,
-      onRemove: () => setFilterStatus('all'),
-    },
-    filterPriority !== 'all' && {
-      key: 'priority',
-      label: 'Priority',
-      value: PRIORITY_FILTER_OPTIONS.find(o => o.value === filterPriority)?.label ?? filterPriority,
-      onRemove: () => setFilterPriority('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
@@ -497,8 +482,8 @@ export default function InternalHelpDesk() {
         {/* Overview */}
         {view === 'overview' && (
           <div className="space-y-6">
-            {/* Stats Cards */}
-            <div className="tf-grid-4">
+            {/* Stats Cards — two a row on phones (tf-grid-stats), not one per row. */}
+            <div className="tf-grid-stats">
               <div className="tf-card-soft p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-2">
                   <span className="tf-body-secondary">Open Requests</span>
@@ -562,7 +547,7 @@ export default function InternalHelpDesk() {
             </div>
 
             {/* Recent Tickets */}
-            <div className="tf-card-soft p-6">
+            <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="font-semibold text-gray-900">Recent Requests</h3>
                 <button
@@ -606,19 +591,20 @@ export default function InternalHelpDesk() {
                       }}
                       className="w-full text-left p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200"
                     >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1">
+                      {/* Parts wrap as whole units on phones (dates broke one word per line). */}
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="min-w-0 flex-1">
                           <span className="tf-meta block mb-1">{ticket.ticket_number}</span>
-                          <h4 className="tf-row-name">{ticket.title}</h4>
+                          <h4 className="tf-row-name break-words">{ticket.title}</h4>
                         </div>
-                        {getStatusBadge(ticket.status)}
+                        <span className="shrink-0">{getStatusBadge(ticket.status)}</span>
                       </div>
-                      <div className="flex items-center gap-3 tf-meta">
-                        <span>{getCategoryLabel(ticket.category)}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta">
+                        <span className="whitespace-nowrap">{getCategoryLabel(ticket.category)}</span>
                         <span>-</span>
                         {getPriorityBadge(ticket.priority)}
                         <span>-</span>
-                        <span>{formatISTDate(ticket.updated_at)}</span>
+                        <span className="whitespace-nowrap">{formatISTDate(ticket.updated_at)}</span>
                       </div>
                     </button>
                   ))}
@@ -786,7 +772,6 @@ export default function InternalHelpDesk() {
                     className="px-4 sm:px-4 py-3 sm:py-3 rounded-lg sm:rounded-lg border-gray-300 text-gray-900 bg-white"
                   />
                 </div>
-                {activeFilterChips.length > 0 && <FilterChips className="mt-3" chips={activeFilterChips} />}
               </div>
 
               {/* Tickets Table */}

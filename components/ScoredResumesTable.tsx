@@ -1261,7 +1261,7 @@ Best regards`);
     setExpandedGroupKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
+      else return new Set([key]);
       return next;
     });
   };
@@ -3026,12 +3026,12 @@ Best regards`);
                   })
                 }
                 aria-pressed={allOpen}
-                title={allOpen ? 'Collapse all' : 'Expand all'}
+                title={allOpen ? 'Collapse' : 'Expand'}
                 /* Phones (standalone): an icon square beside Sort, like the Job Openings list's Refresh. */
                 className={`${embedded ? '' : 'tf-jobs-refresh '}${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
               >
                 {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse' : 'Expand'}</span>
               </button>
             );
           })()}
@@ -3083,7 +3083,7 @@ Best regards`);
               ) : undefined}
             />
           ) : (
-            <div className="tf-grid-4 p-4">
+            <div className="tf-grid-4 grid-flow-row-dense p-4">
               {gridRows.map(({ resume, groupKey, groupRows }) => {
                 // Grouped cards open in place and tick the whole candidate;
                 // flat cards keep their per-row click / tick.
@@ -3092,11 +3092,12 @@ Best regards`);
                   ? isGroupSelected(groupRows)
                   : selectedResumes.includes(resume.id);
                 return (
+                <Fragment key={groupKey || resume.id}>
                 <div key={groupKey || resume.id} {...clickableProps}
                   onClick={(e) => (groupKey ? toggleGroupExpanded(groupKey) : handleRowClick(resume.id, e))}
                   aria-expanded={groupKey ? cardExpanded : undefined}
                   className={`group relative text-left bg-white rounded-xl border border-gray-200 hover:shadow-md hover:border-[var(--border-dark)] transition-all p-4 flex flex-col gap-3 cursor-pointer ${
-                    cardExpanded ? 'sm:col-span-2 lg:col-span-3 xl:col-span-4 !border-brand-blue/40' : 'hover:-translate-y-0.5'
+                    cardExpanded ? '!border-brand-blue/40' : 'hover:-translate-y-0.5'
                   } ${gridCardSelectedClass(cardSelected)}`}
                 >
                   <GridCardSelect
@@ -3290,13 +3291,17 @@ Best regards`);
                     </DropdownMenu>
                   </div>
 
-                  {/* The candidate's job history, opened in place — the grid
-                      counterpart of the list view's expanded rows. */}
+                </div>
+                  {/* Grid: the candidate's job history as a full-width strip after the
+                      card (the card keeps its size; the grid's dense flow keeps
+                      the rest of that row's cards beside it). */}
                   {cardExpanded && groupRows && (
                     <div
-                      className="tf-grid-3 mt-1 pt-3 border-t border-gray-100 cursor-default"
+                      className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 cursor-default dark:bg-slate-900"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <p className="tf-label mb-3">{resume.candidateName || 'Candidate'} <span className="font-normal text-gray-500">· scored jobs</span></p>
+                      <div className="tf-grid-3">
                       {groupRows.map((row) => (
                         <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
@@ -3359,9 +3364,10 @@ Best regards`);
                           </div>
                         </div>
                       ))}
+                      </div>
                     </div>
                   )}
-                </div>
+                </Fragment>
                 );
               })}
             </div>

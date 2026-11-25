@@ -123,7 +123,7 @@ export default function LegalCompliancePage() {
               <Sparkles className="h-3 w-3 text-brand-orange" />
               Compliance trail
             </div>
-            <h1 className="tf-page-title">Legal & Compliance</h1>
+            <h1 className="tf-page-title !text-white">Legal & Compliance</h1>
             <p className="mt-2 max-w-2xl text-sm text-white/80">Audit trail of all legal document acceptances for your organization.</p>
           </div>
         </div>
