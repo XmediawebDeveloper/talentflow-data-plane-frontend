@@ -415,8 +415,8 @@ const buildFullTimeline = (
  *  first so the latest update is always the bottom line — and the bottom
  *  status line is what `latestTimelineStatus` puts in the Status column.
  *  Older events drop off the cell, not the trail: "View full history" opens
- *  every one of them. */
-const COMPACT_TIMELINE_LIMIT = 4;
+ *  every one of them. Two lines in every table's Timeline. */
+const COMPACT_TIMELINE_LIMIT = 2;
 /* The invite email reads "Invited" here too (it used to be renamed "Email
    Shared"), as the AI Interview timeline and View History say (2026-11-11). */
 export const timelineEvents = (inv: any, limit: number = COMPACT_TIMELINE_LIMIT): TimelineEntry[] =>
@@ -477,9 +477,8 @@ const describeEntry = (entry: TimelineEntry): string | undefined => {
 };
 
 
-/** "View full history" only earns its place once something is actually
- *  hidden by the cap above — at 4 events or fewer the cell already shows
- *  everything, so the link would open a modal identical to what's on screen. */
+/** "View full history" shows only when the trail has more than the two events
+ *  the Timeline cell already shows. */
 export const hasMoreTimelineHistory = (inv: any, limit: number = COMPACT_TIMELINE_LIMIT): boolean =>
   buildFullTimeline(inv, inv.timeline || []).length > limit;
 

@@ -2989,6 +2989,7 @@ export default function AssessmentDetailsView({
                 isInitialLoading={inviteInitialLoading}
                 hasActiveFilters={inviteHasActiveFilters}
                 emptyMessage="No invitations found for this assessment."
+                getAssessmentId={() => assessment.id}
                 techEnabled={!!assessment.technical_enabled}
                 codingEnabled={!!assessment.coding_enabled}
                 selectedIds={inviteSelectedIds}

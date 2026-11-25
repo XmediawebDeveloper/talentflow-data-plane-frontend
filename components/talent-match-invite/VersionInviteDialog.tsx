@@ -225,6 +225,8 @@ export default function VersionInviteDialog({
       };
   if (!inviteAllowed) perms.canInvite = false;
   const label = KIND_LABEL[kind];
+  // In a sentence: "assessment", "AI interview" (not "ai interview").
+  const singularInText = label.singular.toLowerCase().replace(/ai/, 'AI');
   const article = label.singular === 'Assessment' ? 'an assessment' : 'an AI interview';
   const off = disabledReason || null;
   const deniedTitle = !perms.canInvite
@@ -1298,7 +1300,7 @@ export default function VersionInviteDialog({
                 <h2 id="version-invite-title" className="tf-section-title sm:text-lg tracking-tight">
                   Invite to {label.singular}
                 </h2>
-                <p className="tf-meta">Send the {label.singular.toLowerCase()} link to candidates</p>
+                <p className="tf-meta">Send the {singularInText} link to candidates</p>
               </div>
             </div>
             {/* Units belong to choosing and sending; once sent, they are gone from here. */}
@@ -1308,8 +1310,9 @@ export default function VersionInviteDialog({
                 refreshKey={quotaKey}
                 /* Add-ons (more units), always at hand — not only once they run out. */
                 action={canAddUnits ? (
-                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} className="h-6 px-2 gap-1 text-2xs whitespace-nowrap">
-                    Add-ons
+                  /* Phones: icon only (the label stays for screen readers and the tooltip). */
+                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add-ons" title="Add-ons — get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+                    <span className="max-sm:sr-only">Add-ons</span>
                   </Button>
                 ) : undefined}
                 onStats={(s) => {
@@ -1381,7 +1384,7 @@ export default function VersionInviteDialog({
                     {!jdId && (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     )}
                     {current !== 'version' && (
@@ -1462,7 +1465,7 @@ export default function VersionInviteDialog({
                     {!jdId && !selected ? (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     ) : <h4 className="tf-row-title">Select {label.singular.toLowerCase()} version</h4>}
                     {!error && <VersionUsage kind={kind} used={versions.length} />}
@@ -1594,7 +1597,8 @@ export default function VersionInviteDialog({
                   <h3 className={INTRO_H}>Check the message and send</h3>
                   <p className={INTRO_P}>This is the email each candidate receives with their personal link.</p>
                 </div>
-                <dl className="tf-grid-3">
+                {/* Phones: the name on its own row, the two counts side by side under it. */}
+                <dl className="tf-grid-3 max-sm:grid-cols-2 max-sm:gap-2 max-sm:[&>:first-child]:col-span-2">
                   {[
                     { term: label.singular, value: pickedName, bad: false },
                     {
@@ -1610,7 +1614,7 @@ export default function VersionInviteDialog({
                       bad: unitsAfter !== null && unitsAfter < 0,
                     },
                   ].map((d) => (
-                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5">
+                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5 max-sm:py-2">
                       <dt className="tf-meta">{d.term}</dt>
                       <dd className={`mt-0.5 truncate text-[0.9375rem] font-semibold tabular-nums ${d.bad ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`} title={d.value}>{d.value}</dd>
                     </div>

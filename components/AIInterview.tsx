@@ -1,6 +1,6 @@
 'use client';
 
-import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, RefreshCw, Layers, Radar } from 'lucide-react';
+import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, Layers, Radar } from 'lucide-react';
 import { ListBulkActions, useListSortSlot, MasterListLayout } from '@/components/ui/list-toolbar-slot';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listSnapshot';
@@ -87,7 +87,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
-import { UnitsBadge, UnitsNotice, unitState } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState } from '@/components/ui/units';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import AssessmentVersionHistoryPanel, {
   ASSESSMENT_VOCABULARY,
@@ -691,34 +691,11 @@ export default function AIInterview() {
   /* The line under the tab pills: each tab's Actions (N) + Clear portal into
      it while rows are ticked. */
 
-  /* Refresh button in the tab-pills row. Bumped on every click; the three
+  /* Bumped after a change that needs a refetch; the three
      tabs that manage their own data (AllInterviewsTable, AIInterviewCandidateResults,
      AIInterviewAuditTrail) each watch it via their own `refreshSignal` prop,
-     while the tabs this component itself owns are refetched directly below. */
+     while the tabs this component itself owns refetch their own lists. */
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [isRefreshingTab, setIsRefreshingTab] = useState(false);
-  const handleRefreshCurrentTab = async () => {
-    if (isRefreshingTab) return;
-    setIsRefreshingTab(true);
-    try {
-      if (isConfigListTab) {
-        invalidateInviteCounts();
-        await Promise.all([loadData(), loadArchivedConfigs()]);
-      } else if (activeTab === 'processing') {
-        await loadProcessingSessions();
-      } else if (activeTab === 'invitation-status') {
-        await loadAllInviteStatuses();
-      } else if (activeTab === 'settings') {
-        await loadSettings();
-        if (settingsSubTab === 'proctoring') await loadProctoringSettings();
-      }
-      // All Interviews / Candidate Results / Activity Logs own their own
-      // data — this is their cue to refetch.
-      setRefreshSignal((n) => n + 1);
-    } finally {
-      setIsRefreshingTab(false);
-    }
-  };
 
   // Load configs and stats
   /* Every live config, pages of CONFIG_FETCH_PAGE_SIZE. Through the shared
@@ -1367,6 +1344,8 @@ export default function AIInterview() {
 
   useEffect(() => {
     if (activeTab === 'settings') {
+      // loadSettings sets state only after its await.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadSettings();
       if (settingsSubTab === 'proctoring') loadProctoringSettings();
     }
@@ -3280,9 +3259,12 @@ export default function AIInterview() {
                 available={availableUnits}
                 total={totalUnits}
                 unlimited={isUnlimited}
+                className={UNITS_BADGE_AS_BUTTON}
               />
             )}
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => {
                 if (!canAccessHRQuestionBank) return;
                 // Tells the question bank which module to name in its breadcrumb.
@@ -3290,17 +3272,13 @@ export default function AIInterview() {
                 router.push('/recruitment/hr-question-bank');
               }}
               aria-disabled={!canAccessHRQuestionBank}
-              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : ''}
-              className={`inline-flex items-center justify-center gap-1.5 h-10 min-w-0 border px-3 sm:px-4 rounded-lg transition-all duration-200 text-sm font-medium shadow-sm ${
-                canAccessHRQuestionBank
-                  ? 'border-brand-blue/30 bg-white dark:bg-slate-900 text-brand-blue hover:bg-brand-blue/5'
-                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-60'
-              }`}
+              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : undefined}
+              icon={<ClipboardList className="w-4 h-4" />}
+              className={`min-w-0 px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <ClipboardList className="w-3.5 h-3.5 flex-shrink-0" />
               <span className="truncate sm:hidden">Question Bank</span>
               <span className="hidden sm:inline">HR Question Bank</span>
-            </button>
+            </Button>
             <Button
               variant="secondary"
               size="md"
@@ -3309,12 +3287,9 @@ export default function AIInterview() {
                 openInterviewInvite();
               }}
               aria-disabled={!canShareAIInterviews}
-              className={`max-sm:px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-              // Inline so it beats the secondary variant's border-[var(--border)];
-              // matches the HR Question Bank button's border-brand-blue/30.
-              style={{ borderColor: 'color-mix(in srgb, var(--brand-blue) 30%, transparent)' }}
+              className={`px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canShareAIInterviews ? 'You do not have permission to invite candidates' : ''}
-              icon={<Send className="w-3.5 h-3.5" />}
+              icon={<Send className="w-4 h-4" />}
             >
               Send Invite
             </Button>
@@ -3327,9 +3302,9 @@ export default function AIInterview() {
               }}
               aria-disabled={!canCreateAIInterviews}
               /* No quota badge (3 items): Create takes the full second row on phones. */
-              className={`max-lg:hidden max-sm:px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+              className={`max-lg:hidden px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
-              icon={<Plus className="w-3.5 h-3.5" />}
+              icon={<Plus className="w-4 h-4" />}
             >
               <span className="sm:hidden">Create Interview</span>
               <span className="hidden sm:inline">Create AI Interview</span>
@@ -3651,12 +3626,9 @@ export default function AIInterview() {
             // Server counts (/configs/stats, the same shared WHERE the lists
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
-            /* `short`: the label from lg to 2xl — at 1280 (a laptop at 150%
-               display scale) the full labels wrapped the row and left Refresh
-               alone on a second line. */
             return [
-              { key: 'all', label: 'Configured Jobs', short: 'Jobs', count: stats?.total_jobs ?? 0 },
-              { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
+              { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
+              { key: 'all-interviews', label: 'All Interviews', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
               { key: 'archived', label: 'Archived', count: stats?.archived_configs ?? 0 },
@@ -3681,7 +3653,7 @@ export default function AIInterview() {
                     : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                 }`}
               >
-                {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
+                {tab.label}
                 <span className={`ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                   isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
                 }`}>
@@ -3699,7 +3671,7 @@ export default function AIInterview() {
               { key: 'candidate-results', label: 'Results', count: interviewedCount ?? stats?.completed ?? 0 },
               // Every invitation across every interview — the Assessments
               // page's Invitation Status tab, for AI interviews.
-              { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats?.candidates_invited ?? 0 },
+              { key: 'invitation-status', label: 'Invitation Status', count: stats?.candidates_invited ?? 0 },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
@@ -3715,7 +3687,7 @@ export default function AIInterview() {
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
+                  {tab.label}
                   {'count' in tab && (
                     <span className={`ml-1 px-1 py-0.5 rounded text-xs font-semibold tabular-nums ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
@@ -3733,20 +3705,25 @@ export default function AIInterview() {
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
-                <button
+                /* Icon-only, as on Assessments. IconButton (no wrapper element), so on
+                   phones the tab strip's `> div > button` styles still reach it. */
+                <IconButton
+                  bare
                   key={tab.key}
+                  label={tab.label}
+                  tooltipPosition="bottom"
                   onClick={() => openListView(tab.key as TabKey)}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`px-2.5 h-9 inline-flex items-center rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                  className={`w-9 h-9 !px-0 inline-flex items-center justify-center rounded-lg transition-all ${
                     isActive
                       ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
-                </button>
+                  <Settings className="w-4 h-4" aria-hidden />
+                </IconButton>
               );
             })}
           </div>
@@ -3802,26 +3779,6 @@ export default function AIInterview() {
             );
           })()}
 
-          {/* Refresh — right corner of the pill row. Refetches whichever tab
-              is on screen: the config-list/processing/invitation-status/
-              settings tabs this component owns directly, plus a bump of
-              `refreshSignal` for the three that manage their own data.
-              Hidden on Settings — a form, not a list — except on its
-              Activity Logs sub-tab, which is a list. */}
-          {(activeTab !== 'settings' || settingsSubTab === 'activity') && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleRefreshCurrentTab}
-            disabled={isRefreshingTab}
-            title="Refresh"
-            aria-label="Refresh"
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshingTab ? 'animate-spin' : ''}`} />}
-            className="tf-jobs-refresh flex-shrink-0 !h-9 sm:ml-auto"
-          >
-            <span className="hidden max-sm:inline 2xl:inline">{isRefreshingTab ? 'Refreshing...' : 'Refresh'}</span>
-          </Button>
-          )}
           </div>
           </div>
         </div>
@@ -3873,7 +3830,7 @@ export default function AIInterview() {
           {/* Config List (for config-listing tabs) */}
           {isConfigListTab && !showUngroupedList && (
             <div className="p-3 sm:p-6">
-              {isRefreshingTab || (serverTotalJobs && totalJobsWaiting) ? (
+              {serverTotalJobs && totalJobsWaiting ? (
                 <div
                   aria-busy="true"
                   aria-label="Refreshing jobs"
