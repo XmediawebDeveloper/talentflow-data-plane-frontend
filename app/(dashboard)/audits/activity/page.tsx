@@ -46,7 +46,6 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip } from '@/components/ui/tooltip';
 import { EmptyState } from '@/components/ui/empty-state';
 import Pagination from '@/components/Pagination';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 
 // /audits/recent only takes a limit (no offset), so the latest entries are
 // fetched once and paged on the client.
@@ -219,16 +218,6 @@ export default function ActivityLogsPage() {
     setActionFilter('all');
     setPage(1);
   };
-
-  // One removable tag per active filter (search text isn't one — it stays visible in its box).
-  const activeFilterChips: FilterChip[] = [
-    actionFilter !== 'all' && {
-      key: 'action',
-      label: 'Action',
-      value: ACTION_FILTERS.find((a) => a.id === actionFilter)?.label ?? actionFilter,
-      onRemove: () => { setActionFilter('all'); setPage(1); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   // Group logs by date
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
@@ -425,11 +414,6 @@ export default function ActivityLogsPage() {
               )}
             </div>
           </div>
-        )}
-        {/* Active filter tags — the toolbar's mb-5 is pulled back so they sit
-            12px under the filter row, keeping the same gap to the timeline. */}
-        {logs.length > 0 && activeFilterChips.length > 0 && (
-          <FilterChips className="-mt-2 mb-5" chips={activeFilterChips} />
         )}
 
         {loading && logs.length === 0 ? (

@@ -28,7 +28,6 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { NoTeamTicketsState, NoTicketsFoundState } from '@/components/SupportEmptyStates';
 import { IconButton } from '@/components/ui/icon-button';
@@ -422,29 +421,6 @@ export default function InternalTicketAdmin() {
 
   // Search runs on the server now (across every page), so rows show as returned.
   const filteredTickets = tickets;
-  // The overview stat cards can set 'in_progress', so match either separator.
-  const statusFilterLabel = (v: string) =>
-    STATUS_FILTER_OPTIONS.find(o => o.value === v.replace(/_/g, '-'))?.label ?? v;
-  const activeFilterChips: FilterChip[] = [
-    filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: statusFilterLabel(filterStatus),
-      onRemove: () => setFilterStatus('all'),
-    },
-    filterAssignment !== 'all' && {
-      key: 'assignment',
-      label: 'Assignment',
-      value: ASSIGNMENT_FILTER_OPTIONS.find(o => o.value === filterAssignment)?.label ?? filterAssignment,
-      onRemove: () => setFilterAssignment('all'),
-    },
-    filterPriority !== 'all' && {
-      key: 'priority',
-      label: 'Priority',
-      value: PRIORITY_FILTER_OPTIONS.find(o => o.value === filterPriority)?.label ?? filterPriority,
-      onRemove: () => setFilterPriority('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
@@ -758,7 +734,6 @@ export default function InternalTicketAdmin() {
                     className="px-4 sm:px-4 py-3 sm:py-3 rounded-lg sm:rounded-lg border-gray-300 text-gray-900 bg-white"
                   />
                 </div>
-                {activeFilterChips.length > 0 && <FilterChips className="mt-3" chips={activeFilterChips} />}
               </div>
 
               {/* Tickets Table */}

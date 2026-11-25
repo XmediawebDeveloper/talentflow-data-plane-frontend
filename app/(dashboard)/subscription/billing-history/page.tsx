@@ -1,10 +1,11 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Receipt, Download, Search, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, RotateCcw, Package, Sparkles, X, Copy, FileSpreadsheet } from 'lucide-react';
+import { Receipt, Download, Search, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, RotateCcw, Package, Sparkles, X, Copy, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { DateField } from '@/components/ui/date-field';
-import { exportRowsToCSV } from '@/lib/utils/exportUtils';
+import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import ExportFormatModal from '@/components/ExportFormatModal';
 import api from '@/lib/services/api';
 import { billToFromAuth, generateBillingInvoicePDF } from '@/lib/utils/pdfInvoice';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -17,21 +18,53 @@ import BillingReports from '@/components/subscription/BillingReports';
 import { useRouter } from 'next/navigation';
 import {
   normalizeBillingInvoice, invoicePageUrl, type BillingInvoice,
+  formatInvoiceAmount as formatAmount, getInvoiceStatusVariant as getStatusVariant,
+  getInvoicePaymentLabel as getPaymentLabel,
 } from '@/lib/utils/billingInvoices';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { IconButton } from '@/components/ui/icon-button';
 
 interface BillingStats {
   total_invoices: number;
-  total_amount: number;
+  /** PAID invoices only — failed, refunded and open ones are not money received. */
+  paid_amount: number;
+  /** OPEN / PENDING invoices — still to be paid. */
+  open_amount: number;
   paid_count: number;
   open_count: number;
 }
+
+// Statuses that mean the money was received (some payments come back as SUCCESS).
+const PAID_STATUSES = ['PAID', 'SUCCESS'];
+
+// Add-on amounts in the transaction's own currency (₹ when it isn't a valid code).
+const formatMoney = (amount: number, currency?: string) => {
+  try {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currency || 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(amount));
+  } catch {
+    return formatAmount(amount);
+  }
+};
+
+// Export columns (headers) for the two lists.
+const INVOICE_EXPORT_HEADERS = ['Invoice', 'Date', 'Description', 'Plan', 'Payment Method', 'Payment Reference', 'Amount (INR)', 'Tax (INR)', 'Status'];
+const ADDON_EXPORT_HEADERS = ['Invoice', 'Date', 'Add-on', 'Amount', 'Currency', 'Payment Status', 'Activation'];
+
+// Purchase History activation filter.
+const ACTIVATION_FILTERS = [
+  { value: 'all', label: 'All Activation' },
+  { value: 'activated', label: 'Activated' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'processing', label: 'Processing' },
+] as const;
+type ActivationFilter = (typeof ACTIVATION_FILTERS)[number]['value'];
+
+// Below lg the lists drop their card frame: the record cards sit straight on the page.
+const NO_FRAME_BELOW_LG = 'max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0';
 
 interface AddonTransaction {
   id: string;
@@ -51,7 +84,7 @@ interface AddonTransaction {
 // Invoice list status filter. 'open' covers both OPEN and PENDING, as on the stat card.
 const STATUS_FILTERS = [
   { value: 'all', label: 'All Status', statuses: [] },
-  { value: 'paid', label: 'Paid', statuses: ['PAID'] },
+  { value: 'paid', label: 'Paid', statuses: ['PAID', 'SUCCESS'] },
   { value: 'open', label: 'Open / Pending', statuses: ['OPEN', 'PENDING'] },
   { value: 'failed', label: 'Failed', statuses: ['FAILED'] },
   { value: 'refunded', label: 'Refunded', statuses: ['REFUNDED'] },
@@ -81,6 +114,13 @@ export default function BillingHistoryPage() {
   const [addonTransactions, setAddonTransactions] = useState<AddonTransaction[]>([]);
   // Purchases tab shows a skeleton until its first request settles, not "No Add-on Purchases".
   const [addonsLoaded, setAddonsLoaded] = useState(false);
+  // Shown in the Purchase History tab (not only as a toast) when the list can't load.
+  const [addonsError, setAddonsError] = useState<string | null>(null);
+  const [addonActivation, setAddonActivation] = useState<ActivationFilter>('all');
+  const [addonDateFrom, setAddonDateFrom] = useState('');
+  const [addonDateTo, setAddonDateTo] = useState('');
+  // Which list the Export popup writes.
+  const [exportTarget, setExportTarget] = useState<'invoices' | 'purchases' | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
   // Pagination state
@@ -122,6 +162,12 @@ export default function BillingHistoryPage() {
   const changeDateFrom = (value: string) => { setDateFrom(value); setInvoicePage(1); };
   const changeDateTo = (value: string) => { setDateTo(value); setInvoicePage(1); };
   const changeAddonSearch = (value: string) => { setAddonSearch(value); setAddonPage(1); };
+  const changeAddonActivation = (value: ActivationFilter) => { setAddonActivation(value); setAddonPage(1); };
+  const changeAddonDateFrom = (value: string) => { setAddonDateFrom(value); setAddonPage(1); };
+  const changeAddonDateTo = (value: string) => { setAddonDateTo(value); setAddonPage(1); };
+  const clearAddonFilters = () => {
+    setAddonSearch(''); setAddonActivation('all'); setAddonDateFrom(''); setAddonDateTo(''); setAddonPage(1);
+  };
   const clearInvoiceFilters = () => {
     setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo(''); setInvoicePage(1);
   };
@@ -173,13 +219,14 @@ export default function BillingHistoryPage() {
       const invoiceData: BillingInvoice[] = ((result.data?.invoices || []) as BillingInvoice[]).map(normalizeBillingInvoice);
       setInvoices(invoiceData);
 
-      const paid = invoiceData.filter(inv => inv.status.toUpperCase() === 'PAID');
-      const open = invoiceData.filter(inv => ['OPEN', 'PENDING'].includes(inv.status.toUpperCase()));
-      const totalAmount = invoiceData.reduce((sum, inv) => sum + (inv.total_amount_inr || 0), 0);
+      const paid = invoiceData.filter(inv => PAID_STATUSES.includes((inv.status || '').toUpperCase()));
+      const open = invoiceData.filter(inv => ['OPEN', 'PENDING'].includes((inv.status || '').toUpperCase()));
+      const sum = (list: BillingInvoice[]) => list.reduce((total, inv) => total + Math.abs(inv.total_amount_inr || 0), 0);
 
       setStats({
         total_invoices: invoiceData.length,
-        total_amount: totalAmount,
+        paid_amount: sum(paid),
+        open_amount: sum(open),
         paid_count: paid.length,
         open_count: open.length,
       });
@@ -192,11 +239,13 @@ export default function BillingHistoryPage() {
   };
 
   const fetchAddonTransactions = async () => {
+    setAddonsError(null);
     try {
       const res = await api.get('/addons/transactions');
       setAddonTransactions(res.data?.data || []);
     } catch (err) {
       console.error('[BillingHistory] Addon transactions fetch error:', err);
+      setAddonsError("Couldn't load your add-on purchases. Please try again.");
       showErrorToast(err, "Couldn't load add-on transactions", { id: 'billing-addon-transactions', retry: fetchAddonTransactions });
     } finally {
       setAddonsLoaded(true);
@@ -211,6 +260,9 @@ export default function BillingHistoryPage() {
       setAddonTransactions(prev =>
         prev.map(t => t.id === txnId ? { ...t, status: 'paid', activation_status: 'activated' } : t)
       );
+      // The activation can add an invoice and change the totals: reload both lists.
+      fetchBillingData();
+      fetchAddonTransactions();
     } catch (err: any) {
       showErrorToast(err, "Couldn't activate the add-on");
     } finally {
@@ -224,25 +276,6 @@ export default function BillingHistoryPage() {
 
   const activeStatusFilter = STATUS_FILTERS.find(f => f.value === statusFilter) ?? STATUS_FILTERS[0];
   const hasInvoiceFilters = searchQuery.trim() !== '' || statusFilter !== 'all' || dateFrom !== '' || dateTo !== '';
-  // Active filter tags: Status and the date range as one tag (the search shows
-  // in its own box). Each removes just its own filter via the toolbar's setters.
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime())
-      ? v
-      : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const invoiceFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && { key: 'status', label: 'Status', value: activeStatusFilter.label, onRemove: () => changeStatus('all') },
-    (dateFrom !== '' || dateTo !== '') && {
-      key: 'date',
-      label: 'Date',
-      value: dateFrom && dateTo
-        ? `${formatChipDate(dateFrom)} – ${formatChipDate(dateTo)}`
-        : dateFrom ? `From ${formatChipDate(dateFrom)}` : `Until ${formatChipDate(dateTo)}`,
-      onRemove: () => { changeDateFrom(''); changeDateTo(''); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   const filteredInvoices = invoices.filter(inv => {
     const q = searchQuery.trim().toLowerCase();
@@ -270,9 +303,14 @@ export default function BillingHistoryPage() {
     );
   }
 
-  const handleExportInvoices = () => {
-    exportRowsToCSV(
-      ['Invoice', 'Date', 'Description', 'Plan', 'Payment Method', 'Payment Reference', 'Amount (INR)', 'Tax (INR)', 'Status'],
+  // Only the columns ticked in the export popup, in their usual order.
+  const pickColumns = (headers: string[], rows: unknown[][], picked?: string[]) => {
+    const keep = headers.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter(i => i >= 0);
+    return { headers: keep.map(i => headers[i]), rows: rows.map(r => keep.map(i => r[i])) };
+  };
+  const handleExportInvoices = async (format: ExportFileFormat, picked?: string[]) => {
+    const { headers, rows } = pickColumns(
+      INVOICE_EXPORT_HEADERS,
       filteredInvoices.map(inv => [
         inv.invoice_number,
         formatIST(inv.issue_date),
@@ -284,8 +322,9 @@ export default function BillingHistoryPage() {
         (inv.tax_amount_inr || 0).toFixed(2),
         inv.status,
       ]),
-      `invoices-${new Date().toISOString().slice(0, 10)}`,
+      picked,
     );
+    await exportRows(format, headers, rows, `invoices-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Invoices' });
   };
 
   const copyInvoiceNumber = async (invoiceNumber: string) => {
@@ -302,22 +341,40 @@ export default function BillingHistoryPage() {
     invoicePage * invoicePageSize
   );
 
+  const hasAddonFilters = addonSearch.trim() !== '' || addonActivation !== 'all' || addonDateFrom !== '' || addonDateTo !== '';
   const filteredAddonTransactions = addonTransactions.filter(txn => {
     const q = addonSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
+    const matchesSearch = !q ||
       (txn.invoice_number?.toLowerCase().includes(q) ?? false) ||
-      (txn.addon_name?.toLowerCase().includes(q) ?? false)
-    );
+      (txn.addon_name?.toLowerCase().includes(q) ?? false);
+    const matchesActivation = addonActivation === 'all' || txn.activation_status === addonActivation;
+    const when = txn.transaction_date || txn.created_at;
+    const day = when ? toISTDateKey(when) : '';
+    const matchesDate = (!addonDateFrom || (day !== '' && day >= addonDateFrom)) && (!addonDateTo || (day !== '' && day <= addonDateTo));
+    return matchesSearch && matchesActivation && matchesDate;
   });
+
+  const handleExportAddons = async (format: ExportFileFormat, picked?: string[]) => {
+    const { headers, rows } = pickColumns(
+      ADDON_EXPORT_HEADERS,
+      filteredAddonTransactions.map(txn => [
+        txn.invoice_number,
+        txn.transaction_date ? formatISTDate(txn.transaction_date) : '',
+        txn.addon_name,
+        Math.abs(txn.amount || 0).toFixed(2),
+        txn.currency || 'INR',
+        txn.status,
+        txn.activation_status,
+      ]),
+      picked,
+    );
+    await exportRows(format, headers, rows, `addon-purchases-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Add-on Purchases' });
+  };
 
   const paginatedAddonTransactions = filteredAddonTransactions.slice(
     (addonPage - 1) * addonPageSize,
     addonPage * addonPageSize
   );
-
-  const formatAmount = (amount: number) =>
-    `₹${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const getStatusIcon = (status: string) => {
     switch (status.toLowerCase()) {
@@ -326,25 +383,6 @@ export default function BillingHistoryPage() {
       case 'failed': case 'refunded': return <XCircle className="h-3.5 w-3.5" />;
       default: return <CheckCircle2 className="h-3.5 w-3.5" />;
     }
-  };
-
-  // Canonical status → shared Badge variant (same status looks the same everywhere).
-  const getStatusVariant = (status: string): 'success' | 'warning' | 'destructive' | 'info' | 'muted' => {
-    switch (status.toLowerCase()) {
-      case 'paid': case 'success': return 'success';
-      case 'pending': return 'warning';
-      case 'failed': case 'refunded': return 'destructive';
-      case 'open': return 'info';
-      default: return 'muted';
-    }
-  };
-
-  const getPaymentLabel = (inv: BillingInvoice) => {
-    const method = inv.payment_method || inv.metadata?.payment_method;
-    const ref = inv.razorpay_payment_id || inv.metadata?.payment_reference;
-    if (!method && !ref) return '-';
-    if (method && ref) return `${method.charAt(0).toUpperCase() + method.slice(1)} • ${ref.slice(-8)}`;
-    return method ? method.charAt(0).toUpperCase() + method.slice(1) : (ref ? `••${ref.slice(-8)}` : '-');
   };
 
   // Hover text for the payment cell — the full reference the label truncates.
@@ -422,9 +460,9 @@ export default function BillingHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Total Amount</p>
-                  <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-gray-900 dark:text-slate-50">{formatAmount(stats.total_amount)}</p>
-                  <p className="mt-1 tf-meta">{stats.total_invoices} invoices</p>
+                  <p className="tf-eyebrow tracking-wider">Total Paid</p>
+                  <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-gray-900 dark:text-slate-50">{formatAmount(stats.paid_amount)}</p>
+                  <p className="mt-1 tf-meta">{stats.paid_count} paid of {stats.total_invoices} invoices</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
                   <Receipt className="h-5 w-5 text-brand-blue" />
@@ -456,7 +494,7 @@ export default function BillingHistoryPage() {
                 <div className="min-w-0">
                   <p className="tf-eyebrow tracking-wider">Open / Pending</p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-orange-deep">{stats.open_count}</p>
-                  <p className="mt-1 tf-meta">Awaiting payment</p>
+                  <p className="mt-1 tf-meta">{stats.open_amount > 0 ? `${formatAmount(stats.open_amount)} awaiting payment` : 'Awaiting payment'}</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-orange/10 ring-1 ring-brand-orange/15 shadow-sm shadow-brand-orange/10">
                   <Clock className="h-5 w-5 text-brand-orange-deep" />
@@ -471,9 +509,9 @@ export default function BillingHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Total Invoices</p>
+                  <p className="tf-eyebrow tracking-wider">Invoice Reports</p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-blue">{stats.total_invoices}</p>
-                  <p className="mt-1 tf-meta">All time · View reports</p>
+                  <p className="mt-1 tf-meta">Invoices all time · Open reports</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15 shadow-sm shadow-brand-cyan/10">
                   <FileText className="h-5 w-5 text-brand-cyan" />
@@ -555,20 +593,15 @@ export default function BillingHistoryPage() {
                 )}
                 <button
                   type="button"
-                  onClick={handleExportInvoices}
+                  onClick={() => setExportTarget('invoices')}
                   disabled={filteredInvoices.length === 0 || !canExportBilling}
-                  title={canExportBilling ? 'Download the filtered invoices as CSV' : "Your role can't export billing records"}
+                  title={canExportBilling ? 'Download the filtered invoices (Excel or CSV)' : "Your role can't export billing records"}
                   className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:border-brand-blue/30 hover:bg-brand-blue/5 hover:text-brand-blue whitespace-normal justify-start"
                 >
                   <FileSpreadsheet className="h-4 w-4" />
-                  Export CSV
+                  Export
                 </button>
               </div>
-              {/* Active filter tags — the card's last line (so a status picked from a stat
-                  card is never hidden); the card's gap-3 spaces them from the row. */}
-              {invoiceFilterChips.length > 0 && (
-                <FilterChips className="w-full xl:basis-full" chips={invoiceFilterChips} />
-              )}
             </div>
 
         {/* Error State */}
@@ -577,7 +610,10 @@ export default function BillingHistoryPage() {
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
               <AlertCircle className="h-5 w-5" />
             </span>
-            <p className="text-sm font-medium text-destructive">{error}</p>
+            <p className="text-sm font-medium text-destructive">
+              {error}
+              {invoices.length > 0 && ' Showing the last loaded invoices.'}
+            </p>
           </div>
         )}
 
@@ -630,7 +666,7 @@ export default function BillingHistoryPage() {
         )}
 
         {/* Empty State */}
-        {(!loading || invoices.length > 0) && !error && filteredInvoices.length === 0 && (
+        {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length === 0 && (
           <div className="tf-card-soft p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
               <Receipt className="h-7 w-7 text-brand-blue" />
@@ -652,10 +688,10 @@ export default function BillingHistoryPage() {
         )}
 
         {/* Invoices Table */}
-        {(!loading || invoices.length > 0) && !error && filteredInvoices.length > 0 && (
-          <div className="overflow-hidden tf-card-soft">
+        {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
+          <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
             {/* Phone: one card per invoice instead of a sideways-scrolling table */}
-            <MobileRecordList className="p-3">
+            <MobileRecordList className="p-3 max-lg:p-0">
               {paginatedInvoices.map((inv) => (
                 <MobileRecordCard
                   key={inv.id}
@@ -707,6 +743,7 @@ export default function BillingHistoryPage() {
                     <th className="tf-th-cell tf-th w-[160px]" aria-sort={invoiceSort?.key === 'date' ? (invoiceSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                       <button type="button" onClick={() => toggleSort('date')} className="inline-flex items-center gap-1 hover:text-brand-blue">
                         Date
+                        <SortArrow active={invoiceSort?.key === 'date'} dir={invoiceSort?.dir} />
                       </button>
                     </th>
                     <th className="tf-th-cell tf-th">Description</th>
@@ -714,6 +751,7 @@ export default function BillingHistoryPage() {
                     <th className="tf-th-cell text-right tf-th w-[130px]" aria-sort={invoiceSort?.key === 'amount' ? (invoiceSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                       <button type="button" onClick={() => toggleSort('amount')} className="inline-flex items-center gap-1 hover:text-brand-blue">
                         Amount
+                        <SortArrow active={invoiceSort?.key === 'amount'} dir={invoiceSort?.dir} />
                       </button>
                     </th>
                     <th className="tf-th-cell text-center tf-th w-[100px]">Status</th>
@@ -797,7 +835,7 @@ export default function BillingHistoryPage() {
         )}
 
         {/* Invoices Pagination */}
-        {(!loading || invoices.length > 0) && !error && filteredInvoices.length > 0 && (
+        {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
           <ListPagination
             currentPage={invoicePage}
             itemsPerPage={invoicePageSize}
@@ -825,11 +863,27 @@ export default function BillingHistoryPage() {
                     </div>
                   ))}
                 </div>
+              ) : addonsError && addonTransactions.length === 0 ? (
+                <div className="tf-card-soft p-10 text-center" role="alert">
+                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-destructive-subtle ring-1 ring-destructive-line">
+                    <AlertCircle className="h-6 w-6 text-destructive" />
+                  </div>
+                  <h3 className="tf-section-title sm:text-lg">Couldn&apos;t load purchases</h3>
+                  <p className="mx-auto mt-1 max-w-md tf-body-muted">{addonsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => { setAddonsLoaded(false); fetchAddonTransactions(); }}
+                    className="tf-btn tf-btn-secondary mt-4 inline-flex border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 hover:border-brand-blue/30 hover:bg-brand-blue/5 hover:text-brand-blue dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Try again
+                  </button>
+                </div>
               ) : addonTransactions.length > 0 ? (
               <>
-            {/* Search */}
-            <div className="mb-5 tf-card-soft p-4 sm:p-5">
-              <div className="relative">
+            {/* Search + filters */}
+            <div className="mb-5 flex flex-col gap-3 tf-card-soft p-4 sm:p-5 xl:flex-row xl:flex-wrap xl:items-center">
+              <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
                 <input
                   type="text"
@@ -839,10 +893,37 @@ export default function BillingHistoryPage() {
                   className="tf-input pl-10 pr-4"
                 />
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <FilterSelect
+                  ariaLabel="Filter by activation"
+                  value={addonActivation}
+                  onChange={(v) => changeAddonActivation(v as ActivationFilter)}
+                  options={ACTIVATION_FILTERS.map(f => ({ value: f.value, label: f.label }))}
+                  className="w-auto sm:w-auto py-2.5 sm:py-2.5 pl-3 sm:pl-3 rounded-lg sm:rounded-lg text-gray-800 dark:text-slate-100"
+                />
+                <DateField aria-label="Purchases from date" placeholder="From" value={addonDateFrom} onChange={changeAddonDateFrom} max={addonDateTo || undefined} className="w-[140px]" />
+                <span className="tf-hint">to</span>
+                <DateField aria-label="Purchases to date" placeholder="To" value={addonDateTo} onChange={changeAddonDateTo} min={addonDateFrom || undefined} className="w-[140px]" />
+                {hasAddonFilters && (
+                  <button type="button" onClick={clearAddonFilters} className="px-1 text-sm font-medium text-brand-blue hover:underline">
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setExportTarget('purchases')}
+                  disabled={filteredAddonTransactions.length === 0 || !canExportBilling}
+                  title={canExportBilling ? 'Download the filtered purchases (Excel or CSV)' : "Your role can't export billing records"}
+                  className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:border-brand-blue/30 hover:bg-brand-blue/5 hover:text-brand-blue whitespace-normal justify-start"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Export
+                </button>
+              </div>
             </div>
 
             {filteredAddonTransactions.length > 0 ? (
-          <div className="overflow-hidden tf-card-soft">
+          <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
             <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
               <table className="w-full min-w-[750px] tf-premium-table">
                 <thead className="bg-white dark:bg-slate-900">
@@ -878,7 +959,7 @@ export default function BillingHistoryPage() {
                       </td>
                       <td className="tf-td text-right">
                         <span className="tf-row-title">
-                          ₹{Math.abs(txn.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formatMoney(txn.amount, txn.currency)}
                         </span>
                       </td>
                       <td className="tf-td text-center">
@@ -925,7 +1006,7 @@ export default function BillingHistoryPage() {
                 </tbody>
               </table>
             </div>
-            <MobileRecordList className="p-3">
+            <MobileRecordList className="p-3 max-lg:p-0">
               {paginatedAddonTransactions.map((txn) => (
                 <MobileRecordCard
                   key={txn.id}
@@ -964,7 +1045,7 @@ export default function BillingHistoryPage() {
                   }
                   meta={[{ icon: <Calendar className="h-3.5 w-3.5" />, label: txn.transaction_date ? formatISTDate(txn.transaction_date) : '-' }]}
                   footer={
-                    <MobileStatChip tone="info">{`₹${Math.abs(txn.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</MobileStatChip>
+                    <MobileStatChip tone="info">{formatMoney(txn.amount, txn.currency)}</MobileStatChip>
                   }
                   actions={
                     txn.activation_status === 'failed' ? (
@@ -999,8 +1080,11 @@ export default function BillingHistoryPage() {
                 </div>
                 <h3 className="tf-section-title sm:text-lg">No matching purchases</h3>
                 <p className="mx-auto mt-1 max-w-md tf-body-muted">
-                  No add-on purchases match your search. Try a different invoice number or add-on name.
+                  No add-on purchases match the current search, activation or date filters.
                 </p>
+                <button type="button" onClick={clearAddonFilters} className="mt-4 text-sm font-medium text-brand-blue hover:underline">
+                  Clear filters
+                </button>
               </div>
             )}
               </>
@@ -1018,7 +1102,7 @@ export default function BillingHistoryPage() {
             )}
 
             {billingTab === 'reports' && (
-              error ? (
+              error && invoices.length === 0 ? (
                 <div className="flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
                   <AlertCircle className="h-5 w-5 text-destructive" />
                   <p className="text-sm font-medium text-destructive">{error}</p>
@@ -1045,6 +1129,25 @@ export default function BillingHistoryPage() {
 
       </div>
       </div>
+
+      {/* Excel / CSV with a column picker (remembered per list), as on the other exports. */}
+      <ExportFormatModal
+        open={exportTarget !== null}
+        onClose={() => setExportTarget(null)}
+        title={exportTarget === 'purchases' ? 'Export Add-on Purchases' : 'Export Invoices'}
+        recordCount={exportTarget === 'purchases' ? filteredAddonTransactions.length : filteredInvoices.length}
+        columns={exportTarget === 'purchases' ? ADDON_EXPORT_HEADERS : INVOICE_EXPORT_HEADERS}
+        columnPrefsKey={exportTarget === 'purchases' ? 'billingAddonExportColumns' : 'billingInvoiceExportColumns'}
+        onExport={exportTarget === 'purchases' ? handleExportAddons : handleExportInvoices}
+      />
     </main>
   );
+}
+
+/** ↑ / ↓ on the sorted column, a faint ↕ on the others. */
+function SortArrow({ active, dir }: { active: boolean; dir?: 'asc' | 'desc' }) {
+  if (!active) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40" aria-hidden="true" />;
+  return dir === 'asc'
+    ? <ArrowUp className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />
+    : <ArrowDown className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />;
 }

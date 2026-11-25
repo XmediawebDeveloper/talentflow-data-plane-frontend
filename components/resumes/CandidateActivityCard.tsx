@@ -153,6 +153,12 @@ const verdictColour = (matchStatus: string) => {
 /* AI Talent Match shows its 0-100 score as a 0-10 rating everywhere — the
    same rounding as AITalentMatchPage's toMatchRating. */
 const toMatchRating = (score: number) => Math.max(0, Math.min(10, Math.round(score / 10)));
+/* The AI Talent Match page's rating badge (candidateScoreBadgeClass): green for 10 (exact),
+   orange for 7–9 (partial), red below 7. */
+const matchRatingBadgeClass = (rating: number) =>
+  rating >= 10 ? 'bg-success-subtle text-success border-success-line'
+    : rating >= 7 ? 'bg-brand-orange/10 text-brand-orange-deep border-brand-orange/20'
+    : 'bg-destructive-subtle text-destructive border-destructive-line';
 
 /* An assessment section score cell (Tech % / Coding %); undefined → dash. */
 const sectionPct = (v: number | null | undefined, colour: string) =>
@@ -345,7 +351,7 @@ export default function CandidateActivityCard({
             </>}
             cells={[
               m.final_score != null ? (
-                <span key="rating" className={`${SCORE_TEXT} text-gray-900`} title="AI Talent Match rating out of 10">{toMatchRating(m.final_score)}</span>
+                <span key="rating" className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${matchRatingBadgeClass(toMatchRating(m.final_score))}`} title="AI Talent Match rating out of 10">{toMatchRating(m.final_score)}</span>
               ) : undefined,
               // "Scored Status" as AI Talent Match shows it: scored against this job in Resume Scoring.
               m.scored ? (

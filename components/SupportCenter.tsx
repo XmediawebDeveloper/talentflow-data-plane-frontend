@@ -40,7 +40,6 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
@@ -2328,17 +2327,17 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     />
                   </div>
 
-                  {/* Active filters — shared FilterChips, each removable, plus clear all
-                      (kept: this card's only reset). */}
-                  <FilterChips
-                    chips={[
-                      searchQuery && { key: 'search', label: 'Search', value: searchQuery, onRemove: () => setSearchQuery('') },
-                      filterStatus !== 'all' && { key: 'status', label: 'Status', value: filterStatus.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), onRemove: () => setFilterStatus('all') },
-                      filterPriority !== 'all' && { key: 'priority', label: 'Priority', value: filterPriority.charAt(0).toUpperCase() + filterPriority.slice(1), onRemove: () => setFilterPriority('all') },
-                      myCategoryFilter !== 'all' && { key: 'category', label: 'Category', value: getCategoryLabel(myCategoryFilter), onRemove: () => setMyCategoryFilter('all') },
-                    ].filter(Boolean) as FilterChip[]}
-                    onClearAll={() => { setSearchQuery(''); setFilterStatus('all'); setFilterPriority('all'); setMyCategoryFilter('all'); }}
-                  />
+                  {/* The dropdowns above show every filter, so no filter tags — just
+                      this card's reset. */}
+                  {(searchQuery || filterStatus !== 'all' || filterPriority !== 'all' || myCategoryFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => { setSearchQuery(''); setFilterStatus('all'); setFilterPriority('all'); setMyCategoryFilter('all'); }}
+                      className="self-start text-sm font-medium text-brand-blue hover:underline"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3516,18 +3515,17 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     />
                   </div>
 
-                  {/* Active filters — shared FilterChips, each removable, plus clear all
-                      (kept: this card's only reset). */}
-                  <FilterChips
-                    chips={[
-                      teamSearchQuery && { key: 'search', label: 'Search', value: teamSearchQuery, onRemove: () => setTeamSearchQuery('') },
-                      teamFilterStatus !== 'all' && { key: 'status', label: 'Status', value: teamFilterStatus.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), onRemove: () => setTeamFilterStatus('all') },
-                      internalFilterAssignment !== 'all' && { key: 'assignment', label: 'Assignment', value: internalFilterAssignment === 'mine' ? 'Assigned to me' : 'Unassigned', onRemove: () => setInternalFilterAssignment('all') },
-                      teamFilterPriority !== 'all' && { key: 'priority', label: 'Priority', value: teamFilterPriority.charAt(0).toUpperCase() + teamFilterPriority.slice(1), onRemove: () => setTeamFilterPriority('all') },
-                      teamCategoryFilter !== 'all' && { key: 'category', label: 'Category', value: getInternalCategoryLabel(teamCategoryFilter), onRemove: () => setTeamCategoryFilter('all') },
-                    ].filter(Boolean) as FilterChip[]}
-                    onClearAll={() => { setTeamSearchQuery(''); setTeamFilterStatus('all'); setTeamFilterPriority('all'); setInternalFilterAssignment('all'); setTeamCategoryFilter('all'); }}
-                  />
+                  {/* The dropdowns above show every filter, so no filter tags — just
+                      this card's reset. */}
+                  {(teamSearchQuery || teamFilterStatus !== 'all' || internalFilterAssignment !== 'all' || teamFilterPriority !== 'all' || teamCategoryFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => { setTeamSearchQuery(''); setTeamFilterStatus('all'); setTeamFilterPriority('all'); setInternalFilterAssignment('all'); setTeamCategoryFilter('all'); }}
+                      className="self-start text-sm font-medium text-brand-blue hover:underline"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -1084,12 +1084,12 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       <div className="tf-page-sheet">
       {withHeader(
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-sm:justify-center max-sm:text-center">
           <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:bg-brand-blue/20 dark:ring-brand-blue/30 items-center justify-center shrink-0">
             <Search className="w-4 h-4 text-brand-blue" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1 max-sm:justify-center">
               <h1 className="tf-page-title">Shared Resume Database</h1>
               <span className="tf-badge bg-brand-blue/10 dark:bg-brand-blue/20 text-brand-blue ring-1 ring-brand-blue/20 dark:ring-brand-blue/30">
                 {/* The same rows the table lists (search applied). The
@@ -1130,7 +1130,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             overflow-hidden, which would clip the open filter panel. Offset by
             --crumb-h (set by the page) so it pins just below the sticky
             breadcrumb instead of under it. */}
-        <div className="sticky top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
+        <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
           <SearchFilterBarCompact
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
