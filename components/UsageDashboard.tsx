@@ -1,7 +1,7 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Send, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, type LucideIcon } from 'lucide-react';
+import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Send, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, XCircle, type LucideIcon } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useModalA11y } from '@/components/ui/modal-a11y';
 // QuotaDisplay was an earlier inline widget that has since been folded into the
@@ -27,6 +27,7 @@ import { inviteUnitsReturnUrl, useInviteUnitsHandoff } from '@/lib/utils/inviteU
 import { getAccessToken } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { unitState, type UnitState } from '@/components/ui/units';
 
 // Addon interface
 interface Addon {
@@ -230,6 +231,20 @@ function addonThemeKey(name: string): string {
   if (n.includes('seat') || n.includes('user')) return 'max_seats';
   return 'default';
 }
+
+// A quota's units state — the shared rule (Running low at 90% used, No units
+// left at 0 left or over the limit), see components/ui/units.tsx.
+function quotaUnitState(q: QuotaInfo): UnitState {
+  return unitState(q.remaining, q.limit, q.limit === -1 || q.remaining === -1);
+}
+
+// Look per state, matching the shared units badges / bars.
+const QUOTA_STATE_LOOK: Record<UnitState, { pill: string; bar: string; text: string; card: string }> = {
+  ok: { pill: 'bg-brand-blue/5 text-brand-blue ring-brand-blue/20', bar: 'bg-brand-blue', text: 'text-gray-600 dark:text-slate-400', card: 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900' },
+  low: { pill: 'bg-amber-50 text-amber-800 ring-amber-200', bar: 'bg-amber-500', text: 'text-amber-800', card: 'border-amber-200 bg-amber-50/50' },
+  out: { pill: 'bg-red-50 text-red-700 ring-red-200', bar: 'bg-red-500', text: 'text-red-700', card: 'border-red-200 bg-red-50/40' },
+  unlimited: { pill: 'bg-green-50 text-green-700 ring-green-200', bar: 'bg-green-500', text: 'text-gray-600 dark:text-slate-400', card: 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900' },
+};
 
 export default function UsageDashboard({ onBack, hideSubscriptionSummary = false }: UsageDashboardProps) {
   // Use shared QuotaContext instead of making duplicate API calls
@@ -867,6 +882,20 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     };
   })();
 
+  // Quotas Running low or with No units left (shared unitState rule). Skips
+  // quotas with no allowance (limit 0, not over) and features not in the plan
+  // (the quota card already says so). Uses isNotInPlan, not hasPlanFeature —
+  // the latter is false for EXCEEDED quotas, which this banner must list.
+  const unitAlertQuotas = (quotaSummary?.quotas ?? []).filter((q: QuotaInfo) => {
+    const st = quotaUnitState(q);
+    if (st !== 'low' && st !== 'out') return false;
+    if (q.limit <= 0 && !q.is_exceeded) return false;
+    const featureKey = quotaFeatureMap[q.quota_type];
+    if (featureKey && isNotInPlan(featureKey)) return false;
+    return true;
+  });
+  const unitAlertOut = unitAlertQuotas.some((q: QuotaInfo) => quotaUnitState(q) === 'out');
+
   // Handle addon buy click
   const handleBuyAddon = (addon: Addon) => {
     setSelectedAddon(addon);
@@ -1222,32 +1251,23 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
           </div>
           {/* Low Quota Warning — hide for expired/inactive plans */}
-          {quotaSummary?.has_low_quotas && !['expired', 'inactive', 'suspended'].includes(subscriptionSummary?.status?.toLowerCase() || '') && (
-            <div className="rounded-xl bg-brand-orange/[0.08] p-3 dark:bg-brand-orange/10">
+          {unitAlertQuotas.length > 0 && !['expired', 'inactive', 'suspended'].includes(subscriptionSummary?.status?.toLowerCase() || '') && (
+            <div className={`rounded-xl border p-3 ${unitAlertOut ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-orange/20 text-brand-orange-deep">
-                    <AlertTriangle className="h-[18px] w-[18px]" />
+                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/70 dark:bg-slate-900/40 ${unitAlertOut ? 'text-red-600' : 'text-amber-600'}`}>
+                    <AlertTriangle className="h-[18px] w-[18px]" aria-hidden />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="tf-row-title">Quota Running Low</h3>
-                    <p className="mt-0.5 tf-meta sm:text-sm">Some quotas are below 20%. Purchase add-on units to continue without interruption.</p>
+                    <h3 className="tf-row-title">Some units are running low or used up</h3>
+                    <p className="mt-0.5 text-sm text-gray-700 dark:text-slate-300">Add units to continue without interruption.</p>
                   </div>
                 </div>
-                  {/* Show each low quota with its own Add Credits button */}
+                  {/* Show each low / used-up quota with its own Add button */}
                   <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-                    {quotaSummary.quotas
-                      ?.filter((q: QuotaInfo) => {
-                        if (!(q.is_low || q.is_exhausted || q.is_exceeded)) return false;
-                        // No low-quota warning for features not in the plan (the
-                        // quota card already says so). Uses isNotInPlan, not
-                        // hasPlanFeature — the latter is false for EXCEEDED quotas,
-                        // which are exactly the ones this banner must list.
-                        const featureKey = quotaFeatureMap[q.quota_type];
-                        if (featureKey && isNotInPlan(featureKey)) return false;
-                        return true;
-                      })
+                    {unitAlertQuotas
                       .map((quota: QuotaInfo) => {
+                        const quotaOut = quotaUnitState(quota) === 'out';
                         // Map quota_type to addon name pattern for matching
                         const quotaToAddonMap: Record<string, string> = {
                           'RU': 'resume upload',
@@ -1292,22 +1312,20 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                                 ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
                                 : isAddonPurchaseBlocked
                                 ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
-                                : quota.is_exceeded_critical
-                                  ? 'bg-destructive text-white ring-destructive-line hover:bg-destructive'
-                                  : quota.is_exceeded
-                                    ? 'bg-brand-orange text-white ring-brand-orange-deep hover:bg-brand-orange-deep'
-                                    : quota.is_exhausted
-                                    ? 'bg-brand-blue text-white ring-white/10 shadow-sm shadow-brand-blue/25'
-                                    : 'bg-white text-gray-800 ring-gray-200 shadow-sm hover:bg-brand-blue/5 hover:text-brand-blue hover:ring-brand-blue/30'
+                                : quotaOut
+                                  ? 'bg-brand-blue text-white ring-white/10 shadow-sm shadow-brand-blue/25 hover:bg-brand-blue-2'
+                                  : 'bg-white text-gray-800 ring-gray-200 shadow-sm hover:bg-brand-blue/5 hover:text-brand-blue hover:ring-brand-blue/30'
                             }`}
                           >
                             <Plus className="w-3 h-3" />
                             {canPurchaseAddons ? `Add ${quota.name}` : `${quota.name} Read Only`}
-                            {quota.is_exceeded && canPurchaseAddons && !isAddonPurchaseBlocked && (
-                              <span className="tf-badge text-2xs bg-white/20">+{formatNum(quota.exceeded_by)} over</span>
+                            {quotaOut && canPurchaseAddons && !isAddonPurchaseBlocked && (
+                              <span className="tf-badge text-2xs bg-white/20">
+                                {quota.is_exceeded && quota.exceeded_by > 0 ? `No units left · ${formatNum(quota.exceeded_by)} over` : 'No units left'}
+                              </span>
                             )}
-                            {quota.is_exhausted && canPurchaseAddons && !isAddonPurchaseBlocked && (
-                              <span className="tf-badge text-2xs bg-white/20">Exhausted</span>
+                            {!quotaOut && canPurchaseAddons && !isAddonPurchaseBlocked && (
+                              <span className="tf-badge text-2xs bg-amber-50 text-amber-800">Running low</span>
                             )}
                           </button>
                         );
@@ -1359,18 +1377,18 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 const notInPlan = !isExpiredOrInactive && !!quotaFeatureKey && isNotInPlan(quotaFeatureKey);
                 const theme = QUOTA_THEME[quota.quota_type] || QUOTA_THEME.default;
 
-                // Status chip — exactly one wins per card
-                const statusPill = isUnlimited
-                  ? { label: '∞ Unlimited', cls: 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400' }
-                  : quota.is_exceeded_critical
-                  ? { label: 'Exceeded', cls: 'bg-destructive-subtle text-destructive' }
-                  : quota.is_exceeded
-                  ? { label: 'Exceeded', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' }
-                  : quota.is_exhausted
-                  ? { label: 'Exhausted', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' }
-                  : quota.is_low
-                  ? { label: 'Low', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' }
-                  : null;
+                // Units state (shared rule) — drives the chip, bar and footer.
+                const unitSt = quotaUnitState(quota);
+                const look = QUOTA_STATE_LOOK[unitSt];
+                const overBy = quota.is_exceeded ? quota.exceeded_by : 0;
+                const pctLeft = quota.limit > 0 ? Math.max(0, Math.round((quota.remaining / quota.limit) * 100)) : 0;
+                const statusLabel = unitSt === 'unlimited'
+                  ? 'Unlimited'
+                  : unitSt === 'out'
+                  ? (overBy > 0 ? `No units left · ${formatNum(overBy)} over` : 'No units left')
+                  : unitSt === 'low'
+                  ? 'Running low'
+                  : `${pctLeft}% left`;
 
                 if (notInPlan) {
                   return (
@@ -1391,35 +1409,25 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   );
                 }
 
-                const warn = !isUnlimited && (quota.is_low || quota.is_exhausted || quota.is_exceeded) && !quota.is_exceeded_critical;
-                const accentText = quota.is_exceeded_critical ? 'text-destructive' : warn ? 'text-orange-600 dark:text-orange-400' : theme.text;
-                const accentBar = isUnlimited ? 'bg-brand-cyan' : quota.is_exceeded_critical ? 'bg-destructive' : warn ? 'bg-orange-500' : theme.bar;
+                const accentText = unitSt === 'ok' ? theme.text : look.text;
 
                 return (
                   <div
                     key={quota.quota_type}
-                    className={`flex flex-col rounded-xl border p-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${
-                      quota.is_exceeded_critical
-                        ? 'border-destructive-line bg-destructive-subtle/40'
-                        : warn
-                          ? 'border-orange-200 bg-orange-50/60 dark:border-orange-500/30 dark:bg-orange-500/[0.06]'
-                          : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900'
-                    }`}
+                    className={`flex flex-col rounded-xl border p-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${look.card}`}
                   >
                     {/* Header: name + status chip */}
                     <div className="flex min-h-[22px] items-center gap-2.5">
                       <span className="min-w-0 flex-1 truncate tf-row-title" title={quota.name}>{quota.name}</span>
-                      {statusPill && (
-                        <span className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs font-semibold ${statusPill.cls}`}>
-                          {statusPill.label}
-                        </span>
-                      )}
+                      <span className={`tf-badge shrink-0 whitespace-nowrap tabular-nums ring-1 ${look.pill}`}>
+                        {statusLabel}
+                      </span>
                     </div>
 
                     {/* Used / total + % used */}
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="flex min-w-0 items-baseline gap-1">
-                        <span className={`text-xl font-bold tabular-nums tracking-tight ${quota.is_exceeded_critical ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`}>
+                        <span className={`text-xl font-bold tabular-nums tracking-tight ${unitSt === 'out' ? 'text-red-700' : 'text-gray-900 dark:text-slate-50'}`}>
                           {isUnlimited ? '∞' : formatNum(quota.used)}
                         </span>
                         <span className="tf-label tabular-nums">
@@ -1428,7 +1436,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </div>
                       {!isUnlimited && (
                         <span className={`whitespace-nowrap text-xs font-semibold tabular-nums ${accentText}`}>
-                          {quota.limit <= 0 ? '0' : quota.percentage_used.toFixed(2).replace(/\.?0+$/, '')}% used
+                          {/* Floor (not round) while units are left, so it never reads 100% used */}
+                          {quota.limit <= 0 ? '0' : (quota.remaining > 0 ? Math.floor(quota.percentage_used * 100) / 100 : quota.percentage_used).toFixed(2).replace(/\.?0+$/, '')}% used
                         </span>
                       )}
                     </div>
@@ -1436,7 +1445,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     {/* Progress bar */}
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${accentBar}`}
+                        className={`h-full rounded-full transition-all duration-500 ${look.bar}`}
                         style={{ width: isUnlimited ? '100%' : `${Math.max(Math.min(quota.percentage_used, 100), quota.used > 0 ? 2 : 0)}%` }}
                       />
                     </div>
@@ -1460,8 +1469,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     )}
 
                     {/* Remaining footer */}
-                    <p className={`mt-2.5 text-xs font-medium ${quota.is_exceeded_critical ? 'text-destructive' : warn ? 'text-orange-600 dark:text-orange-400' : 'text-gray-600 dark:text-slate-400'}`}>
-                      {isUnlimited ? 'Unlimited usage' : `${formatNum(quota.remaining)} remaining`}
+                    <p className={`mt-2.5 text-xs font-medium ${look.text}`}>
+                      {isUnlimited ? 'Unlimited usage' : `${formatNum(Math.max(quota.remaining, 0))} left`}
                     </p>
                   </div>
                 );
@@ -1971,14 +1980,16 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
                 {/* Over-quota notice: new units cover the existing overage first */}
                 {selectedAddonOverage && (
-                  <div role="alert" className="flex items-start gap-3 rounded-xl border border-warning-line bg-warning-subtle p-3">
-                    <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-warning" />
+                  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/70 dark:bg-slate-900/40">
+                      <XCircle className="h-4 w-4 text-red-600" aria-hidden />
+                    </span>
                     <div className="min-w-0 text-sm">
-                      <p className="font-semibold text-warning-strong">
-                        You are {selectedAddonOverage.overBy.toLocaleString()} {selectedAddonOverage.name} units over your limit
+                      <p className="font-semibold text-gray-900 dark:text-slate-50">
+                        {selectedAddonOverage.overBy.toLocaleString()} {selectedAddonOverage.name} units over your limit
                       </p>
-                      <p className="mt-1 text-warning-strong/80">
-                        New units first cover the units already used over your limit.{' '}
+                      <p className="mt-0.5 text-gray-700 dark:text-slate-300">
+                        New units cover the overage first, then become available.{' '}
                         {selectedAddonOverage.usableAfter > 0
                           ? `After this purchase you will have ${selectedAddonOverage.usableAfter.toLocaleString()} of the ${selectedAddonOverage.newUnits.toLocaleString()} units available.`
                           : `This purchase of ${selectedAddonOverage.newUnits.toLocaleString()} units will leave you with 0 units available. You need more than ${selectedAddonOverage.overBy.toLocaleString()} units to get any usable balance.`}

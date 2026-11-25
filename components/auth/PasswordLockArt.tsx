@@ -10,7 +10,7 @@
  */
 export default function PasswordLockArt() {
   return (
-    <div className="tf-pw-art" aria-hidden="true">
+    <div className="tf-pw-art max-auth-560:![width:108px] max-auth-560:![opacity:0.7]" aria-hidden="true">
       <svg viewBox="0 0 150 130" role="presentation" focusable="false">
         {/* Soft cloud behind the lock */}
         <circle className="pw-cloud" cx="74" cy="74" r="46" />

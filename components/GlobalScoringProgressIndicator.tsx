@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useScoringProgress, ScoringJob, toMatchResult } from '@/contexts/ScoringProgressContext';
+import { useScoringProgress, ScoringJob } from '@/contexts/ScoringProgressContext';
+import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { Check, CheckCircle2, Loader2, Layers, ChevronDown, ChevronRight, Maximize2, Search, Trash2, Sparkles, Play, FileText, ClipboardList, Video, Upload, X } from 'lucide-react';
 import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
 import type { ActivityItemLine } from '@/components/activities/ActivityHistoryList';
@@ -221,24 +222,9 @@ export default function GlobalScoringProgressIndicator() {
   const [scoringBusy, setScoringBusy] = useState(false);
 
   /* A batch status from the server → this run's rows (only rows that changed). */
-  const applyBatchStatus = (job: ScoringJob, status: BatchScoringStatus) => {
-    const STATUS: Record<string, ScoringProgressItem['status']> = {
-      queued: 'Queued', pending: 'Queued', processing: 'Scoring in progress',
-      completed: 'Scored successfully', failed: 'Failed', cancelled: 'Cancelled',
-    };
-    const byResume = new Map(job.items.map(i => [i.resumeId, i]));
-    for (const b of status.items || []) {
-      const row = byResume.get(b.resume_id);
-      const next = STATUS[(b.status || '').toLowerCase()];
-      /* A row already Scored but missing its verdict (older runs) still takes
-         it, so Exact Match counts are right. */
-      const needsVerdict = next === 'Scored successfully' && !row?.matchResult && !!b.match_status;
-      if (!row || !next || (row.status === next && !needsVerdict)) continue;
-      updateItemStatus(job.jobId, row.id, next as typeof row.status, next === 'Scored successfully'
-        ? { score: b.overall_score, overallRating10: b.overall_rating_10, matchResult: toMatchResult(b.match_status), scoredDateTime: new Date().toISOString() }
-        : next === 'Failed' || next === 'Cancelled' ? { errorReason: b.error_message } : {});
-    }
-  };
+  // Shared with the in-page scoring popups (lib/utils/trackScoringBatch).
+  const applyBatchStatus = (job: ScoringJob, status: BatchScoringStatus) =>
+    applyBatchStatusToRun({ updateItemStatus }, job, status);
 
   /* Runs re-scored / cancelled from the overview: their page's poller may be
      gone, so follow them here until nothing is waiting. */

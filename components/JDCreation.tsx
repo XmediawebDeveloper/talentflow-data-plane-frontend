@@ -4572,11 +4572,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // and No is disabled; with both From and To the recruiter picks. The backend
   // stores and scores the same way (app/utils/overqualified.py), so a row saved
   // before this rule is scored as Yes too.
-  const experienceHasCeiling = (() => {
-    const { to } = parseExperienceYearsString(extractedData.experience);
+  // Factored out so a fresh extraction can compute this against the YEARS STRING IT
+  // JUST DERIVED, before that value is committed to extractedData - see the two
+  // extraction-apply call sites that set allowOverqualified.
+  const hasExperienceCeiling = (expStr?: string | null): boolean => {
+    const { to } = parseExperienceYearsString(expStr || '');
     const ceiling = Number((to ?? '').replace(/[^0-9.]/g, ''));
     return to !== '' && Number.isFinite(ceiling) && ceiling > 0;
-  })();
+  };
+  const experienceHasCeiling = hasExperienceCeiling(extractedData.experience);
 
   useEffect(() => {
     if (experienceHasCeiling) return;
@@ -5560,7 +5564,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           city: loc.state ? `${loc.city}, ${loc.state}` : (loc.city || ''),
           radius: loc.radius_km != null ? String(loc.radius_km) : '50'
         })) : (isEditMode ? prev.locations : []),
-        allowOverqualified: isEditMode ? prev.allowOverqualified : null,
+        // A fresh (non-edit) extraction used to always reset this to null, relying on
+        // the experienceHasCeiling effect to force it back to true for a no-ceiling
+        // JD - but that effect only reruns when experienceHasCeiling itself changes,
+        // so it never fired when a JD with no ceiling (e.g. a fresher role) was
+        // re-extracted while already having no ceiling, leaving the field stuck at
+        // null: Review showed "No" (via the old `!!value` coercion) while View JD,
+        // reading the backend's unset-means-True default, showed "Yes". Deciding the
+        // default HERE, from the years this very extraction just derived, means it is
+        // never left unset in the first place.
+        allowOverqualified: isEditMode
+          ? prev.allowOverqualified
+          : (hasExperienceCeiling(expValue || prev.experience) ? null : true),
         // Forced OFF: the 'Requires a hands-on coding assessment' control was removed
         // from JD creation, so nothing can clear a wrongly-extracted true. Leaving it
         // set would let jd_analyzer.validate_for_assessment() block assessment creation
@@ -6386,7 +6401,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // and every extracted JD saved with department = null. Same edit-mode fallback
         // as the fields around it, so a recruiter's own value is never overwritten.
         department: params.department || (isEditMode ? extractedData.department : ''),
-        allowOverqualified: isEditMode ? extractedData.allowOverqualified : null,
+        // See the AI-generation call site's comment above for why the default is
+        // decided here instead of left to the experienceHasCeiling effect.
+        allowOverqualified: isEditMode
+          ? extractedData.allowOverqualified
+          : (hasExperienceCeiling(experienceValue) ? null : true),
         employmentType: normalizeExtractedEmploymentType(params.job_type) || (isEditMode ? extractedData.employmentType : 'full_time'),
         workModel: (params.work_mode as 'onsite' | 'remote' | 'hybrid' | 'field_based') || (isEditMode ? extractedData.workModel : 'onsite'),
         // Pre-fill salary from AI extraction
@@ -11983,9 +12002,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </div>
                   <div className={tile}>
                     <h4 className={fieldLabel}>Allow Overqualified Candidates</h4>
-                    <SummaryYesNo value={!!extractedData.allowOverqualified} />
+                    {/* Unset (null/undefined) must read as Yes here, matching the backend's
+                        convention everywhere else (DB default, JDResponse, effective_allow_
+                        overqualified()) - only an explicit false is "No". The old `!!value`
+                        coercion showed "No" for an unset value while View JD, reading the
+                        same unset value through the backend, showed "Yes". */}
+                    <SummaryYesNo value={extractedData.allowOverqualified !== false} />
                     <p className="tf-meta mt-1">
-                      {extractedData.allowOverqualified
+                      {extractedData.allowOverqualified !== false
                         ? 'Accepting candidates who exceed requirements'
                         : 'Only accepting candidates within requirements'}
                     </p>

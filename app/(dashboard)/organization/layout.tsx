@@ -62,8 +62,9 @@ export default function OrganizationLayout({ children }: { children: React.React
           <OrganizationTabs group={group} stickyTop={crumbHeight} />
 
           {/* The active tab's panel — joins the tab bar's baseline on desktop
-              (-mt-5 cancels the tab bar's mb-5). */}
-          <div className="rounded-xl border border-gray-200 bg-slate-100 p-4 sm:p-5 lg:-mt-5 lg:rounded-t-none lg:border-t-0 dark:border-slate-700 dark:bg-slate-800/50">
+              (-mt-5 cancels the tab bar's mb-5). Phones: no panel frame, so the
+              tab's cards run the full width. */}
+          <div className="rounded-xl border border-gray-200 bg-slate-100 p-4 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:dark:bg-transparent max-sm:p-0 max-sm:pt-1 sm:p-5 lg:-mt-5 lg:rounded-t-none lg:border-t-0 dark:border-slate-700 dark:bg-slate-800/50">
             {/* Keyed by route so the fade replays on every tab switch. Opacity
                 only — a transform here would re-anchor the pages' fixed-position
                 popups to this box while it animates. */}

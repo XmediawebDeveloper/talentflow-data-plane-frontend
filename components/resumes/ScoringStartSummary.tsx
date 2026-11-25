@@ -11,6 +11,7 @@ import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { FROM_RESUME_DATABASE } from '@/lib/utils/resumeActivityTrail';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 export interface ScoringStartRequest {
   job: { id: string; title: string; jobCode?: string; version?: number };
@@ -180,14 +181,17 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
               )}
 
               {/* Units: what this takes, against what is left. */}
-              <div className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm ${notEnoughUnits ? 'bg-red-50 text-red-800 ring-1 ring-red-200' : 'bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 ring-1 ring-gray-200 dark:ring-slate-700'}`}>
-                <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  Uses <b className="font-semibold">{plural(check.toScore.length, 'Resume Scoring unit')}</b>
-                  {check.unitsLeft !== null && <> · {check.unitsLeft.toLocaleString()} left</>}
-                  {notEnoughUnits && <span className="block mt-0.5">Not enough units. Select fewer resumes, or add units.</span>}
-                </span>
-              </div>
+              {check.unitsLeft !== null ? (
+                <UnitsCost module="Resume Scoring" uses={check.toScore.length} available={check.unitsLeft} />
+              ) : (
+                <p className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 ring-1 ring-gray-200 dark:ring-slate-700">
+                  <Info className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden />
+                  <span>Uses <b className="font-semibold">{plural(check.toScore.length, 'Resume Scoring unit')}</b></span>
+                </p>
+              )}
+              {notEnoughUnits && check.unitsLeft !== null && (
+                <UnitsNotice kind="short" module="Resume Scoring" available={check.unitsLeft} need={check.toScore.length} />
+              )}
 
               {check.toScore.length === 0 && (
                 <p className="tf-body-muted">

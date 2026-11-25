@@ -1,6 +1,6 @@
 'use client';
 
-import { X, Upload, File, Trash2, FolderPlus, FolderOpen, FolderInput, FolderRoot, Archive, ChevronRight, ChevronDown, AlertCircle, CheckCircle, XCircle, Shield, HardDrive, FileText, FileUser, Files, Database, Info, Lightbulb } from 'lucide-react';
+import { X, Upload, File, Trash2, FolderPlus, FolderOpen, FolderInput, FolderRoot, Archive, ChevronRight, ChevronDown, AlertCircle, CheckCircle, XCircle, Shield, HardDrive, FileText, FileUser, Files, Info, Lightbulb } from 'lucide-react';
 import FileFormatIcon from '@/components/ui/file-format-icon';
 import { createPortal } from 'react-dom';
 import ViewResumeButton from '@/components/ui/view-resume-button';
@@ -18,6 +18,7 @@ import ErrorModal from './ErrorModal';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsMeter } from '@/components/ui/units';
 
 // Default constants for fallback
 const DEFAULT_MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB
@@ -670,7 +671,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     if (!quotaCheck.hasQuota) {
       errors.push({
         fileName: '',
-        error: quotaCheck.error || `Insufficient Resume Storage (RU) units. You need ${selectedFiles.length} units but only have ${quotaCheck.remaining} remaining. Please upgrade your plan or purchase additional units.`,
+        error: quotaCheck.error || `Not enough Resume Storage units — needs ${selectedFiles.length} · ${quotaCheck.remaining} available. Select fewer files, or add units.`,
         type: 'limit'
       });
     }
@@ -775,29 +776,18 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     }
   };
 
-  /* Quota figures, normalised once.
-     `percentage` is a field of the quota object itself — the RU card had been
-     reading `subscription.percentage`, which does not exist. That returned
-     undefined, so every threshold test was false and the bar rendered
-     `width: NaN%` (i.e. empty) without anyone noticing, until formatting it
-     turned the same bug into a crash.
-     `limit` can arrive as a string, hence Number(); and the percentage is
-     recomputed from used/limit whenever the API omits it. */
+  /* Quota figures, normalised once. `limit` and `total_remaining` can arrive
+     as strings, hence Number(); `total_remaining` is the source of truth. */
   const toFiniteNumber = (value: unknown, fallback = 0) => {
     const numericValue = Number(value);
     return Number.isFinite(numericValue) ? numericValue : fallback;
   };
   // Plan limit + add-on units, so units added by an admin raise the total.
   const quotaLimit = getQuotaTotalLimit(quotaInfo) ?? 0;
-  const quotaUsed = toFiniteNumber(quotaInfo?.subscription?.used);
   const quotaRemaining = toFiniteNumber(quotaInfo?.total_remaining);
-  const quotaPercentageFromApi = Number(quotaInfo?.percentage);
-  const quotaPercent = Math.min(100, Math.max(0,
-    Number.isFinite(quotaPercentageFromApi)
-      ? quotaPercentageFromApi
-      : quotaLimit > 0 ? (quotaUsed / quotaLimit) * 100 : 0
-  ));
-  const quotaFreePercent = Math.max(0, 100 - quotaPercent);
+  const quotaAddOn = toFiniteNumber(quotaInfo?.addon?.total_purchased);
+  const rawQuotaLimit = quotaInfo?.subscription?.limit;
+  const quotaUnlimited = rawQuotaLimit === -1 || String(rawQuotaLimit).toLowerCase() === 'unlimited';
 
   return (
     <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
@@ -819,68 +809,32 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
-          {/* RU quota. Brand-tinted panel rather than raw blue-50/blue-200 so
-              it sits in the same palette as the rest of the app. */}
-          <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-brand-blue/[0.07] via-brand-cyan/[0.05] to-white dark:from-brand-blue/10 dark:via-brand-cyan/5 dark:to-slate-900 border border-brand-blue/15 ring-1 ring-black/[0.02]">
-            <div className="flex items-start gap-3">
-              <div className="flex-shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
-                <Database className="w-4 h-4 sm:w-5 sm:h-5 text-brand-blue" />
+          {/* RU quota — the shared units meter (state from unitState: running
+              low at 90% used, none left at 0). Loading / error keep their text. */}
+          <div className="mb-4 sm:mb-6">
+            {!quotaInfo ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3">
+                <span
+                  className="inline-flex items-center gap-1.5 tf-row-name"
+                  title="Each resume you store consumes one Resume Storage Unit from your plan."
+                >
+                  Resume Storage units (RU)
+                  <Info className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" aria-hidden />
+                </span>
+                <span className="tf-body-muted">{isCheckingQuota ? 'Checking...' : 'Unable to check quota'}</span>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 tf-row-name"
-                    title="Each resume you store consumes one Resume Storage Unit from your plan."
-                  >
-                    Resume Storage Units (RU)
-                    <Info className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" />
-                  </span>
-                  {isCheckingQuota ? (
-                    <span className="tf-body-muted">Checking...</span>
-                  ) : quotaInfo ? (
-                    <span className="tf-label tabular-nums">
-                      {quotaRemaining.toLocaleString()} / {quotaLimit.toLocaleString()} available
-                    </span>
-                  ) : (
-                    <span className="tf-body-muted">Unable to check quota</span>
-                  )}
-                </div>
-                {quotaInfo && (
-                  <>
-                    {/* Track in the brand's own tint; the fill only leaves brand
-                        blue when the quota is genuinely worth worrying about. */}
-                    <div className="w-full bg-brand-blue/15 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          quotaPercent >= 90 ? 'bg-red-600' :
-                          quotaPercent >= 70 ? 'bg-brand-orange' :
-                          'bg-brand-blue'
-                        }`}
-                        style={{ width: `${quotaPercent}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-1.5">
-                      <span className="tf-meta tabular-nums">
-                        {quotaUsed.toLocaleString()} used ({quotaPercent.toFixed(1)}%)
-                      </span>
-                      {quotaInfo.status === 'EXCEEDED' ? (
-                        <span className="tf-badge text-red-700 bg-red-50 ring-1 ring-red-200">
-                          Quota exhausted
-                        </span>
-                      ) : (quotaInfo.status === 'APPROACHING' || quotaInfo.status === 'WARNING' || quotaInfo.status === 'CRITICAL') ? (
-                        <span className="tf-badge text-brand-orange-deep bg-brand-orange/10 ring-1 ring-brand-orange/20">
-                          Low quota
-                        </span>
-                      ) : (
-                        <span className="tf-badge text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200 tabular-nums">
-                          {quotaFreePercent.toFixed(0)}% free
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
+            ) : (
+              <div title="Each resume you store consumes one Resume Storage Unit from your plan.">
+                <UnitsMeter
+                  module="Resume Storage"
+                  code="RU"
+                  available={quotaRemaining}
+                  total={quotaLimit}
+                  addOn={quotaAddOn}
+                  unlimited={quotaUnlimited}
+                />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Mode switch. The selected side is filled with the brand tint and
@@ -1058,19 +1012,21 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   </IconButton>
                 </div>
               ))}
-              {/* Bulk: add more by click or by dropping onto this panel. */}
-              {activeTab === 'bulk' && (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-1.5 p-2 sm:p-2.5 rounded-lg border border-dashed border-brand-blue/30 text-sm text-brand-blue hover:bg-brand-blue/[0.04] hover:border-brand-cyan/50 transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Add more files
-                  <span className="hidden sm:inline tf-meta">or drop them here</span>
-                </button>
-              )}
             </div>
+            {/* Bulk: add more by click or by dropping onto this panel. Outside
+                the scrolling list, so it stays fixed at the panel's foot however
+                many files are picked. */}
+            {activeTab === 'bulk' && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-shrink-0 mt-2 w-full flex items-center justify-center gap-1.5 p-2 sm:p-2.5 rounded-lg border border-dashed border-brand-blue/30 text-sm text-brand-blue hover:bg-brand-blue/[0.04] hover:border-brand-cyan/50 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Add more files
+                <span className="hidden sm:inline tf-meta">or drop them here</span>
+              </button>
+            )}
           </div>
           </div>
 
@@ -1406,7 +1362,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                 Uploading...
               </>
             ) : quotaInfo?.status === 'EXCEEDED' ? (
-              'Quota Exhausted - Upgrade Plan'
+              'No Resume Storage units left'
             ) : selectedFiles.length === 0
               ? 'Select Files to Upload'
               : validationErrors.length > 0

@@ -1602,8 +1602,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
           </div>
         )}
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center lg:ml-auto">
-          {/* Phones: From – to – To on one row. */}
-          <div className="flex flex-col gap-2 min-w-0 lg:flex-row lg:items-center max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-sm:items-center">
+          {/* Phones / tablets: From – to – To on one row (tablets: beside Export). */}
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex-1 lg:flex lg:flex-none lg:flex-row">
             <DateField
               aria-label="From date"
               value={fromDate}
@@ -1611,7 +1611,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
               onChange={setFromDate}
               className="w-full lg:w-[150px] max-sm:px-2 max-sm:!text-xs"
             />
-            <span className="shrink-0 tf-caption self-start lg:self-auto max-sm:self-center">to</span>
+            <span className="shrink-0 tf-caption self-center">to</span>
             <DateField
               aria-label="To date"
               value={toDate}
@@ -1693,7 +1693,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
       {/* One row: "How units are counted" on the left; sort (Teams view) and the Teams / Members toggle at the end. */}
       <div className="mb-3 sm:mb-4 flex flex-wrap items-start gap-2">
         <UnitRulesHelp className="min-w-0 flex-1 basis-full sm:basis-0" />
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           {showMembers && (
             <>
               {isMobile && (

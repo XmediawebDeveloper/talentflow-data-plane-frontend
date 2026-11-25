@@ -70,6 +70,7 @@ import ResendLinkModal from '@/components/recruitment/ResendLinkModal';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
@@ -852,6 +853,12 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   // Shared with Download PDFs, so both cover exactly the same candidates.
   const collectExportRows = async (): Promise<AIInterviewResponse[]> => {
     if (selected.size > 0) return Array.from(selected.values());
+    return fetchAllMatchingRows();
+  };
+
+  /* Every row matching the current search / filters, across pages — Export's
+     "nothing ticked" set and Select all's. */
+  const fetchAllMatchingRows = async (): Promise<AIInterviewResponse[]> => {
     if (!versionMatches) return [];
     if (scopeTargets) {
       const res = await fetchInvitations({ ...requestParams, page: 1, page_size: SOURCE_FETCH_LIMIT });
@@ -977,21 +984,33 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      Resumes / Assessments Results reference pattern. Same zip logic and
      toast wording `DownloadPdfsButton` uses. */
   const [downloadingPdfs, setDownloadingPdfs] = useState<{ done: number; total: number } | null>(null);
+  /* Asked first (the Resume Database ZIP's confirm); Continue closes it and
+     the progress runs in a toast, not in the Actions button. */
+  const [confirmPdfsOpen, setConfirmPdfsOpen] = useState(false);
   const handleDownloadSelectedPdfs = async () => {
-    if (!canDownloadReports) return;
+    setConfirmPdfsOpen(false);
+    if (!canDownloadReports || downloadingPdfs) return;
     setDownloadingPdfs({ done: 0, total: 0 });
+    const TOAST = { id: 'ai-results-pdfs' } as const;
+    const KEEP = 'You can keep working — the download starts when ready.';
+    toast.loading('Preparing PDF reports…', { ...TOAST, description: KEEP });
     try {
       const rows = Array.from(selected.values());
       const zipName = `${(configTitle || jdTitle || 'AI_Interview').replace(/\s+/g, '_')}_Reports_${new Date().toISOString().slice(0, 10)}.zip`;
       const { downloaded, skipped, failed } = await downloadSessionReports(
-        rows, zipName, (done, total) => setDownloadingPdfs({ done, total }),
+        rows, zipName, (done, total) => {
+          setDownloadingPdfs({ done, total });
+          if (total > 1) toast.loading(`Preparing PDF reports… ${done}/${total}`, { ...TOAST, description: KEEP });
+        },
       );
       if (downloaded === 0 && failed === 0) {
-        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.');
+        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.', { ...TOAST, description: undefined });
       } else if (failed > 0) {
-        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`);
+        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`, { ...TOAST, description: undefined });
       } else if (skipped > 0) {
-        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`);
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`, { ...TOAST, description: undefined });
+      } else {
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}`, { ...TOAST, description: undefined });
       }
       // Download went through — clear the ticks (hides the bulk bar). Kept
       // when nothing downloaded or some reports failed, so the user can retry.
@@ -999,14 +1018,29 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     } catch (err) {
       console.error('[AIInterviewResults] Bulk PDF download failed:', err);
       showErrorToast(err, "Couldn't download the reports", isForbiddenError(err)
-        ? { description: AI_REPORT_DOWNLOAD_DENIED }
-        : { retry: () => { void handleDownloadSelectedPdfs(); } });
+        ? { id: 'ai-results-pdfs', description: AI_REPORT_DOWNLOAD_DENIED }
+        : { id: 'ai-results-pdfs', retry: () => { void handleDownloadSelectedPdfs(); } });
     } finally {
       setDownloadingPdfs(null);
     }
   };
 
   const allOnPageSelected = paginatedSessions.length > 0 && paginatedSessions.every((s) => selected.has(s.id));
+  /* Select all — every candidate matching the search / filters, across pages. */
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAllMatching = async () => {
+    if (selectingAll) return;
+    setSelectingAll(true);
+    try {
+      const rows = await fetchAllMatchingRows();
+      setSelected(new Map(rows.map((s) => [s.id, s])));
+    } catch (err) {
+      showErrorToast(err, "Couldn't select every candidate");
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+  const allMatchingSelected = totalSessions > 0 && selected.size >= totalSessions;
   const toggleAllOnPage = () =>
     setSelected((prev) => {
       const next = new Map(prev);
@@ -1252,14 +1286,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           searchPlaceholder="Search by name, email, or CID..."
           /* Embedded in Job Details: the AI Talent Match reference's Select All
              pill + dropdown at the head of the row (the standalone page keeps its
-             table-header checkbox and shows nothing here). The list is
-             server-paginated, so the dropdown offers this page + clear only — no
-             cross-page "select all", which it can't fulfil. */
+             table-header checkbox and shows nothing here). Its "select all"
+             reads every matching row across pages (fetchAllMatchingRows, as
+             Export does). */
           beforeSearch={portaled ? (
             <>
               <ToolbarSelectAll
                 selectedCount={selected.size}
-                allSelected={allOnPageSelected}
+                allSelected={allMatchingSelected}
                 pageCount={paginatedSessions.length}
                 pageSelected={allOnPageSelected}
                 onSelectPage={() =>
@@ -1276,6 +1310,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     return next;
                   })
                 }
+                totalCount={totalSessions}
+                onSelectAll={() => { void selectAllMatching(); }}
                 onClear={() => setSelected(new Map())}
               />
             </>
@@ -1332,6 +1368,19 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   searchPlaceholder="Search result..."
                   ariaLabel="Filter by result"
                 />
+                {/* Details page's Results tab, below lg: the status pills give way to this. */}
+                {embedded && (
+                  <SearchableSelect
+                    className="w-full sm:w-44 lg:hidden"
+                    value={statusFilter === 'all' ? '' : statusFilter}
+                    onChange={(v) => search.setFilter('status', v || 'all')}
+                    options={RESULT_STATUS_OPTIONS.filter((opt) => opt.value !== 'all').map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                    allLabel="All Statuses"
+                    placeholder="All Statuses"
+                    searchPlaceholder="Search status..."
+                    ariaLabel="Filter by status"
+                  />
+                )}
                 </div>
               )}
               {portaled && sortControl}
@@ -1392,7 +1441,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                     <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                   </span>
-                  {isBulkWorking || downloadingPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Actions ({selected.size})
                   <ChevronDown className="w-4 h-4" />
                 </button>
@@ -1438,14 +1487,10 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   disabled={!!downloadingPdfs}
                   aria-disabled={!canDownloadReports || undefined}
                   title={canDownloadReports ? undefined : AI_REPORT_DOWNLOAD_DENIED}
-                  onSelect={(e) => { if (!canDownloadReports) { e.preventDefault(); return; } handleDownloadSelectedPdfs(); }}
+                  onSelect={(e) => { if (!canDownloadReports) { e.preventDefault(); return; } setConfirmPdfsOpen(true); }}
                 >
                   <Download className={`w-4 h-4 ${canDownloadReports ? 'text-menu-icon-download' : 'text-gray-300'}`} />
-                  <span>
-                    {downloadingPdfs
-                      ? (downloadingPdfs.total > 1 ? `Preparing ${downloadingPdfs.done}/${downloadingPdfs.total}…` : 'Preparing…')
-                      : 'Download PDF Reports'}
-                  </span>
+                  <span>Download PDF Reports</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1 bg-gray-100" />
                 <RowInviteItems onInvite={inviteSelected} />
@@ -1697,7 +1742,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             <div className="tf-jobs-select">
             <ToolbarSelectAll
               selectedCount={selected.size}
-              allSelected={allOnPageSelected}
+              allSelected={allMatchingSelected}
               pageCount={paginatedSessions.length}
               pageSelected={allOnPageSelected}
               onSelectPage={() =>
@@ -1714,6 +1759,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   return next;
                 })
               }
+              totalCount={totalSessions}
+              onSelectAll={() => { void selectAllMatching(); }}
               onClear={() => setSelected(new Map())}
             />
             </div>
@@ -1730,7 +1777,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                       <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                     </span>
-                    {isBulkWorking || downloadingPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                    {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     Actions ({selected.size})
                     <ChevronDown className="w-4 h-4" />
                   </button>
@@ -1764,14 +1811,10 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     disabled={!!downloadingPdfs}
                     aria-disabled={!canDownloadReports || undefined}
                     title={canDownloadReports ? undefined : AI_REPORT_DOWNLOAD_DENIED}
-                    onSelect={(e) => { if (!canDownloadReports) { e.preventDefault(); return; } handleDownloadSelectedPdfs(); }}
+                    onSelect={(e) => { if (!canDownloadReports) { e.preventDefault(); return; } setConfirmPdfsOpen(true); }}
                   >
                     <Download className={`w-4 h-4 ${canDownloadReports ? 'text-menu-icon-download' : 'text-gray-300'}`} />
-                    <span>
-                      {downloadingPdfs
-                        ? (downloadingPdfs.total > 1 ? `Preparing ${downloadingPdfs.done}/${downloadingPdfs.total}…` : 'Preparing…')
-                        : 'Download PDF Reports'}
-                    </span>
+                    <span>Download PDF Reports</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="my-1 bg-gray-100" />
                   <RowInviteItems onInvite={inviteSelected} />
@@ -1790,7 +1833,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             )}
             {/* Status pills — as the Job Openings page's All Jobs /
                 Published / Draft … Same state the dropdown drove. */}
-            <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Result status">
+            <div className={`tf-jobs-status-tabs contents ${embedded ? 'max-lg:!hidden' : ''}`} role="tablist" aria-label="Result status" data-status-dropdown={embedded || undefined}>
             {RESULT_STATUS_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -2408,6 +2451,18 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           onApply={(ids) => setColumns((prev) => prev.map((c) => ({ ...c, enabled: ids.includes(c.id) })))}
         />
       )}
+
+      <DownloadConfirmDialog
+        open={confirmPdfsOpen}
+        title="Download PDF Reports"
+        subtitle="AI interview results selected"
+        count={selected.size}
+        countLabel={selected.size === 1 ? 'candidate selected' : 'candidates selected'}
+        description="Each evaluated candidate's PDF report is downloaded — several come together in a ZIP file."
+        question="Do you want to download the PDF reports for the selected candidates?"
+        onCancel={() => setConfirmPdfsOpen(false)}
+        onConfirm={() => { void handleDownloadSelectedPdfs(); }}
+      />
 
       {/* Export — the Score Resume tab's popup: format, then the columns to
           include (starting from Customize Columns), then Cancel / Export. */}

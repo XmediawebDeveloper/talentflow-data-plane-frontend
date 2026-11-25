@@ -11,7 +11,7 @@
  */
 export default function ResetPasswordArt() {
   return (
-    <div className="tf-fp-art" aria-hidden="true">
+    <div className="tf-fp-art max-auth-560:![width:84px]" aria-hidden="true">
       <svg viewBox="0 0 132 100" role="presentation" focusable="false">
         <defs>
           <linearGradient id="tf-fp-shield" x1="0" y1="0" x2="1" y2="1">

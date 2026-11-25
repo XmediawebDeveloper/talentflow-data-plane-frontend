@@ -13,6 +13,7 @@ import { isFreshDraftVersion } from '@/lib/utils/jdDraftVersion';
 import { toast } from '@/components/ui/enhanced-toast';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
+import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
 
 const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
 
@@ -962,6 +963,26 @@ function JDCreationContent() {
           </ul>
         </AppModal>
       </>
+    );
+  }
+
+  if (accessError?.code === 'INSUFFICIENT_UNITS') {
+    const u = accessCheck?.units;
+    return (
+      <InsufficientUnitsDialog
+        variant="page"
+        message={accessError.message}
+        units={u ? (['RU', 'RS', 'AS', 'AIU'] as const).filter((k) => u[k]).map((k) => ({
+          key: k,
+          available: u[k].available || 0,
+          required: u[k].required,
+          sufficient: u[k].is_unlimited || u[k].sufficient,
+        })) : []}
+        note="Purchase units to continue creating this job."
+        onBuyUnits={() => { window.location.href = '/subscription/usage-quotas'; }}
+        onSecondary={handleViewAllJobs}
+        secondaryLabel="Go Back"
+      />
     );
   }
 

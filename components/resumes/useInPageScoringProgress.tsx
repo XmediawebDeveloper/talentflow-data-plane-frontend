@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import BulkScoringProgressModal, { type ScoringProgressItem as ModalProgressItem } from '@/components/BulkScoringProgressModal';
-import { trackScoringBatch } from '@/lib/utils/trackScoringBatch';
+import { trackScoringBatch, applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { resumeDatabaseResultsUrl, resumeDatabaseCandidateScoreUrl } from '@/lib/utils/scoringLinks';
 import { markHintSeen } from '@/components/ui/first-time-hint';
 
@@ -76,6 +76,10 @@ export function useInPageScoringProgress(source: 'My Resumes' | 'Internal DB') {
     <BulkScoringProgressModal
       progressData={items}
       showScoreColumn
+      /* The run's batch: Cancel all / Retry, per-row Cancel / Retry, and the
+         popup's own poll — as on Resume Scoring and the corner widget. */
+      batchId={batchId}
+      onBatchStatus={(status) => applyBatchStatusToRun(scoringProgress, run, status)}
       // A scored row's View: that candidate's score for this job.
       onViewResult={(item) => {
         if (!item.jobId) return;

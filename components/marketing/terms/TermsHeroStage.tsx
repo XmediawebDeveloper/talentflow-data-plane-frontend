@@ -59,7 +59,7 @@ export function TermsHeroStage() {
   return (
     <div
       ref={stageRef}
-      className="ths-stage"
+      className="ths-stage h-[410px] perspective-[1500px] max-xl:h-[390px] max-sm:h-[320px] max-sm:perspective-[2600px] max-xs:h-[280px]"
       role="img"
       aria-label="A Terms of Service agreement whose clauses are ticked off, signed with a pen and stamped Agreed"
     >
@@ -67,7 +67,7 @@ export function TermsHeroStage() {
       <div className="ths-halo" aria-hidden="true" />
       <div className="ths-shadow" aria-hidden="true" />
 
-      <div ref={sceneRef} className="ths-scene" aria-hidden="true">
+      <div ref={sceneRef} className="ths-scene [--ths-scale:.86] max-xl:[--ths-scale:.8] max-sm:[--ths-scale:.68] max-sm:[--ths-tilt-x:3deg] max-sm:[--ths-tilt-y:-5deg] max-xs:[--ths-scale:.6]" aria-hidden="true">
         {/* the agreement */}
         <div className="ths-doc">
           <div className="ths-doc-head">
@@ -130,7 +130,7 @@ export function TermsHeroStage() {
         </div>
 
         {/* last updated */}
-        <span className="ths-chip">
+        <span className="ths-chip left-[270px] max-sm:left-[250px]">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
             <rect x="2.2" y="3.2" width="11.6" height="10.6" rx="2" stroke="currentColor" strokeWidth="1.3" />
             <path d="M2.2 6.6h11.6M5.4 1.8v2.6M10.6 1.8v2.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
@@ -154,13 +154,13 @@ const clauseFrames = [12, 20, 28]
   .join("");
 
 const CSS = `
-.ths-stage { position: relative; width: 100%; height: 410px; display: flex; align-items: center; justify-content: center; perspective: 1500px; perspective-origin: 50% 48%; }
+.ths-stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective-origin: 50% 48%; }
 .ths-halo { position: absolute; inset: 6% 4% 4%; border-radius: 50%; pointer-events: none; filter: blur(9px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p15), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p08), transparent 80%); }
 .ths-shadow { position: absolute; left: 50%; bottom: 30px; width: 340px; height: 56px; margin-left: -170px; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p18), transparent 74%); }
-.ths-scene { --ths-scale: .86; position: relative; flex: none; width: 430px; height: 440px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--ths-scale)) rotateX(var(--rx, 6deg)) rotateY(var(--ry, -14deg)); }
+.ths-scene { position: relative; flex: none; width: 430px; height: 440px; transform-style: preserve-3d; will-change: transform;
+  transform: scale(var(--ths-scale, .86)) rotateX(var(--ths-tilt-x, var(--rx, 6deg))) rotateY(var(--ths-tilt-y, var(--ry, -14deg))); }
 
 /* agreement */
 .ths-doc { position: absolute; left: 50px; top: 60px; width: 300px; height: 314px; border-radius: 18px; padding: 16px 17px;
@@ -242,7 +242,7 @@ ${clauseFrames}
 @keyframes ths-ring { 0%, 65% { transform: scale(.8); opacity: 0; } 66% { opacity: .9; } 80%, 100% { transform: scale(1.7); opacity: 0; } }
 
 /* last-updated chip */
-.ths-chip { position: absolute; left: 270px; top: 30px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; white-space: nowrap;
+.ths-chip { position: absolute; top: 30px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; white-space: nowrap;
   background: var(--mkt-surface, var(--raw-ffffff)); border: 1px solid var(--raw-rgba-8-19-46-0p08); box-shadow: 0 14px 26px -18px var(--raw-rgba-8-31-92-0p5); font-size: 11.5px; font-weight: 700; color: var(--mkt-ink, var(--raw-08132e));
   transform: translateZ(150px); animation: ths-bob 5s ease-in-out infinite; }
 .dark .ths-chip { border-color: var(--raw-rgba-255-255-255-0p1); }
@@ -250,11 +250,8 @@ ${clauseFrames}
 .dark .ths-chip svg { color: var(--raw-5cc8e6); }
 @keyframes ths-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
 
-@media (max-width: 1279px) { .ths-stage { height: 390px; } .ths-scene { --ths-scale: .8; } }
-@media (max-width: 620px) { .ths-stage { height: 320px; } .ths-scene { --ths-scale: .68; } .ths-chip { left: 250px; } }
-@media (max-width: 400px) { .ths-stage { height: 280px; } .ths-scene { --ths-scale: .6; } }
-/* Phones: flatter, straight-on scene. */
-@media (max-width: 639px) { .ths-stage { perspective: 2600px; } .ths-scene { transform: scale(var(--ths-scale)) rotateX(3deg) rotateY(-5deg) !important; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / scene / chip (see the JSX).
+   Phones: flatter, straight-on scene. */
 
 /* Reduced motion: the finished state, still. */
 @media (prefers-reduced-motion: reduce) {

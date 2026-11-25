@@ -976,6 +976,9 @@ export default function AIInterviewTrackInvitesModal({
         ) : (
         <InviteStatCards
           gridClassName={guided ? `tf-tracker-stats ${GUIDED_STATS_PHONE}` : 'tf-tracker-stats'}
+          /* Details page's Invitation Status tab: status filters through the Status
+             dropdown on phones / tablets and in a narrow column, no cards. */
+          className={embedded ? 'max-lg:hidden @max-3xl:hidden' : undefined}
           activeStatus={filters.status}
           onSelect={(status) => {
             setFilters({ ...filters, status });

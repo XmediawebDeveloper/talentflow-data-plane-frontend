@@ -504,7 +504,7 @@ export default function ServerCandidatePicker({
         }
         if (page === 1 && selectOnLoad.current === filterKey) {
           selectOnLoad.current = null;
-          if (listRoom !== null && res.total > listRoom) toast.warning(`This folder has ${fmt(res.total)} candidates — only ${fmt(listRoom)} ${listRoom === 1 ? 'unit' : 'units'} left.`);
+          if (listRoom !== null && res.total > listRoom) toast.warning(`This folder has ${fmt(res.total)} candidates — units: ${fmt(listRoom)} left.`);
           else onSelectionChange({ mode: 'filter', source, filters, total: res.total, excluded: {} });
         }
       })
@@ -652,8 +652,8 @@ export default function ServerCandidatePicker({
     onSelectionChange({ mode: 'ids', picked });
     if (notAdded > 0) {
       toast.warning(room !== null && room > 0
-        ? `Only ${fmt(room)} ${room === 1 ? 'unit' : 'units'} left — ${fmt(notAdded)} not selected.`
-        : 'No units left. Remove someone to add more.');
+        ? `Units: ${fmt(room)} left — ${fmt(notAdded)} not selected.`
+        : 'Units: 0 left — remove someone to add more.');
     }
   };
 
@@ -665,8 +665,8 @@ export default function ServerCandidatePicker({
       : pickingDisabled ? 'Pick a version first'
       : inFilterMode && !filterModeHere ? 'Clear “Select all matching” to pick here'
       : !isOn(r) && addedDirectly(r) ? 'Already added in Manual / Upload Excel'
-      : !isOn(r) && noUnitsNoun ? 'No units left — selection is turned off.'
-      : !isOn(r) && !canAdd ? 'No units left. Remove someone to add more.' : null;
+      : !isOn(r) && noUnitsNoun ? `No ${noUnitsNoun} units left — selection is turned off.`
+      : !isOn(r) && !canAdd ? 'Units: 0 left — remove someone to add more.' : null;
 
   /* ── a row's resume: 👁 opens it (AI Talent Match / Scored Resumes send the
      matched / scored version) or its versions (My Resumes / Shared Database,
@@ -835,7 +835,7 @@ export default function ServerCandidatePicker({
     if (ticked > 0) onSelectionChange({ mode: 'ids', picked });
     const notes = [
       noEmail > 0 && `${fmt(noEmail)} without an email cannot be invited`,
-      tickable.length > ticked && 'no units left for the rest',
+      tickable.length > ticked && 'units: 0 left for the rest',
       found.length < ids.length && `${fmt(ids.length - found.length)} still processing — refresh in a moment`,
     ].filter(Boolean);
     const msg = `${what}${ticked > 0 ? ` and ${fmt(ticked)} selected` : ''}.${notes.length ? ` ${notes.join('; ')}.` : ''}`;
@@ -1218,7 +1218,7 @@ export default function ServerCandidatePicker({
         onClick={selectAllMatching}
         disabled={pickingDisabled || total === 0 || filterModeHere || selectingAll || (listRoom !== null && total > listRoom)}
         title={pickingDisabled ? 'Pick a version first'
-          : listRoom !== null && total > listRoom && !filterModeHere ? `${fmt(total)} matching — only ${fmt(listRoom)} ${listRoom === 1 ? 'unit' : 'units'} left` : undefined}
+          : listRoom !== null && total > listRoom && !filterModeHere ? `${fmt(total)} matching — units: ${fmt(listRoom)} left` : undefined}
         className="inline-flex items-center px-2.5 py-1 max-sm:basis-full max-sm:justify-center max-sm:py-1.5 rounded-md text-xs font-semibold border border-brand-blue/30 bg-brand-blue/10 text-brand-blue hover:bg-brand-blue/15 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {selectingAll && <Loader2 className="w-3 h-3 mr-1 animate-spin" aria-hidden="true" />}
@@ -1274,7 +1274,7 @@ export default function ServerCandidatePicker({
           <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-info-line bg-info-subtle px-3 py-2 text-sm font-medium text-info-strong">
             <span className="flex items-start gap-2 min-w-0 flex-1 basis-60">
               <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-              Selection is turned off — 0 {noUnitsNoun} units available.
+              No {noUnitsNoun} units left — selection is turned off until units are added.
             </span>
             {noUnitsAction && <span className="pl-6 sm:pl-0">{noUnitsAction}</span>}
           </div>
@@ -1448,7 +1448,7 @@ export default function ServerCandidatePicker({
           isPartly={(id) => folderTicked(id) && selection.mode === 'filter' && Object.keys(selection.excluded).length > 0}
           tickDisabledReason={(id, count) => (pickingDisabled ? 'Pick a version first'
             : count === 0 ? 'No resumes in this folder'
-            : !folderTicked(id) && listRoom !== null && count > listRoom ? `${fmt(count)} in this folder — only ${fmt(listRoom)} ${listRoom === 1 ? 'unit' : 'units'} left`
+            : !folderTicked(id) && listRoom !== null && count > listRoom ? `${fmt(count)} in this folder — units: ${fmt(listRoom)} left`
             : null)}
           onTick={tickFolder}
           actions={{

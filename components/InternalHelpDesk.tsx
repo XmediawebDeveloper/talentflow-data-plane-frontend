@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Badge } from '@/components/ui/badge';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
@@ -448,7 +449,7 @@ export default function InternalHelpDesk() {
         </div>
       </div>
 
-      <div role="tablist" aria-label="Help Desk views" className="mt-4 flex gap-1 border-b border-gray-200 dark:border-slate-700">
+      <div role="tablist" aria-label="Help Desk views" data-sliding-tabs className="relative mt-4 flex gap-1 border-b border-gray-200 dark:border-slate-700">
         <button
           type="button"
           role="tab"
@@ -482,6 +483,7 @@ export default function InternalHelpDesk() {
             {!canViewUnitDisputes && <Lock className="h-3.5 w-3.5 flex-shrink-0" />}
           </div>
         </button>
+        <SlidingTabIndicator activeKey={tab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
       </div>
 
       {/* Unit Disputes — the shared screen, without its own page shell. */}
