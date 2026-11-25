@@ -47,7 +47,7 @@ import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import { UnitsBadge, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -3914,6 +3914,7 @@ export default function ResumeScoringPage({
                   available={rsQuota.availableUnits}
                   total={rsQuota.totalUnits}
                   unlimited={rsQuota.isUnlimited}
+                  className={UNITS_BADGE_AS_BUTTON}
                 />
               )}
 

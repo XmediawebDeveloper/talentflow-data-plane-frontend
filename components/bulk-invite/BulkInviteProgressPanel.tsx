@@ -457,8 +457,9 @@ export default function BulkInviteProgressPanel({
         )}
       </div>
 
-      {/* Status pills — always the same six; click to filter. */}
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Results">
+      {/* Status pills — always the same six; click to filter. Phones: kept out of the
+          global phone tab bar (globals.css [role=tablist]) — the same small wrapping pills. */}
+      <div className="flex flex-wrap items-center gap-2 max-md:!flex max-md:!flex-wrap max-md:!gap-1.5 max-md:!p-0 max-md:!bg-transparent max-md:!shadow-none max-md:!overflow-visible" role="tablist" aria-label="Results">
         {pills.map(({ key, label, n, icon, tone, hint }) => (
           <button
             key={key}
@@ -467,15 +468,16 @@ export default function BulkInviteProgressPanel({
             aria-selected={tab === key}
             onClick={() => switchTab(key)}
             title={hint}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 max-md:!flex-none max-md:!h-7 max-md:!gap-1 max-md:!rounded-full max-md:!border max-md:!px-2.5 max-md:!text-xs max-md:!font-normal ${
               tab === key
-                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05]'
-                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm'
+                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05] max-md:!border-brand-blue/40 max-md:!bg-brand-blue/[0.05]'
+                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm max-md:!border-gray-200 max-md:!bg-white dark:max-md:!border-slate-700 dark:max-md:!bg-slate-900'
             }`}
           >
             <span className={`flex-shrink-0 ${tone}`}>{icon}</span>
             <span className="text-gray-600 dark:text-slate-400">{label}:</span>
-            <span className="font-bold tabular-nums text-gray-900 dark:text-slate-50">{n}</span>
+            {/* [font-variant-numeric] not .tabular-nums: the global phone tab rule boxes a tab's .tabular-nums child. */}
+            <span className="font-bold [font-variant-numeric:tabular-nums] text-gray-900 dark:text-slate-50">{n}</span>
           </button>
         ))}
       </div>

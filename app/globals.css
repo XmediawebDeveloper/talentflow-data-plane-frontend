@@ -4333,6 +4333,13 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .tf-jobs-toolbar .tf-ai-statusmenu { order: 2; flex: none; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) [data-tb-filters] { order: 3; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) :is(.tf-tb-trailing, .tf-tb-controls > [data-list-view-toggle]) { display: none !important; }
+    /* AI Interviews: Select all is its own piece (not inside .tf-jobs-tools), so it slid up
+       onto the search line and squeezed the search to "Sea…" and itself onto two lines.
+       A zero-height break after the filter icon ends line 1 (search · status · filter);
+       Select all · Sort · Refresh then share line 2. */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu)::after { content: ""; order: 6; flex: 1 1 100%; height: 0; }
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu) .tf-jobs-select .tf-jobs-selectall { white-space: nowrap; }
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 2 1 0% !important; }
     /* Grouped tabs (AI Assessments): the groups' boxes drop, their tabs join the strip. */
     .tf-jobs-toolbar .tf-jobs-status-tabs > div { display: contents !important; }
     .tf-jobs-toolbar .tf-jobs-status-tabs > button,
@@ -4759,8 +4766,10 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; padding: 0; background: none;
   }
   .tf-source-tabs > [role="group"] > div > [role="tab"]:only-child { grid-column: 1 / -1; }
+  /* height: auto — the global phone tab rule fixes every tab at 1.75rem, so a tile whose
+     count wraps under its label ("AI Talent Match / (125)") spilled out of its border. */
   .tf-source-tabs [role="tab"] {
-    margin: 0; min-width: 0; min-height: 2.5rem; justify-content: flex-start; flex-wrap: wrap; row-gap: 0.125rem;
+    margin: 0; min-width: 0; height: auto; min-height: 2.5rem; justify-content: flex-start; flex-wrap: wrap; row-gap: 0.125rem;
     white-space: normal; text-align: left; padding: 0.5rem 0.625rem;
     border: 1px solid var(--color-gray-200); border-radius: 0.5rem;
     background: #fff; color: var(--color-gray-700); box-shadow: none; scroll-snap-align: none;
