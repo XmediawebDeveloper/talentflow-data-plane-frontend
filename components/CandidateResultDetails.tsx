@@ -7,7 +7,9 @@ import Link from 'next/link';
 import { assessmentService, DetailedResultResponse, InvitationResponse, QuestionEvaluation, RoundScore } from '@/lib/services';
 import { proctoringService, ProctoringEvent, AssessmentShareBarCheck } from '@/lib/services/proctoringService';
 import { RecordingPlayer, EMPTY_RECORDING_SOURCE, type RecordingSource } from '@/components/recording/RecordingPlayer';
-import { formatISTDate, formatISTTime, formatISTWithSeconds } from '@/lib/utils/dateUtils';
+import { RecordingExpiryCountdown } from '@/components/recording/RecordingExpiryCountdown';
+import { RecordingExpiredEmptyState } from '@/components/ai-interview/IllustratedEmptyState';
+import { formatISTDate, formatISTStamp, formatISTTime, formatISTWithSeconds } from '@/lib/utils/dateUtils';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -861,9 +863,11 @@ export default function CandidateResultDetails({
     });
   }, []);
   const recordingRequestedRef = useRef<string | null>(null);
-  // Set when the backend reports the recruiter viewing window
-  // (RECORDING_VIEW_DAYS) has closed for this attempt.
+  // Set when the plan data retention period has ended for this attempt
+  // (reported by the backend, or reached by the live countdown).
   const [recordingExpired, setRecordingExpired] = useState<{ key: string; until: string | null } | null>(null);
+  // Exact removal time while the recording is still viewable (live countdown).
+  const [recordingUntil, setRecordingUntil] = useState<{ key: string; until: string } | null>(null);
   useEffect(() => {
     if (currentDetailTab !== 'recording' || !assessmentId || !candidateId) return;
     if (recordingRequestedRef.current === candidateId) return;
@@ -878,6 +882,8 @@ export default function CandidateResultDetails({
         if (cancelled) return;
         if (meta?.expired) {
           setRecordingExpired({ key: candidateId, until: meta.view_until ?? null });
+        } else if (meta?.url && meta.view_until) {
+          setRecordingUntil({ key: candidateId, until: meta.view_until });
         }
         if (!meta || !meta.url) {
           updateRecording(candidateId, kind, { ...EMPTY_RECORDING_SOURCE, available: false });
@@ -2845,12 +2851,24 @@ export default function CandidateResultDetails({
                 {/* Recording Tab Content */}
                 {activeQuestionTab === 'recording' && (
                   <div className="space-y-4 sm:space-y-6">
-                    {recordingExpired?.key === candidateId && (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
-                        This recording has expired as per your plan&apos;s data retention period.
-                        {recordingExpired.until ? ` It expired on ${formatISTDate(recordingExpired.until)}.` : ''}
-                      </div>
+                    {recordingUntil?.key === candidateId && recordingExpired?.key !== candidateId && (
+                      <RecordingExpiryCountdown
+                        until={recordingUntil.until}
+                        onExpire={() => {
+                          setRecordingExpired({ key: candidateId, until: recordingUntil.until });
+                          updateRecording(candidateId, 'candidate', { ...EMPTY_RECORDING_SOURCE, available: false });
+                          updateRecording(candidateId, 'screen', { ...EMPTY_RECORDING_SOURCE, available: false });
+                        }}
+                      />
                     )}
+                    {recordingExpired?.key === candidateId ? (
+                      /* Same card as the AI Interview result page, in place of the player. */
+                      <RecordingExpiredEmptyState
+                        message={recordingExpired.until
+                          ? `Recording expired on ${formatISTStamp(recordingExpired.until)} IST`
+                          : 'Recording expired'}
+                      />
+                    ) : (
                     <RecordingPlayer
                       candidate={candidateRecording}
                       screen={screenRecording}
@@ -2864,6 +2882,7 @@ export default function CandidateResultDetails({
                       onScreenError={() => updateRecording(candidateId, 'screen', { error: true })}
                       seekRequest={recordingSeek}
                     />
+                    )}
                   </div>
                 )}
 
