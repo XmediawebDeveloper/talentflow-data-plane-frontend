@@ -74,7 +74,7 @@ const toggle = (set: Set<string>, v: string) => { const next = new Set(set); if 
 
 export default function ActivityHistoryList({
   kind, jobs, rowsOfJob, search, picked, actionable, onPick, again,
-  onOpenRow, onRetry, onCancel, onToggleDock, loadItems,
+  onOpenRow, onRetry, onCancel, onToggleDock, loadItems, onOpenHref,
 }: {
   kind: ActivityKind;
   /** The job keys on this page (JD code or title), newest activity first. */
@@ -91,6 +91,8 @@ export default function ActivityHistoryList({
   /** Hide from / show again in My Activities (history stays either way). */
   onToggleDock?: (r: ActivityRow) => void;
   loadItems?: (r: ActivityRow) => Promise<ActivityItemLine[]>;
+  /** "Open in Resume Scoring": the caller closes itself and moves there in-app (no page reload). */
+  onOpenHref?: (href: string) => void;
 }) {
   const scoring = kind === 'scoring';
   const noun = scoring ? 'resumes' : 'candidates';
@@ -114,7 +116,7 @@ export default function ActivityHistoryList({
   };
 
   const menu = (r: ActivityRow) => (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} mobileSheet>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={`Actions for the ${timeOf(r.startedAt)} ${runWord}`} title="Actions"
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 data-[state=open]:bg-gray-100 dark:hover:bg-slate-800 dark:data-[state=open]:bg-slate-800">
@@ -127,7 +129,7 @@ export default function ActivityHistoryList({
         {r.canManage && !r.running && r.retryable > 0 && (
           <DropdownMenuItem onSelect={() => onRetry(r)}><RotateCcw className="h-4 w-4" />{again} ({r.retryable} failed / cancelled)</DropdownMenuItem>
         )}
-        {scoring && r.href && <DropdownMenuItem onSelect={() => { window.location.href = r.href!; }}><FileText className="h-4 w-4" />Open in Resume Scoring</DropdownMenuItem>}
+        {scoring && r.href && onOpenHref && <DropdownMenuItem onSelect={() => onOpenHref(r.href!)}><FileText className="h-4 w-4" />Open in Resume Scoring</DropdownMenuItem>}
         {onToggleDock && !r.running && (
           <DropdownMenuItem onSelect={() => onToggleDock(r)}>
             {r.cleared ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}

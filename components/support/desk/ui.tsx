@@ -136,12 +136,39 @@ export function EmptyState({ title, hint, action }: { title: string; hint: strin
 }
 
 /* ── Filters (server-side) ── */
-export function FilterBar({ scope, f, onChange, hideStatus = false, children }: {
-  scope: Scope; f: Filters; onChange: (f: Filters) => void; hideStatus?: boolean; children?: ReactNode;
-}) {
-  const cls = 'h-8 text-xs';
+/* The list toolbar keeps search, Filters, Reset and Sort in one short row; the
+   filters themselves (status, priority, category, assignment) sit in the
+   Filters panel (ListToolbar's `filterPanel`). */
+
+/** How many panel filters narrow the list — the Filters button's badge. */
+export function countActiveFilters(scope: Scope, f: Filters, hideStatus = false): number {
+  return [
+    !hideStatus && f.status !== 'all',
+    f.priority !== 'all',
+    can.categoryFilter(scope) && f.category !== 'all',
+    scope === 'team' && f.assignment !== 'all',
+  ].filter(Boolean).length;
+}
+
+/** Reset: search and every panel filter back to "all"; the sort order is kept. */
+export const clearedFilters = (f: Filters): Filters => ({ ...f, q: '', status: 'all', priority: 'all', category: 'all', assignment: 'all' });
+
+/** Sort order — stays in the toolbar row (it orders the list, it doesn't narrow it). */
+export function SortSelect({ scope, f, onChange }: { scope: Scope; f: Filters; onChange: (f: Filters) => void }) {
+  if (!can.sort(scope)) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <FilterSelect ariaLabel="Sort" className="h-9 text-xs" value={f.sort} onChange={v => onChange({ ...f, sort: v })}
+      options={[{ value: 'default', label: 'Sort: Default' }, { value: 'newest', label: 'Newest first' }, { value: 'updated', label: 'Last updated' }, { value: 'priority', label: 'Priority (high → low)' }]} />
+  );
+}
+
+/** The Filters panel's fields, one per grid cell. */
+export function FilterFields({ scope, f, onChange, hideStatus = false }: {
+  scope: Scope; f: Filters; onChange: (f: Filters) => void; hideStatus?: boolean;
+}) {
+  const cls = 'w-full sm:w-full';
+  return (
+    <>
       {!hideStatus && (
         <FilterSelect ariaLabel="Status" className={cls} value={f.status} onChange={v => onChange({ ...f, status: v })}
           options={[{ value: 'all', label: 'All statuses' }, { value: 'open', label: 'Open' }, { value: 'in-progress', label: 'In Progress' }, { value: 'resolved', label: 'Resolved' }, { value: 'closed', label: 'Closed' }]} />
@@ -156,12 +183,7 @@ export function FilterBar({ scope, f, onChange, hideStatus = false, children }: 
         <FilterSelect ariaLabel="Assignment" className={cls} value={f.assignment} onChange={v => onChange({ ...f, assignment: v })}
           options={[{ value: 'all', label: 'All tickets' }, { value: 'mine', label: 'Assigned to me' }, { value: 'unassigned', label: 'Unassigned' }]} />
       )}
-      {can.sort(scope) && !hideStatus && (
-        <FilterSelect ariaLabel="Sort" className={cls} value={f.sort} onChange={v => onChange({ ...f, sort: v })}
-          options={[{ value: 'default', label: 'Sort: Default' }, { value: 'newest', label: 'Newest first' }, { value: 'updated', label: 'Last updated' }, { value: 'priority', label: 'Priority (high → low)' }]} />
-      )}
-      {children}
-    </div>
+    </>
   );
 }
 

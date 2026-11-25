@@ -19,6 +19,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoader';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { DateField } from '@/components/ui/date-field';
 import Dropdown from '@/components/ui/filter-select'; // aliased: ColumnFilterFields' FilterSelect is also imported
 import { usePlanFeature } from '@/lib/hooks/usePlanFeature';
@@ -3326,13 +3327,29 @@ export default function AIInterview() {
               }}
               aria-disabled={!canCreateAIInterviews}
               /* No quota badge (3 items): Create takes the full second row on phones. */
-              className={`max-sm:px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+              className={`max-lg:hidden max-sm:px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
               icon={<Plus className="w-3.5 h-3.5" />}
             >
               <span className="sm:hidden">Create Interview</span>
               <span className="hidden sm:inline">Create AI Interview</span>
             </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  if (!canCreateAIInterviews) return;
+                  router.push('/recruitment/ai-interviews/jd-selection');
+                }}
+                aria-disabled={!canCreateAIInterviews}
+                className={`${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+                title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                Create AI Interview
+              </Button>
+            </MobileActionBar>
           </div>
         </div>
 
@@ -5514,7 +5531,7 @@ export default function AIInterview() {
         const actionLabel = kind === 'archive' ? `Archive ${n}` : kind === 'unarchive' ? `Unarchive ${n}` : `Delete ${n}`;
         const BulkIcon = kind === 'archive' ? Archive : kind === 'unarchive' ? ArchiveRestore : Trash2;
         return (
-          <AppModal
+          <AppModal mobileSheet
             open
             size="sm"
             icon={<BulkIcon />}
@@ -5650,8 +5667,8 @@ export default function AIInterview() {
             ? NAME_FORMAT_ERROR
             : null;
         return (
-        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto flex flex-col">
+        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-lg tracking-tight">Edit Invitation</h3>
               <IconButton label="Close" variant="secondary" size="sm" onClick={() => { if (!savingEditInvite) setEditInviteTarget(null); }} className="">

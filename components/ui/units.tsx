@@ -242,11 +242,12 @@ export function UnitsCost({ module, uses, available, unlimited = false, classNam
 export const unitsToast = {
   used: (text: string, opts?: { id?: string | number }) => toast.success('Units used', { ...opts, description: text }),
   refunded: (text: string, opts?: { id?: string | number }) => toast.success('Units refunded', { ...opts, description: text }),
-  refused: (text: string, opts?: { id?: string | number }) =>
+  /** Pass the navigate option (e.g. router.push) so Add units moves in-app instead of reloading the page. */
+  refused: (text: string, opts?: { id?: string | number; navigate?: (url: string) => void }) =>
     toast.error('Not enough units', {
-      ...opts,
+      id: opts?.id,
       description: text,
-      action: { label: 'Add units', onClick: () => { window.location.assign(USAGE_QUOTAS_URL); } },
+      action: { label: 'Add units', onClick: () => { if (opts?.navigate) opts.navigate(USAGE_QUOTAS_URL); else window.location.assign(USAGE_QUOTAS_URL); } },
     }),
 };
 

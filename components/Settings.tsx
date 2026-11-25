@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -86,6 +87,8 @@ export default function Settings() {
   const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
   const [isAvatarBusy, setIsAvatarBusy] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  // Retry after a failed load re-runs the load below, without reloading the page.
+  const [reloadKey, setReloadKey] = useState(0);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const profileFormFromApi = (profile: UserProfile) => ({
@@ -214,7 +217,7 @@ export default function Settings() {
     };
 
     loadData();
-  }, []);
+  }, [reloadKey]);
 
   const validateProfile = (): string | null => {
     const name = (profileData.full_name || '').trim();
@@ -644,7 +647,7 @@ export default function Settings() {
                 {profileLoadError && (
                   <div className="mb-6 rounded-lg ring-1 ring-red-200 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300 flex items-center justify-between gap-3">
                     <span>Couldn&apos;t load your profile: {profileLoadError}</span>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setReloadKey(k => k + 1)}>
                       Retry
                     </Button>
                   </div>
@@ -1172,7 +1175,7 @@ export default function Settings() {
                       {visibleAdminSettingsLinks.some(link => link.id === 'security') ? (
                         <button type="button" onClick={() => setActiveTab('security')} className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</button>
                       ) : (
-                        <a href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</a>
+                        <Link href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</Link>
                       )}{' '}
                       page.
                     </p>

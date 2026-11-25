@@ -1389,7 +1389,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
      table's scroll containers instead of being clipped by them. Shared by the
      table's Actions cell and the card's corner. */
   const actionsCell = (row: AssessmentRow) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.title}`} tooltip="Actions"
           type="button"
@@ -2015,6 +2015,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         const copy = BULK_COPY[bulkVerb];
         return (
           <AppModal
+            mobileSheet
             open
             size="sm"
             onCancel={() => { if (!bulkRunning) setBulkVerb(null); }}

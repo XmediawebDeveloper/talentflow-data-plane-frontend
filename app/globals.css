@@ -2808,6 +2808,18 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   }
 }
 
+/* DropdownMenu `mobileSheet` (components/ui/dropdown-menu.tsx): on phones the
+   menu docks to the bottom of the screen as a sheet. Radix places the menu with
+   inline styles on this wrapper, so only a rule here can override them. */
+[data-radix-popper-content-wrapper]:has(> [data-mobile-sheet]) {
+  @variant max-sm {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+}
+
 /* ── Responsive table wrapper ────────────────────────────────
    Use on a wrapper div around <table> so horizontal scroll is
    smooth on touch and the header doesn't compress unreadably. */
@@ -3031,6 +3043,25 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
    last rows / buttons can be scrolled clear of it instead of hidden under it. */
 html:has([data-activity-dock]) .tf-page-scroll {
   padding-bottom: 4.5rem;
+}
+/* Phones/tablets: a page's MobileActionBar (components/ui/mobile-action-bar.tsx)
+   pins its primary button to the bottom. The page gets room for it (and for the
+   My Activities button too when both show), and My Activities — button, popup
+   and hint — moves up to sit above the bar instead of on it. */
+html:has([data-mobile-action-bar]) .tf-page-scroll {
+  @variant max-lg {
+    padding-bottom: 5.5rem;
+  }
+}
+html:has([data-mobile-action-bar]):has([data-activity-dock]) .tf-page-scroll {
+  @variant max-lg {
+    padding-bottom: 9.5rem;
+  }
+}
+html:has([data-mobile-action-bar]) [data-activity-layer] {
+  @variant max-lg {
+    translate: 0 -4.5rem;
+  }
 }
 html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gray-900/"], [class*="bg-gray-800/"], [class*="bg-slate-900/"], [class*="bg-slate-950/"], [class*="bg-opacity-"]), [data-slot="dialog-overlay"], [aria-modal="true"])),
 html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gray-900/"], [class*="bg-gray-800/"], [class*="bg-slate-900/"], [class*="bg-slate-950/"], [class*="bg-opacity-"]), [data-slot="dialog-overlay"], [aria-modal="true"])) body,

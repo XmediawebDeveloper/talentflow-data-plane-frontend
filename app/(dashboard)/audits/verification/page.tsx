@@ -151,6 +151,8 @@ export default function LogVerificationPage() {
     const confirmed = await dialog.confirm({
       title: `Clear ${verifiedCount} verified entries from history?`,
       message: 'This will remove all verified entries. Pending entries will be kept.',
+      confirmText: 'Clear verified',
+      variant: 'delete',
     });
     if (confirmed) {
       clearVerified();
@@ -166,6 +168,8 @@ export default function LogVerificationPage() {
     const confirmed = await dialog.confirm({
       title: `Clear ALL ${pending.length} entries?`,
       message: 'This will permanently remove all verification history including pending entries.',
+      confirmText: 'Clear all entries',
+      variant: 'delete',
     });
     if (confirmed) {
       clearAll();

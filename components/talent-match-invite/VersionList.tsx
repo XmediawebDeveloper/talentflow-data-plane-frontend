@@ -316,7 +316,7 @@ export default function VersionList({
                 <span className={`mr-auto sm:mr-0 inline-flex shrink-0 text-xs font-semibold px-2.5 py-1 rounded-lg ring-1 ${STATUS_PILL[v.status]}`}>{v.statusLabel}</span>
                 {/* No Publish button on a Draft card in either popup; an AI
                     interview Draft is still published from its ⋯ menu. */}
-                <DropdownMenu>
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label={`Actions for ${v.name} v${v.version}`}
                       type="button"

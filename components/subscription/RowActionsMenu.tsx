@@ -100,7 +100,7 @@ export function RowActions({
 
       {/* < sm — three-dots (⋯) menu */}
       <div className="flex justify-end sm:hidden">
-        <DropdownMenu>
+        <DropdownMenu mobileSheet>
           <DropdownMenuTrigger asChild>
             <IconButton bare label={menuLabel}
               type="button"

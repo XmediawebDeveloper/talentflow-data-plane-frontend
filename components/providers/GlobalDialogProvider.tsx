@@ -287,10 +287,10 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
             aria-modal="true"
             aria-labelledby="global-dialog-title"
             aria-describedby="global-dialog-desc"
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-6 pointer-events-none"
+            className="fixed inset-0 z-[9999] flex items-center justify-center max-sm:items-end max-sm:p-0 p-2 sm:p-6 pointer-events-none"
           >
             <div
-              className={`relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-full w-full max-h-[calc(100dvh-1rem)] overflow-y-auto pointer-events-auto animate-in zoom-in-95 fade-in duration-200 ${APP_MODAL_WIDTH.sm}`}
+              className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-full w-full max-h-[calc(100dvh-1rem)] overflow-y-auto pointer-events-auto animate-in zoom-in-95 fade-in duration-200 ${APP_MODAL_WIDTH.sm}`}
               onClick={(e) => e.stopPropagation()}
             >
               {/* No top-right X — the dialog is dismissed via the Cancel button
