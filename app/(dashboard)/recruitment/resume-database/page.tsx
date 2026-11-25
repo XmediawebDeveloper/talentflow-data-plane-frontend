@@ -180,7 +180,7 @@ export default function ResumeDatabasePage() {
             /* Below sm a two-column grid: side by side at their natural width
                the two pools overflowed a phone and "Shared Database" scrolled
                out of view. From sm it sizes to its labels again. */
-            className="grid h-auto w-full max-w-full grid-cols-2 gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200 shadow-sm sm:inline-flex sm:w-auto dark:bg-slate-900 dark:ring-slate-700"
+            className="grid h-auto w-full max-w-full grid-cols-2 gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200 shadow-sm sm:inline-flex sm:w-auto dark:bg-slate-900 dark:ring-slate-700 max-md:!overflow-hidden"
           >
             {(['my-resumes', 'internal-db'] as const).map((tab) => {
               const Icon = tab === 'my-resumes' ? FolderOpen : Database;
@@ -198,18 +198,18 @@ export default function ResumeDatabasePage() {
                   aria-disabled={locked || undefined}
                   className={
                     locked
-                      ? 'h-auto min-h-9 min-w-0 flex-none gap-1.5 whitespace-normal rounded-lg px-2.5 text-sm font-medium text-gray-400 cursor-not-allowed opacity-60 sm:h-9 sm:whitespace-nowrap dark:text-slate-500'
-                      : 'h-auto min-h-9 min-w-0 flex-none gap-1.5 whitespace-normal rounded-lg px-2 text-sm sm:h-9 sm:whitespace-nowrap font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 data-[state=active]:bg-slate-100 data-[state=active]:font-semibold data-[state=active]:text-brand-blue data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-brand-blue/30 sm:gap-2 sm:px-4 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 dark:data-[state=active]:bg-slate-800'
+                      ? 'h-auto min-h-9 min-w-0 flex-none gap-1.5 whitespace-normal rounded-lg px-2.5 text-sm font-medium text-gray-400 cursor-not-allowed opacity-60 sm:h-9 sm:whitespace-nowrap dark:text-slate-500 max-md:!min-w-0 max-md:!flex-[1_1_0%] max-md:!gap-1 max-md:!px-1.5 max-md:!text-xs'
+                      : 'h-auto min-h-9 min-w-0 flex-none gap-1.5 whitespace-normal rounded-lg px-2 text-sm sm:h-9 sm:whitespace-nowrap font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 data-[state=active]:bg-slate-100 data-[state=active]:font-semibold data-[state=active]:text-brand-blue data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-brand-blue/30 sm:gap-2 sm:px-4 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 dark:data-[state=active]:bg-slate-800 max-md:!min-w-0 max-md:!flex-[1_1_0%] max-md:!gap-1 max-md:!px-1.5 max-md:!text-xs'
                   }
                 >
-                  <Icon className={`h-4 w-4 shrink-0 ${locked ? 'text-gray-400' : iconColor}`} />
-                  {TAB_LABEL[tab]}
+                  <Icon className={`h-4 w-4 shrink-0 max-md:h-3.5 max-md:w-3.5 max-xs:hidden ${locked ? 'text-gray-400' : iconColor}`} />
+                  <span className="min-w-0 truncate">{TAB_LABEL[tab]}</span>
                   {tabCounts[tab] !== undefined && (
+                    /* Plain count, no chip. (No rounded / bg- / tabular-nums classes: the
+                       global phone tab rule would turn it back into a boxed chip.) */
                     <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${
-                        activeTab === tab
-                          ? 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20'
-                          : 'bg-slate-100 text-slate-500 ring-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700'
+                      className={`text-xs font-medium ${
+                        activeTab === tab ? 'text-brand-blue' : 'text-gray-500 dark:text-slate-400'
                       }`}
                     >
                       {tabCounts[tab]}

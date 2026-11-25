@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, Upload, Loader2, Search, History, X, AlertCircle, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2, Layers } from 'lucide-react';
+import { Plus, Upload, Loader2, Search, History, X, AlertCircle, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2 } from 'lucide-react';
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
@@ -17,7 +17,7 @@ import { type FilterChip } from '@/components/ui/filter-chips';
 import { Skeleton } from '@/components/ui/skeleton';
 import FilterSelect from '@/components/ui/filter-select';
 import { fetchAllRows } from '@/lib/utils/fetchAllRows';
-import { type ResumeVersionFilter, RESUME_VERSION_FILTER_OPTIONS, keepByVersion } from '@/components/resumes/resumeVersionFilter';
+import { type ResumeVersionFilter, RESUME_VERSION_FILTER_OPTIONS, keepByVersion, ResumeVersionFilterSelect } from '@/components/resumes/resumeVersionFilter';
 import FolderTree, { FOLDER_NAME_MAX_LENGTH, MAX_FOLDER_DEPTH } from '@/components/FolderTree';
 import { useResumeSelection } from '@/components/resumes/ResumeSelectionContext';
 import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
@@ -218,7 +218,7 @@ function UnifiedFolderResumeSearch({
             if (query.trim()) setIsOpen(true);
           }}
           placeholder="Search folders and resumes..."
-          className="w-full h-10 pl-10 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-transparent transition-all bg-gray-50 hover:bg-white text-black placeholder:text-gray-500 [&::-webkit-search-cancel-button]:hidden"
+          className="w-full h-9 pl-10 pr-10 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue transition-colors bg-white hover:border-brand-blue/40 text-black placeholder:text-gray-500 [&::-webkit-search-cancel-button]:hidden"
           role="searchbox"
           aria-label="Search folders and resumes"
           aria-autocomplete="list"
@@ -332,7 +332,7 @@ function ToolbarFilterSelect<T extends string>({
   const isActive = value !== 'all';
 
   return (
-    <label title={label} className="relative min-w-0 flex-1 sm:min-w-[180px] sm:flex-none">
+    <label title={label} className="relative block min-w-[7.5rem] flex-1 sm:min-w-[180px] sm:flex-none">
       <span className="sr-only">{label}</span>
       <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-gray-500">
         {icon}
@@ -342,7 +342,7 @@ function ToolbarFilterSelect<T extends string>({
         onChange={(v) => onChange(v as T)}
         ariaLabel={label}
         options={options}
-        className={`w-full sm:w-full data-[size=default]:h-10 sm:data-[size=default]:h-10 py-0 sm:py-0 pl-9 sm:pl-9 pr-3 sm:pr-3 rounded-lg sm:rounded-lg transition-all ${
+        className={`w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 pl-9 sm:pl-9 pr-3 sm:pr-3 rounded-lg sm:rounded-lg transition-all ${
           isActive
             ? 'border-brand-blue/40 dark:border-brand-blue/40 bg-brand-blue/5 text-brand-blue'
             : 'border-gray-300 bg-gray-50 hover:bg-white'
@@ -1169,8 +1169,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       console.log('[MyResumes] useEffect - Fetching data now...');
       lastFetchParamsRef.current = currentParams;
 
-      // Use lighter loading for page/sort changes when data is already on screen
-      const isPageChange = resumes.length > 0;
+      // Lighter (silent) loading once the page has loaded: the overlay covers the gap.
+      // Keyed on rows alone, a folder / filter with 0 results made the next fetch swap the
+      // whole view for the skeleton — unmounting the toolbar and closing an open Filter
+      // panel mid-typing.
+      const isPageChange = resumes.length > 0 || !loading;
       // `dedupe`: if this call has to wait behind a running fetch, its replay
       // is skipped when it would request exactly what that fetch just loaded
       // (the state-restore path on a refresh). Write-triggered refetches don't
@@ -3251,12 +3254,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       <div className="tf-page-sheet">
       {withHeader(
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
-        <div className="w-full sm:w-auto min-w-0 flex items-start gap-3">
+        <div className="w-full sm:w-auto min-w-0 flex items-start gap-3 max-sm:justify-center max-sm:text-center">
           <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
             <FileText className="h-4 w-4 text-brand-blue" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1 max-sm:justify-center">
               <h1 className="tf-page-title">My Resume Database</h1>
               <span className="tf-badge bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
                 {/* Standard: the whole library, never the filtered view — filters,
@@ -3331,158 +3334,147 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             while the list scrolls beneath it. Opaque bg so rows don't show
             through; z above the rows. Offset by --crumb-h (set by the page) so
             it pins just below the sticky breadcrumb instead of under it. */}
-        <div className="sticky top-[var(--crumb-h,0px)] z-20 border-b border-gray-200 bg-white py-3">
-          <div className="flex flex-col gap-2">
-            {/* Phones / tablets: search · Filter · Sort · List / Grid share line 1, as the
-                Job Openings toolbar (the buttons drop under the search only below
-                ~360px); Folder Filters takes its own line under them. */}
-            <div className="flex flex-wrap items-start gap-2 xl:flex-nowrap">
-              {/* Select All — what to select (as on Job Openings). The bulk
-                  actions open from the Actions (N) row below. */}
-              {(() => {
-                const pageIds = filteredResumes
-                  .filter(r => !(r.is_tenant_user_email || r.isTenantUserEmail))
-                  .map(r => r.id);
-                return (
-                  <ResumeSelectAllMenu
-                    selectedCount={selectedResumes.length}
-                    pageCount={pageIds.length}
-                    pageSelected={pageIds.length > 0 && pageIds.every(id => selectedResumes.includes(id))}
-                    onSelectPage={() => handleSelectAll(true)}
-                    onDeselectPage={() => handleSelectAll(false)}
-                    onClear={() => setSelectedResumes([])}
-                    totalCount={totalItems}
-                    onSelectAll={() => { void selectAllMatchingResumes(); }}
-                    allSelected={allMatchingIds.length > 0 && allMatchingIds.length === totalItems && allMatchingIds.every(id => selectedResumes.includes(id))}
-                  />
-                );
-              })()}
-              {/* Actions (N) + Clear — beside Select All, before the search, while
-                  anything is ticked (the Select Applicants to Score popup). */}
-              <ResumeBulkActions
-                count={selectedResumes.length}
-                onClear={() => setSelectedResumes([])}
-                renderActions={(close) => {
-                      // Detect the Archived Resumes folder context — when active, the
-                      // recruiter is looking at archived resumes, so swap Archive → Unarchive
-                      // and hide Apply-to-Job / Assessment / AI Talent Match (those actions
-                      // shouldn't apply to retired records).
-                      const archivedFolder = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
-                      const isArchivedContext =
-                        !!archivedFolder &&
-                        (selectedFolder === archivedFolder.id ||
-                          selectedResumes.every(id => rowById(id)?.isArchived));
-                      return (
-                      <BulkActionsBar
-                        variant="menu"
-                        onAction={close}
-                        selectedCount={selectedResumes.length}
-                        onCancel={() => setSelectedResumes([])}
-                        onMoveToFolder={(folderId) => handleMoveToFolder(selectedResumes, folderId)}
-                        onMoveToFolderDisabled={!canMoveMyResumes}
-                        onMoveToFolderDisabledReason="You do not have permission to move resumes to a folder"
-                        onApplyToJob={!isArchivedContext ? handleApplyToJob : undefined}
-                        onApplyToJobDisabled={isPlanLocked('resume_scoring') || !(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('my_resumes:score')))}
-                        onApplyToJobDisabledReason={!(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('my_resumes:score'))) ? "You do not have permission to score resumes" : PLAN_LOCKED_MESSAGE}
-                        onDownload={handleBulkDownload}
-                        // Own uploads: downloading needs Resume Upload access (lib/permissions/resumeDownload.ts).
-                        onDownloadDisabled={!canDownloadMyResumes}
-                        onDownloadDisabledReason={DOWNLOAD_BLOCKED_MESSAGE}
-                        onDelete={() => handleDeleteResumes(selectedResumes)}
-                        onDeleteDisabled={!canDeleteMyResumes}
-                        onDeleteDisabledReason={RESUME_DELETE_OWNER_ONLY_REASON}
-                        folders={folders.filter(f => f.id !== 'all')}
-                        onAssessment={!isArchivedContext ? handleAssessment : undefined}
-                        onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment')))}
-                        onAssessmentDisabledReason={!(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
-                        onArchive={!isArchivedContext ? () => setIsArchiveModalOpen(true) : undefined}
-                        onArchiveDisabled={!canArchiveMyResumes}
-                        onArchiveDisabledReason="You do not have permission to archive resumes"
-                        onUnarchive={isArchivedContext ? () => handleUnarchiveResumes(selectedResumes) : undefined}
-                        onUnarchiveDisabled={!canArchiveMyResumes}
-                        onUnarchiveDisabledReason="You do not have permission to unarchive resumes"
-                        // No `my_resumes:ai_interview` action code exists yet, so this
-                        // follows the AI Interviews module's own share permission.
-                        onAIInterview={!isArchivedContext ? handleAIInterview : undefined}
-                        onAIInterviewDisabled={isPlanLocked('ai_interview') || !(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('my_resumes:invite_ai_interview')))}
-                        onAIInterviewDisabledReason={!(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('my_resumes:invite_ai_interview'))) ? "You do not have permission to invite candidates to an AI interview" : PLAN_LOCKED_MESSAGE}
-                      />
-                      );
+        <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white py-3">
+          {/* The shared Resume Database toolbar (SearchFilterBarCompact) — the same layout as
+              the Shared Database tab; My Resumes plugs in its folder + resume search, the
+              card view's Folder filter and the List / Grid switch. */}
+          <SearchFilterBarCompact
+            inline
+            searchQuery={searchQuery}
+            onSearchChange={handleSearchChange}
+            filters={filters}
+            onFiltersChange={(newFilters: any) => search.setFilters(newFilters)}
+            sortBy={sortBy}
+            onSortChange={(newSort: string) => { setSortBy(newSort); setCurrentPage(1); }}
+            showClearAllFilters={false}
+            // Folder pick + the bar's own filters: a popup on hovering
+            // Filter (laptop / desktop), the panel's last line below lg.
+            filterChips={gridToolbarFilterChips}
+            beforeSearch={
+              <>
+                {(() => {
+                  const pageIds = filteredResumes
+                    .filter(r => !(r.is_tenant_user_email || r.isTenantUserEmail))
+                    .map(r => r.id);
+                  return (
+                    <ResumeSelectAllMenu
+                      selectedCount={selectedResumes.length}
+                      pageCount={pageIds.length}
+                      pageSelected={pageIds.length > 0 && pageIds.every(id => selectedResumes.includes(id))}
+                      onSelectPage={() => handleSelectAll(true)}
+                      onDeselectPage={() => handleSelectAll(false)}
+                      onClear={() => setSelectedResumes([])}
+                      totalCount={totalItems}
+                      onSelectAll={() => { void selectAllMatchingResumes(); }}
+                      allSelected={allMatchingIds.length > 0 && allMatchingIds.length === totalItems && allMatchingIds.every(id => selectedResumes.includes(id))}
+                    />
+                  );
+                })()}
+                {/* Actions (N) + Clear — beside Select All, before the search, while
+                    anything is ticked (the Select Applicants to Score popup). */}
+                <ResumeBulkActions
+                  count={selectedResumes.length}
+                  onClear={() => setSelectedResumes([])}
+                  renderActions={(close) => {
+                        // Detect the Archived Resumes folder context — when active, the
+                        // recruiter is looking at archived resumes, so swap Archive → Unarchive
+                        // and hide Apply-to-Job / Assessment / AI Talent Match (those actions
+                        // shouldn't apply to retired records).
+                        const archivedFolder = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
+                        const isArchivedContext =
+                          !!archivedFolder &&
+                          (selectedFolder === archivedFolder.id ||
+                            selectedResumes.every(id => rowById(id)?.isArchived));
+                        return (
+                        <BulkActionsBar
+                          variant="menu"
+                          onAction={close}
+                          selectedCount={selectedResumes.length}
+                          onCancel={() => setSelectedResumes([])}
+                          onMoveToFolder={(folderId) => handleMoveToFolder(selectedResumes, folderId)}
+                          onMoveToFolderDisabled={!canMoveMyResumes}
+                          onMoveToFolderDisabledReason="You do not have permission to move resumes to a folder"
+                          onApplyToJob={!isArchivedContext ? handleApplyToJob : undefined}
+                          onApplyToJobDisabled={isPlanLocked('resume_scoring') || !(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('my_resumes:score')))}
+                          onApplyToJobDisabledReason={!(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('my_resumes:score'))) ? "You do not have permission to score resumes" : PLAN_LOCKED_MESSAGE}
+                          onDownload={handleBulkDownload}
+                          // Own uploads: downloading needs Resume Upload access (lib/permissions/resumeDownload.ts).
+                          onDownloadDisabled={!canDownloadMyResumes}
+                          onDownloadDisabledReason={DOWNLOAD_BLOCKED_MESSAGE}
+                          onDelete={() => handleDeleteResumes(selectedResumes)}
+                          onDeleteDisabled={!canDeleteMyResumes}
+                          onDeleteDisabledReason={RESUME_DELETE_OWNER_ONLY_REASON}
+                          folders={folders.filter(f => f.id !== 'all')}
+                          onAssessment={!isArchivedContext ? handleAssessment : undefined}
+                          onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment')))}
+                          onAssessmentDisabledReason={!(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
+                          onArchive={!isArchivedContext ? () => setIsArchiveModalOpen(true) : undefined}
+                          onArchiveDisabled={!canArchiveMyResumes}
+                          onArchiveDisabledReason="You do not have permission to archive resumes"
+                          onUnarchive={isArchivedContext ? () => handleUnarchiveResumes(selectedResumes) : undefined}
+                          onUnarchiveDisabled={!canArchiveMyResumes}
+                          onUnarchiveDisabledReason="You do not have permission to unarchive resumes"
+                          // No `my_resumes:ai_interview` action code exists yet, so this
+                          // follows the AI Interviews module's own share permission.
+                          onAIInterview={!isArchivedContext ? handleAIInterview : undefined}
+                          onAIInterviewDisabled={isPlanLocked('ai_interview') || !(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('my_resumes:invite_ai_interview')))}
+                          onAIInterviewDisabledReason={!(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('my_resumes:invite_ai_interview'))) ? "You do not have permission to invite candidates to an AI interview" : PLAN_LOCKED_MESSAGE}
+                        />
+                        );
+                  }}
+                />
+              </>
+            }
+            searchSlot={
+              <UnifiedFolderResumeSearch
+                query={searchQuery}
+                onQueryChange={handleSearchChange}
+                onClear={() => handleSearchChange('')}
+                folders={folders}
+                resumes={resumes}
+                isLoading={loading || isPaginating}
+                onSelectFolder={(folderId) => {
+                  if (viewMode === 'card') {
+                    navigateToFolder(folderId);
+                  } else {
+                    setSelectedFolder(folderId);
+                    setCurrentPage(1);
+                  }
+                }}
+                onSelectResume={(resume) => {
+                  sessionStorage.setItem('resumeNavList', JSON.stringify(resumes.map((r) => r.id)));
+                  sessionStorage.setItem('resumeNavSource', 'my-resumes');
+                  router.push(`/recruitment/resume-view/${resume.id}?${RESUME_VIEW_SOURCE_PARAM}=my-resumes`);
                 }}
               />
-              <div className="min-w-[6.5rem] flex-1 basis-0">
-                <UnifiedFolderResumeSearch
-                  query={searchQuery}
-                  onQueryChange={handleSearchChange}
-                  onClear={() => handleSearchChange('')}
-                  folders={folders}
-                  resumes={resumes}
-                  isLoading={loading || isPaginating}
-                  onSelectFolder={(folderId) => {
-                    if (viewMode === 'card') {
-                      navigateToFolder(folderId);
-                    } else {
-                      setSelectedFolder(folderId);
-                      setCurrentPage(1);
-                    }
-                  }}
-                  onSelectResume={(resume) => {
-                    sessionStorage.setItem('resumeNavList', JSON.stringify(resumes.map((r) => r.id)));
-                    sessionStorage.setItem('resumeNavSource', 'my-resumes');
-                    router.push(`/recruitment/resume-view/${resume.id}?${RESUME_VIEW_SOURCE_PARAM}=my-resumes`);
-                  }}
-                />
-              </div>
-
-              {/* Versions — right after the search box: all resumes, only those
-                  re-uploaded (v2+), or only first uploads. */}
-              <div className="w-full sm:w-auto xl:w-auto">
-                <ToolbarFilterSelect<ResumeVersionFilter>
-                  label="Versions"
-                  value={versionFilter}
-                  options={RESUME_VERSION_FILTER_OPTIONS}
-                  onChange={(v) => { setVersionFilter(v); setCurrentPage(1); }}
-                  icon={<Layers className="h-4 w-4" />}
-                />
-              </div>
-
-              {/* Folders only. The resume filter that sat beside it is gone —
-                  the search box and the Filter panel already narrow resumes. */}
-              {viewMode === 'card' && (
-                <div className="order-last xl:order-none grid w-full grid-cols-1 gap-2 xl:w-auto xl:min-w-[190px]">
-                  <ToolbarFilterSelect<CardFolderFilter>
-                    label="Folder Filters"
-                    value={cardFolderFilter}
-                    options={CARD_FOLDER_FILTER_OPTIONS}
-                    onChange={setCardFolderFilter}
-                    icon={<Folder className="h-4 w-4" />}
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-nowrap items-start gap-2 xl:w-auto">
-                <SearchFilterBarCompact
-                  searchQuery={searchQuery}
-                  onSearchChange={handleSearchChange}
-                  filters={filters}
-                  onFiltersChange={(newFilters: any) => search.setFilters(newFilters)}
-                  sortBy={sortBy}
-                  onSortChange={(newSort: string) => { setSortBy(newSort); setCurrentPage(1); }}
-                  hideSearch
-                  inline
-                  showClearAllFilters={false}
-                  // Folder pick + the bar's own filters: a popup on hovering
-                  // Filter (laptop / desktop), the panel's last line below lg.
-                  filterChips={gridToolbarFilterChips}
-                />
-
+            }
+            afterSearch={
+              <>
+                {/* Versions — right after the search box: all resumes, only those
+                    re-uploaded (v2+), or only first uploads. */}
+                <ResumeVersionFilterSelect compact value={versionFilter} onChange={(v) => { setVersionFilter(v); setCurrentPage(1); }} />
+                {viewMode === 'card' && (
+                  <div className="order-last xl:order-none grid w-full grid-cols-1 gap-2 xl:w-auto xl:min-w-[190px]">
+                    <ToolbarFilterSelect<CardFolderFilter>
+                      label="Folder Filters"
+                      value={cardFolderFilter}
+                      options={CARD_FOLDER_FILTER_OPTIONS}
+                      onChange={setCardFolderFilter}
+                      icon={<Folder className="h-4 w-4" />}
+                    />
+                  </div>
+                )}
+              </>
+            }
+            trailing={
+              <>
                 {/* No "View" label: the two icons carry their own tooltips and
                     the picked one is already lit. */}
-                <div className="flex h-10 items-center justify-center gap-1 rounded-lg bg-brand-blue/5 px-1.5 ring-1 ring-brand-blue/10">
+                <div className="flex h-9 items-center justify-center gap-1 rounded-lg bg-brand-blue/5 px-1 ring-1 ring-brand-blue/10">
                   <IconButton bare label="List View"
                     type="button"
                     onClick={() => setViewMode('list')}
-                    className={`rounded p-2 transition-all ${
+                    className={`rounded p-1.5 transition-all ${
                       viewMode === 'list'
                         ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10'
                         : 'text-gray-600 hover:text-brand-blue'
@@ -3493,7 +3485,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   <IconButton bare label="Grid View"
                     type="button"
                     onClick={() => setViewMode('card')}
-                    className={`rounded p-2 transition-all ${
+                    className={`rounded p-1.5 transition-all ${
                       viewMode === 'card'
                         ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10'
                         : 'text-gray-600 hover:text-brand-blue'
@@ -3502,9 +3494,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     <LayoutGrid className="h-4 w-4" />
                   </IconButton>
                 </div>
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          />
         </div>
 
         {/* Search Results Summary */}
@@ -3533,7 +3525,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         {viewMode === 'list' ? (
           // List View with Folder Tree
           <>
-          <div className="flex flex-col md:flex-row">
+          {/* Tablets: the folder column keeps its own height (top-aligned) beside the
+              resume cards instead of stretching down the whole list. */}
+          <div className="flex flex-col md:flex-row md:max-lg:items-start">
             <FolderTree
               folders={folders}
               selectedFolder={selectedFolder}
@@ -3600,9 +3594,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 )}
                 <ResumeTable
                   flushCards
-                  /* Tablets: the table beside the folder sidebar, as on laptop — the
-                     tall phone cards stretched the sidebar into empty space. */
-                  tableFrom="md"
+                  /* Table from lg, cards below (CLAUDE.md §8). At 768px the table beside
+                     the folder column was ~450px wide and cut the Role column; the
+                     stretched-sidebar gap the table avoided is fixed by top-aligning the
+                     row on tablets (above). */
+                  tableFrom="lg"
                   showTeamMemberBadge
                   resumes={filteredResumes}
                   selectedResumes={selectedResumes}

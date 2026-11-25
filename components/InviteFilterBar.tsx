@@ -338,8 +338,11 @@ export default function InviteFilterBar({
           )}
           </div>
         </div>
-        {activeFilterChips.length > 0 && (
-          <FilterChips className="mt-3" chips={activeFilterChips} />
+        {/* Active filter tags only where the controls are out of sight: compact, below lg,
+            the dropdowns and dates sit in the closed Filters panel. Elsewhere each control
+            shows its own value, so the tags only repeated it. */}
+        {compact && activeFilterChips.length > 0 && (
+          <FilterChips className="mt-3 lg:hidden" chips={activeFilterChips} />
         )}
       </div>
     );
@@ -419,9 +422,6 @@ export default function InviteFilterBar({
           Clear Filters
         </button>
       </div>
-      {activeFilterChips.length > 0 && (
-        <FilterChips className="mt-3" chips={activeFilterChips} />
-      )}
     </div>
   );
 }
