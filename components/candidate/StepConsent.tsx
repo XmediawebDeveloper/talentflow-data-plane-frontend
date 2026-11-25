@@ -54,7 +54,10 @@ interface StepConsentProps {
    *  mobile to complete proxy verification process"). */
   environmentVerificationEnabled?: boolean;
   /** RECORDING_STORAGE_DAYS from the backend .env. */
-  recordingStorageDays?: number;
+  /** Plan retention days (0 = not viewable after the interview; null = unknown). */
+  recordingStorageDays?: number | null;
+  /** Days after the viewing period until the files are permanently deleted. */
+  recordingHardDeleteDays?: number;
 }
 
 interface ConsentState {
@@ -128,7 +131,8 @@ export default function StepConsent({
   interviewMode,
   totalQuestions,
   environmentVerificationEnabled,
-  recordingStorageDays = 30,
+  recordingStorageDays = null,
+  recordingHardDeleteDays = 90,
   candidateName,
   candidateEmail,
 }: StepConsentProps) {
@@ -636,7 +640,13 @@ export default function StepConsent({
                               <>
                                 <p className="flex items-start gap-2">
                                   <Clock className="w-4 h-4 text-gray-500 mt-0.5 flex-shrink-0" />
-                                  <span>Retained for <strong className="text-gray-900">{recordingStorageDays} days</strong>, then automatically deleted.</span>
+                                  {recordingStorageDays == null ? (
+                                    <span>Retained as per the organisation&apos;s data retention period, then automatically deleted.</span>
+                                  ) : recordingStorageDays === 0 ? (
+                                    <span>Not available to the recruiter after the interview, and permanently deleted within <strong className="text-gray-900">{recordingHardDeleteDays} days</strong>.</span>
+                                  ) : (
+                                    <span>Viewable by the recruiter for <strong className="text-gray-900">{recordingStorageDays} {recordingStorageDays === 1 ? 'day' : 'days'}</strong> after the interview, then permanently deleted within <strong className="text-gray-900">{recordingStorageDays + recordingHardDeleteDays} days</strong>.</span>
+                                  )}
                                 </p>
                                 <p className="flex items-start gap-2">
                                   <Trash2 className="w-4 h-4 text-gray-500 mt-0.5 flex-shrink-0" />

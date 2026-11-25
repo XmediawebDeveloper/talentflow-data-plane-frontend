@@ -10205,7 +10205,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <div className="flex items-start gap-1.5 sm:gap-2 p-2 sm:p-3 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15">
                             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0 mt-0.5" />
                             <p className="tf-meta">
-                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings viewable for {proctoringSettings.recording_view_days ?? 7} days and deleted after {proctoringSettings.recording_retention_days} days.
+                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings can be viewed until your plan&apos;s data retention period ends, then they are deleted.
                             </p>
                           </div>
                         )}
@@ -10325,9 +10325,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </div>
                         <div>
                           <label className="block tf-meta mb-1.5">Recording Retention</label>
-                          {/* Platform policy from the backend .env; not editable per tenant. */}
+                          {/* Plan-based (Candidate Data Retention); not editable per assessment. */}
                           <div className="w-full min-w-0 px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-slate-100 dark:bg-slate-800">
-                            Viewable {proctoringSettings.recording_view_days ?? 7} days · Deleted after {proctoringSettings.recording_retention_days} days
+                            As per your plan&apos;s data retention period
                           </div>
                         </div>
                       </div>

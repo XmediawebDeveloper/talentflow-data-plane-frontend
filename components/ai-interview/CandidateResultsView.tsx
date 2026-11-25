@@ -396,8 +396,8 @@ function RecordingTabContent({
     ? 'Transcribed'
     : interview.recording_view_expired ? 'Expired' : 'Unavailable';
   const expiredText = interview.recording_view_expired
-    ? `Recordings can be viewed for ${interview.recording_view_days ?? 7} days after the interview.`
-      + (interview.recording_view_until ? ` This one expired on ${formatISTDate(interview.recording_view_until)}.` : '')
+    ? `This recording has expired as per your plan's data retention period.`
+      + (interview.recording_view_until ? ` It expired on ${formatISTDate(interview.recording_view_until)}.` : '')
     : null;
 
   /* The viewing window has passed and both files are gone: one card in
