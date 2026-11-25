@@ -1848,11 +1848,12 @@ a:focus-visible,
   border-radius: 0.375rem;
 }
 
-/* Input elements get a more subtle focus ring */
+/* Input elements get a more subtle focus ring — the inputs' own soft brand-blue ring
+   colour, not a dark grey border (still visible for keyboard users). */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--text-secondary);
+  outline: 2px solid color-mix(in srgb, var(--brand-blue) 30%, transparent);
   outline-offset: 0;
 }
 
@@ -2364,7 +2365,7 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark input:focus-visible,
 .dark textarea:focus-visible,
 .dark select:focus-visible {
-  outline-color: var(--text-muted);
+  outline-color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
 }
 
 /* ── Slate family (used heavily as page/card surfaces) ───── */

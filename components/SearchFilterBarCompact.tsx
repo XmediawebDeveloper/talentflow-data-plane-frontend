@@ -6,6 +6,7 @@ import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListFilterPanel from '@/components/ui/list-filter-panel';
+import ListToolbarCard from '@/components/ui/list-toolbar-card';
 import { type FilterChip } from '@/components/ui/filter-chips';
 
 // More Filters panel fields — the Job Openings panel's labels and 36px controls.
@@ -373,7 +374,14 @@ export default function SearchFilterBarCompact({
       {/* The Job Openings toolbar card: row 1 = search · inline filters (Versions) · More
           Filters · Reset · Sort by, with the More Filters panel under it; row 2 (under a
           divider) = Select All / Actions, and My Resumes' List / Grid on the right. */}
-      <div className="tf-card p-3 sm:p-4">
+      <ListToolbarCard
+        row2={(beforeSearch || trailing) ? (
+          <>
+            {beforeSearch}
+            {trailing && <div className="ml-auto flex items-center gap-2">{trailing}</div>}
+          </>
+        ) : undefined}
+      >
         <ListToolbar
           className="mb-0"
           searchValue={searchQuery}
@@ -402,13 +410,7 @@ export default function SearchFilterBarCompact({
         >
           <ResumeSortPill value={sortBy === 'date' ? 'latest' : sortBy} onChange={onSortChange} />
         </ListToolbar>
-        {(beforeSearch || trailing) && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3 dark:border-slate-700">
-            {beforeSearch}
-            {trailing && <div className="ml-auto flex items-center gap-2">{trailing}</div>}
-          </div>
-        )}
-      </div>
+      </ListToolbarCard>
     </div>
   );
 }
