@@ -67,6 +67,7 @@ function AccessBlockedError({
   accessCheck?: JDAccessCheckResponse;
   onBack: () => void;
 }) {
+  const router = useRouter();
   const getErrorIcon = () => {
     switch (errorCode) {
       case 'ACCOUNT_SUSPENDED':
@@ -123,13 +124,13 @@ function AccessBlockedError({
         );
       case 'SUBSCRIPTION_INACTIVE':
         return (
-          <button onClick={() => window.location.href = '/subscription/current-plan'} className={primaryClass}>
+          <button onClick={() => router.push('/subscription/current-plan')} className={primaryClass}>
             View Subscription
           </button>
         );
       case 'INSUFFICIENT_UNITS':
         return (
-          <button onClick={() => window.location.href = '/subscription/usage-quotas'} className={accentClass}>
+          <button onClick={() => router.push('/subscription/usage-quotas')} className={accentClass}>
             View Usage & Buy Units
           </button>
         );
@@ -939,7 +940,7 @@ function JDCreationContent() {
     return (
       <>
         <JDCreationSkeleton stage={stageFromUrl || 'create'} />
-        <AppModal
+        <AppModal mobileSheet
           open
           size="sm"
           title="Being edited by someone else"
@@ -979,7 +980,7 @@ function JDCreationContent() {
           sufficient: u[k].is_unlimited || u[k].sufficient,
         })) : []}
         note="Purchase units to continue creating this job."
-        onBuyUnits={() => { window.location.href = '/subscription/usage-quotas'; }}
+        onBuyUnits={() => router.push('/subscription/usage-quotas')}
         onSecondary={handleViewAllJobs}
         secondaryLabel="Go Back"
       />

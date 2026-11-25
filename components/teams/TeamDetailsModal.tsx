@@ -88,6 +88,7 @@ export default function TeamDetailsModal({
 
   return (
     <AppModal
+      mobileSheet
       tone="plain"
       open={isOpen}
       onCancel={onClose}

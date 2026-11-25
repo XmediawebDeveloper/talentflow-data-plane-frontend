@@ -370,6 +370,7 @@ function ExportModal({
   if (!open) return null;
   return (
     <AppModal
+      mobileSheet
       open={open}
       onCancel={onClose}
       size="sm"

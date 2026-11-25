@@ -803,7 +803,7 @@ export default function BulkInviteProgressPanel({
         const short = known && n > available!;
         const unitsModule = isInterviewSend ? 'AI Interview' : 'Assessment';
         return (
-          <AppModal
+          <AppModal mobileSheet
             open={!!confirmSendAgain}
             onCancel={() => { if (actions.busy !== `retry:${job.job_id}`) setConfirmSendAgain(null); }}
             cancelLabel="Not now"
@@ -848,7 +848,7 @@ export default function BulkInviteProgressPanel({
 
       {actions.cancelDialog}
 
-      <AppModal
+      <AppModal mobileSheet
         open={!!editRow}
         onCancel={() => { if (!savingEdit) setEditRow(null); }}
         size="sm"

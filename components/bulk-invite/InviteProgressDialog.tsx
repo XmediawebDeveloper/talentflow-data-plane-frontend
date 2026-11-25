@@ -73,12 +73,12 @@ export default function InviteProgressDialog({
   return (
     <>
       <div className="fixed inset-0 z-50 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <ModalA11y innerDialog closeOnEscape={false}><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
+      <ModalA11y innerDialog closeOnEscape={false}><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none max-sm:items-end max-sm:p-0">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="invite-progress-title"
-          className="pointer-events-auto relative w-full max-w-[95vw] lg:max-w-5xl xl:max-w-6xl h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] flex flex-col overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 shadow-2xl"
+          className="pointer-events-auto relative w-full max-w-[95vw] lg:max-w-5xl xl:max-w-6xl h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] flex flex-col overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 shadow-2xl max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
         >
           <div className="flex-shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-start gap-3 min-w-0">

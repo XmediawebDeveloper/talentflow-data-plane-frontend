@@ -500,12 +500,12 @@ export default function HRQuestionBank() {
           Assessment flow's own "Add New Question" popup (AssessmentCreation). */}
       {showAddForm && (editingId ? canUpdateHRQuestionBank : canCreateHRQuestionBank) && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 max-sm:items-end max-sm:p-0"
           role="dialog"
           aria-modal="true"
           aria-labelledby="hr-question-form-title"
         >
-        <div className="w-full max-w-[95vw] sm:max-w-2xl rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
+        <div className="w-full max-w-[95vw] sm:max-w-2xl rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
           <div className="flex-shrink-0 flex items-center justify-between gap-3 border-b border-gray-100 px-4 sm:px-6 py-3 sm:py-4">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -736,13 +736,13 @@ export default function HRQuestionBank() {
           the page dimming slowly after the click). */}
       {deleteTarget && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 max-sm:items-end max-sm:p-0"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="hr-question-delete-title"
           aria-describedby="hr-question-delete-desc"
         >
-          <div className="w-full max-w-[95vw] sm:max-w-md rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 flex flex-col overflow-hidden">
+          <div className="w-full max-w-[95vw] sm:max-w-md rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="flex-shrink-0 flex items-center justify-between gap-3 border-b border-gray-100 px-4 sm:px-6 py-3 sm:py-4">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 ring-1 ring-red-100 flex-shrink-0">

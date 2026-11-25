@@ -54,7 +54,7 @@ export function MembersDialog({ c, me, people, open, onClose, onAdd, onRemove, o
   const eligible = people.filter(p => !c.memberIds.includes(p.id) && matches(p, q));
 
   return (
-    <AppModal open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact"
+    <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact"
       icon={<Users className="h-4 w-4" />} title={manage ? 'Manage members' : 'Members'}
       subtitle={`${c.name ?? 'Team'} — ${c.memberIds.length} members`}
       actions={manage && adding.size ? [{ label: `Add ${adding.size}`, icon: <UserPlus className="h-4 w-4" />, onClick: () => { onAdd([...adding]); setAdding(new Set()); } }] : []}>
@@ -134,7 +134,7 @@ export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreat
   const tooShort = trimmed.length > 0 && trimmed.length < 2;
   const list = people.filter(p => p.id !== me.id && matches(p, q));
   return (
-    <AppModal open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />}
+    <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />}
       title="Create team" subtitle="Give it any name — e.g. People Integra, Hire Team, Billing Team. You will be its admin."
       actions={[{ label: pick.size ? `Create with ${pick.size + 1} members` : 'Create team', disabled: !trimmed || taken || tooShort, onClick: () => onCreate({ name: trimmed, description, memberIds: [...pick], icon }) }]}>
       <div className="space-y-4">
@@ -206,7 +206,7 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
          ...(hideArchive ? [] : [{ label: c.archived ? 'Restore team' : 'Archive team', variant: 'secondary' as const, icon: c.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />, onClick: () => onArchive(!c.archived) }])]
       : [];
   return (
-    <AppModal open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />} title="Team details" actions={actions}>
+    <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />} title="Team details" actions={actions}>
       <div className="space-y-4">
         {editing ? (
           <>
@@ -250,7 +250,7 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
 export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversation; me: Person; open: boolean; onClose: () => void; onFiles: () => void }) {
   const p = otherOf(c, me.id);
   return (
-    <AppModal open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="sm" density="compact" icon={<MessageSquareText className="h-4 w-4" />}
+    <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="sm" density="compact" icon={<MessageSquareText className="h-4 w-4" />}
       title="Contact profile" actions={[{ label: 'Shared files', variant: 'secondary', icon: <FolderOpen className="h-4 w-4" />, onClick: onFiles }]}>
       <div className="space-y-4">
         <div className="flex flex-col items-center text-center">
@@ -275,7 +275,7 @@ export function ForwardDialog({ open, onClose, message, conversations, me, onFor
   const [pick, setPick] = useState<Set<string>>(new Set());
   const list = conversations.filter(c => !c.archived && titleOf(c, me.id).toLowerCase().includes(q.toLowerCase()));
   return (
-    <AppModal open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<Forward className="h-4 w-4" />} title="Forward message"
+    <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<Forward className="h-4 w-4" />} title="Forward message"
       actions={[{ label: pick.size ? `Forward to ${pick.size}` : 'Forward', disabled: !pick.size, onClick: () => { onForward([...pick]); setPick(new Set()); } }]}>
       <div className="space-y-3">
         {message && <div className="rounded-lg border-l-2 border-brand-blue bg-brand-blue/5 px-3 py-2 text-sm text-gray-700"><span className="line-clamp-3">{message.text || message.attachments?.map(a => a.name).join(', ')}</span></div>}
@@ -305,7 +305,7 @@ export function NewDirectDialog({ open, onClose, me, people, onStart, subtitle =
   const [q, setQ] = useState('');
   const list = people.filter(p => p.id !== me.id && matches(p, q));
   return (
-    <AppModal open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<MessageSquareText className="h-4 w-4" />}
+    <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<MessageSquareText className="h-4 w-4" />}
       title="New message" subtitle={subtitle}>
       <div className="space-y-3">
         {searchBox(q, setQ, 'Search by name, email or role')}
@@ -329,7 +329,7 @@ export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
 }) {
   const pinned = c.messages.filter(m => m.pinned && !m.deleted);
   return (
-    <AppModal open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<Pin className="h-4 w-4" />} title="Pinned messages" subtitle={titleOf(c, me.id)}>
+    <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<Pin className="h-4 w-4" />} title="Pinned messages" subtitle={titleOf(c, me.id)}>
       {pinned.length === 0 ? (
         <div className="py-8 text-center"><Pin className="mx-auto h-6 w-6 text-gray-300" /><p className="mt-2 text-sm text-gray-600">No pinned messages yet</p><p className="tf-meta">Open a message’s ⋯ menu and choose Pin.</p></div>
       ) : (
@@ -358,7 +358,7 @@ export function FilesDialog({ c, me, open, onClose, onOpenFile }: { c: Conversat
   const images = files.filter(f => f.a.kind === 'image');
   const docs = files.filter(f => f.a.kind !== 'image');
   return (
-    <AppModal open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<FolderOpen className="h-4 w-4" />} title="Shared files" subtitle={`${titleOf(c, me.id)} · ${files.length} files`}>
+    <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<FolderOpen className="h-4 w-4" />} title="Shared files" subtitle={`${titleOf(c, me.id)} · ${files.length} files`}>
       {files.length === 0 ? <p className="py-8 text-center tf-meta">No files shared yet.</p> : (
         <div className="space-y-4">
           {images.length > 0 && (<div>{sectionTitle(`Images · ${images.length}`)}

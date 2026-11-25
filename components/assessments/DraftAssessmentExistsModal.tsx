@@ -47,8 +47,8 @@ export default function DraftAssessmentExistsModal({
   const lastEdited = draft.updated_at || draft.created_at;
   const draftVersion = draft.version ?? 1;
   return (
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-fit min-w-[min(95vw,36rem)] max-w-[95vw] max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
+    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-fit min-w-[min(95vw,36rem)] max-w-[95vw] max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">
           <div className="flex justify-end">
             <IconButton label="Close"

@@ -40,8 +40,8 @@ export default function DownloadConfirmDialog({
     <>
       <div className="fixed inset-0 bg-black/50 z-50 animate-in fade-in duration-200 motion-reduce:animate-none" onClick={onCancel} />
       <ModalA11y onClose={onCancel}>
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pointer-events-none">
-          <div className="pointer-events-auto bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto animate-in zoom-in-95 duration-200 motion-reduce:animate-none">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 pointer-events-none max-sm:items-end max-sm:p-0">
+          <div className="pointer-events-auto bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto animate-in zoom-in-95 duration-200 motion-reduce:animate-none max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:zoom-in-100 max-sm:slide-in-from-bottom">
             {/* Header */}
             <div className="flex items-center gap-3 sm:gap-4 p-4 sm:p-6 border-b border-gray-200">
               <div className="w-12 h-12 sm:w-14 sm:h-14 bg-brand-blue/10 rounded-2xl flex items-center justify-center flex-shrink-0">

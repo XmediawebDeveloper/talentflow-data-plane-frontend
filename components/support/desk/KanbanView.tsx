@@ -6,8 +6,10 @@
    has the actions this area allows. A card opens the ticket in the drawer. */
 
 import { useState } from 'react';
-import { MoreHorizontal, Paperclip, Plus, Search } from 'lucide-react';
+import { MoreHorizontal, Paperclip, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import ListToolbar from '@/components/ui/list-toolbar';
+import ListFilterPanel from '@/components/ui/list-filter-panel';
 import NameAvatar from '@/components/ui/name-avatar';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
@@ -15,7 +17,8 @@ import {
 import { STATUSES, can, type Scope, type Status, type Ticket } from './model';
 import type { Desk } from './useDesk';
 import {
-  CategoryTag, ErrorState, FilterBar, ForwardedTag, LoadingRows, PriorityBadge, STATUS_STYLE, StatusGlyph, UnassignedTag, WaitingTag, timeAgo,
+  CategoryTag, ErrorState, FilterFields, ForwardedTag, LoadingRows, PriorityBadge, STATUS_STYLE, StatusGlyph, UnassignedTag, WaitingTag, timeAgo,
+  clearedFilters, countActiveFilters,
 } from './ui';
 
 const COLUMN_HINT: Record<Status, string> = {
@@ -28,6 +31,8 @@ const COLUMN_HINT: Record<Status, string> = {
 export default function KanbanView({ desk, scope, onNew, onForward }: { desk: Desk; scope: Scope; onNew: () => void; onForward: (t: Ticket) => void }) {
   const { filters: f, setFilters } = desk;
   const [hideClosed, setHideClosed] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const activeCount = countActiveFilters(scope, f, true);
   const columns = STATUSES.filter(s => !(hideClosed && s.value === 'closed'));
   const busy = !!desk.actions.busy;
 
@@ -44,17 +49,33 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 lg:flex-row lg:items-center">
-        <div className="relative min-w-0 flex-1 lg:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input value={f.q} onChange={e => setFilters({ ...f, q: e.target.value })} placeholder="Filter cards…" aria-label="Filter cards" className="tf-input h-9 pl-9" />
-        </div>
-        <FilterBar scope={scope} f={f} onChange={setFilters} hideStatus>
-          <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+      {/* Search, Filters (priority / category / assignment in the panel — the
+          columns already split by status), Reset, Hide closed. */}
+      <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+        <ListToolbar
+          className="mb-0"
+          searchValue={f.q}
+          onSearchChange={q => setFilters({ ...f, q })}
+          // useDesk debounces the query itself.
+          searchDebounceMs={0}
+          searchPlaceholder="Filter cards…"
+          onToggleFilters={() => setShowFilters(v => !v)}
+          filtersOpen={showFilters}
+          activeFilterCount={activeCount}
+          filtersApplied={activeCount > 0}
+          onClearFilters={() => setFilters(clearedFilters(f))}
+          filterPanel={
+            <ListFilterPanel footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}>
+              <FilterFields scope={scope} f={f} onChange={setFilters} hideStatus />
+            </ListFilterPanel>
+          }
+        >
+          <label className="flex h-9 items-center gap-2 whitespace-nowrap text-xs text-gray-600 dark:text-slate-300">
             <input type="checkbox" checked={hideClosed} onChange={e => setHideClosed(e.target.checked)} className="h-4 w-4 rounded border-gray-300 accent-[var(--brand-blue)]" />Hide closed
           </label>
-        </FilterBar>
-        {can.create(scope) && <Button size="sm" className="lg:ml-auto" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
+          {/* From lg the button sits here; below lg it moves to the bottom bar (thumb reach). */}
+          {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
+        </ListToolbar>
       </div>
       {desk.state === 'ready' && desk.total > desk.rows.length && (
         <p className="text-xs text-gray-500">Showing the {desk.rows.length} most recently updated of {desk.total} tickets — use the Table view or the filters to reach the rest.</p>
@@ -87,7 +108,7 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
                             <span className="font-mono text-[11px] font-semibold text-brand-blue">#{t.number}</span>
                             <PriorityBadge priority={t.priority} />
                             {items.length > 0 && (
-                              <DropdownMenu modal={false}>
+                              <DropdownMenu modal={false} mobileSheet>
                                 <DropdownMenuTrigger asChild>
                                   <button type="button" aria-label={`Actions for #${t.number}`} disabled={busy}
                                     className="ml-auto rounded p-1 text-gray-400 opacity-0 hover:bg-gray-100 hover:text-gray-700 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:hover:bg-slate-800">
@@ -121,6 +142,13 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
             })}
           </div>
         )}
+
+      {/* Phones/tablets: primary action pinned to the bottom, in thumb reach. */}
+      {can.create(scope) && (
+        <div className="sticky bottom-0 z-10 rounded-xl border border-gray-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/95">
+          <Button className="h-11 w-full" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>
+        </div>
+      )}
     </div>
   );
 }

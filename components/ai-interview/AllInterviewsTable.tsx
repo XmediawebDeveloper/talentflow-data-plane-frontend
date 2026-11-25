@@ -880,7 +880,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   const actionsCell = (row: InterviewRow) => renderRowActions ? (
   renderRowActions(row.config, row.completed)
 ) : (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.jobName}`} tooltip="Actions"
           type="button"

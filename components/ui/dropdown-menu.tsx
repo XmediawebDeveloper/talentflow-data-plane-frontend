@@ -8,10 +8,41 @@ import { cn } from "./utils";
 import { useMobileRecordCardVariant } from "./mobile-record-card";
 import { phoneCentredLeft } from "@/lib/hooks/useCenteredMenuOnPhone";
 
+/** Phones: below the `sm` breakpoint (640px). */
+const PHONE_MAX_WIDTH = 640;
+
+/** Set by `<DropdownMenu mobileSheet>` for its content. */
+const MobileSheetContext = React.createContext(false);
+
+function useIsPhone(enabled: boolean) {
+  const [isPhone, setIsPhone] = React.useState(false);
+  React.useEffect(() => {
+    if (!enabled) return;
+    const mq = window.matchMedia(`(max-width: ${PHONE_MAX_WIDTH - 0.02}px)`);
+    const update = () => setIsPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [enabled]);
+  return enabled && isPhone;
+}
+
 function DropdownMenu({
+  mobileSheet = false,
+  modal,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root> & {
+  /** Phones (below `sm`): open as a bottom sheet with large rows. The menu is
+   *  modal there, so a tap on the dimmed page closes it without reaching what
+   *  is underneath. From `sm` up nothing changes. */
+  mobileSheet?: boolean;
+}) {
+  const sheetOnPhone = useIsPhone(mobileSheet);
+  return (
+    <MobileSheetContext.Provider value={mobileSheet}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" modal={sheetOnPhone ? true : modal} {...props} />
+    </MobileSheetContext.Provider>
+  );
 }
 
 function DropdownMenuPortal({
@@ -33,8 +64,12 @@ function DropdownMenuTrigger({
   );
 }
 
-/** Phones: below the `sm` breakpoint (640px). */
-const PHONE_MAX_WIDTH = 640;
+/* Phones, `<DropdownMenu mobileSheet>`: full-width sheet docked to the bottom
+   (the wrapper's position comes from app/globals.css), dimmed page behind,
+   tall rows for thumbs, slides up instead of zooming. z-[80] keeps it above
+   popups (AppModal z-[60], nested ones z-[70]) that hold a ⋮ menu. */
+const MOBILE_SHEET_CLASS =
+  "max-sm:z-[80] max-sm:w-full max-sm:max-w-none max-sm:max-h-[80dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:p-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:shadow-[0_0_0_100vmax_var(--raw-rgba-0-0-0-0p4)] max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=closed]:zoom-out-100 max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none max-sm:[&_[data-slot=dropdown-menu-item]]:min-h-12 max-sm:[&_[data-slot=dropdown-menu-item]]:px-3 max-sm:[&_[data-slot=dropdown-menu-item]]:text-base";
 
 function DropdownMenuContent({
   className,
@@ -50,8 +85,9 @@ function DropdownMenuContent({
      edge. Measured once it mounts: the offset from the trigger's left edge to
      where a centred menu's left edge falls. Everywhere else, and from `sm` up,
      the caller's own align / alignOffset apply unchanged. */
+  const mobileSheet = React.useContext(MobileSheetContext);
   const opensVertically = !props.side || props.side === "bottom" || props.side === "top";
-  const centerOnPhone = useMobileRecordCardVariant() === "jd" && opensVertically;
+  const centerOnPhone = useMobileRecordCardVariant() === "jd" && opensVertically && !mobileSheet;
   const [phoneOffset, setPhoneOffset] = React.useState<number | null>(null);
   const [contentEl, setContentEl] = React.useState<HTMLDivElement | null>(null);
   /* The portal mounts the menu a beat after this component renders, so the
@@ -101,9 +137,11 @@ function DropdownMenuContent({
         collisionPadding={collisionPadding}
         align={phoneCentered ? "start" : align}
         alignOffset={phoneCentered ? phoneOffset : alignOffset}
+        data-mobile-sheet={mobileSheet ? "" : undefined}
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] max-w-[calc(100vw-1rem)] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md p-1 shadow-md",
           className,
+          mobileSheet && MOBILE_SHEET_CLASS,
         )}
         {...props}
       />

@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { Skeleton } from '@/components/ui/skeleton';
 import FilterSelect from '@/components/ui/filter-select';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -221,12 +222,27 @@ export default function ApiManagementPage() {
                 setShowCreateModal(true);
               }}
               aria-disabled={!canManage}
-              className={`${(!canManage ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+              className={`max-lg:hidden ${(!canManage ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canManage ? 'You do not have permission to create API keys' : ''}
             >
               <Plus className="w-4 h-4" />
               Create API Key
             </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (!canManage) return;
+                  setShowCreateModal(true);
+                }}
+                aria-disabled={!canManage}
+                className={`${(!canManage ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+                title={!canManage ? 'You do not have permission to create API keys' : ''}
+              >
+                <Plus className="w-4 h-4" />
+                Create API Key
+              </Button>
+            </MobileActionBar>
           </div>
         </section>
 
@@ -352,8 +368,8 @@ export default function ApiManagementPage() {
 
       {/* Create API Key Modal — only renders if user has Manage permission */}
       {showCreateModal && canManage && (
-        <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="rounded-xl bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.03] dark:ring-white/[0.02] border border-gray-100 dark:border-slate-700/60 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
+        <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="rounded-xl bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.03] dark:ring-white/[0.02] border border-gray-100 dark:border-slate-700/60 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Modal Header */}
             <div className="relative flex-shrink-0 overflow-hidden bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700/60 px-6 py-5">
               <div className="relative flex items-center justify-between">
