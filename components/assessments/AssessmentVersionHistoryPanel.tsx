@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { scrollHandoffRef } from '@/lib/scrollHandoff';
-import { ChevronDown, Eye, FileText, Plus, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eye, FileText, Layers, Plus, RefreshCw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Pagination from '@/components/Pagination';
 import type { ReactNode } from 'react';
@@ -354,6 +354,13 @@ interface AssessmentVersionHistoryPanelProps {
    * a time" to itself.
    */
   selectionGroupName?: string;
+  /**
+   * The host list's view. `'grid'` draws the job versions as a grid of cards
+   * and an opened version's children as cards in a full-width strip after
+   * its card (one version open at a time), instead of the two tables.
+   * Omitted, the tables are unchanged.
+   */
+  displayMode?: 'list' | 'grid';
 }
 
 /* The list's own status vocabulary for ASSESSMENTS, not the raw DB one: the
@@ -849,7 +856,9 @@ export default function AssessmentVersionHistoryPanel({
   hideJobVersionsWithoutAssessments = false,
   jdStyle = false,
   paginated = false,
+  displayMode = 'list',
 }: AssessmentVersionHistoryPanelProps) {
+  const gridCards = displayMode === 'grid';
   /* Job Versions row cell padding — see `jdStyle`. */
   const jobCell = jdStyle ? 'py-2.5 px-3' : 'px-3 sm:px-4 py-3';
   const childColumns = childColumnsFor(vocabulary);
@@ -885,6 +894,11 @@ export default function AssessmentVersionHistoryPanel({
     : localExpandedJobVersions;
 
   const toggleJobVersion = (jobVersion: number) => {
+    /* Grid: one version open at a time - opening another closes it. */
+    if (gridCards && !expandedJobVersions.has(jobVersion)) {
+      if (expansionIsControlled) expandedJobVersions.forEach((open) => onToggleJobVersion!(open));
+      else { setLocalExpandedJobVersions(new Set([jobVersion])); return; }
+    }
     if (expansionIsControlled) {
       onToggleJobVersion!(jobVersion);
       return;
@@ -1149,7 +1163,7 @@ export default function AssessmentVersionHistoryPanel({
                 : `View the ${vocabulary.childSingular.toLowerCase()} for job V${group.jobVersion}`
             }
             title={`View the ${vocabulary.childSingular.toLowerCase()} created for job V${group.jobVersion}`}
-            className="h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand-blue/30 bg-white dark:bg-slate-900 text-brand-blue text-xs font-medium hover:bg-brand-blue/5 transition-colors"
+            className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border text-xs font-medium transition-colors ${gridCards && isOpen ? 'tf-ver-open-btn border-brand-blue bg-brand-blue text-white' : 'border-brand-blue/30 bg-white dark:bg-slate-900 text-brand-blue hover:bg-brand-blue/5'}`}
           >
             View {vocabulary.childSingular}
             <ChevronDown
@@ -1213,6 +1227,150 @@ export default function AssessmentVersionHistoryPanel({
         {/* …or last, beside the View Assessment button it
             belongs with. Same button either way. */}
         {viewJobVersionPlacement === 'trailing' && viewJobVersionButton}
+      </div>
+    );
+  };
+
+  /* Grid view: a job version's interviews / assessments as cards, in a
+     full-width strip after the version's card - the same facts, select
+     control and actions as the nested table rows. */
+  const renderJobVersionChildCards = (group: (typeof groups)[number]) => {
+    const count = group.assessments.length;
+    const newestAssessmentVersion = group.assessments[0]?.version ?? 1;
+    const paging = childPagingOf(group.jobVersion);
+    return (
+      /* Tinted blue with a left accent bar, so it reads as the inside of the
+         opened (blue) version card rather than another row of cards. */
+      <div className="rounded-xl border border-brand-blue/40 border-l-4 border-l-brand-blue bg-brand-blue/[0.05] p-3 sm:p-4 shadow-sm dark:border-brand-blue/50 dark:bg-brand-blue/[0.12]">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand-blue text-white" aria-hidden="true">
+              <Layers className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h5 className="tf-row-title !text-brand-blue">
+                {vocabulary.childVersionsHeading}{' '}
+                <span className="font-normal text-gray-500 dark:text-slate-400">({count})</span>
+              </h5>
+              <p className="tf-meta">Under job version V{group.jobVersion}</p>
+            </div>
+          </div>
+          <IconButton label={`Hide the ${vocabulary.childPlural.toLowerCase()} for job V${group.jobVersion}`}
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => toggleJobVersion(group.jobVersion)}
+            className="h-8 w-8 flex-shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </IconButton>
+        </div>
+        {count === 0 && (
+          <p className="tf-meta">
+            This job version has an assessment, but its details could not be
+            loaded. Reopen this panel to try again.
+          </p>
+        )}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          {(paginated ? pageSlice(group.assessments, paging.page, paging.size) : group.assessments).map((assessment) => {
+            const isPicked = isAssessmentPicked(assessment.id);
+            const isCurrent = !!currentAssessmentId && assessment.id === currentAssessmentId;
+            const invitations = assessment.invitations_count;
+            return (
+              <MobileRecordCard
+                key={assessment.id}
+                data-tf-assessment-selected={isPicked ? 'true' : undefined}
+                selected={isPicked}
+                className={`shadow-sm hover:shadow-md ${isCurrent && !isPicked ? 'bg-brand-blue/[0.04] dark:bg-brand-blue/[0.1]' : ''} ${
+                  !!activeSelection && !isPicked ? 'opacity-60 hover:opacity-100' : ''
+                }`}
+                onClick={onRowClick ? () => onRowClick(assessment.id) : undefined}
+                select={showsAssessmentSelect ? (
+                  <input
+                    type={multiSelect ? 'checkbox' : 'radio'}
+                    name={multiSelect ? undefined : selectionGroupName}
+                    value={assessment.id}
+                    checked={isPicked}
+                    onChange={() =>
+                      onSelectAssessment?.(assessment.id, {
+                        jobVersion: group.jobVersion,
+                        jobVersionId: group.jobVersionId,
+                      })
+                    }
+                    aria-label={`Select assessment V${assessment.version ?? 1} of job V${group.jobVersion}`}
+                    className="w-4 h-4 text-brand-blue border-gray-300 focus:ring-brand-blue/40 cursor-pointer"
+                  />
+                ) : undefined}
+                idBadge={<VersionChip kind="assessment" version={assessment.version} />}
+                badges={
+                  <>
+                    {(assessment.version ?? 1) === newestAssessmentVersion && <LatestBadge />}
+                    <StatusChip label={vocabulary.statusLabel(assessment.status)} />
+                  </>
+                }
+                fields={[
+                  {
+                    label: 'Created On',
+                    value: assessment.created_at
+                      ? `${formatISTDate(assessment.created_at)}, ${formatISTTime(assessment.created_at)}`
+                      : '—',
+                  },
+                  { label: 'Created By', value: assessment.created_by_name || '—' },
+                  {
+                    label: vocabulary.detailColumn.label,
+                    value: renderChildDetail ? renderChildDetail(assessment) : <RoundWeightageCell assessment={assessment} />,
+                  },
+                  ...(vocabulary.extraDetailColumn
+                    ? [{
+                        label: vocabulary.extraDetailColumn.label,
+                        value: renderChildExtraDetail ? renderChildExtraDetail(assessment) : '—',
+                      }]
+                    : []),
+                ]}
+                footer={
+                  <>
+                    <MobileStatChip tone="neutral">
+                      {typeof invitations === 'number' ? invitations : '—'} Invitations Sent
+                    </MobileStatChip>
+                    {vocabulary.childCompletedColumn && (
+                      <MobileStatChip tone="success">
+                        {typeof assessment.completed_count === 'number' ? assessment.completed_count : '—'} Completed
+                      </MobileStatChip>
+                    )}
+                  </>
+                }
+                actions={showsAssessmentActions ? (
+                  <div className="flex items-center gap-1.5">
+                    {onViewAssessment && (
+                      <IconButton label={`View assessment V${assessment.version ?? 1} details`}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onViewAssessment(assessment)}
+                        className="h-8 w-8 flex-shrink-0"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </IconButton>
+                    )}
+                    {renderAction?.(assessment)}
+                  </div>
+                ) : undefined}
+              />
+            );
+          })}
+        </div>
+        {paginated && count > 0 && (
+          <div className="mt-3">
+            <Pagination
+              currentPage={Math.min(Math.max(1, paging.page), Math.max(1, Math.ceil(count / paging.size)))}
+              totalPages={Math.max(1, Math.ceil(count / paging.size))}
+              totalItems={count}
+              itemsPerPage={paging.size}
+              onPageChange={(page) => setChildPagingOf(group.jobVersion, { ...paging, page })}
+              onItemsPerPageChange={(size) => setChildPagingOf(group.jobVersion, { page: 1, size })}
+            />
+          </div>
+        )}
       </div>
     );
   };
@@ -1508,7 +1666,7 @@ export default function AssessmentVersionHistoryPanel({
         <>
         {/* The Job Descriptions list's layout (JobVersionHistoryPanel): the
             heading above the table, outside its border, with the file icon. */}
-        {jdStyle && (
+        {(jdStyle || gridCards) && (
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <FileText className="w-4 h-4 text-brand-blue flex-shrink-0" />
@@ -1523,7 +1681,85 @@ export default function AssessmentVersionHistoryPanel({
         {/* Phones, under `jdStyle`: one card per job version instead of the
             wide table, as the JD list does — values under their names, the
             actions below, and the version's interviews opening inside it. */}
-        {jdStyle && (
+        {/* Grid view: the job versions as cards; an opened version's
+            children fill a full-width strip right after its card, so the
+            card keeps its size and its row-mates stay beside it. */}
+        {gridCards && (
+          <>
+          <div className="grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+            {(paginated ? pageSlice(groups, jobVersionsPage, jobVersionsPageSize) : groups).map((group) => {
+              const isOpen = expandedJobVersions.has(group.jobVersion);
+              const count = group.assessments.length;
+              const holdsSelection =
+                (multiSelect ? selectedAssessmentIds!.length > 0 : !!selectedAssessmentId)
+                && group.assessments.some((child) => isAssessmentPicked(child.id));
+              return (
+                <Fragment key={`job-grid-${group.jobVersion}`}>
+                  <MobileRecordCard
+                    data-tf-job-version-open={isOpen ? 'true' : undefined}
+                    selected={isOpen || holdsSelection}
+                    className={`${isOpen
+                      ? '!border-brand-blue ring-2 !ring-brand-blue/25 bg-brand-blue/[0.04] shadow-md dark:bg-brand-blue/[0.1]'
+                      : group.isLatestJobVersion ? 'bg-brand-blue/[0.025] dark:bg-brand-blue/[0.06]' : ''} ${
+                      !!activeSelection && activeSelection.jobVersion !== group.jobVersion ? 'opacity-60 hover:opacity-100' : ''
+                    }`}
+                    onClick={group.hasAssessment ? () => toggleJobVersion(group.jobVersion) : undefined}
+                    idBadge={<VersionChip kind="job" version={group.jobVersion} />}
+                    badges={
+                      <>
+                        {group.isLatestJobVersion && <LatestBadge />}
+                        <JobStatusChip status={group.jobStatus} currentVersion={group.jobCurrentVersion} />
+                      </>
+                    }
+                    fields={[
+                      {
+                        label: 'Experience',
+                        value: group.experience || (group.experiencePending
+                          ? <span aria-label="Loading experience" className="inline-block h-4 w-16 rounded bg-gray-200 dark:bg-slate-700 animate-pulse align-middle" />
+                          : '—'),
+                      },
+                      { label: 'Created On', value: group.createdOn ? formatISTDate(group.createdOn) : '—' },
+                      { label: 'Created By', value: group.createdBy || '—' },
+                    ]}
+                    footer={
+                      <>
+                        <MobileStatChip tone="info">
+                          {count} {count === 1 ? vocabulary.childSingular : vocabulary.childPlural}
+                        </MobileStatChip>
+                        <MobileStatChip tone="neutral">
+                          {group.totalInvitations ?? '—'} Invitations Sent
+                        </MobileStatChip>
+                        <MobileStatChip tone="success">
+                          {group.totalCompleted ?? '—'} Completed
+                        </MobileStatChip>
+                      </>
+                    }
+                    actions={renderJobVersionActions(group)}
+                  />
+                  {group.hasAssessment && isOpen && (
+                    <div className="col-span-full" onClick={(e) => e.stopPropagation()}>
+                      {renderJobVersionChildCards(group)}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
+          </div>
+          {paginated && groups.length > 0 && (
+            <div className="mt-3">
+              <Pagination
+                currentPage={Math.min(Math.max(1, jobVersionsPage), Math.max(1, Math.ceil((groups.length) / (jobVersionsPageSize))))}
+                totalPages={Math.max(1, Math.ceil((groups.length) / (jobVersionsPageSize)))}
+                totalItems={groups.length}
+                itemsPerPage={jobVersionsPageSize}
+                onPageChange={setJobVersionsPage}
+                onItemsPerPageChange={(size) => { setJobVersionsPageSize(size); setJobVersionsPage(1); }}
+              />
+            </div>
+          )}
+          </>
+        )}
+        {jdStyle && !gridCards && (
           <MobileRecordList>
             {(paginated ? pageSlice(groups, jobVersionsPage, jobVersionsPageSize) : groups).map((group) => {
               const isOpen = expandedJobVersions.has(group.jobVersion);
@@ -1573,7 +1809,7 @@ export default function AssessmentVersionHistoryPanel({
             can never drift apart. The y-cap is deliberately NOT applied while an
             inner table is open — an expanded list has to be readable without
             fighting a fixed window. */}
-        <div className={jdStyle
+        <div className={gridCards ? 'hidden' : jdStyle
           ? 'max-lg:hidden rounded-lg border border-brand-blue/50 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 bg-white dark:bg-slate-900 dark:border-brand-blue/40 dark:ring-brand-blue/25 dark:shadow-black/20 overflow-hidden'
           : 'rounded-xl border border-gray-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/30 overflow-hidden'}>
           {/* Heading left, the host's control right - the table's own top

@@ -4603,7 +4603,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                               {transcriptExpanded
                                 ? <ChevronsDownUp className="w-3.5 h-3.5" />
                                 : <ChevronsUpDown className="w-3.5 h-3.5" />}
-                              {transcriptExpanded ? 'Collapse all' : 'Expand all'}
+                              {transcriptExpanded ? 'Collapse' : 'Expand'}
                             </Button>
                             <Button
                               variant="primary"

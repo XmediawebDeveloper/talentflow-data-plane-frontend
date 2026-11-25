@@ -5393,7 +5393,7 @@ function AIMatchTabContent({
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(resumeId)) next.delete(resumeId);
-      else next.add(resumeId);
+      else return new Set([resumeId]);
       return next;
     });
   const [searchQuery, setSearchQuery] = useState('');

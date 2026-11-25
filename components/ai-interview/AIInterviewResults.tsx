@@ -777,7 +777,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* ⋮ › Download Report — ResultRowActions' download, from the menu. */

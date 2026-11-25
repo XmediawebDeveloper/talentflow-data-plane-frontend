@@ -1002,7 +1002,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // Export opens the CSV / Excel picker; the file is written in runBulkExport
   const handleBulkExport = () => setShowExportModal(true);
 
-  const runBulkExport = async (format: ExportFileFormat) => {
+  const runBulkExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
     const selectedJobsData = selectedVisibleJobs;
     const rows = selectedJobsData.map(job => [
       (job as any).job_id || '',
@@ -1027,7 +1027,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       job.applicants || 0
     ]);
 
-    await exportRows(format, JOBS_EXPORT_HEADERS, rows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
+    /* Only the columns ticked in the export popup (its column picker, as on
+       the other modules), in JOBS_EXPORT_HEADERS order. Rows are built
+       positionally above, so the same indexes pick the matching values. */
+    const keep = pickedColumns && pickedColumns.length > 0
+      ? JOBS_EXPORT_HEADERS.map((h, i) => (pickedColumns.includes(h) ? i : -1)).filter((i) => i >= 0)
+      : JOBS_EXPORT_HEADERS.map((_, i) => i);
+    const headers = keep.map((i) => JOBS_EXPORT_HEADERS[i]);
+    const pickedRows = rows.map((row) => keep.map((i) => row[i]));
+
+    await exportRows(format, headers, pickedRows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
     // Like every other bulk action: once the file is written, the selection and
     // the actions bar clear. Only on success — if exportRows throws, this line is
     // skipped and ExportFormatModal stays open with its error toast, so the user
@@ -2997,6 +3006,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         recordCount={selectedVisibleJobs.length}
         selected
         columns={JOBS_EXPORT_HEADERS}
+        /* Columns are picked with checkboxes (remembered per browser), like
+           the other modules' exports, instead of a fixed list. */
+        columnPrefsKey="jobOpeningsExportColumns"
         onExport={runBulkExport}
       />
     </main>
