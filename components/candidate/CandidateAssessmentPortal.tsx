@@ -2787,6 +2787,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           <AssessmentInterface
             token={token}
             assessmentInfo={assessmentInfo!}
+            attemptId={assessmentInfo?.attempt_id || assessmentData?.attempt_id || ''}
             currentQuestion={currentQuestion}
             progress={progress}
             rounds={assessmentData?.rounds || []}
