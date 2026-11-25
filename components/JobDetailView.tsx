@@ -4774,8 +4774,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           || 'Untitled assessment';
 
         return (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-gray-200 dark:border-slate-700">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-gray-200 dark:border-slate-700 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Everything above the actions scrolls together, so a long
                 assessment title on a short viewport can never push the buttons
                 off the bottom. */}
@@ -4915,8 +4915,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           || 'Untitled interview';
 
         return (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-gray-200 dark:border-slate-700">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-gray-200 dark:border-slate-700 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Everything above the actions scrolls together, so a long
                 position title on a short viewport can never push the buttons
                 off the bottom. */}
@@ -5413,7 +5413,7 @@ function AIMatchTabContent({
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(resumeId)) next.delete(resumeId);
-      else next.add(resumeId);
+      else return new Set([resumeId]);
       return next;
     });
   const [searchQuery, setSearchQuery] = useState('');
@@ -6344,7 +6344,7 @@ function AIMatchTabContent({
                             The wrapper carries the reason — a disabled button
                             shows no tooltip. */}
                         <span className="inline-flex" title={selectedIds.size >= 2 ? 'Several candidates are selected — use Actions above, or clear the selection' : undefined}>
-                        <DropdownMenu>
+                        <DropdownMenu mobileSheet>
                           <DropdownMenuTrigger asChild disabled={selectedIds.size >= 2}>
                             <IconButton bare label="Actions" tooltip={selectedIds.size >= 2 ? undefined : 'Actions'}
                               type="button"

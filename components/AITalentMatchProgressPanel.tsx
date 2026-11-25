@@ -165,11 +165,21 @@ export default function AITalentMatchProgressPanel({
     runAIMatch();
   };
 
+  // Try Again: run the match again right here, from a fresh progress bar — no page reload.
+  const retry = () => {
+    setError(null);
+    setProgress(0);
+    setCurrentStep(1);
+    setIsLoading(true);
+    hasStarted.current = false;
+    startMatching();
+  };
+
   // Show error state
   if (error) {
     return (
-      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-        <div className="bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+        <div className="bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
           <div className="text-center">
             <div className="w-10 h-10 sm:w-12 sm:h-12 bg-destructive-subtle ring-1 ring-destructive-line rounded-full flex items-center justify-center mx-auto mb-3">
               <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 text-destructive" />
@@ -178,7 +188,7 @@ export default function AITalentMatchProgressPanel({
             <p className="tf-body-secondary mb-4">{error}</p>
             <Button
               variant="primary"
-              onClick={() => window.location.reload()}
+              onClick={retry}
             >
               Try Again
             </Button>
@@ -195,8 +205,8 @@ export default function AITalentMatchProgressPanel({
 
   // Show progress panel
   return (
-    <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 ${minimizing ? 'opacity-0 transition-opacity duration-200 pointer-events-none' : 'animate-in fade-in duration-200'}`}>
-      <div className={`relative bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}>
+    <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-50 p-4 sm:p-6 ${minimizing ? 'opacity-0 transition-opacity duration-200 pointer-events-none' : 'animate-in fade-in duration-200'}`}>
+      <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 relative bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}>
         {isLoading && (
           <Button
             variant="secondary"

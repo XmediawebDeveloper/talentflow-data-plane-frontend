@@ -70,8 +70,8 @@ export function ConfirmationDialog({
       />
 
       {/* Dialog */}
-      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div className="relative bg-white rounded-xl shadow-2xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full pointer-events-auto animate-in zoom-in-95 duration-200 overflow-hidden">
+      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
+        <div className="relative bg-white rounded-xl shadow-2xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full pointer-events-auto animate-in zoom-in-95 duration-200 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
           <IconButton bare label="Close"
             onClick={onClose}
             className="absolute top-4 right-4 p-1 text-gray-500 hover:text-gray-600 rounded-lg transition-colors"

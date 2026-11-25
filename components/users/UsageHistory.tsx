@@ -369,6 +369,7 @@ function ExportModal({
   if (!open) return null;
   return (
     <AppModal
+      mobileSheet
       open={open}
       onCancel={onClose}
       size="sm"
@@ -513,7 +514,7 @@ function AnalyticsCards({
               </div>
               <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full ring-1 ${ringByType[type]} ${cfg.bg} ${cfg.color}`}>{type}</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate">{cfg.label}</h3>
+            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">{cfg.label}</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Purchased</p>
@@ -556,7 +557,7 @@ function AnalyticsCards({
               </div>
               <span className="tf-badge tf-micro-hint ring-1 ring-gray-200 bg-gray-100 dark:bg-slate-800">MAX</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate">User Seats</h3>
+            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">User Seats</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Max Users</p>
@@ -900,7 +901,7 @@ function UserWiseTab({
                 const Icon = column.icon;
                 const key = column.key as UnitKey;
                 return (
-                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th">
+                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th tf-wrap">
                     <SortableHeader
                       label={
                         <span className="inline-flex items-center gap-1">
@@ -918,10 +919,12 @@ function UserWiseTab({
               <th aria-sort={ariaSort(tableSort, 'total')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Total" column="total" sort={tableSort} align="right" />
               </th>
-              <th aria-sort={ariaSort(tableSort, 'successCount')} className="tf-th-cell text-center tf-th">
+              <th aria-sort={ariaSort(tableSort, 'successCount')} className="tf-th-cell text-center tf-th tf-wrap">
                 <SortableHeader label="Success / Failed" column="successCount" sort={tableSort} align="center" />
               </th>
-              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th">
+              {/* Last Active from xl: at 1024 the table ran past the card and
+                  Success / Failed was cut at the edge. */}
+              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th hidden xl:table-cell">
                 <SortableHeader label="Last Active" column="lastUsed" sort={tableSort} />
               </th>
             </tr>
@@ -957,7 +960,7 @@ function UserWiseTab({
                     </Badge>
                   </div>
                 </td>
-                <td className="tf-td tf-meta">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
+                <td className="tf-td tf-meta hidden xl:table-cell">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -977,7 +980,7 @@ function UserWiseTab({
                 <span className="font-bold text-brand-blue">{grandTotal.toLocaleString()}</span>
               </td>
               <td className="tf-td" />
-              <td className="tf-td" />
+              <td className="tf-td hidden xl:table-cell" />
             </tr>
           </tfoot>
         </table>
@@ -1149,7 +1152,7 @@ function TeamWiseTab({
                 const Icon = column.icon;
                 const key = column.key as UnitKey;
                 return (
-                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th">
+                  <th key={column.key} aria-sort={ariaSort(tableSort, key)} className="tf-th-cell text-right tf-th tf-wrap">
                     <SortableHeader
                       label={
                         <span className="inline-flex items-center gap-1">

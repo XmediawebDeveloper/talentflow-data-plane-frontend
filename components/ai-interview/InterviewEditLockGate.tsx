@@ -63,7 +63,7 @@ export default function InterviewEditLockGate({ configId }: { configId: string |
   };
 
   return (
-    <AppModal
+    <AppModal mobileSheet
       open
       size="sm"
       zIndexClass="z-[10001]"

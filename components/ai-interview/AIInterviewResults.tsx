@@ -786,7 +786,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* ⋮ › Download Report — ResultRowActions' download, from the menu. */
@@ -1074,7 +1074,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      row's candidate, Download Report. Same menu as the Assessment results row;
      the table row and the list card both use it. */
   const renderRowMenu = (session: AIInterviewResponse) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${session.candidate_name || 'candidate'}`} tooltip="Actions"
           type="button"

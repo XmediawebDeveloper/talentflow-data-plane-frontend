@@ -413,7 +413,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 <Icon className="h-6 w-6 text-white" />
               </div>
               <div>
-                <h1 className="tf-page-title">{config.title}</h1>
+                <h1 className="tf-page-title !text-white">{config.title}</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">{config.description}</p>
               </div>
             </div>
@@ -504,7 +504,10 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                 {paginatedItems.map((item) => (
                   <tr key={item.id} className="transition-colors hover:bg-brand-blue/[0.02]">
-                    <td className="tf-td">
+                    {/* Long labels wrap (min 12rem) so the table fits at 1024
+                        instead of sliding Sort Order / Status under the pinned
+                        Actions column. */}
+                    <td className="tf-td tf-wrap min-w-[12rem]">
                       <span className="tf-row-title">{item.label}</span>
                     </td>
                     <td className="tf-td">
@@ -582,7 +585,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                           </IconButton>
                         </div>
                         <div className="lg:hidden flex justify-center">
-                        <DropdownMenu>
+                        <DropdownMenu mobileSheet>
                           <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
                             <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
                               {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
@@ -635,11 +638,10 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                   >
                     {item.is_active ? 'Active' : 'Inactive'}
                   </span>
-                </>
-              }
-              title={item.label}
-              actions={
-                showDeleteConfirm === item.id ? (
+                  {/* ⋮ at the end of this line, not alone on a footer row (the plain
+                      card always gives the actions a row of its own). */}
+                  <span className="ml-auto inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+                {showDeleteConfirm === item.id ? (
                   <div className="flex items-center gap-1">
                     <IconButton bare label="Confirm permanent delete"
                       onClick={() => handleDelete(item.id)}
@@ -655,7 +657,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                     </IconButton>
                   </div>
                 ) : (
-                  <DropdownMenu>
+                  <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
                       <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
                         {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
@@ -680,8 +682,12 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )
+                )}
+                  </span>
+                </>
               }
+              title={item.label}
+
               fields={[
                 { label: config.columns[2], value: renderExtraColumn(item) },
                 { label: config.columns[3], value: item.sort_order },
@@ -702,8 +708,8 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
 
       {/* Create/Edit Modal */}
       {showModal && (
-        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-[95vw] sm:max-w-md rounded-3xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 flex flex-col">
+        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-[95vw] sm:max-w-md rounded-3xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="relative overflow-hidden bg-brand-blue px-5 py-4 text-white shrink-0 rounded-t-3xl">
               <div className="pointer-events-none absolute -top-10 right-0 h-32 w-32 rounded-full bg-white/10 blur-3xl" />
               <div className="relative flex items-start justify-between gap-3">

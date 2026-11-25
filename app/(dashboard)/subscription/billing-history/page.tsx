@@ -420,7 +420,7 @@ export default function BillingHistoryPage() {
               View and download your invoices, track payments, and review your add-on purchase history.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               onClick={() => { fetchBillingData(); fetchAddonTransactions(); }}
               disabled={loading}
@@ -458,10 +458,13 @@ export default function BillingHistoryPage() {
               onClick={() => openListView('all')}
               className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && billingTab === 'invoices' && statusFilter ==='all' ? 'border-brand-blue/40 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-blue/25'}`}
             >
-              <div className="flex items-start justify-between gap-3">
+              {/* The amount stays on one line (it broke mid-number at 1024:
+                  "₹13,56,29 / 9.08"); when it can't fit beside the icon, the
+                  row wraps and the icon drops below instead. */}
+              <div className="flex flex-wrap-reverse items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="tf-eyebrow tracking-wider">Total Paid</p>
-                  <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-gray-900 dark:text-slate-50">{formatAmount(stats.paid_amount)}</p>
+                  <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums whitespace-nowrap text-gray-900 dark:text-slate-50">{formatAmount(stats.paid_amount)}</p>
                   <p className="mt-1 tf-meta">{stats.paid_count} paid of {stats.total_invoices} invoices</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">

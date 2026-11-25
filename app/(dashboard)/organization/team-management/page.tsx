@@ -40,6 +40,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { toISODateIST } from '@/lib/utils/dateUtils';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
@@ -794,19 +795,36 @@ export default function TeamManagementPage() {
               title="Teams"
               description="Group users into teams, assign leads, and track each team's hiring activity."
               actions={
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    if (!canCreateTeams) return;
-                    handleOpenCreateModal();
-                  }}
-                  aria-disabled={!canCreateTeams}
-                  title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
-                  className={`${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
-                  icon={<Plus className="h-4 w-4" />}
-                >
-                  Create Team
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      if (!canCreateTeams) return;
+                      handleOpenCreateModal();
+                    }}
+                    aria-disabled={!canCreateTeams}
+                    title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
+                    className={`max-lg:hidden ${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                    icon={<Plus className="h-4 w-4" />}
+                  >
+                    Create Team
+                  </Button>
+                  <MobileActionBar>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        if (!canCreateTeams) return;
+                        handleOpenCreateModal();
+                      }}
+                      aria-disabled={!canCreateTeams}
+                      title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
+                      className={`${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                      icon={<Plus className="h-4 w-4" />}
+                    >
+                      Create Team
+                    </Button>
+                  </MobileActionBar>
+                </>
               }
             />
 
@@ -941,6 +959,10 @@ export default function TeamManagementPage() {
                 {(teams.length > 0 || listView === 'unassigned') && (
                   <ListToolbar
                     className="mb-4"
+                    // Lay out by the toolbar's own width: from the viewport's sm
+                    // the one-row layout squeezed the search to an icon box that
+                    // sat over Sort at 768. Stacked until the toolbar is 64rem.
+                    fitToContainer
                     // rounded-lg (8px) +10%
                     searchInputClassName="rounded-[8.8px]"
                     searchValue={searchQuery}

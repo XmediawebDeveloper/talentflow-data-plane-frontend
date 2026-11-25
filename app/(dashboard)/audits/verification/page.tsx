@@ -151,6 +151,8 @@ export default function LogVerificationPage() {
     const confirmed = await dialog.confirm({
       title: `Clear ${verifiedCount} verified entries from history?`,
       message: 'This will remove all verified entries. Pending entries will be kept.',
+      confirmText: 'Clear verified',
+      variant: 'delete',
     });
     if (confirmed) {
       clearVerified();
@@ -166,6 +168,8 @@ export default function LogVerificationPage() {
     const confirmed = await dialog.confirm({
       title: `Clear ALL ${pending.length} entries?`,
       message: 'This will permanently remove all verification history including pending entries.',
+      confirmText: 'Clear all entries',
+      variant: 'delete',
     });
     if (confirmed) {
       clearAll();
@@ -311,7 +315,7 @@ export default function LogVerificationPage() {
                   <Sparkles className="h-3 w-3 text-brand-orange" />
                   Integrity check
                 </div>
-                <h1 className="tf-page-title">Log Verification</h1>
+                <h1 className="tf-page-title !text-white">Log Verification</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">Verify audit log consistency after data plane actions.</p>
               </div>
             </div>

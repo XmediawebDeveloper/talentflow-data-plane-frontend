@@ -609,6 +609,8 @@ export interface CodeExecutionResult {
   error?: string;
   compile_error?: string;
   exit_code: number;
+  /** True when the platform (auth/rate-limit/server) failed, not the candidate's program. */
+  system_error?: boolean;
 }
 
 export interface TestCaseResult {
@@ -1496,10 +1498,13 @@ export const candidateService = {
       return response.data;
     } catch (error) {
       if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
         return {
           success: false,
           error: error.response?.data?.detail || 'Code execution failed',
-          exit_code: 1
+          exit_code: 1,
+          // 401/403/429/5xx = the platform refused or failed, not the candidate's program.
+          system_error: !status || status === 401 || status === 403 || status === 429 || status >= 500,
         };
       }
       return {

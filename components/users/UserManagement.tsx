@@ -48,6 +48,7 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import { Skeleton } from '@/components/ui/skeleton';
 import AppModal from '@/components/ui/app-modal';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -1671,6 +1672,21 @@ export default function UserManagement() {
       </div>
     );
   };
+  // Invite User / Buy More Seats — the header button and the phone bottom bar.
+  const handleInviteClick = () => {
+    if (!canCreateUser) return;
+    if (isAtLimit) {
+      if (isTrial) {
+        toast.error('User limit reached. Add-on seat purchases are only available for paid subscriptions. Please upgrade your plan.');
+      } else if (!canBuySeats) {
+        toast.error(`User limit reached. ${SEATS_BLOCKED_MESSAGE}`);
+      } else {
+        setShowAddSeatsModal(true);
+      }
+      return;
+    }
+    setIsCreateModalOpen(true);
+  };
   return (
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
@@ -1692,24 +1708,23 @@ export default function UserManagement() {
               title={!canCreateUser ? 'You do not have permission to invite users' : undefined}
               /* Phones: takes the rest of the row beside the icon button (Job Openings'
                  full-width header buttons). */
-              className={`max-sm:flex-1 ${!canCreateUser ? 'opacity-60 cursor-not-allowed' : ''}`}
-              onClick={() => {
-                if (!canCreateUser) return;
-                if (isAtLimit) {
-                  if (isTrial) {
-                    toast.error('User limit reached. Add-on seat purchases are only available for paid subscriptions. Please upgrade your plan.');
-                  } else if (!canBuySeats) {
-                    toast.error(`User limit reached. ${SEATS_BLOCKED_MESSAGE}`);
-                  } else {
-                    setShowAddSeatsModal(true);
-                  }
-                  return;
-                }
-                setIsCreateModalOpen(true);
-              }}
+              className={`max-lg:hidden max-sm:flex-1 ${!canCreateUser ? 'opacity-60 cursor-not-allowed' : ''}`}
+              onClick={handleInviteClick}
             >
               {isAtLimit && !isTrial ? 'Buy More Seats' : 'Invite User'}
             </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                icon={<Plus className="w-4 h-4" />}
+                aria-disabled={!canCreateUser}
+                title={!canCreateUser ? 'You do not have permission to invite users' : undefined}
+                className={!canCreateUser ? 'opacity-60 cursor-not-allowed' : ''}
+                onClick={handleInviteClick}
+              >
+                {isAtLimit && !isTrial ? 'Buy More Seats' : 'Invite User'}
+              </Button>
+            </MobileActionBar>
           </div>
         }
       />
@@ -2390,6 +2405,7 @@ export default function UserManagement() {
       {/* Reset Password Modal — choose: email a temp password OR set one directly */}
       {resetPwUser && (
         <AppModal
+          mobileSheet
           open
           size="sm"
           onCancel={closeResetPwModal}
@@ -2562,6 +2578,7 @@ export default function UserManagement() {
         );
       })()}
       <AppModal
+        mobileSheet
         open={!!identityOtp}
         onCancel={cancelIdentityOtp}
         size="sm"

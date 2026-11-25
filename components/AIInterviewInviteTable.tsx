@@ -830,7 +830,7 @@ export default function AIInterviewInviteTable({
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* A row's own job version Disabled or Archived locks it too (job-wide
@@ -949,7 +949,7 @@ export default function AIInterviewInviteTable({
   /* A row's ⋮ menu — the desktop table's Actions cell, and the Track popups'
      cards (top-right corner). */
   const actionsMenu = (actions: RowAction[]) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
           className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"

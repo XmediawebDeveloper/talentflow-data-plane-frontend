@@ -880,7 +880,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   const actionsCell = (row: InterviewRow) => renderRowActions ? (
   renderRowActions(row.config, row.completed)
 ) : (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.jobName}`} tooltip="Actions"
           type="button"
@@ -916,7 +916,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   const shownColumns = expandableRows ? COLUMNS.filter((c) => PRIMARY_COLUMN_KEYS.includes(c.key)) : COLUMNS;

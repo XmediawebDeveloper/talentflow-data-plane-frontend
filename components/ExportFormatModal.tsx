@@ -156,6 +156,7 @@ export default function ExportFormatModal({
 
   return (
     <AppModal
+      mobileSheet
       open={open}
       onCancel={onClose}
       tone={tone}

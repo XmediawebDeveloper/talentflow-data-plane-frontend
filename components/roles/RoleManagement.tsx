@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Copy, Eye, History, Loader2, Lock, Pencil, Plus, Search, Shield, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/ui/page-header';
 import AppModal from '@/components/ui/app-modal';
@@ -387,11 +388,26 @@ export default function RoleManagement() {
                 aria-disabled={!!createReason || undefined}
                 title={createReason ?? ''}
                 icon={<Plus className="h-4 w-4" />}
-                className={`max-sm:h-9 max-sm:px-3 max-sm:text-xs ${createReason ? 'cursor-not-allowed opacity-35' : ''}`}
+                className={`max-lg:hidden max-sm:h-9 max-sm:px-3 max-sm:text-xs ${createReason ? 'cursor-not-allowed opacity-35' : ''}`}
               >
                 <span className="sm:hidden">Create</span>
                 <span className="hidden sm:inline">Create Role</span>
               </Button>
+              <MobileActionBar>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    if (createReason) return;
+                    setEditor({ mode: 'new', role: null });
+                  }}
+                  aria-disabled={!!createReason || undefined}
+                  title={createReason ?? ''}
+                  icon={<Plus className="h-4 w-4" />}
+                  className={createReason ? 'cursor-not-allowed opacity-35' : ''}
+                >
+                  Create Role
+                </Button>
+              </MobileActionBar>
             </div>
           }
         />
@@ -446,7 +462,10 @@ export default function RoleManagement() {
                           <button
                             type="button"
                             onClick={() => setEditor({ mode: 'view', role })}
-                            className="block max-w-full truncate text-left text-base font-semibold tracking-tight text-gray-900 transition-colors hover:text-brand-blue dark:text-slate-50"
+                            /* Wraps instead of "…": copies share a prefix
+                               ("PRODUCT MANAGER (COPY) (COPY)…"), so the cut
+                               part was the only thing telling them apart. */
+                            className="block max-w-full break-words text-left text-base font-semibold tracking-tight text-gray-900 transition-colors hover:text-brand-blue dark:text-slate-50"
                             title={`View ${role.name}`}
                           >
                             {role.name}
@@ -649,6 +668,7 @@ export default function RoleManagement() {
       />
 
       <AppModal
+        mobileSheet
         open={!!deleteTarget}
         onCancel={() => { if (!deleting) setDeleteTarget(null); }}
         cancelDisabled={deleting}

@@ -42,7 +42,9 @@ export default function UsagePage() {
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
-      <div className="tf-page-sheet space-y-6">
+      {/* gap, not space-y: the children's own mb-0 cancelled space-y's
+          margins, so the title touched the breadcrumb and the Unit Pool card. */}
+      <div className="tf-page-sheet flex flex-col gap-6">
         <PageBreadcrumb className="mb-0" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Usage' }]} />
 
         <PageHeader

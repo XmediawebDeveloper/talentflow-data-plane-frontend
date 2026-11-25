@@ -1225,7 +1225,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
            "− Minimize" top-right, Close in the footer bottom-right.
            z-50 (not AppModal's z-[60]) so the cancel confirmations, also
            z-50 and rendered after it, still open on top. */
-        <AppModal
+        <AppModal mobileSheet
           open
           onCancel={handleCloseUploadHistory}
           cancelLabel="Close"

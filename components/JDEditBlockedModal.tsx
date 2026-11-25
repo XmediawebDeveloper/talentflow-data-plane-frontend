@@ -91,12 +91,12 @@ export default function JDEditBlockedModal({
 
   return (
     <ModalA11y><div
-      className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-gray-900/40 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0"
       role="dialog"
       aria-modal="true"
       aria-labelledby="jd-edit-blocked-title"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-[95vw] sm:max-w-lg w-full max-h-[90dvh] flex flex-col border border-gray-300 dark:border-slate-700">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-[95vw] sm:max-w-lg w-full max-h-[90dvh] flex flex-col border border-gray-300 dark:border-slate-700 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* Header */}
         <div className="flex items-start gap-3 px-4 sm:px-5 pt-4 pb-3 shrink-0">
           <div className="w-9 h-9 rounded-full bg-warning-subtle flex items-center justify-center shrink-0">

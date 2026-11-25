@@ -31,6 +31,7 @@ import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import { fetchRemainingPages } from '@/lib/utils/fetchPagesParallel';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import FilterSelect from '@/components/ui/filter-select';
 import JobOpeningSummary, { JobOpeningPrimaryItems, JobOpeningDatesGrid } from '@/components/jobs/JobOpeningSummary';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
@@ -1003,7 +1004,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // Export opens the CSV / Excel picker; the file is written in runBulkExport
   const handleBulkExport = () => setShowExportModal(true);
 
-  const runBulkExport = async (format: ExportFileFormat) => {
+  const runBulkExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
     const selectedJobsData = selectedVisibleJobs;
     const rows = selectedJobsData.map(job => [
       (job as any).job_id || '',
@@ -1028,7 +1029,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       job.applicants || 0
     ]);
 
-    await exportRows(format, JOBS_EXPORT_HEADERS, rows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
+    /* Only the columns ticked in the export popup (its column picker, as on
+       the other modules), in JOBS_EXPORT_HEADERS order. Rows are built
+       positionally above, so the same indexes pick the matching values. */
+    const keep = pickedColumns && pickedColumns.length > 0
+      ? JOBS_EXPORT_HEADERS.map((h, i) => (pickedColumns.includes(h) ? i : -1)).filter((i) => i >= 0)
+      : JOBS_EXPORT_HEADERS.map((_, i) => i);
+    const headers = keep.map((i) => JOBS_EXPORT_HEADERS[i]);
+    const pickedRows = rows.map((row) => keep.map((i) => row[i]));
+
+    await exportRows(format, headers, pickedRows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
     // Like every other bulk action: once the file is written, the selection and
     // the actions bar clear. Only on success — if exportRows throws, this line is
     // skipped and ExportFormatModal stays open with its error toast, so the user
@@ -1341,7 +1351,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               {quotaInfo && quotaInfo.remaining <= 0 && (
                 <div className="flex items-start gap-2 px-3 py-1.5 bg-destructive-subtle border border-destructive-line rounded-lg tf-error">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>Job publishing limit reached ({quotaInfo.used}/{quotaInfo.limit}). <a href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</a></span>
+                  <span>Job publishing limit reached ({quotaInfo.used}/{quotaInfo.limit}). <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link></span>
                 </div>
               )}
               {(configHref || onCreateNew) && (
@@ -1379,10 +1389,25 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-disabled={onCreateNewDisabled}
                       title={onCreateNewDisabled ? 'You do not have permission to create job descriptions' : undefined}
                       icon={<Plus className="w-4 h-4" />}
-                      className={`min-w-0 flex-1 sm:flex-none ${onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      className={`max-lg:hidden min-w-0 flex-1 sm:flex-none ${onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       Create New Job
                     </Button>
+                  )}
+                  {onCreateNew && (
+                    <MobileActionBar>
+                      <Button
+                        variant="primary"
+                        size="md"
+                        onClick={handleCreateNewJob}
+                        aria-disabled={onCreateNewDisabled}
+                        title={onCreateNewDisabled ? 'You do not have permission to create job descriptions' : undefined}
+                        icon={<Plus className="w-4 h-4" />}
+                        className={onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}
+                      >
+                        Create New Job
+                      </Button>
+                    </MobileActionBar>
                   )}
                 </div>
               )}
@@ -1536,7 +1561,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     toolbar's leadingActions above). Department was removed. */}
                 {uniqueWorkModes.length > 0 && (
                   <div>
-                    <label className="block tf-label mb-1.5">Work Mode</label>
+                    <label className="block tf-label mb-1.5">  </label>
                     <SearchableSelect
                       value={workModeFilter === 'all' ? '' : workModeFilter}
                       onChange={(v) => search.setFilter('workMode', v || 'all')}
@@ -1933,7 +1958,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'ai'}
                   className={`${segmentBtn(creationMethodFilter === 'ai')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Sparkles className="hidden sm:block w-3.5 h-3.5" />
+                  {/* lg–2xl (incl. a laptop at 150% display scale): icon hidden so Refresh stays on this row. */}
+                  <Sparkles className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   <span className="hidden sm:inline">AI Generated</span>
                   <span className="sm:hidden">AI</span>
                   {pillCountBadge(false, methodPillCount('ai'))}
@@ -1943,7 +1969,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'manual'}
                   className={`${segmentBtn(creationMethodFilter === 'manual')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Edit className="hidden sm:block w-3.5 h-3.5" />
+                  <Edit className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   Manual
                   {pillCountBadge(false, methodPillCount('manual'))}
                 </button>
@@ -2398,7 +2424,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 ? <CheckSquare className="w-5 h-5 text-brand-blue" />
                                 : <Square className="w-5 h-5 text-gray-500 hover:text-brand-blue" />}
                             </IconButton>
-                            <h3 className="tf-jd-card-title truncate" title={job.title}>{job.title}</h3>
+                            {/* Phones / tablets: the name in full (wraps); one line with "…" from lg. */}
+                            <h3 className="tf-jd-card-title lg:truncate" title={job.title}>{job.title}</h3>
                           </div>
                         </div>
                       </div>
@@ -2609,7 +2636,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             router.push(`/recruitment/job-details?id=${versionId}`);
                           }}
                           renderAction={(versionJob) => (
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="More actions"
                                   className="p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 rounded-lg transition-colors dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
@@ -2946,8 +2973,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
       {/* Quota Exceeded Modal */}
       {showQuotaModal && (
-        <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-2rem)] flex flex-col">
+        <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Header */}
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-lg tracking-tight">Insufficient Units</h3>
@@ -2978,7 +3005,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 size="md"
                 onClick={() => {
                   setShowQuotaModal(false);
-                  window.location.href = '/subscription/current-plan';
+                  router.push('/subscription/current-plan');
                 }}
               >
                 Upgrade Plan
@@ -2995,6 +3022,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         recordCount={selectedVisibleJobs.length}
         selected
         columns={JOBS_EXPORT_HEADERS}
+        /* Columns are picked with checkboxes (remembered per browser), like
+           the other modules' exports, instead of a fixed list. */
+        columnPrefsKey="jobOpeningsExportColumns"
         onExport={runBulkExport}
       />
     </main>

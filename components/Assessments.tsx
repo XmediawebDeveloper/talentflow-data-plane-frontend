@@ -5,7 +5,7 @@ import { InviteSourceValue, assessmentInviteSource, inviteSourceLabel } from '@/
 import { Plus, Clock, Calendar, Users, CheckCircle, FileText, ArrowDown, ArrowRight, FileCheck, MoreVertical, Play, Eye, Edit2, BarChart, Mail, Trash2, Copy, Archive, ArchiveRestore, Download, Link2, Share2, PauseCircle, Monitor, Brain, Code, ClipboardList, Globe, Pencil, Shield, Video, X, Info, CheckCircle2, Check, MonitorOff, Clipboard, Lock, TrendingUp, Loader2, ClipboardCheck, ChevronRight, ListFilter, FilterX, FileDown, FileSpreadsheet, CheckSquare, Square, FileSearch } from 'lucide-react';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
-import { useState, useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { Fragment, useState, useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useBackgroundWorkRefresh } from '@/lib/backgroundWorkEvents';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
 import { useTrackerPoll } from '@/lib/hooks/useTrackerPoll';
@@ -31,6 +31,7 @@ import AssessmentEditModal from './AssessmentEditModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), { ssr: false, loading: () => null });
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -4309,7 +4310,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
     // Check if quota is available (use availableUnits from API)
     if (availableUnits !== null && availableUnits <= 0) {
-      unitsToast.refused('No Assessment units left — add units to create or send assessments.');
+      unitsToast.refused('No Assessment units left — add units to create or send assessments.', { navigate: router.push });
       return;
     }
 
@@ -5602,7 +5603,235 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       /** Highlights one job version + assessment pair inside the panel. */
       activeSelection?: { jobVersion: number; assessmentId: string } | null;
     } = {},
-  ) => (
+  ) => {
+    /* The job's version history (View Versions): inline in the list,
+       a full-width strip after the card in the grid. */
+    const renderVersionPanel = () => {
+        const jdId = assessment.jd_id!;
+        /* The real, authoritative rows once loadAssessmentLineage's own fetch
+           lands; the best-effort optimistic guess (see its own doc comment)
+           until then, so the panel has something to show on first paint
+           instead of a spinner. Every lookup below reads this one value, so
+           the panel and its row actions never disagree about what's on
+           screen. */
+        /* On the Active / Draft / Archived pills the panel lists only that
+           status, like the rows it opens from - not the job's whole history,
+           which put Active and Draft versions on the Archived pill. All, Total
+           Jobs and the Send Invite picker keep every version. */
+        const panelStatus = selectMode ? undefined : (
+          activeTab === 'active' ? 'published'
+            : activeTab === 'draft' ? 'draft'
+              : activeTab === 'archived' ? 'archived'
+                : undefined
+        );
+        const lineageRows = assessmentLineages[jdId] ?? getOptimisticAssessmentRows(jdId);
+        const displayedRows = panelStatus
+          ? lineageRows.filter((v: any) => String(v.status || 'draft').toLowerCase() === panelStatus)
+          : lineageRows;
+        const hasRowsToShow = !!assessmentLineages[jdId] || displayedRows.length > 0;
+        /* The Send Invite picker's eye on a version row: a read-only preview
+           over the picker (see `previewAssessmentInPicker`). */
+        const viewAssessmentVersion = (version: { id: string }) => {
+          const raw = displayedRows.find((v) => v.id === version.id);
+          if (!raw) return;
+          previewAssessmentInPicker(mapAssessmentFromApi(raw, 0));
+        };
+        return (
+        <div onClick={(e) => e.stopPropagation()}>
+          <AssessmentVersionHistoryPanel
+            jobVersions={jdLineage.lineages[assessment.jd_id]}
+            jobVersionDetails={jdLineage.versionDetails}
+            assessments={displayedRows}
+            /* The backend's per-version "has an assessment" index,
+               read beside the rows - see the prop for why both. */
+            /* Not on a status pill: the index knows a version has SOME
+               assessment, not one of this status, so it would keep job
+               versions listed with nothing under them. */
+            jdsWithAssessments={panelStatus ? undefined : jdsWithAssessments}
+            loading={!hasRowsToShow && (!!loadingLineages[assessment.jd_id] || jdLineage.isLoading(assessment.jd_id))}
+            currentAssessmentId={assessment.id}
+            latestJobVersion={getLatestJobVersion(assessment)}
+            /* Total Jobs lists published/active job versions only - a
+               Draft version is hidden here, not changed. Send Invite
+               (selectMode) keeps its own listing as it was. */
+            hideDraftJobVersions={!selectMode}
+            /* ...and only the job versions an assessment was created
+               for: a version without one is left out rather than
+               shown with an empty action slot. Send Invite keeps
+               its own listing. */
+            hideJobVersionsWithoutAssessments={!selectMode}
+            /* Opened on the page the ROW's own status calls for -
+               a Draft on the draft page, everything else on the
+               details page. The row is found by ASSESSMENT id in
+               the lineage, the same lookup `renderAction` makes,
+               so two assessments on one job version each open
+               themselves. */
+            /* Read-only inside the picker. Each of these
+               leaves the dialog - opening an assessment page,
+               starting a new assessment, viewing a job version,
+               or firing a per-version action - so in a modal
+               whose whole job is "pick a job and continue" they
+               are ways to lose the invite, not features. The
+               panel still LISTS the versions, which is what
+               View Versions is reached for. */
+            onRowClick={selectMode ? undefined : (versionId) => {
+              /* Opening a version is also a reading position, so record it as
+                 the job's pick before leaving. The click navigates away and
+                 takes this whole list with it; on the way back the panel is
+                 rebuilt from what was saved, and without this the table would
+                 reopen highlighting the row's own representative assessment
+                 rather than the version the recruiter actually went into.
+                 The radio and this agree deliberately — they are two ways of
+                 saying "this is the one I am on". */
+              setSelectedAssessmentVersionByJob((current) => ({ ...current, [jdId]: versionId }));
+              const raw = displayedRows.find((v) => v.id === versionId);
+              openAssessment(raw ? mapAssessmentFromApi(raw, 0) : { id: versionId });
+            }}
+            /* Every version gets the card's own menu, keyed
+               separately so opening one row's does not also open
+               the card's for the same assessment. The lineage
+               rows come back raw from the API, so they run
+               through the list's own mapper first - the menu
+               reads the mapped shape (status wording, the
+               revoked-invites seal, the clone flags). */
+            /* Selection, wherever this row is drawn. The Job List
+               keeps its own per-job answer; Send Invite passes its
+               own pair in, because there the choice IS the dialog's
+               output. Same control either way - there is one place
+               in this component tree that selects an assessment
+               version, and it is the assessment table. */
+            selectedAssessmentId={
+              selectedAssessmentId !== undefined
+                ? selectedAssessmentId
+                : selectedAssessmentVersionByJob[assessment.jd_id!]
+            }
+            selectionGroupName={
+              selectMode ? 'send-invite-assessment-version' : 'job-list-assessment-version'
+            }
+            activeSelection={activeSelection}
+            /* Expansion, held by this page rather than by the panel, so the
+               open job version survives leaving for an assessment page and
+               coming back — see `expandedJobVersionsByJob`.
+
+               Only on the Job List. The Send Invite picker passes neither half
+               and keeps the panel's own set: it lives in a dialog, the dialog
+               closing IS the end of that reading, and a version opened while
+               choosing whom to invite has no business reopening on the list
+               behind it. */
+            /* The job version's eye sits AFTER View Assessment here, not
+               before it. On this surface the row's point is the assessment
+               built against the version, so the version's own eye reads as the
+               aside it is rather than as the column's first action.
+               Only here: the Send Invite picker below keeps the default order,
+               and so do the AI Interview panels. */
+            viewJobVersionPlacement={selectMode ? 'leading' : 'trailing'}
+            /* Grid view: job versions and assessments as cards (the Send Invite picker keeps its tables). */
+            displayMode={!selectMode && listDisplayMode === 'grid' ? 'grid' : 'list'}
+            expandedJobVersions={selectMode ? undefined : expandedJobVersionsByJob[jdId] ?? []}
+            onToggleJobVersion={
+              selectMode
+                ? undefined
+                : (jobVersion) =>
+                    setExpandedJobVersionsByJob((current) => {
+                      const open = current[jdId] ?? [];
+                      return {
+                        ...current,
+                        [jdId]: open.includes(jobVersion)
+                          ? open.filter((version) => version !== jobVersion)
+                          : [...open, jobVersion],
+                      };
+                    })
+            }
+            /* Only the Send Invite picker gets the panel's own eye; everywhere
+               else View is the first item of the row's ⋮ menu (see
+               `renderAction` below), so the Action column holds that menu
+               alone. */
+            onViewAssessment={selectMode ? viewAssessmentVersion : undefined}
+            onSelectAssessment={
+              onSelectAssessment ??
+              ((assessmentId) =>
+                setSelectedAssessmentVersionByJob((current) => ({
+                  ...current,
+                  [assessment.jd_id!]: assessmentId,
+                })))
+            }
+            /* No `onCreateAssessment`: Total Jobs does not create assessments.
+               A job version with an assessment shows View Assessment; one
+               without shows nothing in that slot. */
+              headerAction={
+              /* The job version details popup, pinned to the
+                 table's top-right corner. Opens on the version
+                 LIST, from which any one version can be read;
+                 each row's own eye opens a single version
+                 directly.
+
+                 Gated on `jd_id` - a row with no job behind it
+                 (the `__unlinked__` case) has no job to open,
+                 and the panel simply gets no header control. */
+              assessment.jd_id ? (
+                <IconButton bare label="View job version details"
+                  type="button"
+                  onClick={(e) => {
+                  e.stopPropagation();
+                  openJobDetails(
+                  assessment.jd_id!,
+                  assessment.job?.title || stripVersionFromTitle(assessment.title),
+                  );
+                  }}
+                  className="h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 text-brand-blue border border-brand-blue/40 rounded-md hover:bg-brand-blue/10 hover:border-brand-blue transition-all flex-shrink-0"
+                >
+                  <Eye className="w-4 h-4" />
+                </IconButton>
+              ) : undefined
+            }
+            /* Opens the same popup the header eye opens, landing on
+               THIS version rather than on the version list. */
+            /* The eye on a JOB VERSION row, in both surfaces. It opens
+               `JDVersionHistoryModal` on that one version - the same popup
+               the Total Jobs list's own Version History eye opens, through
+               the same handler, so the dialog shows the job exactly as the
+               page does rather than a second rendering of it. */
+            onViewJobVersion={(jobVersionId, jobVersion) =>
+              openJobDetails(
+                jobVersionId,
+                assessment.job?.title || stripVersionFromTitle(assessment.title),
+                jobVersion,
+              )
+            }
+            /* The Action column: one ⋮ menu per row, leading with View /
+               Send / Track / Result and then the same items the card's menu
+               carries, against THIS row's assessment. The lineage rows come
+               back raw from the API, so they run through the list's own
+               mapper first - both helpers read the mapped shape (status
+               wording, the revoked-invites seal, the clone flags). The menu
+               is keyed on the row, so opening one never opens another.
+
+               The Send Invite dialog takes none of them. Its assessment rows
+               exist to be CHOSEN between, and Send / Track / Result each act
+               on an assessment instead: Send opens a second share flow inside
+               the one already running, Result navigates the page out from
+               under the dialog, Track stacks a popup over it. The eye is the
+               one control that answers "which of these am I picking?", so in
+               the dialog the column holds that alone. */
+            singleActionControl
+            renderAction={selectMode ? undefined : (version) => {
+              const raw = displayedRows.find((v) => v.id === version.id);
+              if (!raw) return null;
+              const mapped = mapAssessmentFromApi(raw, 0);
+              return renderAssessmentMenu(
+                mapped,
+                `version:${version.id}`,
+                'compact',
+                /* View Details: the assessment details page, not a popup. */
+                renderAssessmentRowMenuItems(mapped, () => openAssessmentDetailsPage(version.id)),
+              );
+            }}
+          />
+        </div>
+        );
+    };
+    return (
+    <Fragment key={assessment.id}>
     <div key={assessment.id} {...clickableProps}
       /* The anchor the return-from-a-detail-page scroll aims at — see
          `restoreScrollTargetRef`. Only on the Job List: the Send Invite picker
@@ -5657,13 +5886,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          rather than the width the window has. */
       aria-disabled={disabled || undefined}
       className={`@container/job-row relative p-3 sm:p-4 ${
-        /* Card view: the open version history is a wide table — give it the whole row. */
-        !selectMode && listDisplayMode === 'grid' && openVersionsFor === assessment.id ? 'col-span-full' : ''
+        /* Card view: an open card keeps its size (blue edge); its version history is the strip after it. */
+        !selectMode && listDisplayMode === 'grid' && openVersionsFor === assessment.id ? '!border-brand-blue/40' : ''
       } ${
         /* Card view: every card in a grid row is as tall as the tallest, and
            the extra space goes under the name, so the status, the four
            numbers and View Versions line up across the row. */
-        !selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex flex-col' : ''
+        !selectMode && listDisplayMode === 'grid' ? 'flex flex-col' : ''
       } bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all duration-150 ${
         selected
           ? 'border-brand-blue/40 ring-brand-blue/30 bg-brand-blue/[0.03]'
@@ -5697,7 +5926,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           act on ONE assessment, and a job row is not one
           assessment - they are rendered per version inside View
           Versions, which already carried them. */}
-      <div className={`flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
+      <div className={`flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
         {/* Identity - icon, then the job name on its own line with the Job ID
             and the job's badge under it. On one line, the name was the only
             part allowed to shrink, so on a 320px phone a badged job showed an
@@ -5710,8 +5939,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : null;
           const jobTitle = assessment.job?.title || stripVersionFromTitle(assessment.title);
           return (
-            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @5xl/job-row:w-[280px] @6xl/job-row:w-[360px] @5xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id ? 'flex-1' : ''}`}>
-              <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
+            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @5xl/job-row:w-[280px] @6xl/job-row:w-[360px] @5xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
+              {/* Grid: no icon tile; the name first and the Job ID + status at the
+                  right of its line — the Resume Scoring / AI Talent Match grid card. */}
+              <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' ? 'hidden' : ''}`}>
                 <Briefcase className="h-4 w-4 text-brand-blue" />
               </div>
               <div className="min-w-0 flex-1">
@@ -5720,9 +5951,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     under it. The name keeps at least 8rem; where the line
                     can't hold all three, the badge wraps rather than the name
                     being squeezed away. */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                <div className={`flex items-center gap-x-2 gap-y-1 min-w-0 ${!selectMode && listDisplayMode === 'grid' ? 'flex-nowrap !items-start' : 'flex-wrap'}`}>
                   <h3
-                    className="order-1 basis-full sm:order-2 sm:basis-0 sm:flex-1 sm:min-w-[8rem] tf-row-name break-words lg:truncate"
+                    className={!selectMode && listDisplayMode === 'grid'
+                      ? 'order-1 flex-1 min-w-0 tf-row-name font-semibold break-words'
+                      : 'order-1 basis-full sm:order-2 sm:basis-0 sm:flex-1 sm:min-w-[8rem] tf-row-name break-words lg:truncate'}
                     title={jobTitle}
                   >
                     {jobTitle}
@@ -5730,8 +5963,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   {assessment.jd_short_id && (
                     /* The Job Openings chip, not the solid blue one this
                        row used to carry - same JD id, one house style. */
-                    <JobIdBadge className={`order-2 sm:order-1 ${JOB_ID_BADGE_FIT}`} title={assessment.jd_short_id}>{assessment.jd_short_id}</JobIdBadge>
+                    <JobIdBadge className={`${!selectMode && listDisplayMode === 'grid' ? 'order-2 shrink-0' : 'order-2 sm:order-1'} ${JOB_ID_BADGE_FIT}`} title={assessment.jd_short_id}>{assessment.jd_short_id}</JobIdBadge>
                   )}
+                  {/* Grid: the status pill sits here, beside the Job ID. */}
+                  {!selectMode && listDisplayMode === 'grid' && <span className="order-3 shrink-0">{renderJobStatusPill(assessment.status)}</span>}
                   {lockKind && (
                     /* Tablet and up: the badge explains itself on hover.
                        `title=""` drops the badge's own native tooltip so the
@@ -5763,14 +5998,14 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             on the same line in every row - the pill's own width
             varies with the word inside it. Shared with the Send
             Invite picker's job headings via the helper. */}
-        {renderJobStatusPill(assessment.status)}
+        {!(!selectMode && listDisplayMode === 'grid') && renderJobStatusPill(assessment.status)}
 
         {/* Totals for the job. Two columns on a phone, four in a
             divided row once there is width for them. */}
-        {/* An opened card spans the full row (col-span-full), so it takes the
-            list layout: one row of four metrics, not a 2 x 2 block. */}
-        <div className={!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id
-          ? 'grid grid-cols-2 gap-x-2 gap-y-3'
+        {/* Grid: a 2 x 2 block, open or not (the version history is the strip
+            after the card). List: one row of four metrics. */}
+        <div className={!selectMode && listDisplayMode === 'grid'
+          ? 'grid grid-cols-2 gap-2'
           : 'tf-grid-stats @5xl/job-row:flex-1 @5xl/job-row:min-w-0'}>
           {/* `selectMode` is exactly what the panel below is given as
               `hideDraftJobVersions`, so the row's Job Versions figure and the
@@ -5778,8 +6013,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           {getJobRowMetrics(assessment, totals, selectMode).map(({ key, icon: MetricIcon, iconClass, value, label }) => (
             <div
               key={key}
-              className={!selectMode && listDisplayMode === 'grid' && openVersionsFor !== assessment.id
-                ? 'min-w-0'
+              className={!selectMode && listDisplayMode === 'grid'
+                ? 'min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60'
                 : 'min-w-0 sm:px-3 sm:border-l sm:border-gray-100 dark:sm:border-slate-700/60 sm:first:border-l-0 sm:first:pl-0'}
             >
               <div className="flex items-center gap-1.5">
@@ -5795,7 +6030,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
         {/* Actions */}
         <div
-          className="flex flex-wrap items-center gap-2 max-w-full flex-shrink-0 self-start @5xl/job-row:flex-nowrap @5xl/job-row:self-auto @5xl/job-row:ml-auto"
+          /* Grid: a full-width footer under a hairline, each button an equal share. */
+          className={`flex items-center gap-2 max-w-full flex-shrink-0 ${!selectMode && listDisplayMode === 'grid'
+            ? 'w-full mt-auto pt-3 border-t border-gray-100 dark:border-slate-700/60 flex-wrap *:flex-1 *:justify-center [&>*:first-child]:basis-full'
+            : 'flex-wrap self-start @5xl/job-row:flex-nowrap @5xl/job-row:self-auto @5xl/job-row:ml-auto'}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Trigger only - the panel it opens is untouched. */}
@@ -5961,230 +6199,19 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           here: a click on a version row must not bubble to the
           row behind it, which would collapse the panel it was
           aimed at. */}
-      {openVersionsFor === assessment.id && assessment.jd_id && (() => {
-        const jdId = assessment.jd_id!;
-        /* The real, authoritative rows once loadAssessmentLineage's own fetch
-           lands; the best-effort optimistic guess (see its own doc comment)
-           until then, so the panel has something to show on first paint
-           instead of a spinner. Every lookup below reads this one value, so
-           the panel and its row actions never disagree about what's on
-           screen. */
-        /* On the Active / Draft / Archived pills the panel lists only that
-           status, like the rows it opens from - not the job's whole history,
-           which put Active and Draft versions on the Archived pill. All, Total
-           Jobs and the Send Invite picker keep every version. */
-        const panelStatus = selectMode ? undefined : (
-          activeTab === 'active' ? 'published'
-            : activeTab === 'draft' ? 'draft'
-              : activeTab === 'archived' ? 'archived'
-                : undefined
-        );
-        const lineageRows = assessmentLineages[jdId] ?? getOptimisticAssessmentRows(jdId);
-        const displayedRows = panelStatus
-          ? lineageRows.filter((v: any) => String(v.status || 'draft').toLowerCase() === panelStatus)
-          : lineageRows;
-        const hasRowsToShow = !!assessmentLineages[jdId] || displayedRows.length > 0;
-        /* The Send Invite picker's eye on a version row: a read-only preview
-           over the picker (see `previewAssessmentInPicker`). */
-        const viewAssessmentVersion = (version: { id: string }) => {
-          const raw = displayedRows.find((v) => v.id === version.id);
-          if (!raw) return;
-          previewAssessmentInPicker(mapAssessmentFromApi(raw, 0));
-        };
-        return (
-        <div onClick={(e) => e.stopPropagation()}>
-          <AssessmentVersionHistoryPanel
-            jobVersions={jdLineage.lineages[assessment.jd_id]}
-            jobVersionDetails={jdLineage.versionDetails}
-            assessments={displayedRows}
-            /* The backend's per-version "has an assessment" index,
-               read beside the rows - see the prop for why both. */
-            /* Not on a status pill: the index knows a version has SOME
-               assessment, not one of this status, so it would keep job
-               versions listed with nothing under them. */
-            jdsWithAssessments={panelStatus ? undefined : jdsWithAssessments}
-            loading={!hasRowsToShow && (!!loadingLineages[assessment.jd_id] || jdLineage.isLoading(assessment.jd_id))}
-            currentAssessmentId={assessment.id}
-            latestJobVersion={getLatestJobVersion(assessment)}
-            /* Total Jobs lists published/active job versions only - a
-               Draft version is hidden here, not changed. Send Invite
-               (selectMode) keeps its own listing as it was. */
-            hideDraftJobVersions={!selectMode}
-            /* ...and only the job versions an assessment was created
-               for: a version without one is left out rather than
-               shown with an empty action slot. Send Invite keeps
-               its own listing. */
-            hideJobVersionsWithoutAssessments={!selectMode}
-            /* Opened on the page the ROW's own status calls for -
-               a Draft on the draft page, everything else on the
-               details page. The row is found by ASSESSMENT id in
-               the lineage, the same lookup `renderAction` makes,
-               so two assessments on one job version each open
-               themselves. */
-            /* Read-only inside the picker. Each of these
-               leaves the dialog - opening an assessment page,
-               starting a new assessment, viewing a job version,
-               or firing a per-version action - so in a modal
-               whose whole job is "pick a job and continue" they
-               are ways to lose the invite, not features. The
-               panel still LISTS the versions, which is what
-               View Versions is reached for. */
-            onRowClick={selectMode ? undefined : (versionId) => {
-              /* Opening a version is also a reading position, so record it as
-                 the job's pick before leaving. The click navigates away and
-                 takes this whole list with it; on the way back the panel is
-                 rebuilt from what was saved, and without this the table would
-                 reopen highlighting the row's own representative assessment
-                 rather than the version the recruiter actually went into.
-                 The radio and this agree deliberately — they are two ways of
-                 saying "this is the one I am on". */
-              setSelectedAssessmentVersionByJob((current) => ({ ...current, [jdId]: versionId }));
-              const raw = displayedRows.find((v) => v.id === versionId);
-              openAssessment(raw ? mapAssessmentFromApi(raw, 0) : { id: versionId });
-            }}
-            /* Every version gets the card's own menu, keyed
-               separately so opening one row's does not also open
-               the card's for the same assessment. The lineage
-               rows come back raw from the API, so they run
-               through the list's own mapper first - the menu
-               reads the mapped shape (status wording, the
-               revoked-invites seal, the clone flags). */
-            /* Selection, wherever this row is drawn. The Job List
-               keeps its own per-job answer; Send Invite passes its
-               own pair in, because there the choice IS the dialog's
-               output. Same control either way - there is one place
-               in this component tree that selects an assessment
-               version, and it is the assessment table. */
-            selectedAssessmentId={
-              selectedAssessmentId !== undefined
-                ? selectedAssessmentId
-                : selectedAssessmentVersionByJob[assessment.jd_id!]
-            }
-            selectionGroupName={
-              selectMode ? 'send-invite-assessment-version' : 'job-list-assessment-version'
-            }
-            activeSelection={activeSelection}
-            /* Expansion, held by this page rather than by the panel, so the
-               open job version survives leaving for an assessment page and
-               coming back — see `expandedJobVersionsByJob`.
-
-               Only on the Job List. The Send Invite picker passes neither half
-               and keeps the panel's own set: it lives in a dialog, the dialog
-               closing IS the end of that reading, and a version opened while
-               choosing whom to invite has no business reopening on the list
-               behind it. */
-            /* The job version's eye sits AFTER View Assessment here, not
-               before it. On this surface the row's point is the assessment
-               built against the version, so the version's own eye reads as the
-               aside it is rather than as the column's first action.
-               Only here: the Send Invite picker below keeps the default order,
-               and so do the AI Interview panels. */
-            viewJobVersionPlacement={selectMode ? 'leading' : 'trailing'}
-            expandedJobVersions={selectMode ? undefined : expandedJobVersionsByJob[jdId] ?? []}
-            onToggleJobVersion={
-              selectMode
-                ? undefined
-                : (jobVersion) =>
-                    setExpandedJobVersionsByJob((current) => {
-                      const open = current[jdId] ?? [];
-                      return {
-                        ...current,
-                        [jdId]: open.includes(jobVersion)
-                          ? open.filter((version) => version !== jobVersion)
-                          : [...open, jobVersion],
-                      };
-                    })
-            }
-            /* Only the Send Invite picker gets the panel's own eye; everywhere
-               else View is the first item of the row's ⋮ menu (see
-               `renderAction` below), so the Action column holds that menu
-               alone. */
-            onViewAssessment={selectMode ? viewAssessmentVersion : undefined}
-            onSelectAssessment={
-              onSelectAssessment ??
-              ((assessmentId) =>
-                setSelectedAssessmentVersionByJob((current) => ({
-                  ...current,
-                  [assessment.jd_id!]: assessmentId,
-                })))
-            }
-            /* No `onCreateAssessment`: Total Jobs does not create assessments.
-               A job version with an assessment shows View Assessment; one
-               without shows nothing in that slot. */
-              headerAction={
-              /* The job version details popup, pinned to the
-                 table's top-right corner. Opens on the version
-                 LIST, from which any one version can be read;
-                 each row's own eye opens a single version
-                 directly.
-
-                 Gated on `jd_id` - a row with no job behind it
-                 (the `__unlinked__` case) has no job to open,
-                 and the panel simply gets no header control. */
-              assessment.jd_id ? (
-                <IconButton bare label="View job version details"
-                  type="button"
-                  onClick={(e) => {
-                  e.stopPropagation();
-                  openJobDetails(
-                  assessment.jd_id!,
-                  assessment.job?.title || stripVersionFromTitle(assessment.title),
-                  );
-                  }}
-                  className="h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 text-brand-blue border border-brand-blue/40 rounded-md hover:bg-brand-blue/10 hover:border-brand-blue transition-all flex-shrink-0"
-                >
-                  <Eye className="w-4 h-4" />
-                </IconButton>
-              ) : undefined
-            }
-            /* Opens the same popup the header eye opens, landing on
-               THIS version rather than on the version list. */
-            /* The eye on a JOB VERSION row, in both surfaces. It opens
-               `JDVersionHistoryModal` on that one version - the same popup
-               the Total Jobs list's own Version History eye opens, through
-               the same handler, so the dialog shows the job exactly as the
-               page does rather than a second rendering of it. */
-            onViewJobVersion={(jobVersionId, jobVersion) =>
-              openJobDetails(
-                jobVersionId,
-                assessment.job?.title || stripVersionFromTitle(assessment.title),
-                jobVersion,
-              )
-            }
-            /* The Action column: one ⋮ menu per row, leading with View /
-               Send / Track / Result and then the same items the card's menu
-               carries, against THIS row's assessment. The lineage rows come
-               back raw from the API, so they run through the list's own
-               mapper first - both helpers read the mapped shape (status
-               wording, the revoked-invites seal, the clone flags). The menu
-               is keyed on the row, so opening one never opens another.
-
-               The Send Invite dialog takes none of them. Its assessment rows
-               exist to be CHOSEN between, and Send / Track / Result each act
-               on an assessment instead: Send opens a second share flow inside
-               the one already running, Result navigates the page out from
-               under the dialog, Track stacks a popup over it. The eye is the
-               one control that answers "which of these am I picking?", so in
-               the dialog the column holds that alone. */
-            singleActionControl
-            renderAction={selectMode ? undefined : (version) => {
-              const raw = displayedRows.find((v) => v.id === version.id);
-              if (!raw) return null;
-              const mapped = mapAssessmentFromApi(raw, 0);
-              return renderAssessmentMenu(
-                mapped,
-                `version:${version.id}`,
-                'compact',
-                /* View Details: the assessment details page, not a popup. */
-                renderAssessmentRowMenuItems(mapped, () => openAssessmentDetailsPage(version.id)),
-              );
-            }}
-          />
-        </div>
-        );
-      })()}
+      {!(!selectMode && listDisplayMode === 'grid') && openVersionsFor === assessment.id && assessment.jd_id && renderVersionPanel()}
     </div>
+    {/* Grid: the card keeps its size; its version history is a full-width
+        strip after it (the grid's dense flow keeps the rest of that row's
+        cards beside the card). */}
+    {!selectMode && listDisplayMode === 'grid' && openVersionsFor === assessment.id && assessment.jd_id && (
+      <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900 [&>*:first-child]:!mt-0 [&>*:first-child]:!pt-0 [&>*:first-child]:!border-t-0">
+        {renderVersionPanel()}
+      </div>
+    )}
+    </Fragment>
   );
+  };
 
   /* How many JOBS have at least one assessment, for the Total Jobs card.
 
@@ -7096,11 +7123,28 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               aria-disabled={!canCreateAssessment}
               title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
               icon={<Plus className="w-4 h-4" />}
-              className={`max-sm:col-span-2 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`max-lg:hidden max-sm:col-span-2 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Create AI Assessment</span>
                 <span className="sm:hidden">Create</span>
               </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  if (!canCreateAssessment) return;
+                  handleOpenCreation();
+                }}
+                disabled={asUnitsExhausted}
+                aria-disabled={!canCreateAssessment}
+                title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
+                icon={<Plus className="w-4 h-4" />}
+                className={!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}
+              >
+                Create AI Assessment
+              </Button>
+            </MobileActionBar>
           </div>
         </div>
 
@@ -7550,9 +7594,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               >
                 {TabIcon && <TabIcon className={TAB_PILL_ICON_CLASS} />}
                 {'short' in tab && tab.short ? (
+                  /* Short labels on phones, and from lg to 2xl too: at 1280 (a
+                     laptop at 150% display scale) the full labels wrapped the
+                     row, leaving Activity Logs · Settings and Refresh alone. */
                   <>
-                    <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.short}</span>
+                    <span className="hidden sm:inline lg:max-2xl:hidden">{tab.label}</span>
+                    <span className="sm:hidden lg:max-2xl:inline">{tab.short}</span>
                   </>
                 ) : (
                   tab.label
@@ -10205,7 +10252,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <div className="flex items-start gap-1.5 sm:gap-2 p-2 sm:p-3 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15">
                             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0 mt-0.5" />
                             <p className="tf-meta">
-                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings viewable for {proctoringSettings.recording_view_days ?? 7} days and deleted after {proctoringSettings.recording_retention_days} days.
+                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings can be viewed until your plan&apos;s data retention period ends, then they are deleted.
                             </p>
                           </div>
                         )}
@@ -10325,9 +10372,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </div>
                         <div>
                           <label className="block tf-meta mb-1.5">Recording Retention</label>
-                          {/* Platform policy from the backend .env; not editable per tenant. */}
+                          {/* Plan-based (Candidate Data Retention); not editable per assessment. */}
                           <div className="w-full min-w-0 px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-slate-100 dark:bg-slate-800">
-                            Viewable {proctoringSettings.recording_view_days ?? 7} days · Deleted after {proctoringSettings.recording_retention_days} days
+                            As per your plan&apos;s data retention period
                           </div>
                         </div>
                       </div>
@@ -10501,7 +10548,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : (
               /* List: one full-width card per job. Card: the same cards in a
                  grid — each reflows by its own width (@container/job-row). */
-              <div className={listDisplayMode === 'grid' ? 'tf-grid-3' : 'space-y-3'}>
+              <div className={listDisplayMode === 'grid' ? 'tf-grid-3 grid-flow-row-dense' : 'space-y-3'}>
                 {/* Renders nothing — it counts each visible job's completed
                     candidates from their own records and hands the numbers
                     back, so the rows' Completed metric reads the whole JD
@@ -10765,8 +10812,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         const closeIfIdle = () => { if (!isCloning) setCloneTargetAssessment(null); };
 
         return (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Header and the two panels scroll together, so the actions stay
                 reachable on a short viewport. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">

@@ -272,6 +272,7 @@ export default function AddSeatsModal({
 
   return (
     <AppModal
+      mobileSheet
       open
       size="md"
       zIndexClass="z-50"

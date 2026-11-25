@@ -353,7 +353,7 @@ export default function AIMatchVersionHistoryTable({
                 <td className={`py-2.5 px-3 text-gray-900 dark:text-slate-100 ${rowDivider}`}>{runCount}</td>
                 <td className={`py-2.5 px-3 text-gray-900 dark:text-slate-100 ${rowDivider}`}>{session.total_matches}</td>
                 <td className={`py-2.5 px-3 text-right ${rowDivider}`}>
-                  <DropdownMenu>
+                  <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
                         type="button"
@@ -463,7 +463,7 @@ export default function AIMatchVersionHistoryTable({
               <MobileStatChip tone="info" icon={<Users />}>{session.total_matches} total matches</MobileStatChip>
             }
             actions={
-              <DropdownMenu>
+              <DropdownMenu mobileSheet>
                 <DropdownMenuTrigger asChild>
                   <IconButton bare label="Actions"
                     type="button"
