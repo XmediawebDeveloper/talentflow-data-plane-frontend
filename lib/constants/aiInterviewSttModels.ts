@@ -19,7 +19,10 @@ export interface SttModelOption {
 
 export const STT_MODELS: SttModelOption[] = [
   { value: 'gpt-4o-transcribe', label: 'GPT-4o Transcribe', note: 'OpenAI · final transcript after answer', recommended: true },
-  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', note: 'Highest accuracy · final transcript after answer' },
+  { value: 'gemini-3.5-transcribe', label: 'Gemini 3.5 Transcribe', note: 'Google · final transcript after answer' },
+  { value: 'grok-voice-transcribe-2.0', label: 'Grok Voice Transcribe 2.0', note: 'xAI · final transcript after answer' },
+  { value: 'elevenlabs-scribe-v2', label: 'ElevenLabs Scribe v2', note: 'ElevenLabs · final transcript after answer' },
+  { value: 'elevenlabs-scribe-v3', label: 'ElevenLabs Scribe v3', note: 'ElevenLabs · final transcript after answer' },
 ];
 
 export const DEFAULT_STT_MODEL = 'gpt-4o-transcribe';
