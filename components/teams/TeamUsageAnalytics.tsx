@@ -4,7 +4,7 @@ import {
   Users, BarChart3, ChevronDown, ChevronRight,
   Download, FileText, Loader2, Search, Crown, Info, Clock,
 } from 'lucide-react';
-import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef } from 'react';
+import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import teamService, {
   TeamUsageSummary,
   TeamMemberUsage,
@@ -28,7 +28,6 @@ import ListPagination from '@/components/ListPagination';
 import { ClearSortChip, SortableHeader, ariaSort, sortRows, useTableSort, type TableSort } from '@/components/ui/sortable-header';
 import { UNIT_ICON, TOTAL_UNITS_ICON } from '@/lib/constants/unitColors';
 import { useTeamReportRange, RangePresets, RANGE_PRESETS, todayIST, UnitRulesHelp, UnitStatCard, UNIT_STAT_GRID, useSessionState, ReportScopeBadge } from './reportControls';
-import { useIsMobile } from '@/components/ui/use-mobile';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import FilterSelect from '@/components/ui/filter-select';
 import UnitActivityLog from './UnitActivityLog';
@@ -486,7 +485,9 @@ function useTeamMembers(teamId: string, expanded: boolean, fromDate: string, toD
     return () => { cancelled = true; };
   }, [expanded, teamId, fromDate, toDate, isBilling]);
 
-  return { members, loadingMembers };
+  // First expand renders before the effect starts the fetch — count that as loading,
+  // not as "No members".
+  return { members, loadingMembers: loadingMembers || (expanded && members === null) };
 }
 
 // ─── Member list: search, sort, Top / No-usage markers ─────────────────────────
@@ -1198,6 +1199,20 @@ export function useAllMembersUsage(teams: TeamUsageSummary[], fromDate: string, 
 type MemberSortKey = 'name' | UnitKey | 'total' | 'last';
 const MEMBER_SORT_DESC_FIRST: readonly MemberSortKey[] = ['RU', 'RS', 'AS', 'AIU', 'total', 'last'];
 
+/** Below Tailwind's lg (1024px). */
+const BELOW_LG_QUERY = '(max-width: 1023.98px)';
+function useIsBelowLg(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia(BELOW_LG_QUERY);
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia(BELOW_LG_QUERY).matches,
+    () => false,
+  );
+}
+
 function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile, sort }: {
   /** Owned by the parent: the stat cards and the phone sort menu set it too. */
   sort: TableSort<MemberSortKey>;
@@ -1246,7 +1261,7 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
         </p>
       )}
       {isMobile ? (
-        <div className={shell}>
+        <div className={`${shell} ${!loading && sorted.length > 0 ? 'max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0' : ''}`}>
           {loading ? (
             <ul className="divide-y divide-gray-100 dark:divide-slate-700/60">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -1257,7 +1272,7 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
               ))}
             </ul>
           ) : sorted.length === 0 ? empty : (
-            <div className="tf-record-list p-3">
+            <div className="tf-record-list p-3 max-lg:p-0">
               {sorted.map((r) => (
                 <MobileRecordCard
                   key={r.id}
@@ -1455,7 +1470,9 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
   const [showExportMenu, setShowExportMenu] = useState(false);
   // Which export the format picker is open for — null while it's closed.
   const [exportScope, setExportScope] = useState<'team' | 'user' | null>(null);
-  const isMobile = useIsMobile();
+  // Cards + sort dropdown below lg (phones and tablets): the 7-column table needs ~850px,
+  // so at 768px it scrolled sideways and cut the Total column.
+  const isMobile = useIsBelowLg();
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const last90 = RANGE_PRESETS.find((p) => p.id === '90d')!;
@@ -1600,8 +1617,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
           </div>
         )}
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center lg:ml-auto">
-          {/* Phones: From – to – To on one row. */}
-          <div className="flex flex-col gap-2 min-w-0 lg:flex-row lg:items-center max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-sm:items-center">
+          {/* Phones / tablets: From – to – To on one row (tablets: beside Export). */}
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex-1 lg:flex lg:flex-none lg:flex-row">
             <DateField
               aria-label="From date"
               value={fromDate}
@@ -1609,7 +1626,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
               onChange={setFromDate}
               className="w-full lg:w-[150px] max-sm:px-2 max-sm:!text-xs"
             />
-            <span className="shrink-0 tf-caption self-start lg:self-auto max-sm:self-center">to</span>
+            <span className="shrink-0 tf-caption self-center">to</span>
             <DateField
               aria-label="To date"
               value={toDate}
@@ -1691,12 +1708,14 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
       {/* One row: "How units are counted" on the left; sort (Teams view) and the Teams / Members toggle at the end. */}
       <div className="mb-3 sm:mb-4 flex flex-wrap items-start gap-2">
         <UnitRulesHelp className="min-w-0 flex-1 basis-full sm:basis-0" />
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        {/* Phones: the sort dropdown (left, shrinks) and the Teams / Members switch (right) share one line. */}
+        <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
           {showMembers && (
             <>
               {isMobile && (
                 <ToolbarFilterSelect
                   ariaLabel="Sort members"
+                  className="min-w-0 max-sm:flex-1"
                   value={memberSort.sortKey ?? ''}
                   onChange={(v) => {
                     if (!v) memberSort.clearSort?.();
@@ -1713,11 +1732,12 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                   <option value="last">Last active</option>
                 </ToolbarFilterSelect>
               )}
-              <ClearSortChip
+              {/* With the sort dropdown (phones / tablets) the chip only repeats it. */}
+              {!isMobile && <ClearSortChip
                 sort={memberSort}
                 labels={{ name: 'Member', ...UNIT_FULL_NAME, total: 'Total', last: 'Last Active' }}
                 onClear={() => memberSort.clearSort?.()}
-              />
+              />}
             </>
           )}
           {!showMembers && (
@@ -1726,6 +1746,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
               {isMobile && teams.length > 1 && (
                 <ToolbarFilterSelect
                   ariaLabel="Sort teams"
+                  className="min-w-0 max-sm:flex-1"
                   value={teamSort.sortKey ?? ''}
                   onChange={(v) => {
                     if (!v) teamSort.clearSort?.();
@@ -1741,16 +1762,16 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                   <option value="AIU">AI Interview</option>
                 </ToolbarFilterSelect>
               )}
-              {/* Only while a column is sorted */}
-              <ClearSortChip
+              {/* Only while a column is sorted (desktop — phones show it in the dropdown) */}
+              {!isMobile && <ClearSortChip
                 sort={teamSort}
                 labels={{ name: 'Team', ...UNIT_FULL_NAME, total: 'Total' }}
                 onClear={() => teamSort.clearSort?.()}
-              />
+              />}
             </>
           )}
           {isTenantAdmin && teams.length > 0 && (
-            <div role="group" aria-label="Usage view" className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800">
+            <div role="group" aria-label="Usage view" className="inline-flex shrink-0 rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800">
               {([['teams', 'Teams', BarChart3], ['members', 'Members', Users]] as const).map(([id, label, Icon]) => (
                 <button
                   key={id}
@@ -1778,7 +1799,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
       {showMembers ? (
         <MembersUsageView teams={teams} fromDate={fromDate} toDate={toDate} isBilling={isBilling} query={teamQuery} isMobile={isMobile} sort={memberSort} />
       ) : isMobile ? (
-        <div className="tf-card-soft overflow-hidden">
+        // Once the cards show, no frame around them (the cards keep their own border).
+        <div className={`tf-card-soft overflow-hidden ${!loading && sortedTeams.length > 0 ? 'max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0' : ''}`}>
           {loading ? (
             <ul className="divide-y divide-gray-100 dark:divide-slate-700/60">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -1804,7 +1826,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
           ) : sortedTeams.length === 0 ? (
             noMatchPanel
           ) : (
-            <ul className="tf-record-list p-3">
+            <ul className="tf-record-list p-3 max-lg:p-0">
               {sortedTeams.map(team => (
                 <MobileTeamCard
                   key={team.team_id}

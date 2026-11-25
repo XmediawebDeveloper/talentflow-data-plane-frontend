@@ -1,6 +1,6 @@
-import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
+import { scoringService, normalizeScoringStatus, type BatchScoringStatus } from '@/lib/services/scoringService';
 import { dispatchUnitsConsumed } from '@/lib/services/api';
-import type { useScoringProgress, ScoringJobMeta } from '@/contexts/ScoringProgressContext';
+import type { useScoringProgress, ScoringJobMeta, ScoringJob, ScoringProgressItem } from '@/contexts/ScoringProgressContext';
 
 type ScoringProgressApi = Pick<ReturnType<typeof useScoringProgress>, 'startScoringJob' | 'updateItemStatus'>;
 
@@ -96,4 +96,33 @@ export function trackScoringBatch(
   }, 3000);
 
   const breaker = setTimeout(() => clearInterval(poll), 600000);
+}
+
+/**
+ * A batch snapshot — from a progress popup's own poll or its Cancel / Retry —
+ * written into the tracked run, so the corner widget and the popup agree.
+ * `trackScoringBatch`'s poll stops once the batch settles, so a Retry after
+ * that (or a Cancel all) only reaches the run through here.
+ */
+export function applyBatchStatusToRun(
+  progress: Pick<ScoringProgressApi, 'updateItemStatus'>,
+  run: ScoringJob,
+  status: BatchScoringStatus,
+): void {
+  const STATUS: Record<string, ScoringProgressItem['status']> = {
+    queued: 'Queued', pending: 'Queued', processing: 'Scoring in progress',
+    completed: 'Scored successfully', failed: 'Failed', cancelled: 'Cancelled',
+  };
+  const byResume = new Map(run.items.map(i => [i.resumeId, i]));
+  for (const b of status.items || []) {
+    const row = byResume.get(b.resume_id);
+    const next = STATUS[(b.status || '').toLowerCase()];
+    /* A row already Scored but missing its verdict (older runs) still takes
+       it, so Exact Match counts are right. */
+    const needsVerdict = next === 'Scored successfully' && !row?.matchResult && !!b.match_status;
+    if (!row || !next || (row.status === next && !needsVerdict)) continue;
+    progress.updateItemStatus(run.jobId, row.id, next, next === 'Scored successfully'
+      ? { score: b.overall_score, overallRating10: b.overall_rating_10, matchResult: toMatchResult(b.match_status), scoredDateTime: new Date().toISOString() }
+      : next === 'Failed' || next === 'Cancelled' ? { errorReason: b.error_message } : {});
+  }
 }

@@ -132,7 +132,10 @@ export default function AuthHeroArt() {
   }, [theme]);
 
   return (
-    <div className="tf-hero-art" aria-hidden="true">
+    <div
+      className="tf-hero-art lg:max-auth-1120:![width:min(560px,100%,46vh)] max-lg:![width:min(320px,82vw)] max-lg:![margin:0_auto] max-auth-560:![width:min(220px,60vw)] max-auth-420:![width:min(180px,55vw)] max-lg:[@media(max-height:600px)]:!hidden"
+      aria-hidden="true"
+    >
       <div ref={containerRef} className="tf-hero-lottie" />
     </div>
   );

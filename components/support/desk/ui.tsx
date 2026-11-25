@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import FilterSelect from '@/components/ui/filter-select';
 import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { can, categoriesOf, categoryLabel, priorityOptions, statusLabel, type Priority, type Reply, type Scope, type Status, type Ticket } from './model';
 import type { Desk, Filters } from './useDesk';
@@ -248,6 +249,20 @@ export function TicketProperties({ t, desk }: { t: Ticket; desk: Desk }) {
   );
 }
 export function AttachmentsList({ t, desk }: { t: Ticket; desk: Desk }) {
+  // Opened from a list row: the summary has no attachments until the full ticket lands.
+  if (t.attachments.length === 0 && desk.detailLoading) {
+    return (
+      <ul className="space-y-2" aria-busy="true" aria-label="Loading attachments">
+        {[0, 1].map(i => (
+          <li key={i} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 dark:border-slate-700">
+            <Skeleton className="h-4 w-4 shrink-0" />
+            <Skeleton className={`h-4 ${i ? 'w-1/2' : 'w-2/3'}`} />
+            <Skeleton className="ml-auto h-4 w-4 shrink-0" />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   if (t.attachments.length === 0) return <p className="py-8 text-center text-sm text-gray-500">No attachments on this ticket.</p>;
   return (
     <ul className="space-y-2">

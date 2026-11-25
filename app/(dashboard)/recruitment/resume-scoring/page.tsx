@@ -124,6 +124,9 @@ export default function ResumeScoringRoute() {
     /** Distinct candidates behind each card (the cards' "N candidates" chip). */
     people?: { all: number; exact: number; partial: number; none: number };
   } | null>(null);
+  // The first GET /scoring/stats has answered (or failed): until then the
+  // cards show placeholders, not the history list's partial tallies.
+  const [scoreCountsSettled, setScoreCountsSettled] = useState(false);
   const [loading, setLoading] = useState(true);
   // `jobs` has its final value (see fetchData) — lets the JD-first flow tell
   // "not loaded yet" from "that JD is not a published one".
@@ -549,6 +552,8 @@ export default function ResumeScoringRoute() {
       });
     } catch (err) {
       console.warn('[ResumeScoringRoute] stats failed', err);
+    } finally {
+      setScoreCountsSettled(true);
     }
   };
 
@@ -1029,6 +1034,7 @@ export default function ResumeScoringRoute() {
         onEnsureHistoryJd={ensureHistoryJd}
         onFetchAllHistoryJobs={fetchAllHistoryJobs}
         scoreCounts={scoreCounts}
+        scoreCountsLoading={!scoreCountsSettled}
         onSaveScores={saveScoredHistory}
         onRefreshHistory={loadScoredHistory}
         onLoadJdScores={loadJdScores}

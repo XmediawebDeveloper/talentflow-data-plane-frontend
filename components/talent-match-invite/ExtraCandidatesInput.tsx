@@ -23,7 +23,7 @@ const INPUT = 'h-9 min-w-0 px-3 border rounded-lg text-sm bg-white dark:bg-slate
 const CHIP = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium border whitespace-nowrap max-w-full';
 const CHIP_ON = 'border-brand-blue bg-brand-blue/10 text-brand-blue';
 const CHIP_OFF = 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800';
-const NO_ROOM = 'No units left. Remove someone to add more.';
+const NO_ROOM = 'Units: 0 left — remove someone to add more.';
 const LABEL = 'block mb-1 text-xs font-semibold text-gray-600 dark:text-slate-300';
 const BROWSE = 'h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg text-sm font-medium border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed';
 
@@ -321,7 +321,7 @@ export default function ExtraCandidatesInput({
     if (full) { setError(NO_ROOM); return; }
     if (toCandidates(rows).length >= maxRows) {
       setError(limitByUnits
-        ? `No units left for another candidate. ${maxRows.toLocaleString()} can be added with the units available.`
+        ? `Units: 0 left for another candidate — ${maxRows.toLocaleString()} can be added with the units available.`
         : `At most ${maxRows.toLocaleString()} candidates can be added directly.`);
       return;
     }
@@ -538,7 +538,7 @@ export default function ExtraCandidatesInput({
     <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-info-line bg-info-subtle px-3 py-2 text-sm font-medium text-info-strong">
       <span className="flex items-start gap-2 min-w-0 flex-1 basis-60">
         <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-        {mode === 'manual' ? 'Adding candidates is turned off' : 'Uploading is turned off'} — 0 {noUnitsNoun} units available.
+        No {noUnitsNoun} units left — {mode === 'manual' ? 'adding candidates' : 'uploading'} is turned off until units are added.
       </span>
       {noUnitsAction && <span className="pl-6 sm:pl-0">{noUnitsAction}</span>}
     </div>
@@ -689,7 +689,7 @@ export default function ExtraCandidatesInput({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => fileRef.current?.click()} disabled={disabled || full} title={noUnitsNoun ? 'No units left.' : full ? NO_ROOM : undefined} className={BROWSE}>
+              <button type="button" onClick={() => fileRef.current?.click()} disabled={disabled || full} title={noUnitsNoun ? `No ${noUnitsNoun} units left.` : full ? NO_ROOM : undefined} className={BROWSE}>
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 Upload another sheet
               </button>
@@ -712,7 +712,7 @@ export default function ExtraCandidatesInput({
                 {upload.invalid.length > 0 && <span className="font-medium text-destructive tabular-nums">{upload.invalid.length.toLocaleString()} invalid</span>}
                 {upload.repeated > 0 && <span className="text-gray-500 dark:text-slate-400 tabular-nums">{upload.repeated.toLocaleString()} repeated (already in the list)</span>}
                 {upload.over > 0 && (upload.byUnits
-                  ? <span className="font-medium text-warning-strong tabular-nums">{upload.over.toLocaleString()} not added — no units left</span>
+                  ? <span className="font-medium text-warning-strong tabular-nums">{upload.over.toLocaleString()} not added — units: 0 left</span>
                   : <span className="text-gray-500 dark:text-slate-400 tabular-nums">{upload.over.toLocaleString()} over the {upload.limit.toLocaleString()} limit</span>)}
                 {upload.invalid.length > 0 && (
                   <button
@@ -911,7 +911,7 @@ export default function ExtraCandidatesInput({
                                 onClick={() => { if (!r.linked) void copyLink(r); }}
                                 // A link uses a unit too: none left, none made.
                                 disabled={disabled || linking === r.id || (!!noUnitsNoun && !r.linked)}
-                                title={r.linked ? 'Invited by link — not emailed' : noUnitsNoun ? 'No units left.' : 'Create and copy this candidate’s link (no email is sent)'}
+                                title={r.linked ? 'Invited by link — not emailed' : noUnitsNoun ? `No ${noUnitsNoun} units left.` : 'Create and copy this candidate’s link (no email is sent)'}
                                 className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs border disabled:opacity-50 ${
                                   r.linked
                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-300'

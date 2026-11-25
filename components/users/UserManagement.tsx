@@ -39,7 +39,6 @@ import SeatQuotaCard from './SeatQuotaCard';
 import AddSeatsModal from './AddSeatsModal';
 const SEATS_BLOCKED_MESSAGE = "Your role can't buy seats or add-ons. Ask the account owner or a Billing Manager.";
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import ListPagination from '@/components/ListPagination';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useQuota } from '@/contexts/QuotaContext';
@@ -639,22 +638,6 @@ export default function UserManagement() {
     setCurrentPage(1);
   };
   const hasRoleFilter = roleFilterOptions.length > 1;
-  // Active filter tags — the status pill and role dropdown that
-  // `isUserListNarrowed` counts (search shows in its own box).
-  const activeFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: statusFilter === 'active' ? 'Active' : 'Inactive',
-      onRemove: () => { setStatusFilter('all'); setCurrentPage(1); },
-    },
-    roleFilter !== 'all' && {
-      key: 'role',
-      label: 'Role',
-      value: roleFilterOptions.find(([code]) => code === roleFilter)?.[1] ?? roleFilter,
-      onRemove: () => setRoleFilter('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
   // Role filter dropdown — rendered in two spots (beside search from sm up, on a
   // second line on phones) so the phone search box keeps its full width.
   const renderRoleFilter = (className: string) =>
@@ -1782,7 +1765,9 @@ export default function UserManagement() {
                       active ? 'bg-white/20 text-white' : 'bg-white text-gray-900 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700'
                     }`}
                   >
-                    {userCountsFailed ? '—' : count}
+                    {userCountsFailed ? '—' : !userCounts && isLoading ? (
+                      <span role="status" aria-label="Loading count" className="inline-block h-3 w-4 rounded-sm bg-current align-middle opacity-30 animate-pulse motion-reduce:animate-none" />
+                    ) : count}
                     {of !== null && <span className={active ? 'text-white/70' : 'text-gray-500 dark:text-slate-500'}> / {of}</span>}
                   </span>
                 </button>
@@ -1890,21 +1875,17 @@ export default function UserManagement() {
             <AccessLegend />
           </div>
         )}
-        {/* Active filter tags: always the card's last line, as on Job Openings. */}
-        {pageView === 'list' && activeFilterChips.length > 0 && (
-          <FilterChips className="mt-3" chips={activeFilterChips} />
-        )}
       </div>
 
       {pageView === 'list' && (
       <>
-      {/* Users Table */}
-      <div className="tf-card tf-round-edges">
+      {/* Users Table. Phones: no outer frame — the user cards sit straight on the page. */}
+      <div className="tf-card tf-round-edges max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none max-sm:ring-0">
         {isLoading ? (
           /* Neutral skeleton matching the users table columns: User ID, User,
              Role, Status, Actions (access and dates open under a row); below lg, cards. */
           <>
-          <div className="tf-grid-2 overflow-hidden rounded-xl p-3 lg:hidden">
+          <div className="tf-grid-2 overflow-hidden rounded-xl p-3 max-sm:px-0 lg:hidden">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-slate-700">
                 <div className="flex items-start gap-3">
@@ -2090,7 +2071,7 @@ export default function UserManagement() {
               child, so tf-round-edges never rounds this list and its white rows
               squared off the card's corners. Bottom too unless pagination
               (shown above 5 users) closes the card. */}
-          <MobileRecordList className={`p-3 ${filteredUsers.length <= 5 ? 'rounded-b-xl' : ''}`}>
+          <MobileRecordList className={`p-3 max-sm:px-0 ${filteredUsers.length <= 5 ? 'rounded-b-xl' : ''}`}>
             {paginatedUsers.map((user) => {
               // Inactive users read faded (identity only — the toggle stays full strength).
               const fade = user.is_active ? '' : 'opacity-60';
@@ -2186,16 +2167,19 @@ export default function UserManagement() {
 
         {/* Pagination — the table card's footer, not a separate card. */}
         {!isLoading && filteredUsers.length > 0 && (
-          <ListPagination
-            attached
-            minimalOnMobile
-            currentPage={currentPage}
-            itemsPerPage={itemsPerPage}
-            totalItems={filteredUsers.length}
-            onPageChange={setCurrentPage}
-            onItemsPerPageChange={setItemsPerPage}
-            itemLabel="users"
-          />
+          /* Phones: no table frame to attach to, so the pager gets its own rounded box. */
+          <div className="empty:hidden max-sm:mt-1 max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-gray-200 max-sm:[&>*]:rounded-none max-sm:[&>*]:border-t-0 dark:max-sm:border-slate-700">
+            <ListPagination
+              attached
+              minimalOnMobile
+              currentPage={currentPage}
+              itemsPerPage={itemsPerPage}
+              totalItems={filteredUsers.length}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              itemLabel="users"
+            />
+          </div>
         )}
       </div>
       </>

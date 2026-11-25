@@ -13,7 +13,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Cta, TrialCta } from "../Cta";
 import { DISPLAY } from "../fonts";
 import { H2, LEAD, SECTION, SHELL } from "../layout";
 import { RevealGroup, RevealHeading } from "../motion";
@@ -180,49 +179,6 @@ export function AdminSection() {
             </div>
           </RevealGroup>
         </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ *
- * Closing call to action (v2 §14)
- * ------------------------------------------------------------------ */
-
-export function ClosingCta() {
-  return (
-    <section aria-labelledby="features-cta-title" className={BAND}>
-      <div className={SHELL}>
-        <RevealGroup stagger={0.1}>
-          <div
-            data-reveal
-            className="relative overflow-hidden rounded-[24px] border border-slate-900/[0.08] bg-mkt-surface px-5 py-10 text-center dark:border-white/10 sm:px-10 sm:py-16"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p16),transparent)]"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-28 -right-20 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-76-123-232-0p16),transparent)]"
-            />
-            <h2
-              id="features-cta-title"
-              className={`${DISPLAY} relative mx-auto max-w-2xl text-[clamp(1.6rem,4vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.035em] text-mkt-ink text-balance`}
-            >
-              Ready to hire smarter?
-            </h2>
-            <p className="relative mx-auto mt-3 max-w-lg text-[15px] leading-relaxed text-slate-600 dark:text-slate-400 sm:mt-4 sm:text-lg">
-              Let AI do the heavy lifting, so your team can focus on people.
-            </p>
-            <div className="relative mt-7 flex flex-col justify-center gap-2.5 sm:flex-row sm:gap-3">
-              <TrialCta magnetic />
-              <Cta href="/contact" variant="secondary" arrow={null}>
-                Talk to Sales
-              </Cta>
-            </div>
-          </div>
-        </RevealGroup>
       </div>
     </section>
   );

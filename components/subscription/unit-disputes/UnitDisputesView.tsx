@@ -17,7 +17,6 @@ import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FileDisputeModal, { type DisputeStateByRecord } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import {
@@ -25,6 +24,7 @@ import {
   ErrorOriginBadge,
   UnitTypeIcon,
   reasonLabel,
+  shortRef,
   unitLabel,
   type DisputeRecord,
 } from '@/components/subscription/unit-disputes/disputeRecord';
@@ -72,6 +72,7 @@ const TYPE_OPTIONS = [
   { value: 'AIU', label: 'AI Interview' },
   { value: 'AS', label: 'Assessment' },
   { value: 'RS', label: 'Resume Scoring' },
+  { value: 'RU', label: 'Resume Storage' },
 ];
 
 const ORIGIN_EXPORT_LABEL: Record<string, string> = {
@@ -89,7 +90,6 @@ const EXPORT_HEADERS = [
 const DISPUTES_PAGE_SIZE = 100;
 
 /** Short, shareable reference for support — not the raw ID. */
-const shortRef = (id: string) => (id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
 
 const statusLabel = (status: string) =>
   status === 'PENDING_REVIEW' ? 'Under review' : status === 'APPROVED' ? 'Approved' : status === 'REJECTED' ? 'Not approved' : status;
@@ -336,29 +336,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   };
 
   const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || startDate || endDate);
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const activeFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && {
-      key: 'status', label: 'Status',
-      value: STATUS_OPTIONS.find(o => o.value === statusFilter)?.label ?? statusFilter,
-      onRemove: () => setStatusFilter('all'),
-    },
-    typeFilter !== 'all' && {
-      key: 'type', label: 'Type',
-      value: TYPE_OPTIONS.find(o => o.value === typeFilter)?.label ?? typeFilter,
-      onRemove: () => setTypeFilter('all'),
-    },
-    (startDate || endDate) && {
-      key: 'date', label: 'Filed',
-      value: startDate && endDate
-        ? `${formatChipDate(startDate)} – ${formatChipDate(endDate)}`
-        : startDate ? `From ${formatChipDate(startDate)}` : `Until ${formatChipDate(endDate)}`,
-      onRemove: () => { setStartDate(''); setEndDate(''); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -480,7 +457,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
         </div>
         <p className="mt-1 max-w-3xl tf-body-muted">
-          Ask for units back when an interview, assessment or scoring failed because of a platform problem. Each request is reviewed within 2&ndash;3 business days.
+          Ask for units back when an interview, assessment, scoring or resume upload failed because of a platform problem. Each request is reviewed within 2&ndash;3 business days.
         </p>
         </div>
 
@@ -529,7 +506,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
           {hasActiveFilters && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {activeFilterChips.length > 0 && <FilterChips chips={activeFilterChips} />}
               <button
                 onClick={clearFilters}
                 className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] px-3 py-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10 transition-colors hover:bg-brand-blue/[0.12]"
@@ -577,7 +553,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             <p className="mx-auto mt-1 max-w-md tf-body-muted">
               {hasActiveFilters
                 ? 'Nothing matches these filters. Try changing them.'
-                : "You haven't asked for any units back. If an interview, assessment or scoring failed because of a platform problem, you can file a dispute."}
+                : "You haven't asked for any units back. If an interview, assessment, scoring or resume upload failed because of a platform problem, you can file a dispute."}
             </p>
             {hasActiveFilters ? (
               <button onClick={clearFilters}
@@ -749,8 +725,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         <FileDisputeModal
           open={showFileModal}
           onClose={() => setShowFileModal(false)}
-          onSubmitted={() => { setShowFileModal(false); fetchDisputes(); }}
+          // Refresh the list now; the modal stays open on its "sent" screen until Done.
+          onSubmitted={() => { fetchDisputes(); }}
           disputeStateByRecord={disputeStateByRecord}
+          disputesHref={null}
         />
       </>
   );

@@ -17,7 +17,7 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import PlanSelectionModal from './PlanSelectionModal';
-import { AUTH_THEME_CSS } from './authTheme';
+import { AUTH_CONTROLS_RESPONSIVE, AUTH_ROOT_RESPONSIVE, AUTH_THEME_CSS } from './authTheme';
 import Image from 'next/image';
 import SuccessAnimation from '@/components/ui/success-animation';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -1252,7 +1252,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       <span className={`tf-su-sec-num${done ? ' is-done' : ''}`} aria-hidden="true">
         {done ? <Check style={{ width: 14, height: 14 }} strokeWidth={3} /> : n}
       </span>
-      <div className="tf-su-sec-titles">
+      <div className="tf-su-sec-titles max-sm:[&_p]:!hidden">
         <h3>{title}</h3>
         <p>{hint}</p>
       </div>
@@ -1296,7 +1296,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         </div>
       )}
 
-      <div className="tf-co-grid">
+      <div className="tf-co-grid max-sm:![grid-template-columns:1fr]">
         <section className="tf-co-box" aria-label="Your workspace">
           <h3><Building2 style={{ width: 15, height: 15 }} /> Your workspace</h3>
           <dl>
@@ -1324,7 +1324,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         </section>
       </div>
 
-      <div className="tf-co-next">
+      <div className="tf-co-next max-sm:[&_ol]:![grid-template-columns:1fr]">
         <p className="tf-co-next-title">{checkoutDone ? "You're all set" : 'What happens next'}</p>
         <ol>
           {nextSteps.map((n, i) => {
@@ -1345,7 +1345,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       </div>
 
       {checkoutDone ? (
-        <div className="tf-co-actions">
+        <div className="tf-co-actions max-sm:![grid-template-columns:1fr]">
           {successLinks?.dashboard ? (
             <>
               <button type="button" className="tf-auth-btn" onClick={() => goTo(successLinks.dashboard as string, true)}>
@@ -1389,7 +1389,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
       {!checkoutDone && (
         <div className="tf-co-pay">
-          <div className="tf-su-btnrow">
+          <div className={`tf-su-btnrow ${SU_BTNROW_RESPONSIVE}`}>
           <button
             onClick={handlePaymentSubmit}
             disabled={paymentProcessing || razorpayProcessing || !selectedPlanDetails}
@@ -1581,7 +1581,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </div>
 
               {/* Cancel + Create account, bottom-right */}
-              <div className="tf-su-btnrow">
+              <div className={`tf-su-btnrow ${SU_BTNROW_RESPONSIVE}`}>
               {cancelButton}
               <button
                 type="button"
@@ -1661,7 +1661,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     );
 
   const orderSummary = (
-    <aside ref={summaryRef} className={`tf-su-summary${planLoading ? ' is-loading' : ''}`} aria-label="Order summary" aria-busy={planLoading || undefined}>
+    <aside ref={summaryRef} className={`tf-su-summary max-lg:!static max-sm:![padding:20px_16px] ${planLoading ? ' is-loading' : ''}`} aria-label="Order summary" aria-busy={planLoading || undefined}>
       <div className="tf-su-summary-head">
         <h2>Order summary</h2>
         <span className="tf-su-chip">{summaryCurrency}</span>
@@ -1670,7 +1670,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       {/* Plan — always shown */}
       {freeTrialAcknowledged || selectedPlanDetails ? (
         <div className="tf-su-plan">
-          <div className="tf-su-plan-top">
+          <div className="tf-su-plan-top max-auth-480:!flex-wrap">
             <div style={{ minWidth: 0 }}>
               <div className="tf-su-plan-name">{freeTrialAcknowledged ? 'Free trial' : selectedPlanDetails?.plan_name}</div>
               <div className="tf-su-plan-sub">
@@ -1718,7 +1718,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
           <>
             {/* Two columns: plan limits | features. Both stretch to fill the card. */}
             {(includedUnits.length > 0 || enabledFeatures.length > 0) && (
-              <div className={`tf-su-incl${includedUnits.length > 0 && enabledFeatures.length > 0 ? '' : ' is-single'}`}>
+              <div className={`tf-su-incl max-auth-420:![grid-template-columns:1fr] ${includedUnits.length > 0 && enabledFeatures.length > 0 ? '' : ' is-single'}`}>
                 {includedUnits.length > 0 && (
                   <div className="tf-su-box tf-su-incl-col">
                     <p className="tf-su-box-title">Included in your plan</p>
@@ -1847,7 +1847,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   );
 
   return (
-    <div className="tf-auth tf-signup-page">
+    <div className={`tf-auth tf-signup-page ${AUTH_ROOT_RESPONSIVE} ${AUTH_CONTROLS_RESPONSIVE}`}>
       <style>{AUTH_THEME_CSS}</style>
       <style>{SIGNUP_FLOW_CSS}</style>
 
@@ -1871,38 +1871,38 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
       {/* Top bar */}
       <header className="tf-su-top">
-        <div className="tf-su-top-inner">
-          <button type="button" onClick={onBackToPublic} className="tf-su-logo" aria-label="TalentFlow home">
+        <div className="tf-su-top-inner max-sm:![gap:12px]">
+          <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="TalentFlow home">
             <Image src="/logos/talent_flow_logo.png" alt="BION TalentFlow" width={157} height={35} priority />
           </button>
           <h1 className="tf-su-sr-only">Sign up for TalentFlow</h1>
-          <a href="/pricing" className="tf-su-backlink">
+          <a href="/pricing" className="tf-su-backlink max-sm:![font-size:13px]">
             <ArrowLeft style={{ width: 15, height: 15 }} />
             Back to pricing
           </a>
         </div>
       </header>
 
-      <div className="tf-su-shell">
+      <div className="tf-su-shell max-lg:![grid-template-columns:1fr] max-lg:![max-width:680px] max-sm:![padding-left:12px] max-sm:![padding-right:12px] max-sm:![padding-top:16px] max-sm:![gap:20px]">
         <main className="tf-su-main">
-          <div className="tf-auth-card tf-su-card">
+          <div className="tf-auth-card tf-su-card max-sm:![padding:0] max-sm:![background:none] max-sm:![border:0] max-sm:![border-radius:0] max-sm:![box-shadow:none]">
             {/* Stepper — same look as the AI interview creation wizard:
                 solid brand-blue + white tick when done, gradient + pulse
                 when current, grey numbered circle when still to come. */}
             <div className="tf-su-steps">
-              <ol className="tf-su-steps-row" aria-label="Signup progress">
+              <ol className="tf-su-steps-row max-sm:![gap:8px]" aria-label="Signup progress">
                 {stepItems.map((s, i) => {
                   const state = step === 'success' || i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'todo';
                   return (
-                    <li key={s.key} className={`tf-su-step is-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+                    <li key={s.key} className={`tf-su-step is-${state} max-sm:![gap:8px]`} aria-current={state === 'current' ? 'step' : undefined}>
                       <span className="tf-su-step-pill">
                         <span className="tf-su-step-dotwrap">
-                          <span className="tf-su-step-dot">
+                          <span className="tf-su-step-dot max-sm:![width:36px] max-sm:![height:36px]">
                             {state === 'done' ? <CheckCircle style={{ width: 20, height: 20 }} /> : <span className="tf-su-step-num">{i + 1}</span>}
                           </span>
                           {state === 'current' && <span aria-hidden="true" className="tf-su-step-pulse tf-step-pulse" />}
                         </span>
-                        <span className="tf-su-step-label">{s.label}</span>
+                        <span className="tf-su-step-label max-sm:!hidden">{s.label}</span>
                       </span>
                       {i < stepItems.length - 1 && <span className="tf-su-step-bar" aria-hidden="true" />}
                     </li>
@@ -1925,9 +1925,9 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
             )}
 
             <form onSubmit={handleSubmit} className="tf-su-form">
-              <section className="tf-su-sec">
+              <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(1, 'Workspace', 'Your company details', !!form.companyName.trim() && !!form.companyType && !companyNameError)}
-              <div className="tf-su-sec-body">
+              <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
               {/* Company Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company">Company name</label>
@@ -1980,9 +1980,9 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </div>
               </section>
 
-              <section className="tf-su-sec">
+              <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(2, 'Contact & verification', 'Who will manage it — we send a 6-digit code to your work email', !!form.adminName.trim() && !adminNameError && otpVerified && !!form.phoneNumber.trim() && !phoneInvalid)}
-              <div className="tf-su-sec-body is-contact">
+              <div className={`tf-su-sec-body is-contact ${SU_SEC_BODY_RESPONSIVE} ${SU_CONTACT_RESPONSIVE}`}>
               {/* Admin Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-name">Your name</label>
@@ -2125,7 +2125,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                       />
                     ))}
                   </div>
-                  <div className="tf-su-otp-links">
+                  <div className="tf-su-otp-links max-sm:!flex-row max-sm:![gap:14px]">
                     {isVerifying ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--tf-brand-ink)' }}>
                         <Loader2 className="tf-auth-spin" style={{ width: 14, height: 14 }} />
@@ -2158,9 +2158,9 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </div>
               </section>
 
-              <section className="tf-su-sec">
+              <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(3, 'Security', 'Choose a strong password for the admin account', passwordStrength === 5 && passwordsMatch)}
-              <div className="tf-su-sec-body">
+              <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
               {/* Passwords */}
               <div className="tf-auth-grid-2">
                 <div className="tf-auth-field">
@@ -2225,14 +2225,14 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 const strengthLabel = passwordStrength === 0 ? 'Too weak' : passwordStrength <= 2 ? 'Weak' : passwordStrength <= 3 ? 'Fair' : passwordStrength <= 4 ? 'Good' : 'Strong';
                 return (
                   <div className="tf-su-pw">
-                    <div className="tf-su-pw-head">
+                    <div className="tf-su-pw-head max-auth-420:!flex-wrap max-auth-420:![row-gap:6px] max-auth-420:![white-space:nowrap] max-auth-420:[&_strong]:![margin-left:auto]">
                       <span>Password strength</span>
-                      <div className="tf-su-pw-bar" aria-hidden="true">
+                      <div className="tf-su-pw-bar max-auth-420:![order:3] max-auth-420:![flex-basis:100%]" aria-hidden="true">
                         <i style={{ width: `${(passwordStrength / 5) * 100}%`, background: strengthColor }} />
                       </div>
                       <strong style={{ color: strengthColor }}>{strengthLabel}</strong>
                     </div>
-                    <ul className="tf-su-pw-reqs">
+                    <ul className="tf-su-pw-reqs max-sm:![grid-template-columns:repeat(2,minmax(0,1fr))] max-sm:[&_li]:![white-space:normal] max-sm:[&_li]:![min-width:0] max-auth-420:![grid-template-columns:1fr]">
                       {[
                         { label: '8+ characters', check: passwordChecks.length },
                         { label: 'Uppercase letter', check: passwordChecks.uppercase },
@@ -2255,7 +2255,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </section>
 
               {/* Cancel + Submit, pinned to the bottom of the card */}
-              <div className="tf-su-btnrow tf-su-foot">
+              <div className={`tf-su-btnrow tf-su-foot ${SU_BTNROW_RESPONSIVE}`}>
               {cancelButton}
               <button
                 type="submit"
@@ -2298,6 +2298,26 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     </div>
   );
 }
+
+/*
+ * Responsive part of the signup screen: Tailwind classes, not @media in SIGNUP_FLOW_CSS
+ * (CLAUDE.md section 8). That CSS is unlayered, so overrides are `!important`; sizes are px
+ * (phones scale `html` to 14px); breakpoints are the named ones in app/globals.css.
+ * The desktop short-screen rules (width + height) stay in the CSS.
+ */
+const SU_SEC_RESPONSIVE = 'max-sm:![padding:12px_12px_2px]';
+const SU_SEC_BODY_RESPONSIVE = 'max-sm:![grid-template-columns:1fr]';
+/** Contact: name | email | phone on one row from 1280px; two columns with compact text on tablets. */
+const SU_CONTACT_RESPONSIVE = [
+  'xl:![grid-template-columns:minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)] xl:![column-gap:12px]',
+  'sm:max-xl:![grid-template-columns:minmax(0,0.8fr)_minmax(0,1.2fr)]',
+  'sm:max-xl:[&_.tf-auth-label-note]:!hidden',
+  'sm:max-xl:[&_.tf-auth-input]:![font-size:13.5px] sm:max-xl:[&_.tf-auth-input]:![padding-left:34px] sm:max-xl:[&_.tf-auth-input]:![padding-right:8px]',
+  'sm:max-xl:[&_.tf-auth-control-icon]:![left:11px] sm:max-xl:[&_.tf-auth-control-icon_svg]:![width:15px] sm:max-xl:[&_.tf-auth-control-icon_svg]:![height:15px]',
+  'sm:max-xl:[&_.tf-su-email-btn]:![font-size:12.5px] sm:max-xl:[&_.tf-su-email-btn]:![padding-left:10px] sm:max-xl:[&_.tf-su-email-btn]:![padding-right:10px]',
+  'sm:max-xl:[&_.tf-su-email-group.is-joined_.tf-auth-input]:![padding-right:92px]',
+].join(' ');
+const SU_BTNROW_RESPONSIVE = 'max-sm:[&>*]:![flex:1_1_auto]';
 
 const SIGNUP_FLOW_CSS = `
 .tf-signup-page { display: block; padding: 0; }
@@ -2348,31 +2368,10 @@ const SIGNUP_FLOW_CSS = `
 }
 .tf-su-email-group .tf-su-email-btn:hover:not(:disabled) { box-shadow: none; }
 .tf-su-email-group .tf-su-email-btn:disabled { border-color: transparent; }
-/* Contact: name | email (+ Get code, a little wider) | phone on one row; stacks on phones. */
-/* One row only where the form column is wide enough for all three. */
-@media (min-width: 1280px) {
-  .tf-su-sec-body.is-contact { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr); column-gap: 12px; }
-}
-/* Tablets and small laptops: the two-column grid every other section uses
-   (Name | Email, then Phone), with compact text and a tighter Get code; the
-   label note drops (the field's placeholder already says "work email"). */
-@media (min-width: 641px) and (max-width: 1279px) {
-  .tf-su-sec-body.is-contact { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
-  .tf-su-sec-body.is-contact .tf-auth-label-note { display: none; }
-  .tf-su-sec-body.is-contact .tf-auth-input { font-size: 13.5px; padding-left: 34px; padding-right: 8px; }
-  .tf-su-sec-body.is-contact .tf-auth-control-icon { left: 11px; }
-  .tf-su-sec-body.is-contact .tf-auth-control-icon svg { width: 15px !important; height: 15px !important; }
-  .tf-su-sec-body.is-contact .tf-su-email-btn { font-size: 12.5px; padding-left: 10px; padding-right: 10px; }
-  .tf-su-sec-body.is-contact .tf-su-email-group.is-joined .tf-auth-input { padding-right: 92px; }
-}
+/* Contact row per breakpoint: Tailwind classes on the section body (SU_CONTACT_RESPONSIVE). */
 .tf-signup-page [data-slot="select-trigger"][data-placeholder] { color: var(--tf-ink-subtle); }
 .tf-su-sec-body .tf-auth-field { margin-bottom: 12px; }
 .tf-su-foot { padding-top: 12px; border-top: 1px solid var(--tf-border); }
-@media (max-width: 640px) {
-  .tf-su-sec { padding: 12px 12px 2px; }
-  .tf-su-sec-body { grid-template-columns: 1fr; }
-  .tf-su-sec-titles p { display: none; }
-}
 
 /* OTP strip: text | 6 boxes | links, on one row */
 .tf-su-otp { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin: 0 0 14px; padding: 10px 14px; border-radius: var(--tf-radius-sm); border: 1px solid var(--tf-brand-border); background: var(--tf-brand-tint); animation: tf-signup-rise .35s cubic-bezier(.22,1,.36,1) both; }
@@ -2394,20 +2393,6 @@ const SIGNUP_FLOW_CSS = `
 .tf-su-pw-reqs svg { color: var(--tf-border-strong); transition: color .2s ease; }
 .tf-su-pw-reqs li.is-ok { color: var(--tf-ink-muted); }
 .tf-su-pw-reqs li.is-ok svg { color: var(--tf-success); }
-@media (max-width: 640px) {
-  .tf-su-otp-links { flex-direction: row; gap: 14px; }
-  .tf-su-pw-reqs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Let a long label wrap inside its column instead of running into the next. */
-  .tf-su-pw-reqs li { white-space: normal; min-width: 0; }
-}
-/* Narrow phones: two columns are too tight for "Special character", one per line. */
-@media (max-width: 420px) {
-  .tf-su-pw-reqs { grid-template-columns: 1fr; }
-  /* "Password strength" + rating on one line, the bar full width beneath. */
-  .tf-su-pw-head { flex-wrap: wrap; row-gap: 6px; white-space: nowrap; }
-  .tf-su-pw-head strong { margin-left: auto; }
-  .tf-su-pw-bar { order: 3; flex-basis: 100%; }
-}
 .tf-su-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tf-su-cancel { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; height: 46px; padding: 0 18px; border-radius: var(--tf-radius-md); border: 1px solid var(--tf-border-strong); background: transparent; color: var(--tf-ink-subtle); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease; }
 .tf-su-cancel:hover:not(:disabled) { color: var(--raw-c2410c); background: var(--raw-rgba-234-88-12-0p07); border-color: var(--raw-rgba-234-88-12-0p22); }
@@ -2501,7 +2486,6 @@ const SIGNUP_FLOW_CSS = `
 .tf-su-incl-feats li { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; line-height: 1.35; color: var(--tf-ink-muted); }
 .tf-su-incl-feats svg { flex-shrink: 0; margin-top: 2px; color: var(--tf-success); }
 .tf-su-incl-feats .tf-su-more { padding-left: 20px; color: var(--tf-brand-ink); font-weight: 600; }
-@media (max-width: 420px) { .tf-su-incl { grid-template-columns: 1fr; } }
 .tf-su-box-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--tf-ink); }
 .tf-su-rows { margin: 0; display: grid; gap: 7px; }
 .tf-su-rows > div, .tf-su-lines > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
@@ -2560,9 +2544,6 @@ const SIGNUP_FLOW_CSS = `
 @keyframes tf-co-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .tf-co.is-done .tf-co-hero h2, .tf-co.is-done .tf-co-sub { animation: tf-signup-rise .5s .15s cubic-bezier(.22,1,.36,1) both; }
 .dark .tf-co-next-dot { background: var(--raw-rgba-255-255-255-0p06); color: var(--raw-94a3b8); box-shadow: 0 0 0 1px var(--raw-rgba-255-255-255-0p12); }
-@media (max-width: 640px) {
-  .tf-co-grid, .tf-co-actions, .tf-co-next ol { grid-template-columns: 1fr; }
-}
 .tf-signup-panel { animation: tf-signup-panel .5s cubic-bezier(.22,1,.36,1) both; }
 @keyframes tf-signup-panel { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 
@@ -2640,26 +2621,4 @@ const SIGNUP_FLOW_CSS = `
   .tf-su-summary .tf-su-actions { margin-top: 10px; }
 }
 
-@media (max-width: 1023px) {
-  .tf-su-shell { grid-template-columns: 1fr; max-width: 680px; }
-  .tf-su-summary { position: static; }
-}
-@media (max-width: 640px) {
-  .tf-su-logo img { height: 26px; }
-  .tf-su-top-inner { gap: 12px; }
-  .tf-su-step-dot { width: 36px; height: 36px; }
-  .tf-su-step-label { display: none; }
-  .tf-su-steps-row, .tf-su-step { gap: 8px; }
-  .tf-su-btnrow > * { flex: 1 1 auto; }
-  .tf-su-backlink { font-size: 13px; }
-  .tf-su-summary { padding: 20px 16px; }
-  /* Phones: no outer card around the form — the section boxes, stepper and
-     buttons sit straight on the page and use its full width. */
-  .tf-su-shell { padding-left: 12px; padding-right: 12px; padding-top: 16px; gap: 20px; }
-  .tf-signup-page .tf-su-card { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
-}
-/* Narrow phones: the Monthly/Yearly toggle drops under the plan name. */
-@media (max-width: 480px) {
-  .tf-su-plan-top { flex-wrap: wrap; }
-}
 `;

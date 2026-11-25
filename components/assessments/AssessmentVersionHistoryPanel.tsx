@@ -13,7 +13,7 @@ import { isStandardExperienceLevel, formatJdExperience } from '@/lib/utils/jobEx
 import { toOneDecimalScore } from '@/lib/utils/score';
 import { ASSESSMENT_JOB_LOCK_MESSAGE } from '@/lib/utils/assessmentJobLock';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
-import { clickableRowProps } from '@/lib/a11y/clickableProps';
+import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 
 /**
@@ -1378,6 +1378,10 @@ export default function AssessmentVersionHistoryPanel({
   const renderJobVersionChildren = (group: (typeof groups)[number]) => {
     const count = group.assessments.length;
     const newestAssessmentVersion = group.assessments[0]?.version ?? 1;
+    /* This page's rows — drawn as the table from lg and as cards below it. */
+    const shownChildren = paginated
+      ? pageSlice(group.assessments, childPagingOf(group.jobVersion).page, childPagingOf(group.jobVersion).size)
+      : group.assessments;
     return (
       <>
         {/* Indented and tinted so the nesting is
@@ -1390,7 +1394,96 @@ export default function AssessmentVersionHistoryPanel({
                 <span className="font-normal text-gray-500 dark:text-slate-400">({count})</span>
               </h5>
             </div>
-            <div className="overflow-x-auto">
+            {/* Phones / tablets: no sideways-scrolling table — each version
+                is a small card (select · version · status, then the details as
+                labelled pairs and the actions), so nothing is hidden off the
+                right edge. Same data, handlers and selection as the table. */}
+            <div className="lg:hidden divide-y divide-gray-100 dark:divide-slate-700/70 border-t border-gray-100 dark:border-slate-700/70">
+              {count === 0 && (
+                <p className="px-3 py-2.5 tf-meta">
+                  This job version has an assessment, but its details could not be
+                  loaded. Reopen this panel to try again.
+                </p>
+              )}
+              {shownChildren.map((assessment) => {
+                const isPicked = isAssessmentPicked(assessment.id);
+                const isCurrent = !!currentAssessmentId && assessment.id === currentAssessmentId;
+                const invitations = assessment.invitations_count;
+                const details: { label: string; value: ReactNode }[] = [
+                  { label: 'Created On', value: <DateCell value={assessment.created_at} /> },
+                  { label: 'Created By', value: <span className="block truncate" title={assessment.created_by_name || ''}>{assessment.created_by_name || '—'}</span> },
+                  { label: vocabulary.detailColumn.label, value: renderChildDetail ? renderChildDetail(assessment) : <RoundWeightageCell assessment={assessment} /> },
+                  ...(vocabulary.extraDetailColumn ? [{ label: vocabulary.extraDetailColumn.label, value: renderChildExtraDetail ? renderChildExtraDetail(assessment) : '—' }] : []),
+                  { label: 'Invitations Sent', value: typeof invitations === 'number' ? invitations.toLocaleString() : '—' },
+                  ...(vocabulary.childCompletedColumn ? [{ label: 'Completed', value: typeof assessment.completed_count === 'number' ? assessment.completed_count.toLocaleString() : '—' }] : []),
+                ];
+                return (
+                  <div {...(onRowClick ? clickableProps : {})}
+                    key={assessment.id}
+                    data-tf-assessment-selected={isPicked ? 'true' : undefined}
+                    className={`px-3 py-2.5 transition-all ${
+                      isPicked
+                        ? 'bg-brand-blue/[0.10] dark:bg-brand-blue/[0.18] ring-1 ring-inset ring-brand-blue/40'
+                        : isCurrent ? 'bg-brand-blue/[0.06] dark:bg-brand-blue/[0.14]' : ''
+                    } ${activeSelection && !isPicked ? 'opacity-60' : ''} ${onRowClick ? 'cursor-pointer' : ''}`}
+                    onClick={onRowClick ? () => onRowClick(assessment.id) : undefined}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {showsAssessmentSelect && (
+                        <input
+                          /* No `name`: the panel can be drawn twice (one copy
+                             per breakpoint), and a shared radio group would let
+                             the hidden copy uncheck this one. `checked` comes
+                             from the host's selection, so one pick still holds. */
+                          type={multiSelect ? 'checkbox' : 'radio'}
+                          value={assessment.id}
+                          checked={isPicked}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() =>
+                            onSelectAssessment?.(assessment.id, {
+                              jobVersion: group.jobVersion,
+                              jobVersionId: group.jobVersionId,
+                            })
+                          }
+                          aria-label={`Select assessment V${assessment.version ?? 1} of job V${group.jobVersion}`}
+                          className="w-4 h-4 shrink-0 text-brand-blue border-gray-300 focus:ring-brand-blue/40 cursor-pointer"
+                        />
+                      )}
+                      <VersionChip kind="assessment" version={assessment.version} />
+                      {(assessment.version ?? 1) === newestAssessmentVersion && <LatestBadge />}
+                      <span className="ml-auto shrink-0"><StatusChip label={vocabulary.statusLabel(assessment.status)} /></span>
+                    </div>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                      {details.map(({ label, value }) => (
+                        <div key={label} className="min-w-0">
+                          <dt className="tf-micro-hint">{label}</dt>
+                          {/* One size for every value — the date and Mode cells
+                              bring the table's larger row text with them. */}
+                          <dd className="min-w-0 font-medium text-gray-800 dark:text-slate-200 [overflow-wrap:anywhere] [&_*]:!text-xs [&_*]:!font-medium [&_*]:!leading-snug">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {showsAssessmentActions && (onViewAssessment || renderAction) && (
+                      <div className="mt-2 flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        {onViewAssessment && (
+                          <IconButton label={`View assessment V${assessment.version ?? 1} details`}
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => onViewAssessment(assessment)}
+                            className="h-8 w-8 flex-shrink-0"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </IconButton>
+                        )}
+                        {renderAction?.(assessment)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden lg:block overflow-x-auto">
               {/* A real nested table, so its columns
                   line up with each other. It sizes
                   independently of the outer one on
@@ -1447,10 +1540,7 @@ export default function AssessmentVersionHistoryPanel({
                       </td>
                     </tr>
                   )}
-                  {(paginated
-                    ? pageSlice(group.assessments, childPagingOf(group.jobVersion).page, childPagingOf(group.jobVersion).size)
-                    : group.assessments
-                  ).map((assessment) => {
+                  {shownChildren.map((assessment) => {
                     const isCurrent = !!currentAssessmentId && assessment.id === currentAssessmentId;
                     const statusLabel = vocabulary.statusLabel(assessment.status);
                     const invitations = assessment.invitations_count;
@@ -1471,8 +1561,7 @@ export default function AssessmentVersionHistoryPanel({
                        control. */
                     const assessmentDimmed = !!activeSelection && !isPicked;
                     return (
-                      <tr {...((onRowClick) ? clickableRowProps : {})}
-                        key={assessment.id}
+                      <tr key={assessment.id} {...((onRowClick) ? clickableRowProps : {})}
                         /* The finest scroll anchor of
                            the three — see the job
                            version row above. */
@@ -1764,6 +1853,20 @@ export default function AssessmentVersionHistoryPanel({
             {(paginated ? pageSlice(groups, jobVersionsPage, jobVersionsPageSize) : groups).map((group) => {
               const isOpen = expandedJobVersions.has(group.jobVersion);
               const count = group.assessments.length;
+              const statChips = (
+                <>
+                  <MobileStatChip tone="info">
+                    {count} {vocabulary.childPlural}
+                  </MobileStatChip>
+                  <MobileStatChip tone="neutral">
+                    {group.totalInvitations ?? '—'} Invitations Sent
+                  </MobileStatChip>
+                  <MobileStatChip tone="success">
+                    {group.totalCompleted ?? '—'} Completed
+                  </MobileStatChip>
+                </>
+              );
+              const childrenOpen = group.hasAssessment && isOpen;
               return (
                 <MobileRecordCard
                   key={`job-card-${group.jobVersion}`}
@@ -1781,23 +1884,16 @@ export default function AssessmentVersionHistoryPanel({
                     { label: 'Created On', value: group.createdOn ? formatISTDate(group.createdOn) : '—' },
                     { label: 'Created By', value: group.createdBy || '—' },
                   ]}
-                  footer={
-                    <>
-                      <MobileStatChip tone="info">
-                        {count} {vocabulary.childPlural}
-                      </MobileStatChip>
-                      <MobileStatChip tone="neutral">
-                        {group.totalInvitations ?? '—'} Invitations Sent
-                      </MobileStatChip>
-                      <MobileStatChip tone="success">
-                        {group.totalCompleted ?? '—'} Completed
-                      </MobileStatChip>
-                    </>
-                  }
+                  /* With the versions open, the count chips head the opened
+                     list instead of trailing below it. */
+                  footer={childrenOpen ? undefined : statChips}
                   actions={renderJobVersionActions(group)}
                 >
-                  {group.hasAssessment && isOpen && (
-                    <div className="mt-3 -mx-4">{renderJobVersionChildren(group)}</div>
+                  {childrenOpen && (
+                    <>
+                      <div className="tf-jdv-footer">{statChips}</div>
+                      <div className="mt-3 -mx-4">{renderJobVersionChildren(group)}</div>
+                    </>
                   )}
                 </MobileRecordCard>
               );

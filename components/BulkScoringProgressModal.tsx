@@ -23,6 +23,7 @@ import { formatOverallScore } from '@/lib/utils/matchStatus';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 // Utility function to format date to IST (Asia/Kolkata timezone)
 function formatDateTimeIST(date: Date | string | undefined): { date: string; time: string } {
@@ -1414,8 +1415,7 @@ export default function BulkScoringProgressModal({
                           ? formatDateTimeIST(new Date())
                           : null;
                       return (
-                      <tr {...((canViewResult(item)) ? clickableRowProps : {})}
-                        key={item.id}
+                      <tr key={item.id} {...((canViewResult(item)) ? clickableRowProps : {})}
                         onClick={canViewResult(item) ? () => onViewResult!(item) : undefined}
                         className={`border-b border-gray-100 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors ${
                           index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800/50'
@@ -1583,8 +1583,7 @@ export default function BulkScoringProgressModal({
                   in a box of its own. */}
               <div className="lg:hidden space-y-2 pt-3">
                 {pagedData.map((item) => (
-                  <div {...((canViewResult(item)) ? clickableProps : {})}
-                    key={item.id}
+                  <div key={item.id} {...((canViewResult(item)) ? clickableProps : {})}
                     onClick={canViewResult(item) ? () => onViewResult!(item) : undefined}
                     className={`bg-white dark:bg-slate-900 border rounded-xl p-3 sm:p-4 shadow-sm ${selected.has(item.id) ? 'border-brand-blue/40 ring-1 ring-brand-blue/20' : 'border-gray-200 dark:border-slate-700'} ${canViewResult(item) ? 'cursor-pointer' : ''}`}
                   >
@@ -1917,17 +1916,17 @@ export default function BulkScoringProgressModal({
                 </li>
               )}
             </ul>
-            <div className={`mt-4 rounded-lg px-3 py-2.5 ring-1 ${short ? 'bg-destructive-subtle ring-destructive-line' : 'bg-brand-blue/5 ring-brand-blue/15'}`}>
-              <p className="tf-body flex items-center gap-2">
-                <Coins className="w-4 h-4 text-brand-blue" />
-                Uses up to <b>{n}</b> unit{n === 1 ? '' : 's'}
-                {rsQuota.isUnlimited ? ' · unlimited plan' : known ? ` · ${available} available` : ''}
-              </p>
-              <p className={`tf-meta mt-0.5 ${short ? '!text-destructive' : ''}`}>
-                {short
-                  ? `Not enough units — you need ${n - available!} more. Add units from Subscription.`
-                  : 'Units are used only for resumes that finish scoring.'}
-              </p>
+            <div className="mt-4 space-y-2">
+              {rsQuota.isUnlimited || known ? (
+                <UnitsCost module="Resume Scoring" uses={n} available={available ?? 0} unlimited={rsQuota.isUnlimited} />
+              ) : (
+                <p className="tf-body flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-brand-blue" aria-hidden />
+                  Uses up to <b>{n}</b> Resume Scoring unit{n === 1 ? '' : 's'}
+                </p>
+              )}
+              <p className="tf-meta">Units are used only for resumes that finish scoring.</p>
+              {short && <UnitsNotice kind="short" module="Resume Scoring" available={available!} need={n} />}
             </div>
           </AppModal>
         );

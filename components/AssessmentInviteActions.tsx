@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { formatIST, parseIST } from '@/lib/utils/dateUtils';
+import { parseIST } from '@/lib/utils/dateUtils';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 import { isValidCandidateName, NAME_FORMAT_ERROR } from '@/lib/utils/name';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -22,14 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
-import type { TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
@@ -189,6 +182,15 @@ const describeTimelineAction = (action: string): { label: string; Icon: LucideIc
   }
 };
 
+/** The audit actions describeTimelineAction has a real label for. */
+const KNOWN_TIMELINE_ACTIONS = new Set([
+  'assessment_invite', 'assessment_invite_resend', 'assessment_link_shared',
+  'assessment_invitation_revoke', 'assessment_invitation_edit',
+  'assessment_invitation_email_changed', 'assessment_start', 'assessment_exit',
+  'assessment_complete', 'assessment_invitation_expired', 'assessment_invite_failed',
+  'assessment_consent_accepted', 'assessment_email_bounced',
+]);
+
 /** Merges the invitation's embedded audit trail (`inv.timeline`, attached by
  *  the list endpoint) with a same-shaped fallback synthesized from the
  *  invitation's own plain columns — for rows from before this trail existed,
@@ -318,6 +320,13 @@ const buildFullTimeline = (
   // Started 10:00 -> Revoked 10:05 -> Started 10:10 must all still show.
   const seen = new Set<string>();
   const dedupedLogs = auditLogs.filter((log) => {
+    // Milestones only, as the AI Interview history: in-test audit rows
+    // (assessment_system_check, coding_language_selected, share_bar_verified,
+    // proctoring_violation...) have no entry in describeTimelineAction and
+    // would print as raw-key rows. Consent Accepted is the System Check
+    // itself, so it is dropped when that row exists.
+    if (!KNOWN_TIMELINE_ACTIONS.has(log.action)) return false;
+    if (log.action === 'assessment_consent_accepted' && inv.opened_at) return false;
     if (!log.created_at) return true;
     const key = `${log.action}|${eventMs(log.created_at)}`;
     if (seen.has(key)) return false;
@@ -860,99 +869,17 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
   onClose: () => void;
   getAssessmentId: (inv: any) => string;
 }) {
-  const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!target) return;
-    setEntries(null);
-    setError(null);
-    setLoading(true);
-    assessmentService.getInvitationTimeline(getAssessmentId(target), target.id)
-      .then((logs) => {
-        // Newest first out of the merge; reversed for reading in order.
-        setEntries(buildFullTimeline(target, [...(target.timeline || []), ...logs]).reverse());
-      })
-      .catch((err: any) => setError(err?.message || 'Failed to load history'))
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.id]);
-
-  // The current status: the last status entry in time order — the same entry
-  // `latestTimelineStatus` picks for the Status column and tabs.
-  let currentIndex = -1;
-  if (entries) {
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (isStatusEntry(entries[i])) { currentIndex = i; break; }
-    }
-  }
-
-
+  // The shared Invitation History popup (the one the Results tabs open), fed
+  // by loadInvitationHistory — the same trail, merge and status marking.
+  if (!target) return null;
   return (
-    <Dialog open={!!target} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-lg p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle>Invitation History</DialogTitle>
-          {/* Name, then the email once — two candidates can share a name, and
-              the email tells them apart. The AI Interview history's header. */}
-          <DialogDescription className="break-words">
-            {capitalizedCase(target?.candidate_name) || target?.candidate_email || 'Candidate'}
-            {target?.candidate_name && target?.candidate_email && (
-              <span className="text-gray-500 dark:text-slate-500 break-all"> · {target.candidate_email}</span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {/* flex-1 min-h-0: the list takes whatever height the dialog has
-            left under its header and scrolls inside it. A fixed cap alone let
-            header + list outgrow the dialog's own max height on short
-            screens, and the dialog's overflow-hidden then cut the last card
-            off. py-1 keeps the current card's ring clear of the scroll edge. */}
-        <div className="flex-1 min-h-0 overflow-y-auto max-h-[70dvh] -mx-1 px-1 py-1">
-          {loading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
-            </div>
-          ) : error ? (
-            <p className="text-sm text-destructive py-6 text-center">{error}</p>
-          ) : entries && entries.length > 0 ? (
-            <ol className="space-y-2 sm:space-y-3">
-              {entries.map((entry, i) => {
-                const isCurrent = i === currentIndex;
-                return (
-                  <li
-                    key={`${entry.label}-${entry.at}-${i}`}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    className={`flex items-start gap-3 rounded-lg px-2 py-1.5 ${
-                      isCurrent ? 'bg-brand-blue/5 ring-1 ring-brand-blue/20' : ''
-                    }`}
-                  >
-                    <span className={`mt-0.5 flex-shrink-0 rounded-full p-1.5 bg-gray-100 dark:bg-slate-800 ${entry.tone}`}>
-                      <entry.Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="tf-meta">{formatIST(entry.at)}</p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="tf-row-name">{entry.label}</p>
-                        {isCurrent && (
-                          <span className="tf-badge text-2xs bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20">
-                            Current status
-                          </span>
-                        )}
-                      </div>
-                      {describeEntry(entry) && (
-                        <p className="tf-meta break-words">{describeEntry(entry)}</p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="tf-body-muted py-6 text-center">No history recorded yet.</p>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <TimelineHistoryDialog
+      key={target.id}
+      candidateName={capitalizedCase(target.candidate_name) || null}
+      candidateEmail={target.candidate_email}
+      load={() => loadInvitationHistory(target, getAssessmentId(target), target.id)}
+      onClose={onClose}
+      subject="Assessment"
+    />
   );
 }

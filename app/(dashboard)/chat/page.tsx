@@ -140,6 +140,10 @@ export default function TeamChatPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  /* The conversation whose messages have loaded. Until it is the open one the
+     pane shows bubble skeletons, not "No messages yet" (or the previous
+     conversation's messages) in the render before its fetch starts. */
+  const [messagesFor, setMessagesFor] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<{ can_create_channel: boolean; role: string }>({
     can_create_channel: false,
     role: '',
@@ -708,7 +712,10 @@ export default function TeamChatPage() {
       }
     } finally {
       // A stale request (the user already moved on) must not end the newer one's loading state.
-      if (!silent && selectedChannelIdRef.current === channelId) setIsLoadingMessages(false);
+      if (!silent && selectedChannelIdRef.current === channelId) {
+        setIsLoadingMessages(false);
+        setMessagesFor(channelId);
+      }
     }
   };
 
@@ -1311,6 +1318,21 @@ export default function TeamChatPage() {
     );
   })();
 
+  // Message bubbles while a conversation (or the whole chat) is loading.
+  const messagesSkeleton = (
+    <div className="relative flex flex-1 flex-col gap-4 px-3 py-4 @min-[768px]:px-5" aria-busy="true">
+      {[false, false, true, false, true, true, false].map((mine, i) => (
+        <div key={i} className={`flex gap-2.5 ${mine ? 'justify-end' : ''}`}>
+          {!mine && <Skeleton className="h-8 w-8 shrink-0 rounded-full" />}
+          <div className={`flex max-w-[70%] flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
+            {!mine && <Skeleton className="h-3 w-24" />}
+            <Skeleton className={`h-10 rounded-2xl ${i % 2 === 0 ? 'w-56' : 'w-40'}`} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     // Card, breadcrumb and frame come from chat/layout.tsx — this is the chat window.
     <div className="flex flex-1 min-h-0 flex-col [@media(max-height:700px)]:h-[calc(100dvh-4.5rem)] [@media(max-height:700px)]:flex-none">
@@ -1362,7 +1384,17 @@ export default function TeamChatPage() {
               <p className="tf-meta max-w-xs">We couldn’t reach the chat service. Try again in a moment.</p>
             </div>
           ) : isLoading ? (
-            <div className="flex flex-1 items-center justify-center p-6 text-sm text-gray-500" aria-busy="true">Loading conversations…</div>
+            <>
+              {/* ChatHeader's shape: avatar, name and status line. */}
+              <div className="flex min-h-16 shrink-0 items-center gap-2.5 border-b border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900" aria-hidden>
+                <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+              {messagesSkeleton}
+            </>
           ) : !active || !selectedChannel ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-blue/10 text-brand-blue"><MessageSquareText className="h-7 w-7" /></span>
@@ -1438,19 +1470,7 @@ export default function TeamChatPage() {
 
               <div className="relative flex min-h-0 flex-1 flex-col">
                 <ChatDoodle />
-                {isLoadingMessages ? (
-                  <div className="relative flex flex-1 flex-col gap-4 px-3 py-4 @min-[768px]:px-5" aria-busy="true">
-                    {[false, false, true, false, true, true, false].map((mine, i) => (
-                      <div key={i} className={`flex gap-2.5 ${mine ? 'justify-end' : ''}`}>
-                        {!mine && <Skeleton className="h-8 w-8 shrink-0 rounded-full" />}
-                        <div className={`flex max-w-[70%] flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
-                          {!mine && <Skeleton className="h-3 w-24" />}
-                          <Skeleton className={`h-10 rounded-2xl ${i % 2 === 0 ? 'w-56' : 'w-40'}`} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
+                {isLoadingMessages || messagesFor !== selectedChannel.id ? messagesSkeleton : (
                   <MessageList
                     key={active.id}
                     ref={scrollRef}

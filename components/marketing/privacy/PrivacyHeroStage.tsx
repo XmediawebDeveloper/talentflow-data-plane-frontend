@@ -63,7 +63,7 @@ export function PrivacyHeroStage() {
   return (
     <div
       ref={stageRef}
-      className="phs-stage"
+      className="phs-stage h-[410px] perspective-[1500px] max-xl:h-[390px] max-sm:h-[320px] max-sm:perspective-[2600px] max-xs:h-[280px]"
       role="img"
       aria-label="A privacy policy document whose personal details are masked one by one, sealed by a shield, with your rights to access, update and delete"
     >
@@ -71,7 +71,7 @@ export function PrivacyHeroStage() {
       <div className="phs-halo" aria-hidden="true" />
       <div className="phs-shadow" aria-hidden="true" />
 
-      <div ref={sceneRef} className="phs-scene" aria-hidden="true">
+      <div ref={sceneRef} className="phs-scene [--phs-scale:.86] max-xl:[--phs-scale:.8] max-sm:[--phs-scale:.68] max-sm:[--phs-tilt-x:3deg] max-sm:[--phs-tilt-y:-5deg] max-xs:[--phs-scale:.6]" aria-hidden="true">
         {/* the policy document */}
         <div className="phs-doc">
           <div className="phs-doc-head">
@@ -152,7 +152,7 @@ export function PrivacyHeroStage() {
         ))}
 
         {/* cookie preference */}
-        <span className="phs-cookie">
+        <span className="phs-cookie -left-[14px] max-sm:left-[10px]">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
             <path d="M13.9 8.6A6 6 0 1 1 7.4 2.1a2 2 0 0 0 2.4 2.4 2 2 0 0 0 2.4 2.4 2 2 0 0 0 1.7 1.7Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
             <circle cx="5.6" cy="7" r=".9" fill="currentColor" />
@@ -188,13 +188,13 @@ const rightFrames = [64, 69, 74]
   .join("");
 
 const CSS = `
-.phs-stage { position: relative; width: 100%; height: 470px; display: flex; align-items: center; justify-content: center; perspective: 1500px; perspective-origin: 50% 48%; }
+.phs-stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective-origin: 50% 48%; }
 .phs-halo { position: absolute; inset: 6% 4% 4%; border-radius: 50%; pointer-events: none; filter: blur(9px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p15), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p08), transparent 80%); }
 .phs-shadow { position: absolute; left: 50%; bottom: 34px; width: 360px; height: 60px; margin-left: -180px; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p18), transparent 74%); }
 .phs-scene { position: relative; flex: none; width: 430px; height: 440px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--phs-scale, 1)) rotateX(var(--rx, 6deg)) rotateY(var(--ry, -14deg)); }
+  transform: scale(var(--phs-scale, 1)) rotateX(var(--phs-tilt-x, var(--rx, 6deg))) rotateY(var(--phs-tilt-y, var(--ry, -14deg))); }
 
 /* document */
 .phs-doc { position: absolute; left: 34px; top: 36px; width: 296px; height: 360px; border-radius: 18px; padding: 16px 17px;
@@ -264,7 +264,7 @@ ${maskFrames}
 ${rightFrames}
 
 /* cookie toggle */
-.phs-cookie { position: absolute; left: -14px; top: 368px; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 11px; border-radius: 999px;
+.phs-cookie { position: absolute; top: 368px; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 11px; border-radius: 999px;
   background: var(--mkt-surface, var(--raw-ffffff)); border: 1px solid var(--raw-rgba-8-19-46-0p08); box-shadow: 0 14px 26px -18px var(--raw-rgba-8-31-92-0p5); font-size: 11.5px; font-weight: 700; color: var(--mkt-ink, var(--raw-08132e));
   transform: translateZ(160px); animation: phs-bob 5s ease-in-out infinite; }
 .dark .phs-cookie { border-color: var(--raw-rgba-255-255-255-0p1); }
@@ -276,12 +276,8 @@ ${rightFrames}
 @keyframes phs-track { 0%, 32% { background: var(--raw-rgba-8-19-46-0p15); } 36%, 92% { background: var(--raw-14a06a); } 96%, 100% { background: var(--raw-rgba-8-19-46-0p15); } }
 @keyframes phs-knob { 0%, 32% { transform: translateX(0); } 37%, 92% { transform: translateX(12px); } 97%, 100% { transform: translateX(0); } }
 
-.phs-stage { height: 410px; } .phs-scene { --phs-scale: .86; }
-@media (max-width: 1279px) { .phs-stage { height: 390px; } .phs-scene { --phs-scale: .8; } }
-@media (max-width: 620px) { .phs-stage { height: 320px; } .phs-scene { --phs-scale: .68; } .phs-cookie { left: 10px; } }
-@media (max-width: 400px) { .phs-stage { height: 280px; } .phs-scene { --phs-scale: .6; } }
-/* Phones: flatter, straight-on scene. */
-@media (max-width: 639px) { .phs-stage { perspective: 2600px; } .phs-scene { transform: scale(var(--phs-scale, 1)) rotateX(3deg) rotateY(-5deg) !important; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / scene / cookie chip (see the JSX).
+   Phones: flatter, straight-on scene. */
 
 /* Reduced motion: the finished state, still. */
 @media (prefers-reduced-motion: reduce) {

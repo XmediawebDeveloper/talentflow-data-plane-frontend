@@ -27,11 +27,12 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import api, { dispatchUnitsConsumed } from '@/lib/services/api';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, BatchScoringStatus } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import RecordPager from '@/components/RecordPager';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
+import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { useFreshQuota } from '@/lib/hooks/useFreshQuota';
 import { Resume as SharedResume } from '@/lib/types/types';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -46,7 +47,8 @@ import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import QuotaBadge from '@/components/ui/quota-badge';
+import { UnitsBadge, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
+import { useModuleQuota } from '@/contexts/QuotaContext';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
@@ -480,6 +482,9 @@ interface ResumeScoringPageProps {
     /** Distinct candidates behind each card (GET /scoring/stats). */
     people?: { all: number; exact: number; partial: number; none: number };
   } | null;
+  /** The first `scoreCounts` request has not answered yet: the cards show
+   *  placeholders instead of a fallback tally that would then jump. */
+  scoreCountsLoading?: boolean;
   /** Server-paged View by Job (null: `scoredHistory` is the full index and
    *  the list is filtered / grouped / paged here, as on an older backend). */
   historyPage?: ScoredJobsPage | null;
@@ -517,6 +522,7 @@ export default function ResumeScoringPage({
   onEnsureHistoryJd,
   onFetchAllHistoryJobs,
   scoreCounts = null,
+  scoreCountsLoading = false,
   onSaveScores,
   onRefreshHistory,
   onLoadJdScores: onLoadJdScoresProp,
@@ -590,6 +596,22 @@ export default function ResumeScoringPage({
     syncScoringJob,
     attachBatch,
   } = useScoringProgress();
+  /* A progress popup's batch snapshot (its poll, Cancel all / Retry) into the
+     corner widget's run. This page's own poll only moves rows forward and
+     skips Cancelled, so without it a Cancel all left the widget showing the
+     cancelled resumes as still waiting. */
+  /* Resume Scoring units, in the shared units system (components/ui/units):
+     the header badge, the reminder (90%+ used) / warning (none left) under
+     the header, and Score Resumes blocked when none are left. */
+  const rsQuota = useModuleQuota('RS');
+  const rsState = rsQuota.isUnlimited ? 'unlimited'
+    : rsQuota.availableUnits === null ? null
+      : unitState(rsQuota.availableUnits, rsQuota.totalUnits);
+  const rsOut = rsState === 'out';
+  const syncRunFromBatch = (status: BatchScoringStatus) => {
+    const run = activeScoringJobs.find(j => j.batchId === status.batch_id);
+    if (run) applyBatchStatusToRun({ updateItemStatus }, run, status);
+  };
   // Stable per-instance id for the ref-counted panel-visibility registry —
   // see `setPanelVisibility` on ScoringProgressContext.
   const panelOwnerId = useId();
@@ -1199,7 +1221,6 @@ export default function ResumeScoringPage({
   const { quotaData: sharedQuotaData, loading: sharedQuotaLoading } = useFreshQuota();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sharedQuotas = sharedQuotaData?.quotas as any;
-  const availableUnits: number | null = sharedQuotas?.RS ? (sharedQuotas.RS.total_remaining || 0) : null;  // RS quota for scoring
   // FIX: Use AS (Assessment) quota for invite button, not RS
   const availableASUnits: number | null = sharedQuotas?.AS ? (sharedQuotas.AS.total_remaining || 0) : null;  // AS quota for invites
 
@@ -2524,6 +2545,28 @@ export default function ResumeScoringPage({
     if (selectedJobData && !modalJobSnapshot) setModalJobSnapshot(selectedJobData);
   }, [showResumeSelectionModal, selectedJobData, modalJobSnapshot]);
   const modalJobData = showResumeSelectionModal ? (modalJobSnapshot ?? selectedJobData) : undefined;
+  /* Bumped to open a fresh "Select Applicants to Score" popup (its key). */
+  const [selectionNonce, setSelectionNonce] = useState(0);
+  /* Popups of earlier runs that are still going (or finished while
+     minimised). They stay mounted but hidden — each one polls its own batch
+     and is the one the corner widget's expand brings back — and close
+     themselves when the recruiter closes them. */
+  const [backgroundSelections, setBackgroundSelections] = useState<{ key: string; job: NonNullable<typeof selectedJobData> }[]>([]);
+  /* Select Resumes — always the "Select Applicants to Score" popup for the
+     picked job, even while a run of this or another job is going. The popup
+     of an earlier run (hidden while its progress is minimised) used to keep
+     the slot: setting the flag again changed nothing (another job: nothing
+     opened) or showed that run's empty progress (the same job). It now moves
+     to the background, still polling its batch, and a fresh popup opens. */
+  const openResumeSelection = () => {
+    if (showResumeSelectionModal && modalJobSnapshot) {
+      const job = modalJobSnapshot;
+      setBackgroundSelections(prev => [...prev, { key: `${job.id}:${selectionNonce}`, job }]);
+      setModalJobSnapshot(undefined);
+      setSelectionNonce(n => n + 1);
+    }
+    setShowResumeSelectionModal(true);
+  };
 
   /**
    * A pick (or a cleared pick) from the static job picker below. This page's
@@ -2664,8 +2707,43 @@ export default function ResumeScoringPage({
     invalidateGlobalScoredResumes();
     await onRefreshHistory?.();
   };
+  /* A background popup: its run refreshes the scores and the job list, but
+     never touches the job picked for the popup now on screen. */
+  const dropBackground = (key: string) => setBackgroundSelections(prev => prev.filter(b => b.key !== key));
+  const backgroundSelectionModals = backgroundSelections.map(({ key, job }) => (
+    <SelectSourceModal
+      key={key}
+      jobId={job.id}
+      jobTitle={job.title}
+      jobShortId={job.job_id}
+      jobVersion={job.current_version && job.current_version > 0 ? job.current_version : null}
+      onClose={() => dropBackground(key)}
+      onScoringFinished={() => {
+        void refreshScoresInPlace();
+        setPickerReloadIds([job.id]);
+        setPickerReloadSignal(n => n + 1);
+      }}
+      onScoringComplete={() => {
+        void refreshScoresInPlace();
+        dropBackground(key);
+      }}
+      onViewResult={(item) => {
+        dropBackground(key);
+        setShowResumeSelectionModal(false);
+        setPendingViewResult({ jobId: job.id, resumeId: item.resumeId });
+        const known = scoredHistory
+          .find(h => h.jobId === job.id)?.scoredResumes
+          ?.some((r: { resumeId?: string; resume_id?: string; id?: string }) => r.resumeId === item.resumeId || r.resume_id === item.resumeId || r.id === item.resumeId);
+        if (!known) {
+          invalidateGlobalScoredResumes();
+          onRefreshHistory?.();
+        }
+      }}
+    />
+  ));
   const resumeSelectionModal = modalJobData ? (
     <SelectSourceModal
+      key={`${modalJobData.id}:${selectionNonce}`}
       jobId={modalJobData.id}
       jobTitle={modalJobData.title}
       jobShortId={modalJobData.job_id}
@@ -3215,7 +3293,7 @@ export default function ResumeScoringPage({
                     };
                     setViewMode('new');
                     handleJobPicked({ job: jobForPicker, lineage: lineageKey(jobForPicker) });
-                    setShowResumeSelectionModal(true);
+                    openResumeSelection();
                   }}
                   aria-disabled={!canRunScoring || detailsJobLocked}
                   title={
@@ -3366,7 +3444,7 @@ export default function ResumeScoringPage({
             };
             setViewMode('new');
             handleJobPicked({ job: jobForPicker, lineage: lineageKey(jobForPicker) });
-            setShowResumeSelectionModal(true);
+            openResumeSelection();
           }}
           scoreResumesDisabled={!canRunScoring || detailsJobLocked}
           scoreResumesDisabledReason={detailsJobLocked ? detailsJobLockReason : undefined}
@@ -3394,6 +3472,7 @@ export default function ResumeScoringPage({
           <BulkScoringProgressModal
             progressData={progressData}
             batchId={batchProgress?.batchId ?? progressBatchId}
+            onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             onClose={() => {
@@ -3828,11 +3907,13 @@ export default function ResumeScoringPage({
                   <ArrowLeft className="w-4 h-4" />
                 </IconButton>
               )}
-              {/* Available Units Display */}
-              {availableUnits !== null && (
-                <QuotaBadge
-                  label="Available Units"
-                  availableUnits={availableUnits}
+              {/* Resume Scoring units — the shared units badge. */}
+              {rsState !== null && (
+                <UnitsBadge
+                  module="Resume Scoring"
+                  available={rsQuota.availableUnits}
+                  total={rsQuota.totalUnits}
+                  unlimited={rsQuota.isUnlimited}
                 />
               )}
 
@@ -3840,7 +3921,7 @@ export default function ResumeScoringPage({
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (!canRunScoring) {
+                  if (!canRunScoring || rsOut) {
                     return;
                   }
                   setViewMode('new');
@@ -3849,9 +3930,9 @@ export default function ResumeScoringPage({
                   setSelectedResumes([]);
                   requestJobPickerScroll();
                 }}
-                aria-disabled={!canRunScoring}
-                className={`flex-1 min-w-0 sm:flex-none ${!canRunScoring ? 'opacity-50 cursor-not-allowed' : ''}`}
-                title={!canRunScoring ? 'You do not have permission to score resumes' : ''}
+                aria-disabled={!canRunScoring || rsOut}
+                className={`flex-1 min-w-0 sm:flex-none ${!canRunScoring || rsOut ? 'opacity-50 cursor-not-allowed' : ''}`}
+                title={!canRunScoring ? 'You do not have permission to score resumes' : rsOut ? noUnitsReason('Resume Scoring') : ''}
                 icon={<ClipboardList className="w-4 h-4" />}
               >
                 Score Resumes
@@ -3859,6 +3940,14 @@ export default function ResumeScoringPage({
             </div>
           }
         />
+
+        {/* Running low (90%+ used): a reminder; none left: what is paused. */}
+        {rsQuota.isActivePlan && rsState === 'low' && (
+          <UnitsNotice kind="low" module="Resume Scoring" available={rsQuota.availableUnits ?? 0} total={rsQuota.totalUnits} className="mb-4" />
+        )}
+        {rsQuota.isActivePlan && rsOut && (
+          <UnitsNotice kind="out" module="Resume Scoring" paused="Scoring resumes" className="mb-4" />
+        )}
 
         {/* Verdict cards — the Job Descriptions page's StatsCards (icon,
             count, a "N candidates" chip under it, highlighted when selected).
@@ -3879,6 +3968,7 @@ export default function ResumeScoringPage({
           // Server-counted (GET /scoring/stats) - no longer needs every score.
           const peopleCounts = scoreCounts?.people
             ?? (globalLoaded ? { all: people.all.size, exact: people.exact.size, partial: people.partial.size, none: people.none.size } : null);
+          const countsPending = !scoreCounts && scoreCountsLoading;
           const CandidatesChip = ({ count }: { count: number }) => (
             <span className="tf-badge mt-1.5 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 ring-1 ring-gray-200 dark:ring-slate-700">
               {count} {count === 1 ? 'candidate' : 'candidates'}
@@ -3902,6 +3992,7 @@ export default function ResumeScoringPage({
                     icon={card.icon}
                     label={card.label}
                     value={card.count.toLocaleString()}
+                    loading={countsPending}
                     sparkline={false}
                     onClick={() => {
                       // All always clears; a verdict toggles back to All.
@@ -3910,7 +4001,9 @@ export default function ResumeScoringPage({
                       setPageView('list');
                     }}
                   >
-                    {card.people !== undefined && <CandidatesChip count={card.people} />}
+                    {card.people !== undefined
+                      ? <CandidatesChip count={card.people} />
+                      : countsPending && <span aria-hidden className="mt-1.5 block h-5 w-24 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />}
                   </StatsCard>
                 ))}
               </StatsCardGrid>
@@ -4036,7 +4129,9 @@ export default function ResumeScoringPage({
              only pushed the list further from the stat cards. */
           <div>
             <div ref={listSectionRef} className="scroll-mt-4" aria-hidden="true" />
-            {isLoadingGlobal ? (
+            {/* !globalSettled: the fetch starts in an effect, so the first
+                paint of this view would otherwise read "No Scored Candidates". */}
+            {isLoadingGlobal || !globalSettled ? (
               <TableSkeleton />
             ) : globalScoredResumes.length === 0 ? (
               <>
@@ -4717,10 +4812,7 @@ export default function ResumeScoringPage({
                     </div>
                   )}
                   {!globalLoaded ? (
-                    <div className="flex items-center gap-2 py-3 tf-body-muted">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Loading candidates...
-                    </div>
+                    <TableSkeleton rows={3} columns={5} toolbar={false} />
                   ) : (
                     <>
                       {versionChips.length > 1 && (
@@ -4803,8 +4895,7 @@ export default function ResumeScoringPage({
                      the grid's dense flow keeps the rest of that row's cards
                      beside it instead of below the strip. */
                   <Fragment key={item.id}>
-                  <div {...clickableProps}
-                    key={item.id}
+                  <div key={item.id} {...clickableProps}
                     /* No lift on hover: the card grows when opened inline, and
                        a translating card under the pointer reads as jumpy. */
                     className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all duration-150 cursor-pointer ${
@@ -5525,6 +5616,7 @@ export default function ResumeScoringPage({
           <BulkScoringProgressModal
             progressData={progressData}
             batchId={batchProgress?.batchId ?? progressBatchId}
+            onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             onClose={() => {
@@ -6329,7 +6421,7 @@ export default function ResumeScoringPage({
             if (!canRunScoring) {
               return;
             }
-            setShowResumeSelectionModal(true);
+            openResumeSelection();
           }}
           proceedDisabled={!canRunScoring}
           proceedLabel="Select Resumes"
@@ -6390,6 +6482,7 @@ export default function ResumeScoringPage({
         <BulkScoringProgressModal
           progressData={progressData}
           batchId={batchProgress?.batchId ?? progressBatchId}
+          onBatchStatus={syncRunFromBatch}
           // View / a settled row: the scoring result in place, not a new tab.
           onViewResult={openProgressResult}
           onClose={() => {
@@ -6496,6 +6589,7 @@ export default function ResumeScoringPage({
 
   return (
     <>
+      {backgroundSelectionModals}
       {resumeSelectionModal}
       {view}
     </>

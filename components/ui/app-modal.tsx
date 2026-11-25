@@ -90,6 +90,8 @@ export interface AppModalAction {
   type?: 'button' | 'submit';
   form?: string;
   title?: string;
+  /** Extra classes on this button (e.g. its phone order / span in `footerRowClassName`). */
+  className?: string;
 }
 
 interface AppModalProps {
@@ -133,6 +135,13 @@ interface AppModalProps {
    *  that asks "discard changes?" on Cancel still asks); tapping outside does
    *  nothing, as on the centred box. From sm up nothing changes. Off by default. */
   mobileSheet?: boolean;
+  /** With `mobileSheet`: the sheet stays at its full 92% height instead of following
+   *  its content — for a body that loads in (skeleton, then rows), so the sheet does
+   *  not shrink and grow while it does. */
+  sheetFullHeight?: boolean;
+  /** Extra classes on the footer's button row — with each action's `className`, lays the
+   *  buttons out differently (e.g. two of them joined into one split button on phones). */
+  footerRowClassName?: string;
   /** `compact`: a tighter header (smaller icon tile and title), body and
    *  default footer — for dense, data-heavy popups. Off by default, so every
    *  existing popup keeps its size. */
@@ -147,11 +156,12 @@ export function AppModalFooterButtons({
   hideCancel = false,
   tone = 'brand',
   compactFooter = false,
-}: Pick<AppModalProps, 'onCancel' | 'cancelLabel' | 'cancelDisabled' | 'actions' | 'tone' | 'compactFooter'> & { hideCancel?: boolean }) {
+  rowClassName = '',
+}: Pick<AppModalProps, 'onCancel' | 'cancelLabel' | 'cancelDisabled' | 'actions' | 'tone' | 'compactFooter'> & { hideCancel?: boolean; rowClassName?: string }) {
   const buttonSize = compactFooter ? 'sm' : 'md';
   const buttonClass = compactFooter ? MODAL_FOOTER_COMPACT_BUTTON_CLASS : MODAL_FOOTER_BUTTON_CLASS;
   return (
-    <div className={compactFooter ? MODAL_FOOTER_COMPACT_ROW_CLASS : MODAL_FOOTER_ROW_CLASS}>
+    <div className={`${compactFooter ? MODAL_FOOTER_COMPACT_ROW_CLASS : MODAL_FOOTER_ROW_CLASS} ${rowClassName}`}>
       {!hideCancel && (
         <Button
           type="button"
@@ -177,7 +187,7 @@ export function AppModalFooterButtons({
           loading={action.loading}
           icon={action.icon}
           title={action.title}
-          className={`${buttonClass} ${tone === 'warning' && (action.variant ?? 'primary') === 'primary' ? WARNING_PRIMARY_BUTTON_CLASS : ''} ${action.locked ? 'cursor-not-allowed opacity-60' : ''}`}
+          className={`${buttonClass} ${tone === 'warning' && (action.variant ?? 'primary') === 'primary' ? WARNING_PRIMARY_BUTTON_CLASS : ''} ${action.locked ? 'cursor-not-allowed opacity-60' : ''} ${action.className ?? ''}`}
         >
           {action.label}
         </Button>
@@ -209,6 +219,8 @@ export default function AppModal({
   compactFooter = false,
   widthClassName,
   mobileSheet = false,
+  sheetFullHeight = false,
+  footerRowClassName,
   density = 'default',
 }: AppModalProps) {
   const compact = density === 'compact';
@@ -303,6 +315,7 @@ export default function AppModal({
               hideCancel={closeButton}
               tone={tone}
               compactFooter={compactFooter || compact}
+              rowClassName={footerRowClassName}
             />
           </div>
         ))}
@@ -330,7 +343,7 @@ export default function AppModal({
             onPointerDownOutside={(e) => e.preventDefault()}
             onInteractOutside={(e) => e.preventDefault()}
             onEscapeKeyDown={(e) => e.preventDefault()}
-            className={`fixed inset-x-0 bottom-0 ${zIndexClass} flex max-h-[92dvh] flex-col overflow-hidden rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900`}
+            className={`fixed inset-x-0 bottom-0 ${zIndexClass} flex max-h-[92dvh] ${sheetFullHeight ? 'h-[92dvh]' : ''} flex-col overflow-hidden rounded-t-2xl border-t border-gray-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900`}
           >
             {/* Drag handle — swipe down from here (or the header) to cancel. */}
             <div className="flex shrink-0 justify-center bg-white py-2 dark:bg-slate-900" aria-hidden="true">

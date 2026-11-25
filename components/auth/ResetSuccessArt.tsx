@@ -10,7 +10,7 @@
  */
 export default function ResetSuccessArt() {
   return (
-    <div className="tf-ok-art" aria-hidden="true">
+    <div className="tf-ok-art max-auth-560:![width:116px]" aria-hidden="true">
       <svg viewBox="0 0 140 140" role="presentation" focusable="false">
         <circle className="ok-disc" cx="70" cy="70" r="50" />
 

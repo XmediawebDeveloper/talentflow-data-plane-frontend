@@ -117,7 +117,7 @@ export function PricingHeroStack({ plans, isYearly }: { plans: MarketingPlan[]; 
   return (
     <div
       ref={stageRef}
-      className="phs-stage"
+      className="phs-stage h-[520px] perspective-[1400px] max-xl:h-[470px] max-lg:h-[440px] max-sm:h-[360px] max-sm:perspective-[2400px] max-xs:h-[330px]"
       role="img"
       aria-label="How pricing works: the plan you pick, the usage units it includes, then what you pay"
     >
@@ -125,7 +125,7 @@ export function PricingHeroStack({ plans, isYearly }: { plans: MarketingPlan[]; 
       <div className="phs-halo" aria-hidden="true" />
       <div className="phs-shadow" aria-hidden="true" />
 
-      <div ref={stackRef} className="phs-stack" aria-hidden="true">
+      <div ref={stackRef} className="phs-stack max-xl:[--phs-scale:.9] max-lg:[--phs-scale:.86] max-sm:[--phs-k:.92] max-sm:[--phs-scale:.66] max-sm:[--phs-tilt-x:3deg] max-sm:[--phs-tilt-y:-4deg] max-xs:[--phs-scale:.6]" aria-hidden="true">
         <span ref={(el) => { beadRefs.current[0] = el; }} className="phs-bead phs-b1" />
         <span ref={(el) => { beadRefs.current[1] = el; }} className="phs-bead phs-b2" />
 
@@ -205,14 +205,14 @@ export function PricingHeroStack({ plans, isYearly }: { plans: MarketingPlan[]; 
 }
 
 const CSS = `
-.phs-stage { position: relative; width: 100%; height: 520px; display: flex; align-items: center; justify-content: center; perspective: 1400px; perspective-origin: 50% 48%; }
+.phs-stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective-origin: 50% 48%; }
 .phs-halo { position: absolute; inset: 2% 0 0; border-radius: 50%; pointer-events: none; filter: blur(8px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p15), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p08), transparent 80%); }
 .phs-shadow { position: absolute; left: 50%; bottom: 14px; width: 400px; height: 70px; margin-left: -200px; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p17), transparent 74%); }
 
 .phs-stack { position: relative; flex: none; width: 480px; height: 470px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--phs-scale, 1)) rotateX(var(--rx, 4deg)) rotateY(var(--ry, -12deg)); }
+  transform: scale(calc(var(--phs-scale, 1) * var(--phs-k, 1))) rotateX(var(--phs-tilt-x, var(--rx, 4deg))) rotateY(var(--phs-tilt-y, var(--ry, -12deg))); }
 
 .phs-layer { position: absolute; border-radius: 16px; background: var(--mkt-surface, var(--raw-ffffff)); color: var(--mkt-ink, var(--raw-08132e));
   border: 1px solid var(--raw-rgba-8-19-46-0p08); transform-style: preserve-3d; will-change: transform, opacity;
@@ -282,12 +282,8 @@ const CSS = `
 @keyframes phs-bead-1 { 0%, 12% { opacity: 0; } 14%, 30% { opacity: 1; } 36%, 100% { opacity: 0; } }
 @keyframes phs-bead-2 { 0%, 34% { opacity: 0; } 36%, 52% { opacity: 1; } 58%, 100% { opacity: 0; } }
 
-@media (max-width: 1279px) { .phs-stage { height: 470px; } .phs-stack { --phs-scale: .9; } }
-@media (max-width: 1023px) { .phs-stage { height: 440px; } .phs-stack { --phs-scale: .86; } }
-@media (max-width: 620px) { .phs-stage { height: 360px; } .phs-stack { --phs-scale: .66; } }
-@media (max-width: 400px) { .phs-stage { height: 330px; } .phs-stack { --phs-scale: .6; } }
-/* Phones: straight-on stack so the side cards are not clipped by the narrow column. */
-@media (max-width: 639px) { .phs-stage { perspective: 2400px; } .phs-stack { transform: scale(calc(var(--phs-scale, 1) * .92)) rotateX(3deg) rotateY(-4deg) !important; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / stack (see the JSX).
+   Phones: straight-on stack so the side cards are not clipped by the narrow column. */
 
 @media (prefers-reduced-motion: reduce) {
   .phs-layer, .phs-bar > i, .phs-bead { animation: none !important; }

@@ -115,7 +115,10 @@ const isBulkActionable = (inv: any): boolean => isBulkRevocable(inv) || isBulkRe
 import { scoringService } from '@/lib/services/scoringService';
 import api from '@/lib/services/api';
 import { proctoringService, ProctoringSettings, ProctoringEvent } from '@/lib/services/proctoringService';
-import { AlertTriangle, RefreshCw, Send, Ban, Layers, Briefcase, ChevronDown, Radar, Search, ChevronLeft, ArrowUpDown, Timer } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Send, Ban, Layers, Briefcase, ChevronDown, Radar, Search, ChevronLeft, ArrowUpDown, Timer, History, Settings as SettingsIcon } from 'lucide-react';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import { stripVersionFromTitle, isAssessmentRevoked } from '@/lib/utils/assessmentUtils';
 import TrackInvitesModal from '@/components/TrackInvitesModal';
 import InviteProgressDialog from '@/components/bulk-invite/InviteProgressDialog';
@@ -134,7 +137,7 @@ import { assessmentResendExpiry } from '@/lib/utils/resendExpiry';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import QuotaBadge from '@/components/ui/quota-badge';
+import { UnitsBadge, UnitsNotice, unitState, noUnitsReason, unitsToast } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import Dropdown from '@/components/ui/filter-select';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
@@ -172,6 +175,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 
 /** What the version-history helpers below read off an assessment row — the
@@ -438,7 +442,6 @@ type AssessmentPageTab =
   | 'completed-candidates'
   | 'invitation-status'
   | 'archived'
-  | 'audit'
   | 'settings';
 
 /* The tabs that list ASSESSMENTS, one row each, in `AllAssessmentsTable`.
@@ -567,7 +570,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      Draft, Activity Logs, Consent Logs) portal their existing toolbar up into
      it; nothing about what those toolbars filter or how moves with them. */
   const toolbarSlot = useListToolbarSlot();
-  const sortSlotEl = useListSortSlot(toolbarSlot.node);
+  /* The pill row's Select all slot: the tab on screen (All / Active / Draft /
+     Archived / Results / Invitation Status) draws its own Select all there. */
+  const [selectAllSlotEl, setSelectAllSlotEl] = useState<HTMLDivElement | null>(null);
+  const toolbarSlotNode = toolbarSlot.node;
+  const sortSlotEl = useListSortSlot(toolbarSlotNode);
   // Proctoring settings are a staging-only testing menu — in production it's
   // hidden, so land on Topics instead.
   /* Activity Logs and Consent Logs sit here, beside Proctoring & Security and
@@ -1609,6 +1616,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const inviteStatusRowsRef = useRef(inviteStatusRows);
   inviteStatusRowsRef.current = inviteStatusRows;
   const [isLoadingInviteStatus, setIsLoadingInviteStatus] = useState(false);
+  /* False until the first read settles (rows from a snapshot count), so the
+     tab opens on its skeleton rather than a one-frame "No Invitations Sent Yet". */
+  const [inviteStatusSettled, setInviteStatusSettled] = useState(() => inviteStatusRows.length > 0);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
   const [inviteStatusPage, setInviteStatusPage] = useState(1);
   const [inviteStatusFilters, setInviteStatusFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
@@ -1840,7 +1850,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          preference: rows per page, the settings sub-tab. */
       if (!initialListTab) {
         if (s.pageView === 'list') setPageView(s.pageView);
-        if ((s.activeTab as string) === 'consent') setActiveTab('settings');
+        // Consent Logs and Activity Logs both live inside Settings now.
+        if ((s.activeTab as string) === 'consent' || (s.activeTab as string) === 'audit') setActiveTab('settings');
         else if (typeof s.activeTab === 'string') setActiveTab(s.activeTab as typeof activeTab);
         if (typeof s.openVersionsFor === 'string') {
           setOpenVersionsFor(s.openVersionsFor);
@@ -1886,12 +1897,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       }
       if (!initialListTab && (s.activeTab as string) === 'consent') {
         setSettingsSubTab('consent');
-      } else if (!initialListTab && s.settingsSubTab === 'activity') {
-        // Activity Logs moved out of Settings into its own tab.
-        setActiveTab('audit');
+      } else if (!initialListTab && (s.activeTab as string) === 'audit') {
+        // Activity Logs is a Settings sub-tab again (it was its own page tab).
+        setSettingsSubTab('activity');
       } else if (
         s.settingsSubTab === 'proctoring' || s.settingsSubTab === 'topics'
-        || s.settingsSubTab === 'consent'
+        || s.settingsSubTab === 'consent' || s.settingsSubTab === 'activity'
       ) {
         setSettingsSubTab(s.settingsSubTab);
       }
@@ -2499,6 +2510,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      completed, fully scored attempt has one. One PDF for one row; several go
      as one ZIP per assessment (the bulk endpoint takes one assessment's ids). */
   const [downloadingInvitePdfs, setDownloadingInvitePdfs] = useState(false);
+  /* Asked first, like Results' Download PDF Reports; progress in a toast. */
+  const [confirmInvitePdfsOpen, setConfirmInvitePdfsOpen] = useState(false);
   const inviteHasReport = (inv: any): boolean =>
     inviteHasResult(inv) && inv.scoring_status !== 'pending' && inv.scoring_status !== 'processing';
   const handleDownloadInviteReportPdfs = async (rows: any[]) => {
@@ -2510,6 +2523,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
     const skipped = rows.length - eligible.length;
     setDownloadingInvitePdfs(true);
+    toast.loading(`Preparing ${eligible.length} PDF report${eligible.length === 1 ? '' : 's'}…`, {
+      id: 'invite-pdfs',
+      description: 'You can keep working — the download starts when ready.',
+    });
     try {
       const save = (blob: Blob, filename: string) => {
         const url = window.URL.createObjectURL(blob);
@@ -2544,12 +2561,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       toast.success(
         `Downloaded ${eligible.length} report${eligible.length === 1 ? '' : 's'}`
         + (skipped > 0 ? `. ${skipped} invitation${skipped === 1 ? ' has' : 's have'} no report yet.` : '.'),
+        { id: 'invite-pdfs', description: undefined },
       );
       // Download done — clear the selection (hides the Actions bar); no reload.
       setSelectedInviteIds(new Set());
     } catch (error) {
       console.error('Failed to download invitation report PDFs:', error);
-      showErrorToast(error, "Couldn't download the reports", { retry: () => handleDownloadInviteReportPdfs(rows) });
+      showErrorToast(error, "Couldn't download the reports", { id: 'invite-pdfs', retry: () => handleDownloadInviteReportPdfs(rows) });
     } finally {
       setDownloadingInvitePdfs(false);
     }
@@ -2767,16 +2785,34 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      completed, fully scored attempt has one. One eligible row saves its PDF;
      several go as one ZIP per assessment, since the bulk endpoint takes the
      result ids of a single assessment. */
-  const handleDownloadResultPdfs = async () => {
+  /* Asked first (the Resume Database ZIP's confirm); Continue closes it and
+     the progress runs in a toast, not in the Actions button. */
+  const [confirmResultPdfsOpen, setConfirmResultPdfsOpen] = useState(false);
+  const isReportableResult = (row: CandidateResultRow) =>
+    !!row.id && row.status === 'completed' && (row as any).scoring_status === 'completed';
+  const openResultPdfsConfirm = () => {
     if (downloadingResultPdfs || !canDownloadInviteReport) return;
-    const eligible = selectedResultRows.filter((row) =>
-      row.id && row.status === 'completed' && (row as any).scoring_status === 'completed');
+    const eligibleCount = selectedResultRows.filter(isReportableResult).length;
+    if (eligibleCount === 0) {
+      toast.warning('No scored results to download — reports are available once scoring is completed.');
+      return;
+    }
+    setConfirmResultPdfsOpen(true);
+  };
+  const handleDownloadResultPdfs = async () => {
+    setConfirmResultPdfsOpen(false);
+    if (downloadingResultPdfs || !canDownloadInviteReport) return;
+    const eligible = selectedResultRows.filter(isReportableResult);
     if (eligible.length === 0) {
       toast.warning('No scored results to download — reports are available once scoring is completed.');
       return;
     }
     const skipped = selectedResultRows.length - eligible.length;
     setDownloadingResultPdfs(true);
+    toast.loading(`Preparing ${eligible.length} PDF report${eligible.length === 1 ? '' : 's'}…`, {
+      id: 'result-pdfs',
+      description: 'You can keep working — the download starts when ready.',
+    });
     try {
       const save = (blob: Blob, filename: string) => {
         const url = window.URL.createObjectURL(blob);
@@ -2811,12 +2847,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       toast.success(
         `Downloaded ${eligible.length} report${eligible.length === 1 ? '' : 's'}`
         + (skipped > 0 ? `. ${skipped} result${skipped === 1 ? ' has' : 's have'} no report yet.` : '.'),
+        { id: 'result-pdfs', description: undefined },
       );
       // Download done — clear the selection (hides the Actions bar); no reload.
       setSelectedResultKeys(new Set());
     } catch (error) {
       console.error('Failed to download result PDFs:', error);
-      showErrorToast(error, "Couldn't download the reports", { retry: handleDownloadResultPdfs });
+      showErrorToast(error, "Couldn't download the reports", { id: 'result-pdfs', retry: handleDownloadResultPdfs });
     } finally {
       setDownloadingResultPdfs(false);
     }
@@ -3573,7 +3610,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       return true;
     } finally {
       inviteStatusInFlightRef.current -= 1;
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        // An unsupported server hands over to the full read, which settles it.
+        if (!inviteServerUnsupportedRef.current) setInviteStatusSettled(true);
+      }
     }
   };
 
@@ -3743,7 +3784,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       /* Only the latest load clears the spinner; a superseded one must not
          end the newer load's, and a silent latest one may clear what a load
          it superseded had set. */
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        setInviteStatusSettled(true);
+      }
     }
   };
 
@@ -4202,7 +4246,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         await loadAllCompletedCandidates();
       } else if (activeTab === 'invitation-status') {
         await loadAllInviteStatuses();
-      } else if (activeTab === 'audit') {
+      } else if (activeTab === 'settings' && settingsSubTab === 'activity') {
         setAuditRefreshSignal((n) => n + 1);
       } else if (activeTab === 'settings') {
         await Promise.all([loadTopicSettings(), loadProctoringData()]);
@@ -4265,7 +4309,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
     // Check if quota is available (use availableUnits from API)
     if (availableUnits !== null && availableUnits <= 0) {
-      toast.warning('Assessment quota exhausted. Please upgrade your plan or purchase add-on credits to continue.');
+      unitsToast.refused('No Assessment units left — add units to create or send assessments.');
       return;
     }
 
@@ -5475,7 +5519,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
    * keeps the metric columns starting on one line whatever word is inside.
    */
   const renderJobStatusPill = (status?: string) => (
-    <div className="flex-shrink-0 @4xl/job-row:w-[104px]">
+    <div className="flex-shrink-0 @5xl/job-row:w-[104px]">
       <span
         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${
           status === 'Active'
@@ -5787,8 +5831,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     };
     return (
     <Fragment key={assessment.id}>
-    <div {...clickableProps}
-      key={assessment.id}
+    <div key={assessment.id} {...clickableProps}
       /* The anchor the return-from-a-detail-page scroll aims at — see
          `restoreScrollTargetRef`. Only on the Job List: the Send Invite picker
          renders these same jobs inside a dialog, and an attribute on both
@@ -5835,7 +5878,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          fit four metric columns into ~100px: the icons, values and labels
          landed on top of each other and ran into View Versions.
 
-         `@4xl` (896px) is measured against THIS row instead. The page's row
+         `@5xl` (1024px) is measured against THIS row instead. The page's row
          clears it and is unchanged; the modal's row never does, so it takes
          the stacked layout the Job List itself uses on a narrow window - the
          same component answering the same question, against the width it has
@@ -5882,7 +5925,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           act on ONE assessment, and a job row is not one
           assessment - they are rendered per version inside View
           Versions, which already carried them. */}
-      <div className={`flex flex-col gap-3 @4xl/job-row:flex-row @4xl/job-row:items-center @4xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
+      <div className={`flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
         {/* Identity - icon, then the job name on its own line with the Job ID
             and the job's badge under it. On one line, the name was the only
             part allowed to shrink, so on a 320px phone a badged job showed an
@@ -5895,7 +5938,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : null;
           const jobTitle = assessment.job?.title || stripVersionFromTitle(assessment.title);
           return (
-            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @4xl/job-row:w-[360px] @4xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
+            <div className={`flex items-start sm:items-center gap-2.5 min-w-0 @5xl/job-row:w-[280px] @6xl/job-row:w-[360px] @5xl/job-row:flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' ? 'flex-1' : ''}`}>
               {/* Grid: no icon tile; the name first and the Job ID + status at the
                   right of its line — the Resume Scoring / AI Talent Match grid card. */}
               <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${!selectMode && listDisplayMode === 'grid' ? 'hidden' : ''}`}>
@@ -5962,7 +6005,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             after the card). List: one row of four metrics. */}
         <div className={!selectMode && listDisplayMode === 'grid'
           ? 'grid grid-cols-2 gap-2'
-          : 'tf-grid-stats @4xl/job-row:flex-1 @4xl/job-row:min-w-0'}>
+          : 'tf-grid-stats @5xl/job-row:flex-1 @5xl/job-row:min-w-0'}>
           {/* `selectMode` is exactly what the panel below is given as
               `hideDraftJobVersions`, so the row's Job Versions figure and the
               panel's "Job Versions (N)" heading count the same versions. */}
@@ -5989,7 +6032,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           /* Grid: a full-width footer under a hairline, each button an equal share. */
           className={`flex items-center gap-2 max-w-full flex-shrink-0 ${!selectMode && listDisplayMode === 'grid'
             ? 'w-full mt-auto pt-3 border-t border-gray-100 dark:border-slate-700/60 flex-wrap *:flex-1 *:justify-center [&>*:first-child]:basis-full'
-            : 'flex-wrap self-start @4xl/job-row:flex-nowrap @4xl/job-row:self-auto @4xl/job-row:ml-auto'}`}
+            : 'flex-wrap self-start @5xl/job-row:flex-nowrap @5xl/job-row:self-auto @5xl/job-row:ml-auto'}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Trigger only - the panel it opens is untouched. */}
@@ -6239,7 +6282,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const showFlatAssessmentTable = isFlatAssessmentTab(activeTab);
   const activeTabOwnsListContent =
     showFlatAssessmentTable ||
-    ['completed-candidates', 'invitation-status', 'audit', 'settings'].includes(activeTab);
+    ['completed-candidates', 'invitation-status', 'settings'].includes(activeTab);
 
   /* `assessmentListEmpty` stood here — the "this tab has no rows on screen"
      test. Its only reader was the "Job List (N)" heading, which it hid so the
@@ -7000,11 +7043,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 [&>*]:max-sm:w-full">
             {/* Assessment Quota Badge with color coding - use stats.units_consumed for consistency */}
             {totalUnits > 0 && (
-              <QuotaBadge
-                label="Assessment Quota"
-                availableUnits={availableUnits}
-                totalUnits={totalUnits}
-                isUnlimited={isUnlimited}
+              <UnitsBadge
+                module="Assessment"
+                available={availableUnits}
+                total={totalUnits}
+                unlimited={isUnlimited}
                 /* Phones: its own full row, so the number and "Units Left"
                    have room instead of squeezing into half of one. */
                 className="max-sm:col-span-2"
@@ -7077,7 +7120,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               // Same "units left" as the badge and the header (shared quota).
               disabled={asUnitsExhausted}
               aria-disabled={!canCreateAssessment}
-              title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? 'No assessment units available' : '')}
+              title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
               icon={<Plus className="w-4 h-4" />}
               className={`max-sm:col-span-2 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
@@ -7087,46 +7130,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           </div>
         </div>
 
-        {/* Low Quota Warning Banner */}
-        {isQuotaPlanActive && !isUnlimited && availableUnits !== null && availableUnits > 0 && availableUnits <= 3 && (
-          <div className="mb-4 sm:mb-6 bg-warning-subtle border border-warning-line rounded-lg p-3 sm:p-4">
-            <div className="flex flex-col sm:flex-row items-start gap-3">
-              <div className="w-9 h-9 rounded-full bg-warning-subtle flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-4 h-4 text-warning" />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-warning-strong mb-0.5">Low Assessment Quota</h3>
-                <p className="text-sm text-warning">
-                  You have only <span className="font-semibold">{availableUnits}</span> assessment unit{availableUnits !== 1 ? 's' : ''} remaining out of {totalUnits}.
-                  {' '}Consider purchasing add-on credits to avoid interruptions.
-                </p>
-              </div>
-              <Button variant="primary" size="md" onClick={() => window.location.href = '/subscription/usage-quotas'} className="flex-shrink-0">
-                Add Credits
-              </Button>
-            </div>
-          </div>
+        {/* Assessment units, in the shared units system: a reminder once 90%
+            or more are used, a warning (what is paused) when none are left. */}
+        {isQuotaPlanActive && !isUnlimited && availableUnits !== null && availableUnits > 0 && unitState(availableUnits, totalUnits) === 'low' && (
+          <UnitsNotice kind="low" module="Assessment" available={availableUnits} total={totalUnits} className="mb-4 sm:mb-6" />
         )}
-
-        {/* Quota Exhausted Banner — active plan with a real limit and nothing left
-            (an expired plan or one that reports no limit never shows it). */}
         {asUnitsExhausted && (
-          <div className="mb-4 sm:mb-6 bg-destructive-subtle border border-destructive-line rounded-lg p-3 sm:p-4">
-            <div className="flex flex-col sm:flex-row items-start gap-3">
-              <div className="w-9 h-9 rounded-full bg-destructive-subtle flex items-center justify-center flex-shrink-0">
-                <Lock className="w-4 h-4 text-destructive" />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-destructive-strong mb-0.5">Assessment Quota Exhausted</h3>
-                <p className="text-sm text-destructive">
-                  You have used all {totalUnits} assessment units in your current plan. Purchase add-on credits or upgrade your plan to create more assessments.
-                </p>
-              </div>
-              <Button variant="primary" size="md" onClick={() => window.location.href = '/subscription/usage-quotas'} icon={<Plus className="w-4 h-4" />} className="flex-shrink-0">
-                Add Credits
-              </Button>
-            </div>
-          </div>
+          <UnitsNotice kind="out" module="Assessment" paused="Creating and sending assessments" className="mb-4 sm:mb-6" />
         )}
 
         {/* Summary — the shared StatsCard / StatsCardGrid from
@@ -7503,14 +7513,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats.total_invitations },
             // Its own tab, beside Settings — as on the AI Interviews page. It
             // used to be an admin-only sub-tab inside Settings.
-            { key: 'audit', label: 'Activity Logs', short: 'Activity' },
-            { key: 'settings', label: 'Settings', icon: Shield },
+            // Icon-only, with the name as aria-label + tooltip. Activity Logs
+            // is one of its sub-tabs.
+            { key: 'settings', label: 'Settings', icon: SettingsIcon, iconOnly: true },
           ] as const);
 
           /* Which tabs sit after the divider. Named by key rather than by
              position so reordering the list above cannot silently move the
              divider. */
-          const AFTER_DIVIDER: readonly string[] = ['audit', 'settings'];
+          const AFTER_DIVIDER: readonly string[] = ['settings'];
           /* Candidates and invitations — their own divided group between the
              assessment lists and Settings, as on the AI Interviews page. */
           const CANDIDATE_GROUP: readonly string[] = ['completed-candidates', 'invitation-status'];
@@ -7524,6 +7535,29 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           const renderTabPill = (tab: (typeof TABS)[number]) => {
             const TabIcon = 'icon' in tab ? tab.icon : undefined;
             const isActive = activeTab === tab.key;
+            if ('iconOnly' in tab && tab.iconOnly && TabIcon) {
+              /* IconButton (no wrapper element), so on phones the tab strip's
+                 `> div > button` styles in globals.css still reach it. */
+              return (
+                <IconButton
+                  bare
+                  key={tab.key}
+                  label={tab.label}
+                  tooltipPosition="bottom"
+                  onClick={() => openAssessmentsList(tab.key)}
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`${TAB_PILL_CLASS} w-9 justify-center !px-0 ${
+                    isActive
+                      ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
+                      : TAB_PILL_IDLE_CLASS
+                  }`}
+                >
+                  <TabIcon className="w-4 h-4" aria-hidden />
+                </IconButton>
+              );
+            }
             return (
               <button
                 key={tab.key}
@@ -7577,6 +7611,24 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
           return (
             <div className="tf-jobs-contents flex items-center gap-1.5 flex-wrap">
+              {/* Select all, before the pills. The tab on screen draws its own
+                  into this slot (this page's rows); Configured Jobs — and
+                  Activity Logs / Settings, which have no rows — show it greyed
+                  out. `tf-jobs-select`: phones put it on the Sort · Refresh
+                  line (globals.css). */}
+              <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
+                {(activeTab === 'jobs' || activeTab === 'settings') && (
+                  <ToolbarSelectAll
+                    disabled
+                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                    selectedCount={0}
+                    allSelected={false}
+                    pageCount={0}
+                    onSelectPage={() => {}}
+                    onClear={() => {}}
+                  />
+                )}
+              </div>
               {/* `contents` from sm (the row as before); on phones one underlined strip. */}
               <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Assessment views">
               {visibleTabs.filter((tab) => !AFTER_DIVIDER.includes(tab.key) && !CANDIDATE_GROUP.includes(tab.key)).map(renderTabPill)}
@@ -7705,6 +7757,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   extraRowActions={buildFlatTabExtraActions}
                   reloadSignal={flatTableReloadSignal}
                   onVisibleRowsChange={(rows) => { void loadAssessmentsForVisibleJobs(rows); }}
+                  selectAllSlot={selectAllSlotEl}
                   displayMode={listDisplayMode}
                   onDisplayModeChange={setListDisplayMode}
                   /* The table's own Archive / Unarchive / Delete: re-read the
@@ -7761,8 +7814,41 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               const completedCandidatesError = completedResultsPaged.error
                 ? ((completedResultsPaged.error as Error)?.message || 'Failed to load completed candidates')
                 : null;
+              /* Select all in the pill row — this page's rows. */
+              const allResultsOnPage = pageItems.length > 0 && pageItems.every((row) => selectedResultKeys.has(resultRowKey(row)));
+              const setResultPageTicked = (ticked: boolean) => setSelectedResultKeys((prev) => {
+                const next = new Set(prev);
+                pageItems.forEach((row) => { if (ticked) next.add(resultRowKey(row)); else next.delete(resultRowKey(row)); });
+                return next;
+              });
               return (
                 <div>
+                  {selectAllSlotEl && createPortal(
+                    <ToolbarSelectAll
+                      selectedCount={selectedResultKeys.size}
+                      allSelected={total > 0 && selectedResultKeys.size >= total}
+                      pageCount={pageItems.length}
+                      pageSelected={allResultsOnPage}
+                      onSelectPage={() => setResultPageTicked(true)}
+                      onDeselectPage={() => setResultPageTicked(false)}
+                      totalCount={total}
+                      onSelectAll={() => { if (!selectingAllResults) void selectAllMatchingResults(); }}
+                      onClear={() => setSelectedResultKeys(new Set())}
+                      itemLabel="results"
+                    />,
+                    selectAllSlotEl,
+                  )}
+                  <DownloadConfirmDialog
+                    open={confirmResultPdfsOpen}
+                    title="Download PDF Reports"
+                    subtitle="Assessment results selected"
+                    count={selectedResultRows.length}
+                    countLabel={selectedResultRows.length === 1 ? 'result selected' : 'results selected'}
+                    description="Each scored result's PDF report is downloaded — several come as a ZIP per assessment."
+                    question="Do you want to download the PDF reports for the selected results?"
+                    onCancel={() => setConfirmResultPdfsOpen(false)}
+                    onConfirm={() => { void handleDownloadResultPdfs(); }}
+                  />
                   {/* This tab's row in the page's one toolbar position — the
                       same ListToolbar, in the same place, as every other tab.
 
@@ -7804,7 +7890,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                                     <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                                   </span>
-                                  {downloadingResultPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                                   Actions ({selectedResultRows.length})
                                   <ChevronDown className="w-4 h-4" />
                                 </button>
@@ -7846,11 +7931,25 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   title={canDownloadInviteReport ? undefined : 'You do not have permission to download assessment reports'}
                                   onSelect={(e) => {
                                     if (!canDownloadInviteReport) { e.preventDefault(); return; }
-                                    void handleDownloadResultPdfs();
+                                    openResultPdfsConfirm();
                                   }}
                                 >
                                   <Download className="w-4 h-4 text-menu-icon-download" />
-                                  <span>{downloadingResultPdfs ? 'Preparing…' : 'Download PDF Reports'}</span>
+                                  {(() => {
+                                    /* How many ticked results have a report, and why the rest
+                                       are skipped — the Job Openings ⓘ. */
+                                    const n = selectedResultRows.filter(isReportableResult).length;
+                                    const total = selectedResultRows.length;
+                                    const info = canDownloadInviteReport
+                                      ? bulkSkipInfo({ eligible: n, total, noun: 'results', reason: 'Reports are available once a result is completed and fully scored' })
+                                      : null;
+                                    return (
+                                      <>
+                                        <span>Download PDF Reports ({n === total ? n : `${n} of ${total}`})</span>
+                                        {info && <BulkItemInfo reason={info} />}
+                                      </>
+                                    );
+                                  })()}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -8153,8 +8252,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                             {pageItems.map((result) => {
                               return (
-                                <tr {...clickableRowProps}
-                                  key={`${result._assessment_id}-${result.invitation_id}`}
+                                <tr key={`${result._assessment_id}-${result.invitation_id}`} {...clickableRowProps}
                                   onClick={() => openCandidateResult(result, filteredResults)}
                                   className="transition-colors hover:bg-brand-blue/5 cursor-pointer"
                                   title={`View ${result.candidate_name || 'candidate'}'s result`}
@@ -8593,6 +8691,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     : resendableSelectedRows.length === 0
                       ? 'Only expired invitations that were never started can be resent'
                       : null,
+                  info: canInviteFromStatusTab
+                    ? bulkSkipInfo({ eligible: resendableSelectedRows.length, total: selectedInviteRows.length, noun: 'invitations', reason: 'Only expired invitations that were never started can be resent' })
+                    : null,
                   busy: isBulkResending,
                   run: () => setShowInviteBulkResendConfirm(true),
                 },
@@ -8605,22 +8706,26 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     : revocableSelectedRows.length === 0
                       ? 'Only invitations that are still waiting (not started, not expired) can be revoked'
                       : null,
+                  info: canInviteFromStatusTab
+                    ? bulkSkipInfo({ eligible: revocableSelectedRows.length, total: selectedInviteRows.length, noun: 'invitations', reason: 'Only invitations that are still waiting (not started, not expired) can be revoked' })
+                    : null,
                   busy: isBulkRevoking,
                   run: () => setShowInviteBulkRevokeConfirm(true),
                 },
                 {
                   key: 'pdf',
-                  label: downloadingInvitePdfs
-                    ? 'Preparing…'
-                    : `Download PDF Reports (${ofSelected(reportableSelectedRows.length)})`,
+                  label: `Download PDF Reports (${ofSelected(reportableSelectedRows.length)})`,
                   Icon: Download, iconClass: 'text-menu-icon-download', destructive: false,
                   reason: !canDownloadInviteReport
                     ? 'You do not have permission to download assessment reports'
                     : reportableSelectedRows.length === 0
                       ? 'Reports are available once an attempt is completed and scored'
                       : null,
+                  info: canDownloadInviteReport
+                    ? bulkSkipInfo({ eligible: reportableSelectedRows.length, total: selectedInviteRows.length, noun: 'invitations', reason: 'Reports are available once an attempt is completed and scored' })
+                    : null,
                   busy: downloadingInvitePdfs,
-                  run: () => void handleDownloadInviteReportPdfs(selectedInviteRows),
+                  run: () => setConfirmInvitePdfsOpen(true),
                 },
               ];
               /* What the More Filters button reports. The date range is one
@@ -8729,8 +8834,49 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                  whenever a row is ticked, under any bucket. */
               const hasInviteBulkAction = selectedInviteRows.length > 0;
 
+              /* Select all in the pill row — this page's rows (a locked job's
+                 rows can't be ticked, as in the table). */
+              const selectablePageIds: string[] = pageItems.filter((inv) => !inviteJobLock(inv)).map((inv) => inv.id);
+              const allInvitesOnPage = selectablePageIds.length > 0 && selectablePageIds.every((id) => selectedInviteIds.has(id));
+              const setInvitePageTicked = (ticked: boolean) => setSelectedInviteIds((prev) => {
+                const next = new Set(prev);
+                selectablePageIds.forEach((id) => { if (ticked) next.add(id); else next.delete(id); });
+                return next;
+              });
+
               return (
                 <div>
+                  {selectAllSlotEl && createPortal(
+                    <ToolbarSelectAll
+                      selectedCount={selectedInviteIds.size}
+                      allSelected={allFilteredSelected}
+                      pageCount={selectablePageIds.length}
+                      pageSelected={allInvitesOnPage}
+                      onSelectPage={() => setInvitePageTicked(true)}
+                      onDeselectPage={() => setInvitePageTicked(false)}
+                      /* Every matching row across pages — the table header's
+                         own Select all (server ids, or every filtered row). */
+                      totalCount={selectAllCount}
+                      onSelectAll={() => {
+                        if (serverPaged) { if (!selectingAllInvites) void selectAllMatchingInvites(); }
+                        else setSelectedInviteIds(new Set<string>(selectableIds));
+                      }}
+                      onClear={() => { setSelectedInviteIds(new Set<string>()); setInviteMatchingSelectable(null); }}
+                      itemLabel="invitations"
+                    />,
+                    selectAllSlotEl,
+                  )}
+                  <DownloadConfirmDialog
+                    open={confirmInvitePdfsOpen}
+                    title="Download PDF Reports"
+                    subtitle="Invitations selected"
+                    count={selectedInviteRows.length}
+                    countLabel={selectedInviteRows.length === 1 ? 'invitation selected' : 'invitations selected'}
+                    description="Each completed, scored attempt's PDF report is downloaded — several come as a ZIP per assessment."
+                    question="Do you want to download the PDF reports for the selected invitations?"
+                    onCancel={() => setConfirmInvitePdfsOpen(false)}
+                    onConfirm={() => { setConfirmInvitePdfsOpen(false); void handleDownloadInviteReportPdfs(selectedInviteRows); }}
+                  />
                   {/* This tab's row in the page's one toolbar position.
 
                       It is the same four fields the `InviteFilterBar` inside
@@ -8789,7 +8935,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                                     <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                                   </span>
-                                  {isBulkResending || isBulkRevoking || downloadingInvitePdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                                  {isBulkResending || isBulkRevoking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                                   Actions ({selectedInviteRows.length})
                                   <ChevronDown className="w-4 h-4" />
                                 </button>
@@ -8812,14 +8958,14 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 </DropdownMenuItem>
                                 {/* Each item counts the ticked rows it can act on; with none
                                     it stays listed, greyed, its reason on hover. */}
-                                {inviteBulkItems.map(({ key, label, Icon, iconClass, destructive, reason, busy, run }) => (
+                                {inviteBulkItems.map(({ key, label, Icon, iconClass, destructive, reason, info, busy, run }) => (
                                   <DropdownMenuItem
                                     key={key}
                                     className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${
                                       reason ? 'cursor-not-allowed opacity-60 text-gray-400' : destructive ? 'cursor-pointer text-destructive' : 'cursor-pointer'
                                     }`}
                                     aria-disabled={!!reason || undefined}
-                                    title={reason ?? undefined}
+                                    title={info ? undefined : reason ?? undefined}
                                     disabled={busy}
                                     onSelect={(e) => {
                                       if (reason) { e.preventDefault(); return; }
@@ -8828,6 +8974,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   >
                                     <Icon className={`w-4 h-4 ${reason ? 'text-muted-foreground dark:text-gray-300' : iconClass}`} />
                                     <span>{label}</span>
+                                    {info && <BulkItemInfo reason={info} />}
                                   </DropdownMenuItem>
                                 ))}
                               </DropdownMenuContent>
@@ -8907,10 +9054,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </ListFilterPanel>
                       )}
                     </ListToolbarPortal>
-                  {isLoadingInviteStatus && listDisplayMode === 'grid' ? (
+                  {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
                     /* Card view loads as card skeletons, not a table. */
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
-                  ) : isLoadingInviteStatus ? (
+                  ) : isLoadingInviteStatus || !inviteStatusSettled ? (
                     <>
                       {/* Summary + status filter row */}
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4 sm:mb-5">
@@ -9617,18 +9764,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   )}
                 </div>
               );
-            })() : activeTab === 'audit' ? (
-              <AssessmentAuditTrail
-                toolbarSlot={toolbarSlot.node}
-                refreshSignal={auditRefreshSignal}
-                displayMode={listDisplayMode}
-                onDisplayModeChange={setListDisplayMode}
-              />
-            ) : activeTab === 'settings' ? (
+            })() : activeTab === 'settings' ? (
               /* Settings Tab with Sub-tabs */
               <div className="space-y-4 sm:space-y-6">
                 {/* Settings Sub-tabs */}
-                <div role="tablist" aria-label="Settings sections" className="flex gap-2 sm:gap-4 border-b border-gray-200 dark:border-slate-700 overflow-x-auto scrollbar-hide">
+                <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-200 dark:border-slate-700 overflow-x-auto scrollbar-hide">
                   {/* Proctoring & Security — staging-only testing menu; hidden in production. */}
                   {!IS_PRODUCTION_ENV && (
                   <button
@@ -9659,8 +9799,22 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     Topics
                   </button>
-                  {/* Consent Logs — admin-only. (Activity Logs is now its own
-                      page tab, beside Settings.) */}
+                  {/* Activity Logs — moved back in here from its own page tab. */}
+                  <button
+                    onClick={() => setSettingsSubTab('activity')}
+                    role="tab"
+                    aria-selected={settingsSubTab === 'activity'}
+                    className={`tf-tab-line shrink-0 ${
+                      settingsSubTab === 'activity'
+                        ? 'tf-tab-line-active'
+                        : ''
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span className="hidden sm:inline">Activity Logs</span>
+                    <span className="sm:hidden">Activity</span>
+                  </button>
+                  {/* Consent Logs — admin-only. */}
                   {isTenantAdmin && (
                   <button
                     onClick={() => setSettingsSubTab('consent')}
@@ -9677,12 +9831,20 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <span className="sm:hidden">Consent</span>
                   </button>
                   )}
+                  <SlidingTabIndicator activeKey={settingsSubTab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
                 </div>
 
                 {/* Content: Activity / Consent Logs for admins; otherwise
                     Topics is shown normally and the Proctoring & Security
                     content is gated to non-production (staging-only testing menu). */}
-                {settingsSubTab === 'consent' && isTenantAdmin ? (
+                {settingsSubTab === 'activity' ? (
+                  <AssessmentAuditTrail
+                    toolbarSlot={toolbarSlotNode}
+                    refreshSignal={auditRefreshSignal}
+                    displayMode={listDisplayMode}
+                    onDisplayModeChange={setListDisplayMode}
+                  />
+                ) : settingsSubTab === 'consent' && isTenantAdmin ? (
                   <ConsentLogs defaultFeature="ASSESSMENT" />
                 ) : settingsSubTab === 'topics' || IS_PRODUCTION_ENV ? (
                   <div className="space-y-4 sm:space-y-6">
@@ -10072,7 +10234,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <div className="flex items-start gap-1.5 sm:gap-2 p-2 sm:p-3 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15">
                             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0 mt-0.5" />
                             <p className="tf-meta">
-                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings viewable for {proctoringSettings.recording_view_days ?? 7} days and deleted after {proctoringSettings.recording_retention_days} days.
+                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings can be viewed until your plan&apos;s data retention period ends, then they are deleted.
                             </p>
                           </div>
                         )}
@@ -10192,9 +10354,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </div>
                         <div>
                           <label className="block tf-meta mb-1.5">Recording Retention</label>
-                          {/* Platform policy from the backend .env; not editable per tenant. */}
+                          {/* Plan-based (Candidate Data Retention); not editable per assessment. */}
                           <div className="w-full min-w-0 px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-slate-100 dark:bg-slate-800">
-                            Viewable {proctoringSettings.recording_view_days ?? 7} days · Deleted after {proctoringSettings.recording_retention_days} days
+                            As per your plan&apos;s data retention period
                           </div>
                         </div>
                       </div>
@@ -10284,7 +10446,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               <div className="space-y-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="tf-card-soft relative p-3 sm:p-4">
-                    <div className="flex flex-col gap-3 @4xl/job-row:flex-row @4xl/job-row:items-center @4xl/job-row:gap-4 lg:flex-row lg:items-center lg:gap-4">
+                    <div className="flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 lg:flex-row lg:items-center lg:gap-4">
                       {/* Identity */}
                       <div className="flex items-center gap-2.5 min-w-0 lg:w-[360px] lg:flex-shrink-0">
                         <Skeleton className="h-9 w-9 rounded-lg flex-shrink-0" />
@@ -10356,7 +10518,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       disabled={asUnitsExhausted}
                       aria-disabled={!canCreateAssessment || asUnitsExhausted}
                       className={`${(!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-                      title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? 'No assessment units available' : '')}
+                      title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
                       icon={<Plus className="w-4 h-4" />}
                     >
                       Create AI Assessment

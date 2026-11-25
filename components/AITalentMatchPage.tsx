@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { Button } from '@/components/ui/button';
-import { ArrowUpDown, Sparkles, BarChart3, Search, SlidersHorizontal, Briefcase, ChevronDown, ChevronRight, Mail, Phone, MapPin, CheckCircle, Star, User, Users, FileText, Send, TrendingUp, Calendar, History, Eye, ArrowLeft, X, DollarSign, CheckCircle2, AlertCircle, AlertTriangle, PlayCircle, Paperclip, ClipboardList, XCircle, Loader2, Info, RefreshCw, PieChart, MoreVertical, Video, FileDown, CheckSquare, MinusSquare, Square, MinusCircle, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
+import { ArrowUpDown, Sparkles, BarChart3, Search, SlidersHorizontal, Briefcase, ChevronDown, ChevronRight, Mail, Phone, MapPin, CheckCircle, Star, User, Users, FileText, Send, TrendingUp, Calendar, History, Eye, ArrowLeft, X, DollarSign, CheckCircle2, AlertCircle, PlayCircle, Paperclip, ClipboardList, XCircle, Loader2, Info, RefreshCw, PieChart, MoreVertical, Video, FileDown, CheckSquare, MinusSquare, Square, MinusCircle, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { exportData, type ExportColumn } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -58,7 +58,6 @@ import { resumeService } from '@/lib/services/resumeService';
 import { jdService, JDLineageVersion } from '@/lib/services/jdService';
 import RecordPager from '@/components/RecordPager';
 import { toast } from 'sonner';
-import DeletedResumeRows from '@/components/resumes/DeletedResumeRows';
 import { RESUME_DELETED_BADGE_CLASS, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_ROW_MESSAGE } from '@/lib/permissions/resumeDelete';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { assessmentService } from '@/lib/services';
@@ -95,6 +94,7 @@ import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsNotice } from '@/components/ui/units';
 
 /* Shared row for both candidate tables' ⋮ Actions menu (Preview Resume /
    Score Resume / Invite Assessment / Invite AI Interview). */
@@ -1954,10 +1954,7 @@ export default function AITalentMatchPage({
       return byId ? (
         <p className="tf-body-muted">Score details aren't available for this candidate.</p>
       ) : (
-        <div className="flex items-center gap-2 tf-body-muted">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading score...
-        </div>
+        <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-20', 'w-16']} rows={1} />
       );
     }
     const rows = Object.values(byId)
@@ -2835,7 +2832,7 @@ export default function AITalentMatchPage({
       : getResolvedHistoryCandidates(selectedHistoryItem);
 
     const filtered = candidates.filter(candidate => {
-      // A deleted resume's placeholder is shown apart (DeletedResumeRows), never
+      // A deleted resume's placeholder is shown as its own greyed row after the list, never
       // as an actionable result.
       if (candidate.resumeDeleted) return false;
       // Existing filters
@@ -2899,13 +2896,17 @@ export default function AITalentMatchPage({
   ]);
 
   // Results whose resume the account owner deleted (2026-11-19): name + email
-  // only, shown as placeholders above the list until the job is run again.
+  // only, shown as greyed rows after every real row (the last page), like
+  // Resume Scoring's, until the job is run again. Search narrows them too.
   const deletedResultCandidates = useMemo(
-    () => (viewMode === 'results' ? matchedCandidates : getResolvedHistoryCandidates(selectedHistoryItem))
-      .filter((c) => c.resumeDeleted)
-      .map((c) => ({ id: c.id, name: c.name, email: c.email })),
+    () => {
+      const q = searchQuery.trim().toLowerCase();
+      return (viewMode === 'results' ? matchedCandidates : getResolvedHistoryCandidates(selectedHistoryItem))
+        .filter((c) => c.resumeDeleted)
+        .filter((c) => !q || (c.name || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewMode, matchedCandidates, selectedHistoryItem],
+    [viewMode, matchedCandidates, selectedHistoryItem, searchQuery],
   );
 
   // Calculate pagination values
@@ -3069,9 +3070,11 @@ export default function AITalentMatchPage({
                   <button type="button" onClick={close} className="text-brand-blue hover:underline">Back to AI Talent Match</button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 tf-body-muted">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading scorecard...
+                /* The scorecard's shape: header card, tab strip, first section. */
+                <div role="status" aria-label="Loading scorecard" className="space-y-4">
+                  <Skeleton className="h-28 w-full rounded-xl motion-reduce:animate-none" />
+                  <Skeleton className="h-9 w-80 max-w-full rounded-lg motion-reduce:animate-none" />
+                  <Skeleton className="h-48 w-full rounded-xl motion-reduce:animate-none" />
                 </div>
               )}
             </div>
@@ -4112,6 +4115,10 @@ export default function AITalentMatchPage({
           const statLoading = (
             <span className="inline-block h-6 w-8 bg-gray-100 dark:bg-slate-800 rounded animate-pulse align-middle" aria-label="Loading" />
           );
+          // The "N candidates" chip's placeholder, so the cards don't grow when it arrives.
+          const chipLoading = (
+            <span aria-hidden className="mt-1.5 block h-5 w-24 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
+          );
           const pickBand = (band: RatingBand) => {
             setCandidateRatingBand(prev => (prev === band ? null : band));
             setHistoryCurrentPage(1);
@@ -4150,7 +4157,7 @@ export default function AITalentMatchPage({
               + '. Click to view by job.'}
             onClick={() => openHistoryListView()}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4166,7 +4173,7 @@ export default function AITalentMatchPage({
                 + ' (one candidate matched to 3 jobs counts as 3). Click to view by candidate.'}
             onClick={() => { void openCandidatesView(); }}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4182,7 +4189,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('exact')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('exact')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('exact')} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4198,7 +4205,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('partial')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('partial')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('partial')} unit="candidate" /> : chipLoading}
           </StatsCard>
         </StatsCardGrid>
         </div>
@@ -4874,8 +4881,7 @@ export default function AITalentMatchPage({
                                 const jobScoreId = scoreIdFor(job.jobId, job.resumeId);
                                 const ticked = gridTickedJobIds.includes(job.historyId);
                                 return (
-                                  <div {...clickableProps}
-                                    key={job.historyId}
+                                  <div key={job.historyId} {...clickableProps}
                                     onClick={() => (jobScoreId ? openScoreDetail(job.jobId, job.jobTitle, jobScoreId, candScoreNav) : openCandidateMatch(job.historyId))}
                                     title={jobScoreId ? 'View Scorecard' : 'Open Match'}
                                     className={`rounded-lg border p-3 cursor-pointer transition-colors ${
@@ -5005,8 +5011,7 @@ export default function AITalentMatchPage({
                     }
                     return (
                       <Fragment key={row.key}>
-                      <div {...clickableProps}
-                        key={row.key}
+                      <div key={row.key} {...clickableProps}
                         onClick={() => toggleCandidateGroupExpanded(row.key)}
                         aria-expanded={isExpanded}
                         className={`relative group rounded-xl border bg-white dark:bg-slate-900 p-3 shadow-sm cursor-pointer min-w-0 ${
@@ -5574,8 +5579,7 @@ export default function AITalentMatchPage({
                     </thead>
                     <tbody>
                       {paginatedAllResumeRows.map(({ key, row, job }, index) => (
-                        <tr {...clickableRowProps}
-                          key={key}
+                        <tr key={key} {...clickableRowProps}
                           onClick={() => openCandidateResume(row, sortedAllResumeRows.map(entry => entry.row))}
                           className={`border-b border-gray-100 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer ${
                             index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50/50 dark:bg-slate-800/30'
@@ -6351,10 +6355,7 @@ export default function AITalentMatchPage({
                   className="mt-3 pt-3 pl-3 sm:pl-6 border-t border-gray-100 dark:border-slate-700/60 cursor-default"
                 >
                   {!loaded ? (
-                    <div className="flex items-center gap-2 py-3 tf-body-muted">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Loading candidates...
-                    </div>
+                    <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-28', 'w-16']} rows={3} />
                   ) : panelCandidates.length === 0 ? (
                     <p className="py-3 tf-body-muted">
                       {candidateRatingBand ? 'No candidates in this rating for this job.' : 'No candidates matched for this job.'}
@@ -6388,8 +6389,7 @@ export default function AITalentMatchPage({
                               const { ticked, scoreId, scored, summaryOpen, jobScoreNav } = candRowInfo(c);
                               return (
                                 <Fragment key={c.id}>
-                                <div {...clickableProps}
-                                  key={c.id}
+                                <div key={c.id} {...clickableProps}
                                   onClick={() => { if (scoreId) toggleScoreSummary(item.jobId, item.jobTitle, scoreId); }}
                                   title={scored ? (summaryOpen ? 'Hide score' : 'Show score') : undefined}
                                   className={`relative group rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${scored ? 'cursor-pointer' : ''} ${
@@ -6929,8 +6929,7 @@ export default function AITalentMatchPage({
                    version history) are a full-width strip after it, and the grid's
                    dense flow keeps the rest of that row's cards beside it. */
                 <Fragment key={item.id}>
-                <div {...clickableProps}
-                  key={item.id}
+                <div key={item.id} {...clickableProps}
                   /* No lift on hover: the card grows when opened inline, and
                      a translating card under the pointer reads as jumpy. */
                   className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all duration-150 ${hasMatches ? 'cursor-pointer' : ''} ${
@@ -7912,6 +7911,15 @@ export default function AITalentMatchPage({
   if (viewMode === 'results') {
     const filteredCandidates = filteredCandidatesMemo;
     const paginatedCandidates = getPaginatedCandidates();
+    const pageDeletedCandidates = currentPage >= Math.max(1, totalPages) ? deletedResultCandidates : [];
+    const deletedResultNote = (
+      <>
+        <span className={RESUME_DELETED_BADGE_CLASS}>{RESUME_DELETED_BADGE_LABEL}</span>
+        <span className="mt-1 block max-w-[320px] whitespace-normal text-2xs text-gray-500 dark:text-slate-400">
+          {RESUME_DELETED_ROW_MESSAGE} Removed from this list when you run AI Talent Match again.
+        </span>
+      </>
+    );
 
     // ── JD version dropdown ──
     // Every version of this job, from the lineage; the ones with a match run
@@ -8510,7 +8518,7 @@ export default function AITalentMatchPage({
                           aria-disabled={!canRunScoring || undefined}
                           // A Disabled / Archived JD can't be scored against — same as Resume Scoring.
                           disabled={canRunScoring && (unitsShort || !!jobLock)}
-                          title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Insufficient units for this selection' : undefined}
+                          title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
                           onSelect={(e) => {
                             if (!canRunScoring || jobLock) { e.preventDefault(); return; }
                             // Clear the ticks once the batch has started.
@@ -8578,21 +8586,13 @@ export default function AITalentMatchPage({
             </ListToolbar>
 
             {selectedCandidates.length > 0 && availableUnits !== null && selectedCandidates.length > availableUnits && (
-              <div className="basis-full order-last flex items-center gap-1.5 px-3 py-1.5 bg-brand-orange/10 border border-brand-orange/30 ring-1 ring-brand-orange/15 rounded-lg">
-                <AlertTriangle className="w-4 h-4 text-brand-orange-deep flex-shrink-0" />
-                <span className="text-xs text-brand-orange-deep font-medium">
-                  Insufficient units! You have {availableUnits} RS unit{availableUnits !== 1 ? 's' : ''} but selected {selectedCandidates.length}. Remove {selectedCandidates.length - availableUnits} resume{selectedCandidates.length - availableUnits > 1 ? 's' : ''}.
-                </span>
-              </div>
+              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={selectedCandidates.length} className="basis-full order-last" />
             )}
           </div>
           )}
 
           {/* Candidates List */}
           <div>
-          {!isLoadingResultsFromHistory && currentPage === 1 && (
-            <DeletedResumeRows rows={deletedResultCandidates} className="mb-3" />
-          )}
           {isLoadingResultsFromHistory ? (
             /* Selected-job candidates: select, Matched Rating, Candidate Name,
                Email, Phone, Location, Job Title, Job Version, Skills,
@@ -8726,8 +8726,7 @@ export default function AITalentMatchPage({
               </thead>
               <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-700">
                 {paginatedCandidates.map((candidate, index) => (
-                  <tr {...clickableRowProps}
-                    key={candidate.id}
+                  <tr key={candidate.id} {...clickableRowProps}
                     data-row-selected={selectedCandidates.includes(candidate.id)}
                     className={`hover:bg-brand-blue/[0.03] transition-colors cursor-pointer ${
                       selectedCandidates.includes(candidate.id) ? 'bg-brand-blue/5' : ''
@@ -8923,6 +8922,29 @@ export default function AITalentMatchPage({
                     </td>
                   </tr>
                 ))}
+                {/* Deleted resumes: name + email, the badge and why. No rating,
+                    selection, opening or actions (the match was erased). */}
+                {pageDeletedCandidates.map((c) => (
+                  <tr key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="bg-gray-50/40 dark:bg-slate-800/20">
+                    <td className="tf-td tf-sticky-col-left" />
+                    <td className="tf-td text-center tf-body text-gray-500">—</td>
+                    <td className="tf-td">
+                      <p className="text-sm font-medium text-gray-700 dark:text-slate-200 truncate max-w-[16rem]" title={c.name}>{c.name}</p>
+                      {c.email && <p className="tf-meta truncate max-w-[16rem]" title={c.email}>{c.email}</p>}
+                      {visibleResultColumnCount <= 2 && <div className="mt-1">{deletedResultNote}</div>}
+                    </td>
+                    {visibleResultColumnCount > 2 && (
+                      <td className="tf-td" colSpan={visibleResultColumnCount - 2}>{deletedResultNote}</td>
+                    )}
+                    <td className="tf-td text-right tf-sticky-col">
+                      <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
+                        <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                          <MoreVertical className="w-4 h-4" />
+                        </IconButton>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             </div>
@@ -8947,8 +8969,7 @@ export default function AITalentMatchPage({
                   router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                 };
                 return (
-                  <div {...clickableProps}
-                    key={candidate.id}
+                  <div key={candidate.id} {...clickableProps}
                     onClick={openResume}
                     className={`group relative flex flex-col min-h-[340px] rounded-xl border p-5 shadow-sm transition-all cursor-pointer hover:shadow-md hover:-translate-y-0.5 ${
                       isSelected
@@ -9065,6 +9086,13 @@ export default function AITalentMatchPage({
                   </div>
                 );
               })}
+              {pageDeletedCandidates.map((c) => (
+                <div key={`deleted-${c.id}`} title={RESUME_DELETED_ROW_MESSAGE} className="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/40 p-4 flex flex-col gap-2">
+                  <p className="font-medium text-gray-700 dark:text-slate-200 truncate" title={c.name}>{c.name}</p>
+                  {c.email && <p className="tf-meta truncate" title={c.email}>{c.email}</p>}
+                  <div>{deletedResultNote}</div>
+                </div>
+              ))}
             </div>
             )}
 
@@ -9168,6 +9196,13 @@ export default function AITalentMatchPage({
                     </div>
                   )}
                 </MobileRecordCard>
+              ))}
+              {pageDeletedCandidates.map((c) => (
+                <div key={`deleted-${c.id}`} className="tf-panel" title={RESUME_DELETED_ROW_MESSAGE}>
+                  <p className="tf-row-title truncate" title={c.name}>{c.name}</p>
+                  {c.email && <p className="tf-meta break-all">{c.email}</p>}
+                  <div className="mt-2">{deletedResultNote}</div>
+                </div>
               ))}
             </MobileRecordList>
             )}

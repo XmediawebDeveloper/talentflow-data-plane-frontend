@@ -10,7 +10,6 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import ListPagination from '@/components/ListPagination';
@@ -400,7 +399,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
 
   // ── Export: what the list shows, every page (filters applied) ──
   const describeForExport = describeEntryDetails;
-  const runExport = async (format: ExportFileFormat) => {
+  const runExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
     let rows: TeamHistoryEntry[];
     if (advancedOn) {
       rows = batchFiltered;
@@ -415,10 +414,15 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
       }
     }
     const date = toISODateIST(new Date());
+    // Only the columns ticked in the export popup, in their usual order.
+    const keep = EXPORT_HEADERS.map((h, i) => (!pickedColumns || pickedColumns.includes(h) ? i : -1)).filter((i) => i >= 0);
     await exportRows(
       format,
-      EXPORT_HEADERS,
-      rows.map((e) => [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)]),
+      keep.map((i) => EXPORT_HEADERS[i]),
+      rows.map((e) => {
+        const cells = [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)];
+        return keep.map((i) => cells[i]);
+      }),
       `teams-history-${date}`,
       { sheetName: 'Teams History' },
     );
@@ -437,43 +441,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
   };
 
   const filterLabel = filter === 'ALL' ? '' : eventLabel(filter);
-
-  // Active filter tags: event, team, person and the date range as one tag (the
-  // search shows in its own box). Each removes just its own filter.
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime())
-      ? v
-      : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const activeFilterChips: FilterChip[] = [
-    filter !== 'ALL' && {
-      key: 'event',
-      label: 'Event',
-      value: eventLabel(filter),
-      onRemove: () => handleFilterChange('ALL'),
-    },
-    teamFilter && {
-      key: 'team',
-      label: 'Team',
-      value: teamOptions.find((t) => t.id === teamFilter)?.name ?? teamFilter,
-      onRemove: () => { setTeamFilter(''); setPage(1); },
-    },
-    actorFilter && {
-      key: 'person',
-      label: 'Person',
-      value: actorOptions.find((a) => a.id === actorFilter)?.name ?? actorFilter,
-      onRemove: () => { setActorFilter(''); setPage(1); },
-    },
-    (dateFrom || dateTo) && {
-      key: 'date',
-      label: 'Date',
-      value: dateFrom && dateTo
-        ? `${formatChipDate(dateFrom)} – ${formatChipDate(dateTo)}`
-        : dateFrom ? `From ${formatChipDate(dateFrom)}` : `Until ${formatChipDate(dateTo)}`,
-      onRemove: () => { setDateFrom(''); setDateTo(''); setPage(1); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   let body: React.ReactNode;
   if (error) {
@@ -730,7 +697,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             className="tf-input pl-8 pr-2 text-xs sm:text-sm"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2 lg:flex">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
           {/* Event type — was a row of chips; the counts moved into the options. */}
           <FilterSelect
             value={filter}
@@ -853,8 +820,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             </button>
           </div>
         </div>
-        {/* Active filter tags: the card's last line (the card's gap-3 spaces them). */}
-        {activeFilterChips.length > 0 && <FilterChips chips={activeFilterChips} />}
       </div>
 
       {/* An honest note when the summary and filters see the latest batch only. */}
@@ -873,6 +838,8 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         title="Export Teams History"
         recordCount={advancedOn ? total : Math.min(serverTotal, EXPORT_CAP)}
         columns={EXPORT_HEADERS}
+        // Pick the columns, as on the other exports; remembered for next time.
+        columnPrefsKey="teamsHistoryExportColumns"
         onExport={runExport}
       />
     </div>

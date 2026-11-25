@@ -10,6 +10,7 @@ import {
 import { requestFullscreen, isFullscreen, getFullscreenChangeEvent, exitFullscreen } from '@/lib/utils/browserCompat';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { openFrameSource, targetSize, grabFreshFrame, type CaptureMeta } from '@/lib/utils/shareBarCapture';
 import { candidateAIInterviewService, getAiClientSessionId } from '@/lib/services/candidateAIInterviewService';
 import type { CandidateInterviewInfo } from '@/lib/services/candidateAIInterviewService';
 import dynamic from 'next/dynamic';
@@ -313,6 +314,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // ours, which is what makes the vision check (and clean-reference comparison)
   // reliable. Restored immediately after the capture.
   const shareBarCardRef = useRef<HTMLDivElement>(null);
+  // Consecutive share-bar captures that came back stale (see captureScreenFrame).
+  const staleCaptureStreakRef = useRef(0);
   // The outer hide-share-bar PAGE wrapper. Its background is forced to WHITE
   // during the capture (see captureScreenFrame) so anything foreign sitting
   // outside our own page reads at maximum contrast. Restored to its normal
@@ -2040,217 +2043,90 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
   }, []);
 
-  const captureScreenFrame = useCallback(async (): Promise<Blob | null> => {
+  const captureScreenFrame = useCallback(async (): Promise<{ blob: Blob; meta: CaptureMeta } | null> => {
     await waitOutFullscreenBanner();
     const stream = screenStreamRef.current;
     const track = stream?.getVideoTracks?.()[0];
     if (!stream || !track || track.readyState !== 'live') return null;
-    // Hide our own on-page reference mock of the sharing bar BEFORE grabbing
-    // either frame. The capture is of the WHOLE screen, which includes this
-    // page — and that page shows a realistic mock ("This site is sharing your
-    // screen · Stop sharing · Hide"). Left visible, the vision model sees OUR
-    // illustration and reports the real bar as "still visible" even when the
-    // candidate has hidden it — a false positive that traps them on this step.
-    // We hide it, wait for the screen-capture pipeline to reflect the change,
-    // capture both frames, then restore.
-    // Hide the ENTIRE setup popup during the capture so the screenshot is just
-    // the empty screen background. Then anything still on the frame — a recorder
-    // toolbar, another app window, a stray icon — is unmistakably NOT part of the
-    // interview, which is exactly what makes the vision check and the clean-
-    // reference comparison reliable (no on-page text/icons of ours to reason
-    // around). We hide the whole card (falling back to the individual decorative
-    // graphics if the card ref is somehow unavailable), wait for the screen-
-    // capture pipeline to reflect it, capture, then restore in finally.
-    const hideEls: HTMLElement[] = [];
-    if (shareBarCardRef.current) {
-      hideEls.push(shareBarCardRef.current);
-    } else {
-      const mock = shareBarMockRef.current;
-      if (mock) hideEls.push(mock);
-      try {
-        shareBarMockRef.current?.ownerDocument
-          ?.querySelectorAll<HTMLElement>('[data-capture-decor]')
-          .forEach((el) => { if (!hideEls.includes(el)) hideEls.push(el); });
-      } catch { /* querySelector never throws in practice; guard anyway */ }
-    }
-    // Restore to the element's NORMAL look (''), never to "whatever it was
-    // when this capture started". ROOT CAUSE of the stuck white screen: two
-    // overlapping captures (a double-click on Continue) — the second one saved
-    // the FIRST one's hidden/white state as its "previous" value and restored
-    // to it after the first had already put things back, leaving the card
-    // hidden and the page white until a refresh.
-    const restores = hideEls.map((el) => {
-      el.style.visibility = 'hidden';
-      return () => { el.style.visibility = ''; };
-    });
-    // The outer page wrapper — its background is swapped to WHITE for the
-    // capture (see shareBarPageRef declaration). Restored to its normal
-    // dark-gradient styling in `finally`.
-    const pageEl = shareBarPageRef.current;
-    // WATCHDOG: an independent timer that puts the page back after 10s even if
-    // something below never settles and `finally` never runs. The blank is
-    // only ever meant to last 1-3s; it must never outlive this.
-    const restoreAll = () => {
-      restores.forEach((restore) => restore());
-      if (pageEl) pageEl.style.background = '';
-    };
-    const watchdog = window.setTimeout(() => {
-      console.warn('[ShareBar] capture watchdog fired — restoring the page');
-      restoreAll();
-    }, 10000);
-    // ROOT CAUSE (found via a real capture that showed the candidate's OWN
-    // card — including leftover error text from a PRIOR blocked attempt —
-    // instead of the hidden-card/white-background state, even after the wait
-    // below): this <video> element was created with document.createElement
-    // but never attached to the DOM. An off-DOM <video> playing a
-    // MediaStream can have its frame decoding throttled/frozen by the
-    // browser (no compositor is driving it), so drawImage() below painted
-    // whichever frame happened to be buffered near attach time — NOT a live
-    // frame reflecting the hide/white-bg change — no matter how long we
-    // waited afterward. Fix: keep it in the real render tree (off-screen,
-    // 2x2px, fixed position) so decoding stays live, and wait for actual
-    // NEW decoded frames (requestVideoFrameCallback) rather than a fixed
-    // wall-clock delay. Removed from the DOM again in `finally`.
-    const video = document.createElement('video');
-    video.muted = true;
-    (video as HTMLVideoElement).playsInline = true;
-    video.style.position = 'fixed';
-    video.style.left = '-99999px';
-    video.style.top = '0';
-    video.style.width = '2px';
-    video.style.height = '2px';
-    document.body.appendChild(video);
+    // Frames come straight from the share track (lib/utils/shareBarCapture.ts),
+    // and a reference frame is taken BEFORE the page blanks itself: a capture
+    // that still matches it afterwards is an OLD frame. 2026-11-23: an old
+    // frame - read through a <video> parked off-screen, which the browser had
+    // stopped updating - blocked a tester twice for a widget already closed.
+    const source = await openFrameSource(stream, track);
     try {
-      video.srcObject = stream;
-      // play() on a MediaStream can stay pending (no frames flowing yet) and
-      // would hold the page blanked; never wait on it for more than 1.5s.
-      await Promise.race([
-        video.play().catch(() => { /* ignore */ }),
-        new Promise<void>((r) => window.setTimeout(r, 1500)),
-      ]);
-      await new Promise<void>((resolve) => {
-        if (video.videoWidth && video.readyState >= 2) return resolve();
-        const on = () => { video.removeEventListener('loadeddata', on); resolve(); };
-        video.addEventListener('loadeddata', on);
-        window.setTimeout(resolve, 1500);
-      });
-      const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
-      // Normalize EVERY display's capture into the 1920–2048px-wide band so the
-      // frame sent to the vision model is consistently large across all screens:
-      // small displays are upscaled up to 1920 (so their frame isn't tiny), and
-      // large/multi-monitor displays are capped at 2048 (the effective ceiling
-      // for the vision API's high-detail tiling). JPEG stays at 0.9. NOTE:
-      // upscaling a low-res display does not invent detail — a small screen's
-      // real fidelity is bounded by its native resolution — but it keeps the
-      // input size uniform and never smaller than the model's tiling window.
-      const targetW = Math.min(2048, Math.max(vw, 1920));
-      const scale = targetW / vw;
-      const cw = Math.max(1, Math.round(vw * scale)), ch = Math.max(1, Math.round(vh * scale));
-
-      const grabCanvas = (): HTMLCanvasElement | null => {
-        const canvas = document.createElement('canvas');
-        canvas.width = cw; canvas.height = ch;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return null;
-        ctx.imageSmoothingEnabled = true;
-        try { (ctx as CanvasRenderingContext2D).imageSmoothingQuality = 'high'; } catch { /* not all browsers */ }
-        ctx.drawImage(video, 0, 0, cw, ch);
-        return canvas;
-      };
-      // Is this grabbed frame ACTUALLY showing the blanked-white page, or did
-      // we race the compositor and capture the real (colored, card-visible)
-      // page instead? requestVideoFrameCallback only proves the <video>
-      // decoded a new frame from the stream — not that the frame reflects our
-      // just-applied background change, and on a slow machine/GPU the OS
-      // screen-capture pipeline can lag well past that. Sample a strip near
-      // the top of the frame — well outside the centered card in every layout
-      // — and check it's actually near-white; a still-colored strip means the
-      // blank hasn't visually landed yet.
-      // 2026-09-30: the band was 3-6 % of the height, ABOVE the browser's own
-      // "<site> - To exit full screen, press Esc" banner at ~6-13 %, so a
-      // capture taken while that banner was still up sailed through this check
-      // and then failed the vision gate on the browser's own chrome. Widened
-      // to 2-18 %; a collapsed sharing pill is too small to move the mean.
-      const looksBlank = (canvas: HTMLCanvasElement): boolean => {
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return true; // can't verify — don't block the flow on it
-        const sy = Math.round(canvas.height * 0.02), sh = Math.max(1, Math.round(canvas.height * 0.16));
-        const sx = Math.round(canvas.width * 0.05), sw = Math.round(canvas.width * 0.9);
-        let data: Uint8ClampedArray;
-        try { data = ctx.getImageData(sx, sy, sw, sh).data; } catch { return true; }
-        // Two conditions, because the brightness MEAN alone is not enough: on a
-        // 2560-wide monitor the full-screen banner covers ~8 % of this band and
-        // only pulls the mean to ~237, i.e. it would still read as "blank". So
-        // also look for a WIDE DARK ROW - the banner is a solid dark bar 20-35 %
-        // of the screen wide, while the collapsed sharing pill is ~5 % and a
-        // blanked page is none. This test does not depend on screen size.
-        let sum = 0;
-        let widestDarkRow = 0;
-        for (let y = 0; y < sh; y += 1) {
-          let darkInRow = 0;
-          const row = y * sw * 4;
-          for (let x = 0; x < sw; x += 1) {
-            const i = row + x * 4;
-            const luma = (data[i] + data[i + 1] + data[i + 2]) / 3;
-            sum += luma;
-            if (luma < 170) darkInRow += 1;
-          }
-          if (darkInRow > widestDarkRow) widestDarkRow = darkInRow;
-        }
-        const pixels = sw * sh;
-        if (pixels <= 0) return true;
-        return sum / pixels > 235 && widestDarkRow / sw < 0.12;
-      };
-      const grabFrame = async (): Promise<Blob | null> => {
-        let canvas = grabCanvas();
-        // Up to 14 extra retries (~5.6s worst case) waiting for the blank to
-        // actually land before giving up and using whatever's latest — better
-        // than an unbounded wait, but closes the gap the fixed rVFC wait left
-        // open on slower hardware, and outlasts the browser's ~4s full-screen
-        // banner (see looksBlank).
-        for (let attempt = 0; canvas && !looksBlank(canvas) && attempt < 14; attempt++) {
-          await new Promise<void>((r) => window.setTimeout(r, 400));
-          canvas = grabCanvas();
-        }
-        if (!canvas) return null;
-        return await new Promise<Blob | null>((resolve) => canvas!.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
-      };
-
-      // Page background WHITE for the capture.
-      if (pageEl) pageEl.style.background = 'var(--raw-ffffff)';
-      if (hideEls.length || pageEl) {
-        // Wait for ACTUAL new decoded frames, not a fixed wall-clock delay —
-        // that's what silently failed before (see root-cause comment above).
-        // requestVideoFrameCallback is Chromium-only, which matches this
-        // step's existing Chromium-only scope (the hideable sharing bar
-        // itself only exists in Chrome/Edge). Two callbacks for margin: the
-        // first one to arrive after our DOM change may already have been
-        // in flight before we made it. Falls back to a longer fixed delay
-        // (800ms, well beyond the 250ms that was proven insufficient) if the
-        // API isn't available.
-        const rvfc = (video as unknown as { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
-        if (typeof rvfc === 'function') {
-          const waitFrame = () => new Promise<void>((resolve) => {
-            rvfc.call(video, () => resolve());
-            window.setTimeout(resolve, 400); // safety net per frame
-          });
-          await waitFrame();
-          await waitFrame();
-        } else {
-          await new Promise<void>((r) => window.setTimeout(r, 800));
-        }
+      const native = source.size();
+      const { width: cw, height: ch } = targetSize(native.width, native.height);
+      const referenceCanvas = await source.grab(cw, ch);
+      // Hide our own on-page reference mock of the sharing bar BEFORE grabbing
+      // either frame. The capture is of the WHOLE screen, which includes this
+      // page — and that page shows a realistic mock ("This site is sharing your
+      // screen · Stop sharing · Hide"). Left visible, the vision model sees OUR
+      // illustration and reports the real bar as "still visible" even when the
+      // candidate has hidden it — a false positive that traps them on this step.
+      // We hide it, wait for the screen-capture pipeline to reflect the change,
+      // capture both frames, then restore.
+      // Hide the ENTIRE setup popup during the capture so the screenshot is just
+      // the empty screen background. Then anything still on the frame — a recorder
+      // toolbar, another app window, a stray icon — is unmistakably NOT part of the
+      // interview, which is exactly what makes the vision check and the clean-
+      // reference comparison reliable (no on-page text/icons of ours to reason
+      // around). We hide the whole card (falling back to the individual decorative
+      // graphics if the card ref is somehow unavailable), wait for the screen-
+      // capture pipeline to reflect it, capture, then restore in finally.
+      const hideEls: HTMLElement[] = [];
+      if (shareBarCardRef.current) {
+        hideEls.push(shareBarCardRef.current);
+      } else {
+        const mock = shareBarMockRef.current;
+        if (mock) hideEls.push(mock);
+        try {
+          shareBarMockRef.current?.ownerDocument
+            ?.querySelectorAll<HTMLElement>('[data-capture-decor]')
+            .forEach((el) => { if (!hideEls.includes(el)) hideEls.push(el); });
+        } catch { /* querySelector never throws in practice; guard anyway */ }
       }
-      const frame = await grabFrame();
-
-      try { video.pause(); } catch { /* ignore */ }
-      video.srcObject = null;
-      return frame;
+      // Restore to the element's NORMAL look (''), never to "whatever it was
+      // when this capture started". ROOT CAUSE of the stuck white screen: two
+      // overlapping captures (a double-click on Continue) — the second one saved
+      // the FIRST one's hidden/white state as its "previous" value and restored
+      // to it after the first had already put things back, leaving the card
+      // hidden and the page white until a refresh.
+      const restores = hideEls.map((el) => {
+        el.style.visibility = 'hidden';
+        return () => { el.style.visibility = ''; };
+      });
+      // The outer page wrapper — its background is swapped to WHITE for the
+      // capture (see shareBarPageRef declaration). Restored to its normal
+      // dark-gradient styling in `finally`.
+      const pageEl = shareBarPageRef.current;
+      // WATCHDOG: an independent timer that puts the page back after 10s even if
+      // something below never settles and `finally` never runs. The blank is
+      // only ever meant to last 1-3s; it must never outlive this.
+      const restoreAll = () => {
+        restores.forEach((restore) => restore());
+        if (pageEl) pageEl.style.background = '';
+      };
+      const watchdog = window.setTimeout(() => {
+        console.warn('[ShareBar] capture watchdog fired — restoring the page');
+        restoreAll();
+      }, 10000);
+      try {
+        // Page background WHITE for the capture, then wait (bounded) for a
+        // frame that shows it - see grabFreshFrame.
+        if (pageEl) pageEl.style.background = 'var(--raw-ffffff)';
+        const { canvas, meta } = await grabFreshFrame(source, referenceCanvas, cw, ch);
+        if (!canvas) return null;
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
+        return blob ? { blob, meta } : null;
+      } finally {
+        // Always restore every hidden graphic and the page background, whether
+        // capture succeeded, returned null, or threw.
+        window.clearTimeout(watchdog);
+        restoreAll();
+      }
     } finally {
-      // Always restore every hidden graphic and the page background, whether
-      // capture succeeded, returned null, or threw.
-      window.clearTimeout(watchdog);
-      restoreAll();
-      try { video.remove(); } catch { /* ignore */ }
+      source.close();
     }
   }, [waitOutFullscreenBanner]);
 
@@ -2409,14 +2285,14 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     try {
       // SAFETY NET: whatever happens inside the capture, give up after 16s (longest normal path ~14s) and
       // re-prompt instead of leaving the candidate on a blank/"Checking…" page.
-      const frame = await Promise.race([
+      const captured = await Promise.race([
         captureScreenFrame(),
         new Promise<null>((r) => window.setTimeout(() => {
           console.warn('[ShareBar] capture timed out after 16s — re-prompting');
           r(null);
         }, 16000)),
       ]);
-      if (!frame) {
+      if (!captured) {
         // HARD GATE: could not capture a frame to verify → do NOT proceed
         // (previously this fail-open let the interview start WITHOUT ever
         // checking the bar — the "moved on at 3rd attempt" leak). The dead-share
@@ -2428,8 +2304,20 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         setShareBarError('We could not verify the screen-sharing bar. Make sure you are sharing your ENTIRE screen, click "Hide" on that bar, then press Continue again.');
         return;
       }
-      const res = await candidateAIInterviewService.verifyShareBarHidden(token, frame);
-      if (res.pip_detected) {
+      // A STALE frame (did not reflect the page's own blanking) is not judged:
+      // the backend logs it and asks for a retry. After 2 stale captures in a
+      // row it is sent with forced=true and judged anyway - a share of the
+      // wrong monitor never changes either, and that needs the real verdict.
+      const staleStreak = staleCaptureStreakRef.current;
+      const meta: CaptureMeta = { ...captured.meta, stale_streak: staleStreak, forced: !captured.meta.fresh && staleStreak >= 2 };
+      staleCaptureStreakRef.current = captured.meta.fresh ? 0 : staleStreak + 1;
+      const res = await candidateAIInterviewService.verifyShareBarHidden(token, captured.blob, meta);
+      if (res.frame_stale) {
+        const nextAttempt = shareBarAttempts + 1;
+        setShareBarAttempts(nextAttempt);
+        console.warn(`[ShareBar] stale frame (attempt ${nextAttempt}, ${JSON.stringify(meta)}) — not checked, re-prompting`);
+        setShareBarError('We could not get an up-to-date picture of your screen. Make sure you are sharing the ENTIRE screen that shows this interview, wait a moment, then press Continue again.');
+      } else if (res.pip_detected) {
         // Vision check saw a floating PiP/mini-player ANYWHERE on the screen —
         // this catches PiP popped out from a DIFFERENT tab/site, which
         // document.pictureInPictureElement can never see (it's scoped to our
@@ -4096,7 +3984,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           interviewMode={interview.interview_mode}
           totalQuestions={interview.total_questions}
           environmentVerificationEnabled={Boolean((interview as { environment_verification_enabled?: boolean }).environment_verification_enabled)}
-          recordingStorageDays={(interview as { recording_storage_days?: number }).recording_storage_days}
+          recordingStorageDays={(interview as { recording_storage_days?: number | null }).recording_storage_days}
+          recordingHardDeleteDays={(interview as { recording_hard_delete_days?: number }).recording_hard_delete_days}
         />
       </PreInterviewLayout>
     );

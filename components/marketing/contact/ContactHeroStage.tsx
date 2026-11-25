@@ -70,14 +70,14 @@ export function ContactHeroStage() {
   }, []);
 
   return (
-    <div ref={stageRef} className="chs-stage" role="img" aria-label="A call to TalentFlow Sales turning into an email that is sent">
+    <div ref={stageRef} className="chs-stage h-[470px] perspective-[1500px] max-xl:h-[440px] max-sm:h-[390px] max-sm:perspective-[2600px] max-xs:h-[360px]" role="img" aria-label="A call to TalentFlow Sales turning into an email that is sent">
       <style>{CSS}</style>
       <div className="chs-halo" aria-hidden="true" />
       <div className="chs-shadow" aria-hidden="true" />
 
-      <div ref={flipRef} className="chs-flip" aria-hidden="true">
-        <span className="chs-chip chs-chip--call"><i /> Talk to Sales</span>
-        <span className="chs-chip chs-chip--email"><i /> Message sent</span>
+      <div ref={flipRef} className="chs-flip max-xl:[--chs-scale:.92] max-sm:[--chs-k:.94] max-sm:[--chs-scale:.8] max-sm:[--chs-tilt-x:3deg] max-sm:[--chs-tilt-y:-5deg] max-xs:[--chs-scale:.72]" aria-hidden="true">
+        <span className="chs-chip chs-chip--call -left-[18px] top-[108px] max-sm:left-[4px] max-sm:top-[36px]"><i /> Talk to Sales</span>
+        <span className="chs-chip chs-chip--email -right-[14px] max-sm:right-[4px]"><i /> Message sent</span>
 
         {/* the phone */}
         <div className="chs-phone">
@@ -140,13 +140,13 @@ export function ContactHeroStage() {
 }
 
 const CSS = `
-.chs-stage { position: relative; width: 100%; height: 470px; display: flex; align-items: center; justify-content: center; perspective: 1500px; perspective-origin: 50% 48%; }
+.chs-stage { position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective-origin: 50% 48%; }
 .chs-halo { position: absolute; inset: 6% 4% 4%; border-radius: 50%; pointer-events: none; filter: blur(9px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p15), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p08), transparent 80%); }
 .chs-shadow { position: absolute; left: 50%; bottom: 34px; width: 360px; height: 60px; margin-left: -180px; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p18), transparent 74%); }
 .chs-flip { position: relative; flex: none; width: 420px; height: 440px; transform-style: preserve-3d; will-change: transform;
-  transform: scale(var(--chs-scale, 1)) rotateX(var(--rx, 4deg)) rotateY(var(--ry, -16deg)); }
+  transform: scale(calc(var(--chs-scale, 1) * var(--chs-k, 1))) rotateX(var(--chs-tilt-x, var(--rx, 4deg))) rotateY(var(--chs-tilt-y, var(--ry, -16deg))); }
 
 /* phone */
 .chs-phone { position: absolute; left: 50%; top: 44px; width: 214px; height: 384px; margin-left: -107px; border-radius: 32px; padding: 9px;
@@ -225,16 +225,13 @@ const CSS = `
 .chs-chip { position: absolute; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; pointer-events: none;
   background: var(--mkt-surface, var(--raw-ffffff)); border: 1px solid var(--raw-rgba-8-19-46-0p08); box-shadow: 0 14px 26px -18px var(--raw-rgba-8-31-92-0p5); font-size: 11.5px; font-weight: 700; color: var(--mkt-ink, var(--raw-08132e)); }
 .chs-chip i { width: 6px; height: 6px; border-radius: 50%; }
-.chs-chip--call { left: -18px; top: 108px; transform: translateZ(150px); animation: chs-chip 5s ease-in-out infinite; }
-.chs-chip--email { right: -14px; top: 246px; transform: translateZ(160px); animation: chs-chip 5s ease-in-out infinite reverse; }
+.chs-chip--call { transform: translateZ(150px); animation: chs-chip 5s ease-in-out infinite; }
+.chs-chip--email { top: 246px; transform: translateZ(160px); animation: chs-chip 5s ease-in-out infinite reverse; }
 .chs-chip--call i { background: var(--raw-16a06a); } .chs-chip--email i { background: var(--raw-079cc4); }
 @keyframes chs-chip { 0%, 100% { translate: 0 0; } 50% { translate: 0 -9px; } }
 
-@media (max-width: 1279px) { .chs-stage { height: 440px; } .chs-flip { --chs-scale: .92; } }
-@media (max-width: 620px) { .chs-stage { height: 390px; } .chs-flip { --chs-scale: .8; } .chs-chip--call { left: 22px; } .chs-chip--email { right: 18px; } }
-@media (max-width: 400px) { .chs-stage { height: 360px; } .chs-flip { --chs-scale: .72; } }
-/* Phones: straight-on card, flatter depth; "Talk to Sales" chip sits above the card header instead of over it. */
-@media (max-width: 639px) { .chs-stage { perspective: 2600px; } .chs-flip { transform: scale(calc(var(--chs-scale, 1) * .94)) rotateX(3deg) rotateY(-5deg) !important; } .chs-chip--call { left: 4px; top: 36px; } .chs-chip--email { right: 4px; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / card / chips (see the JSX).
+   Phones: straight-on card, flatter depth; "Talk to Sales" chip sits above the card header instead of over it. */
 
 @media (prefers-reduced-motion: reduce) {
   .chs-stage *, .chs-stage *::before { animation: none !important; }

@@ -3,6 +3,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListBulkActions } from '@/components/ui/list-toolbar-slot';
 import { createPortal } from 'react-dom';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Search, X, Video, MoreVertical, Eye, Pencil, AlertTriangle, RefreshCw, SlidersHorizontal,
@@ -163,7 +165,9 @@ function StatusBadge({ status }: { status: string }) {
 /* Job versions blue, interview versions cyan — the same two colours the
    Interview/Assessment Version History panels already use for the same
    roles, so a V3 means the same thing wherever it is read. */
-export function VersionPill({ kind, version }: { kind: 'job' | 'interview'; version: number }) {
+/** `labelled`: "Job V1" / "Interview V1" — where the two pills sit side by
+ *  side with no column header to tell them apart (the phone cards). */
+export function VersionPill({ kind, version, labelled = false }: { kind: 'job' | 'interview'; version: number; labelled?: boolean }) {
   return (
     <span
       className={`inline-flex items-center justify-center min-w-[2.25rem] px-1.5 py-0.5 rounded-md text-xs font-semibold tabular-nums ring-1 ${
@@ -172,7 +176,7 @@ export function VersionPill({ kind, version }: { kind: 'job' | 'interview'; vers
           : 'text-brand-cyan bg-brand-cyan/10 ring-brand-cyan/20 dark:bg-brand-cyan/20 dark:text-cyan-200 dark:ring-brand-cyan/35'
       }`}
     >
-      V{version}
+      {labelled && (kind === 'job' ? 'Job ' : 'Interview ')}V{version}
     </span>
   );
 }
@@ -189,12 +193,12 @@ export function AIInterviewJobStatusBadge({ kind }: { kind: JobStatusBadgeKind }
   return <JobStatusBadge kind={kind} title={JOB_STATUS_TITLE[kind]} />;
 }
 
-function CreatedBy({ name }: { name: string }) {
+function CreatedBy({ name, avatar = true }: { name: string; avatar?: boolean }) {
   return (
     // Capped, so a long creator name ends in "…" (full name on hover)
     // instead of widening the Created column.
     <span className="inline-flex items-center gap-2 min-w-0 max-w-[10rem]">
-      <NameAvatar name={name} size="xs" title="" />
+      {avatar && <NameAvatar name={name} size="xs" title="" />}
       <span className="truncate tf-body-secondary" title={name}>
         {name}
       </span>
@@ -315,6 +319,8 @@ export interface AllInterviewsTableProps {
    * Interviews" tab, which spans every status.
    */
   fixedStatus?: 'published' | 'draft' | 'archived';
+  /** Drawn right after the search box (the page's phone status menu). */
+  afterSearch?: React.ReactNode;
   /**
    * The Actions cell for one row. The AI Interview page passes the same 3-dot
    * menu its Total Jobs Interview Versions table uses, so both tabs offer the
@@ -342,6 +348,9 @@ export interface AllInterviewsTableProps {
   /** Told the configs on screen each time a page lands — the host reads the
    *  versions of THESE jobs for its row menus instead of every config. */
   onVisibleRowsChange?: (rows: AIInterviewResponse[]) => void;
+  /** The host's pill-row slot: this table's Select all (this page, or every
+   *  matching row) is drawn there, before the tab pills. */
+  selectAllSlot?: HTMLElement | null;
 }
 
 export type BulkActionKind = 'archive' | 'unarchive' | 'delete';
@@ -400,7 +409,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1088,6 +1097,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
               </IconButton>
             )}
           </div>
+          {afterSearch}
 
           {/* Active filter tags: hover popup on More Filters (lg+). */}
           <FilterChipsHover chips={chips}>
@@ -1168,11 +1178,17 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                     const none = eligibleCount === 0;
                     // No ticked row qualifies: greyed with the reason, never hidden (RBAC rule).
                     const firstReason = reasons.find((r) => r !== null) ?? '';
+                    /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ.
+                       Permission-locked: the hover text alone, as there. */
+                    const allowed = kind === 'delete' ? bulkActions.canDelete : bulkActions.canArchive;
+                    const tally = new Map<string, number>();
+                    for (const r of reasons) if (r) tally.set(r, (tally.get(r) ?? 0) + 1);
+                    const info = allowed ? bulkSkipInfo({ eligible: eligibleCount, total, noun: 'interviews', reason: tally }) : null;
                     return (
                       <DropdownMenuItem
                         key={kind}
                         aria-disabled={none || undefined}
-                        title={none ? `None of the selected can be ${label === 'Delete' ? 'deleted' : `${label.toLowerCase()}d`} — ${firstReason}` : undefined}
+                        title={info ? undefined : none ? `None of the selected can be ${label === 'Delete' ? 'deleted' : `${label.toLowerCase()}d`} — ${firstReason}` : undefined}
                         onSelect={(e) => { if (none) { e.preventDefault(); return; } void runBulk(kind); }}
                         className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${
                           none ? 'text-gray-400 cursor-not-allowed opacity-60' : kind === 'delete' ? 'cursor-pointer text-destructive' : 'cursor-pointer'
@@ -1180,6 +1196,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                       >
                         <Icon className={`w-4 h-4 ${none ? 'text-muted-foreground dark:text-gray-300' : className}`} />
                         <span>{label} ({eligibleCount === total ? total : `${eligibleCount} of ${total}`})</span>
+                        {info && <BulkItemInfo reason={info} />}
                       </DropdownMenuItem>
                     );
                   })}
@@ -1286,6 +1303,22 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   return (
     <div className="p-3 sm:p-6">
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+      {/* Select all in the host's pill row — this page, or every matching interview. */}
+      {selectAllSlot && createPortal(
+        <ToolbarSelectAll
+          selectedCount={selectedIds.size}
+          allSelected={total > 0 && selectedIds.size >= total}
+          pageCount={pageRows.length}
+          pageSelected={allOnPageSelected}
+          onSelectPage={() => { if (!allOnPageSelected) toggleAllOnPage(); }}
+          onDeselectPage={() => { if (allOnPageSelected) toggleAllOnPage(); }}
+          totalCount={total}
+          onSelectAll={() => { if (!selectingAll) void selectAllMatching(); }}
+          onClear={() => setSelectedIds(new Set())}
+          itemLabel="interviews"
+        />,
+        selectAllSlot,
+      )}
       {clearSortButton && (sortActionSlot
         ? createPortal(clearSortButton, sortActionSlot)
         : <div className="flex justify-end mb-3">{clearSortButton}</div>)}
@@ -1617,7 +1650,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 { label: 'Interview Version', value: cellContent(row, 'interviewVersion') },
                 { label: 'Rounds', value: row.rounds.length > 0 ? <span className="inline-flex flex-wrap gap-1.5">{cellContent(row, 'rounds')}</span> : '—' },
                 { label: 'Created', value: <span className="tabular-nums">{formatISTStamp(row.createdAt)}</span> },
-                { label: 'By', value: <CreatedBy name={row.createdBy} /> },
+                { label: 'By', value: <CreatedBy name={row.createdBy} avatar={false} /> },
               ]}
               footer={
                 <>

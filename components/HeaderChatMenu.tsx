@@ -12,6 +12,7 @@ import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * The header's chat icon.
@@ -215,9 +216,25 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
             {/* Body */}
             <div className="max-h-[min(24rem,calc(100dvh-9rem))] overflow-y-auto overscroll-contain">
               {loading && conversations.length === 0 ? (
-                <div className="flex items-center justify-center gap-2 px-3 py-6 text-xs text-gray-500 dark:text-slate-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading messages…
-                </div>
+                /* Row skeletons in the list's shape: avatar, name + time,
+                   last-message line + unread pill. */
+                <ul className="divide-y divide-gray-100 dark:divide-slate-800" role="status" aria-label="Loading messages">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <li key={i} className="flex items-start gap-2.5 px-3 py-2.5">
+                      <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                      <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Skeleton className={`h-3.5 ${i % 2 ? 'w-24' : 'w-32'}`} />
+                          <Skeleton className="h-2.5 w-10" />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Skeleton className="h-3 w-3/4" />
+                          <Skeleton className="h-3.5 w-5 rounded-full" />
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               ) : conversations.length === 0 ? (
                 <div className="px-3 py-6 text-center">
                   <CheckCheck className="mx-auto h-5 w-5 text-success" />

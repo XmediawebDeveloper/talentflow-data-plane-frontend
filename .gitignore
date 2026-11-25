@@ -68,3 +68,7 @@ node_modules/
 *.orig
 *.old
 *~
+
+# Local backups / logs
+*.backup
+/next-start.log

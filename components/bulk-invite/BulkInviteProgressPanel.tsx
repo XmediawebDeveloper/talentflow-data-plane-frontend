@@ -6,9 +6,11 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import { UNIT_LABELS } from '@/lib/constants/unitColors';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppModal from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
 import {
@@ -110,6 +112,8 @@ export default function BulkInviteProgressPanel({
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [loadingRows, setLoadingRows] = useState(false);
+  // False until the first rows read settles: skeleton rows, not "No candidates", on open.
+  const [rowsLoaded, setRowsLoaded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   /* Ticked failed / skipped / cancelled rows for "Send again to selected". */
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -211,7 +215,10 @@ export default function BulkInviteProgressPanel({
       } catch {
         /* a poll tick will retry; the last rows stay up */
       } finally {
-        if (!cancelled) setLoadingRows(false);
+        if (!cancelled) {
+          setLoadingRows(false);
+          setRowsLoaded(true);
+        }
       }
     }, search ? 300 : 0);
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
@@ -593,7 +600,17 @@ export default function BulkInviteProgressPanel({
             <span className="text-right">Actions</span>
           </li>
         )}
-        {rows.length === 0 && !loadingRows && (
+        {rows.length === 0 && (loadingRows || !rowsLoaded) && Array.from({ length: 4 }).map((_, i) => (
+          <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-40 max-w-full" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+            </div>
+            <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
+          </li>
+        ))}
+        {rows.length === 0 && !loadingRows && rowsLoaded && (
           <li className="px-3 py-6 text-center tf-body-muted">
             {tab === 'all' ? 'No candidates in this send.' : `No ${tab === 'remaining' ? 'queued' : tab} candidates${search ? ' match' : ''}.`}
           </li>
@@ -784,6 +801,7 @@ export default function BulkInviteProgressPanel({
         const available = units.availableUnits;
         const known = !units.isUnlimited && available !== null && available >= 0;
         const short = known && n > available!;
+        const unitsModule = isInterviewSend ? 'AI Interview' : 'Assessment';
         return (
           <AppModal
             open={!!confirmSendAgain}
@@ -809,15 +827,20 @@ export default function BulkInviteProgressPanel({
             <p className="tf-body-secondary">
               Failed candidates are tried once more; skipped and cancelled ones are sent now. Candidates already sent are never sent twice.
             </p>
-            <div className={`mt-4 rounded-lg px-3 py-2.5 ring-1 ${short ? 'bg-destructive-subtle ring-destructive-line' : 'bg-brand-blue/5 ring-brand-blue/15'}`}>
-              <p className="tf-body flex items-center gap-2">
-                <Coins className="w-4 h-4 text-brand-blue" />
-                Uses up to <b>{n}</b> {isInterviewSend ? 'AI Interview' : 'AI Assessment'} unit{n === 1 ? '' : 's'}
-                {units.isUnlimited ? ' · unlimited plan' : known ? ` · ${available} available` : ''}
-              </p>
-              <p className={`tf-meta mt-0.5 ${short ? '!text-destructive' : ''}`}>
-                {short ? `Not enough units — you need ${n - available!} more. Add units from Subscription.` : 'Units are used only for invitations that are sent.'}
-              </p>
+            <div className="mt-4 space-y-2">
+              {units.isUnlimited || available !== null ? (
+                <UnitsCost module={unitsModule} uses={n} available={available ?? 0} unlimited={units.isUnlimited} />
+              ) : (
+                <p className="tf-body flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-brand-blue" aria-hidden="true" />
+                  Uses {n} {unitsModule} unit{n === 1 ? '' : 's'}
+                </p>
+              )}
+              {short ? (
+                <UnitsNotice kind="short" module={unitsModule} available={available!} need={n} />
+              ) : (
+                <p className="tf-meta">Units are used only for invitations that are sent.</p>
+              )}
             </div>
           </AppModal>
         );

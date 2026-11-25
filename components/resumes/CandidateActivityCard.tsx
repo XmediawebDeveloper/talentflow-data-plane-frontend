@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Activity, Target, Sparkles, ClipboardCheck, Bot, Loader2, ChevronRight, Lock,
+  Activity, Target, Sparkles, ClipboardCheck, Bot, ChevronRight, Lock,
   Mail, Ban, Play, Monitor, Clock, CheckCircle, XCircle, X, RefreshCw,
 } from 'lucide-react';
 import {
@@ -29,6 +29,7 @@ import { formatScore } from '@/lib/utils/score';
 import { formatOverallScoreValue, matchBadgeClass, normalizeMatchResult, MATCH_SCORE_TEXT_CLASS } from '@/lib/utils/matchStatus';
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import ListPagination from '@/components/ListPagination';
+import { Skeleton } from '@/components/ui/skeleton';
 import { PLAN_LOCKED_MESSAGE, type PlanFeatureKey } from '@/lib/types/planFeatures';
 import { AIInviteStatusBadge, displayInviteScore, inviteResult } from '@/components/AIInterviewInviteTable';
 import { rememberResumeActivityTrail, resumeViewFromQuery, type TrailCrumb } from '@/lib/utils/resumeActivityTrail';
@@ -152,6 +153,12 @@ const verdictColour = (matchStatus: string) => {
 /* AI Talent Match shows its 0-100 score as a 0-10 rating everywhere — the
    same rounding as AITalentMatchPage's toMatchRating. */
 const toMatchRating = (score: number) => Math.max(0, Math.min(10, Math.round(score / 10)));
+/* The AI Talent Match page's rating badge (candidateScoreBadgeClass): green for 10 (exact),
+   orange for 7–9 (partial), red below 7. */
+const matchRatingBadgeClass = (rating: number) =>
+  rating >= 10 ? 'bg-success-subtle text-success border-success-line'
+    : rating >= 7 ? 'bg-brand-orange/10 text-brand-orange-deep border-brand-orange/20'
+    : 'bg-destructive-subtle text-destructive border-destructive-line';
 
 /* An assessment section score cell (Tech % / Coding %); undefined → dash. */
 const sectionPct = (v: number | null | undefined, colour: string) =>
@@ -344,7 +351,7 @@ export default function CandidateActivityCard({
             </>}
             cells={[
               m.final_score != null ? (
-                <span key="rating" className={`${SCORE_TEXT} text-gray-900`} title="AI Talent Match rating out of 10">{toMatchRating(m.final_score)}</span>
+                <span key="rating" className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${matchRatingBadgeClass(toMatchRating(m.final_score))}`} title="AI Talent Match rating out of 10">{toMatchRating(m.final_score)}</span>
               ) : undefined,
               // "Scored Status" as AI Talent Match shows it: scored against this job in Resume Scoring.
               m.scored ? (
@@ -459,8 +466,21 @@ export default function CandidateActivityCard({
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-8 tf-body-muted gap-2">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading activity…
+        /* Shape of the loaded card: the tab strip, then activity rows. */
+        <div role="status" aria-label="Loading activity">
+          <div className="flex gap-3 border-b border-gray-100 mb-4 pb-2.5">
+            {['w-24', 'w-32', 'w-28', 'w-28'].map((w, i) => (
+              <Skeleton key={i} className={`h-5 ${w} shrink-0 motion-reduce:animate-none`} />
+            ))}
+          </div>
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="py-3 px-3 rounded-lg ring-1 ring-gray-100 space-y-2">
+                <Skeleton className="h-4 w-56 max-w-full motion-reduce:animate-none" />
+                <Skeleton className="h-3 w-72 max-w-full motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : failed || !data ? (
         <p className="text-sm text-destructive py-6 text-center">Could not load candidate activity. Please refresh to try again.</p>
@@ -505,9 +525,9 @@ export default function CandidateActivityCard({
           </div>
           {active ? renderRows() : noModules ? (
             <p className="tf-body-muted py-6 text-center">You do not have access to this candidate&apos;s activity.</p>
-          ) : (
+          ) : usable.length === 0 ? (
             <p className="tf-body-muted py-6 text-center">{PLAN_LOCKED_MESSAGE}</p>
-          )}
+          ) : null}
         </>
       )}
     </div>

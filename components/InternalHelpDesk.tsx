@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Badge } from '@/components/ui/badge';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
@@ -18,9 +19,9 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useDetailAutoRefresh, isOlder, announceNewReplies } from '@/lib/hooks/useDetailAutoRefresh';
@@ -385,20 +386,6 @@ export default function InternalHelpDesk() {
 
   // Search runs on the server now (across every page), so rows show as returned.
   const filteredTickets = tickets;
-  const activeFilterChips: FilterChip[] = [
-    filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: STATUS_FILTER_OPTIONS.find(o => o.value === filterStatus)?.label ?? filterStatus,
-      onRemove: () => setFilterStatus('all'),
-    },
-    filterPriority !== 'all' && {
-      key: 'priority',
-      label: 'Priority',
-      value: PRIORITY_FILTER_OPTIONS.find(o => o.value === filterPriority)?.label ?? filterPriority,
-      onRemove: () => setFilterPriority('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
@@ -447,7 +434,7 @@ export default function InternalHelpDesk() {
         </div>
       </div>
 
-      <div role="tablist" aria-label="Help Desk views" className="mt-4 flex gap-1 border-b border-gray-200 dark:border-slate-700">
+      <div role="tablist" aria-label="Help Desk views" data-sliding-tabs className="relative mt-4 flex gap-1 border-b border-gray-200 dark:border-slate-700">
         <button
           type="button"
           role="tab"
@@ -481,6 +468,7 @@ export default function InternalHelpDesk() {
             {!canViewUnitDisputes && <Lock className="h-3.5 w-3.5 flex-shrink-0" />}
           </div>
         </button>
+        <SlidingTabIndicator activeKey={tab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
       </div>
 
       {/* Unit Disputes — the shared screen, without its own page shell. */}
@@ -571,8 +559,14 @@ export default function InternalHelpDesk() {
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+                <div className="space-y-3" aria-busy="true">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-gray-200 p-4">
+                      <Skeleton className="mb-2 h-3 w-40" />
+                      <Skeleton className="mb-2 h-4 w-2/3" />
+                      <div className="flex gap-2"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+                    </div>
+                  ))}
                 </div>
               ) : tickets.length === 0 ? (
                 <div className="text-center py-12">
@@ -778,14 +772,11 @@ export default function InternalHelpDesk() {
                     className="px-4 sm:px-4 py-3 sm:py-3 rounded-lg sm:rounded-lg border-gray-300 text-gray-900 bg-white"
                   />
                 </div>
-                {activeFilterChips.length > 0 && <FilterChips className="mt-3" chips={activeFilterChips} />}
               </div>
 
               {/* Tickets Table */}
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                </div>
+                <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
                 <>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>

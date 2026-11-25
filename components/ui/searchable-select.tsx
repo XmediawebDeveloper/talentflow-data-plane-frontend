@@ -68,6 +68,10 @@ export interface SearchableSelectProps {
   /** Extra trigger classes, merged last (tailwind-merge), for a caller that
    *  must match a neighbouring native `<select>`'s text exactly. */
   triggerClassName?: string;
+  /** Extra menu classes, merged last (tailwind-merge) — e.g. let a narrow
+   *  trigger open a wider menu when option labels are long. Default: the menu
+   *  matches the trigger's width. */
+  menuClassName?: string;
 }
 
 export default function SearchableSelect({
@@ -84,6 +88,7 @@ export default function SearchableSelect({
   ariaLabel,
   variant = 'bordered',
   triggerClassName,
+  menuClassName,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
@@ -275,6 +280,7 @@ export default function SearchableSelect({
             placement.up ? 'bottom-full mb-1' : 'top-full mt-1',
             placement.alignRight ? 'right-0' : 'left-0',
             'rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/5 overflow-hidden',
+            menuClassName,
           )}
           onKeyDown={onKeyDown}
         >

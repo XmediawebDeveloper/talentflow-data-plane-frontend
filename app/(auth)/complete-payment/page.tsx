@@ -7,8 +7,10 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  CreditCard, AlertCircle, Loader2, CheckCircle, ShieldCheck, ArrowLeft, Check, Shield
+  CreditCard, AlertCircle, Loader2, CheckCircle, ShieldCheck, ArrowLeft, ArrowRight, Check, Lock,
+  Package, Star, BarChart3, FileText, Database, Bot, Briefcase, Users, UserRound, Smartphone, Landmark, Wallet
 } from 'lucide-react';
+import type { IconComponent } from '@/lib/types/icon';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import Cookies from 'js-cookie';
@@ -19,6 +21,24 @@ import { useTheme } from 'next-themes';
 import { setTokens } from '@/lib/services/api';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
+
+// Icon beside each plan quota (keys as in PlanDetails.quotas).
+const QUOTA_ICONS: Record<string, IconComponent> = {
+  AS: BarChart3,
+  RS: FileText,
+  RU: Database,
+  AIU: Bot,
+  max_jobs: Briefcase,
+  max_seats: Users,
+};
+
+// Shown for information only: the method is chosen in Razorpay's checkout.
+const PAYMENT_METHODS: { label: string; Icon: IconComponent }[] = [
+  { label: 'Card', Icon: CreditCard },
+  { label: 'UPI', Icon: Smartphone },
+  { label: 'Netbanking', Icon: Landmark },
+  { label: 'Wallets', Icon: Wallet },
+];
 
 interface PlanDetails {
   id: number;
@@ -441,209 +461,211 @@ function CompletePaymentContent() {
     );
   }
 
+  const subtotalAmount = invoiceAmounts ? invoiceAmounts.subtotal : planDetails.base_price;
+  const gstAmount = invoiceAmounts ? invoiceAmounts.gst : Math.round(planDetails.base_price * GST_RATE * 100) / 100;
+  const totalAmount = invoiceAmounts ? invoiceAmounts.total : Math.round((planDetails.base_price + gstAmount) * 100) / 100;
+  const busy = paymentProcessing || razorpayProcessing;
+  const quotaEntries = Object.entries(planDetails.quotas ?? {})
+    .filter(([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined);
+  const enabledFeatures = (planDetails.features ?? []).filter(f => f.is_enabled);
+  const sectionTitle = 'flex items-center gap-2 text-[0.9375rem] font-semibold text-gray-900 dark:text-gray-100 mb-2.5';
+  const panel = 'rounded-2xl border border-gray-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50';
+
   return (
     <div style={containerStyle}>
       {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
-      <div style={{ ...formCardStyle, maxWidth: 600, margin: '0 auto', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div className="relative mx-auto w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-blue-900/10 p-4 sm:p-8">
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <div style={{ width: 48, height: 48, background: 'linear-gradient(135deg, var(--raw-2563eb), var(--raw-4338ca))', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <CreditCard style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
+        <div className="flex items-center gap-3 sm:gap-5 mb-5 sm:mb-6">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-blue-600/30">
+            <CreditCard className="w-6 h-6 sm:w-7 sm:h-7 text-white" aria-hidden="true" />
           </div>
-          <div>
-            <h2 style={{ fontSize: 24, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginBottom: 4 }}>Complete Your Purchase</h2>
-            <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: 14 }}>Your account is ready. Complete payment to activate your plan.</p>
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-50">Complete Your Purchase</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Your account is ready. Complete payment to activate your plan.</p>
           </div>
         </div>
 
         {error && (
-          <div style={{ marginBottom: 24, padding: 16, backgroundColor: isDark ? 'var(--raw-rgba-239-68-68-0p15)' : 'var(--raw-fef2f2)', border: `1px solid ${isDark ? 'var(--raw-rgba-239-68-68-0p3)' : 'var(--raw-fecaca)'}`, borderRadius: 12, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <AlertCircle style={{ width: 20, height: 20, color: 'var(--raw-dc2626)', flexShrink: 0 }} />
-            <span style={{ fontSize: 14, color: isDark ? 'var(--raw-fca5a5)' : 'var(--raw-991b1b)' }}>{error}</span>
+          <div className="mb-5 p-4 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/15 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 shrink-0 text-red-600" aria-hidden="true" />
+            <span className="text-sm text-red-800 dark:text-red-300">{error}</span>
           </div>
         )}
 
         {/* Plan Summary Card */}
-        <div style={{ backgroundColor: isDark ? 'var(--raw-374151)' : 'var(--raw-f9fafb)', borderRadius: 16, padding: 24, marginBottom: 24, border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{ fontSize: 20, fontWeight: 600, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>{planDetails.plan_name}</span>
-                <span style={{ backgroundColor: isDark ? 'var(--raw-rgba-37-99-235-0p15)' : 'var(--raw-dbeafe)', color: isDark ? 'var(--raw-93c5fd)' : 'var(--raw-1d4ed8)', fontSize: 12, fontWeight: 500, padding: '2px 8px', borderRadius: 12 }}>
-                  {planDetails.plan_tier}
-                </span>
+        <div className="mb-6 rounded-2xl border border-gray-200 dark:border-slate-700 p-2.5 sm:p-3 grid gap-3 sm:gap-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+          {/* Plan tile */}
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100/70 dark:from-slate-800 dark:to-indigo-950/60 p-4 sm:min-h-[12rem]">
+            <span className="inline-block rounded-full bg-blue-100 dark:bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+              {planDetails.plan_tier}
+            </span>
+            <p className="mt-2 text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-50 break-words">{planDetails.plan_name}</p>
+            {planDetails.description && <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{planDetails.description}</p>}
+            {/* Profile card illustration */}
+            <div aria-hidden="true" className="max-sm:hidden absolute -bottom-6 -right-6 h-24 w-36 rounded-full bg-white/50 dark:bg-white/5" />
+            <div aria-hidden="true" className="max-sm:hidden absolute bottom-4 left-1/2 -translate-x-1/2 w-32 rounded-lg bg-white dark:bg-slate-700 shadow-md shadow-blue-900/10 p-2.5 flex items-center gap-2">
+              <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 flex items-center justify-center">
+                <UserRound className="h-4 w-4 text-white" />
               </div>
-              <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: 14 }}>{planDetails.description}</p>
+              <div className="flex-1 space-y-1.5">
+                <div className="h-1.5 rounded-full bg-gray-200 dark:bg-slate-500" />
+                <div className="h-1.5 w-2/3 rounded-full bg-gray-200 dark:bg-slate-500" />
+              </div>
+              <div className="absolute -bottom-2 -right-2 h-7 w-7 rounded-full bg-blue-600 ring-2 ring-white dark:ring-slate-700 flex items-center justify-center">
+                <Check className="h-4 w-4 text-white" />
+              </div>
             </div>
           </div>
 
-          {/* Price Display */}
-          {(() => {
-            const subtotalAmount = invoiceAmounts ? invoiceAmounts.subtotal : planDetails.base_price;
-            const gstAmount = invoiceAmounts ? invoiceAmounts.gst : Math.round(planDetails.base_price * GST_RATE * 100) / 100;
-            const totalAmount = invoiceAmounts ? invoiceAmounts.total : Math.round((planDetails.base_price + gstAmount) * 100) / 100;
-            return (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 0', borderTop: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-                  <div>
-                    <span style={{ fontSize: 14, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>Billing:</span>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginLeft: 8 }}>
-                      {billingInterval === 'ANNUAL' ? 'Annual' : 'Monthly'}
+          {/* Price breakdown */}
+          <div className="px-1.5 sm:px-0 sm:pr-2 pb-1 sm:py-1 flex flex-col justify-center">
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pb-3 border-b border-gray-200 dark:border-slate-700">
+              <div className="text-sm">
+                <span className="text-gray-500 dark:text-gray-400">Billing Cycle</span>
+                <span className="ml-2 font-semibold text-gray-900 dark:text-gray-100">{billingInterval === 'ANNUAL' ? 'Annual' : 'Monthly'}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-3xl sm:text-4xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
+                  {formatCurrency(planDetails.base_price, planDetails.currency)}
+                </span>
+                <span className="ml-1 text-sm text-gray-500 dark:text-gray-400">/{billingInterval === 'ANNUAL' ? 'year' : 'month'}</span>
+                {/* Strikethrough price and Save badge for annual plans */}
+                {billingInterval === 'ANNUAL' && planDetails.monthly_price && (planDetails.monthly_price * 12) > planDetails.base_price && (
+                  <div className="flex items-center justify-end gap-2 mt-1">
+                    <span className="text-sm text-gray-500 line-through">
+                      {formatCurrency(planDetails.monthly_price * 12, planDetails.currency)}
                     </span>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: 32, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>
-                      {formatCurrency(planDetails.base_price, planDetails.currency)}
-                    </span>
-                    <span style={{ fontSize: 14, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', marginLeft: 4 }}>
-                      /{billingInterval === 'ANNUAL' ? 'year' : 'month'}
-                    </span>
-                    {/* Strikethrough price and Save badge for annual plans */}
-                    {billingInterval === 'ANNUAL' && planDetails.monthly_price && (planDetails.monthly_price * 12) > planDetails.base_price && (
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-                        <span style={{ fontSize: 14, color: 'var(--raw-9ca3af)', textDecoration: 'line-through' }}>
-                          {formatCurrency(planDetails.monthly_price * 12, planDetails.currency)}
-                        </span>
-                        {planDetails.discount_percentage && planDetails.discount_percentage > 0 && (
-                          <span style={{
-                            display: 'inline-block',
-                            padding: '2px 8px',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            backgroundColor: isDark ? 'var(--raw-rgba-16-185-129-0p15)' : 'var(--raw-dcfce7)',
-                            color: 'var(--raw-15803d)',
-                            borderRadius: 12
-                          }}>
-                            Save {Math.round(planDetails.discount_percentage)}%
-                          </span>
-                        )}
-                      </div>
+                    {planDetails.discount_percentage && planDetails.discount_percentage > 0 && (
+                      <span className="rounded-full bg-green-100 dark:bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-green-700 dark:text-emerald-300">
+                        Save {Math.round(planDetails.discount_percentage)}%
+                      </span>
                     )}
                   </div>
-                </div>
-
-                {/* GST & Total Breakdown */}
-                <div style={{ padding: '12px 0', borderTop: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}`, borderBottom: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span style={{ fontSize: 13, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>Subtotal</span>
-                    <span style={{ fontSize: 13, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)' }}>{formatCurrency(subtotalAmount, planDetails.currency)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span style={{ fontSize: 13, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>GST (18%)</span>
-                    <span style={{ fontSize: 13, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)' }}>{formatCurrency(gstAmount, planDetails.currency)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: `1px dashed ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>Total</span>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>{formatCurrency(totalAmount, planDetails.currency)}</span>
-                  </div>
-                </div>
-              </>
-            );
-          })()}
-
-          {/* Included Seats */}
-          {planDetails.included_seats && (
-            <div style={{ marginTop: 12, padding: 12, backgroundColor: isDark ? 'var(--raw-rgba-67-56-202-0p2)' : 'var(--raw-eef2ff)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 14, color: 'var(--raw-4338ca)', fontWeight: 500 }}>Included Team Seats</span>
-              <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--raw-4338ca)' }}>{planDetails.included_seats}</span>
+                )}
+              </div>
             </div>
-          )}
+
+            {/* GST & Total Breakdown */}
+            <dl className="text-sm">
+              <div className="flex justify-between py-2 border-b border-gray-100 dark:border-slate-800">
+                <dt className="text-gray-600 dark:text-gray-400">Subtotal</dt>
+                <dd className="font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(subtotalAmount, planDetails.currency)}</dd>
+              </div>
+              <div className="flex justify-between py-2">
+                <dt className="text-gray-600 dark:text-gray-400">GST (18%)</dt>
+                <dd className="font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(gstAmount, planDetails.currency)}</dd>
+              </div>
+              <div className="mt-1 flex items-center justify-between rounded-xl bg-blue-50 dark:bg-blue-500/10 px-3.5 py-2.5">
+                <dt className="text-base font-bold text-gray-900 dark:text-gray-50">Total</dt>
+                <dd className="text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-300">{formatCurrency(totalAmount, planDetails.currency)}</dd>
+              </div>
+            </dl>
+
+            {/* Included Seats */}
+            {planDetails.included_seats && (
+              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-indigo-50 dark:bg-indigo-500/15 px-3.5 py-2 text-indigo-700 dark:text-indigo-300">
+                <span className="text-sm font-medium">Included Team Seats</span>
+                <span className="text-base font-bold">{planDetails.included_seats}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Plan Quotas */}
-        {planDetails.quotas && Object.keys(planDetails.quotas).length > 0 && (
-          <div style={{ marginBottom: 24 }}>
-            <h4 style={{ fontSize: 14, fontWeight: 600, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)', marginBottom: 12 }}>Plan Quotas:</h4>
-            <div style={{ backgroundColor: isDark ? 'var(--raw-374151)' : 'var(--raw-f9fafb)', borderRadius: 12, padding: 16, border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {Object.entries(planDetails.quotas)
-                  .filter(([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined)
-                  .map(([key, value]) => (
-                  <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', backgroundColor: isDark ? 'var(--raw-1f2937)' : 'var(--raw-ffffff)', borderRadius: 8, border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-                    <span style={{ fontSize: 13, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>{getQuotaLabel(key)}</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>{formatQuotaValue(key, value)}</span>
+        {quotaEntries.length > 0 && (
+          <div className="mb-6">
+            <h4 className={sectionTitle}><Package className="w-5 h-5 text-blue-600" aria-hidden="true" />Plan Quotas</h4>
+            <div className={`${panel} p-2.5 grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2.5`}>
+              {quotaEntries.map(([key, value]) => {
+                const QuotaIcon = QUOTA_ICONS[key] ?? Package;
+                return (
+                  <div key={key} className="flex items-center gap-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2">
+                    <span className="h-8 w-8 shrink-0 rounded-lg bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center">
+                      <QuotaIcon className="h-4 w-4 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-gray-600 dark:text-gray-400" title={getQuotaLabel(key)}>{getQuotaLabel(key)}</span>
+                    <span className="shrink-0 text-sm font-bold text-gray-900 dark:text-gray-50">{formatQuotaValue(key, value)}</span>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
         )}
 
         {/* Features List */}
-        {planDetails.features && planDetails.features.length > 0 && (
-          <div style={{ marginBottom: 24 }}>
-            <h4 style={{ fontSize: 14, fontWeight: 600, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)', marginBottom: 12 }}>Included Features:</h4>
-            <div style={{ backgroundColor: isDark ? 'var(--raw-374151)' : 'var(--raw-f9fafb)', borderRadius: 12, padding: 16, border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}` }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {planDetails.features
-                  .filter(f => f.is_enabled)
-                  .map((feature, index) => (
-                    <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0' }}>
-                      <Check style={{ width: 16, height: 16, color: 'var(--raw-10b981)', flexShrink: 0 }} />
-                      <span style={{ fontSize: 13, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-4b5563)' }}>{feature.feature_name}</span>
-                    </div>
-                  ))}
-              </div>
-            </div>
+        {enabledFeatures.length > 0 && (
+          <div className="mb-6">
+            <h4 className={sectionTitle}><Star className="w-5 h-5 text-blue-600" aria-hidden="true" />Included Features</h4>
+            <ul className={`${panel} px-4 py-3 grid grid-cols-1 xs:grid-cols-2 gap-x-6 gap-y-2`}>
+              {enabledFeatures.map((feature, index) => (
+                <li key={index} className="flex items-center gap-2.5 text-sm text-gray-700 dark:text-gray-300">
+                  <Check className="w-4 h-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden="true" />
+                  {feature.feature_name}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
         {/* Account Status */}
-        <div style={{ backgroundColor: isDark ? 'var(--raw-rgba-16-185-129-0p15)' : 'var(--raw-f0fdf4)', borderRadius: 12, padding: 16, marginBottom: 24, border: `1px solid ${isDark ? 'var(--raw-rgba-16-185-129-0p3)' : 'var(--raw-bbf7d0)'}` }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <CheckCircle style={{ width: 18, height: 18, color: 'var(--raw-16a34a)' }} />
-            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--raw-166534)' }}>Account Created — Payment Pending</span>
+        <div className="relative overflow-hidden mb-5 rounded-2xl border border-green-200 dark:border-emerald-500/30 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-emerald-500/10 dark:to-emerald-500/5 p-4 flex items-start gap-3">
+          <CheckCircle className="w-6 h-6 shrink-0 text-white fill-green-600" aria-hidden="true" />
+          <div className="min-w-0 sm:pr-16">
+            <p className="text-[0.9375rem] font-semibold text-green-700 dark:text-emerald-300">Account Created — Payment Pending</p>
+            <p className="mt-1 text-sm text-green-800 dark:text-emerald-200/80">
+              Your account has been set up. Complete payment below to activate your plan and start using TalentFlow.
+            </p>
           </div>
-          <p style={{ fontSize: 13, color: 'var(--raw-166534)', marginTop: 8 }}>
-            Your account has been set up. Complete payment below to activate your plan and start using TalentFlow.
-          </p>
+          <ShieldCheck aria-hidden="true" className="max-sm:hidden absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300/70 dark:text-emerald-400/30" />
         </div>
 
         {/* Complete Purchase Button */}
         <button
           onClick={handlePaymentSubmit}
-          disabled={paymentProcessing || razorpayProcessing}
-          style={{
-            ...submitButtonStyle,
-            opacity: (paymentProcessing || razorpayProcessing) ? 0.7 : 1,
-            cursor: (paymentProcessing || razorpayProcessing) ? 'not-allowed' : 'pointer',
-          }}
+          disabled={busy}
+          className="group relative w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:from-blue-700 hover:to-indigo-800 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2.5"
         >
-          {paymentProcessing || razorpayProcessing ? (
+          {busy ? (
             <>
-              <Loader2 style={{ width: 20, height: 20, animation: 'spin 1s linear infinite' }} />
+              <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               {paymentStep || 'Processing Payment...'}
             </>
           ) : (
             <>
-              <CreditCard style={{ width: 20, height: 20 }} />
+              <CreditCard className="w-5 h-5" aria-hidden="true" />
               Pay {formatCurrency(invoiceAmounts ? invoiceAmounts.total : Math.round((planDetails.base_price * (1 + GST_RATE)) * 100) / 100, planDetails.currency)} - Razorpay
+              <ArrowRight className="max-xs:hidden absolute right-5 w-5 h-5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
             </>
           )}
         </button>
 
-        {/* Payment Methods Indicator */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 12, fontSize: 12, color: 'var(--raw-9ca3af)' }}>
-          <span>Card</span>
-          <span style={{ color: isDark ? 'var(--raw-374151)' : 'var(--raw-d1d5db)' }}>|</span>
-          <span>UPI</span>
-          <span style={{ color: isDark ? 'var(--raw-374151)' : 'var(--raw-d1d5db)' }}>|</span>
-          <span>Netbanking</span>
-          <span style={{ color: isDark ? 'var(--raw-374151)' : 'var(--raw-d1d5db)' }}>|</span>
-          <span>Wallets</span>
+        {/* Payment Methods Indicator — Razorpay's own checkout picks the method */}
+        <div className="mt-4 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+          <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
+          Pay with
+          <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
         </div>
+        <ul className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+          {PAYMENT_METHODS.map(({ label, Icon }) => (
+            <li key={label} className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-slate-700 px-3 py-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+              <Icon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+              {label}
+            </li>
+          ))}
+        </ul>
 
         {/* Security Notice */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: 13 }}>
-          <Shield style={{ width: 16, height: 16 }} />
+        <div className="mt-3 flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <Lock className="w-4 h-4" aria-hidden="true" />
           <span>Secure payment via Razorpay</span>
         </div>
 
         {/* Logout and Back to Login */}
-        <div style={{ marginTop: 24, paddingTop: 16, borderTop: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-e5e7eb)'}`, textAlign: 'center' }}>
+        <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700 text-center">
           <a
             href="/login"
             onClick={() => {
@@ -657,9 +679,9 @@ function CompletePaymentContent() {
               Cookies.remove('token');
               sessionStorage.clear();
             }}
-            style={{ color: 'var(--raw-2563eb)', fontSize: 14, textDecoration: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300"
           >
-            <ArrowLeft style={{ width: 16, height: 16 }} />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Logout & Back to Login
           </a>
         </div>

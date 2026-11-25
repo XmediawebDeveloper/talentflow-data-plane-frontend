@@ -1,6 +1,7 @@
 'use client';
 
-import { FileText, RefreshCw, Users } from 'lucide-react';
+import { FileText, Users } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Job } from '@/lib/types/types';
@@ -75,9 +76,17 @@ export default function JobVersionHistoryCards({
         <p className="tf-row-title">Version History</p>
       </div>
       {loading && !versions ? (
-        <div className="flex items-center gap-2 py-2 tf-meta">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-          Loading versions...
+        <div className="space-y-2.5" role="status" aria-label="Loading versions">
+          {[0, 1].map((i) => (
+            <div key={i} className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-5 w-10 rounded-md motion-reduce:animate-none" />
+                <Skeleton className="h-4 w-48 max-w-full motion-reduce:animate-none" />
+                <Skeleton className="ml-auto h-5 w-16 rounded-full motion-reduce:animate-none" />
+              </div>
+              <Skeleton className="h-3 w-2/3 motion-reduce:animate-none" />
+            </div>
+          ))}
         </div>
       ) : jobVersions.length === 0 ? (
         <p className="py-2 tf-meta">No versions recorded for this job.</p>
@@ -124,8 +133,7 @@ export default function JobVersionHistoryCards({
             const scoredByInfo = versionScoredBy?.[version.id];
 
             return (
-              <div {...((onCardClick) ? clickableProps : {})}
-                key={version.id}
+              <div key={version.id} {...((onCardClick) ? clickableProps : {})}
                 onClick={onCardClick ? () => onCardClick(version.id) : undefined}
                 className={`relative rounded-lg border p-3 transition-colors ${
                   onCardClick ? 'cursor-pointer' : ''

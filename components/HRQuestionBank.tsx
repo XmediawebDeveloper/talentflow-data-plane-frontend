@@ -439,15 +439,17 @@ export default function HRQuestionBank() {
         </div>
       ) : (
         <>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div className="flex items-start gap-3">
+      {/* Header. Phones: a grid — icon · title · Add Question on one line,
+          the description under them — so the button keeps its own width
+          beside the heading. From sm the original row. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:flex sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="contents sm:flex sm:items-start sm:gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10 shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
-          <div>
+          <div className="contents sm:block">
             <h2 className="tf-section-title sm:text-xl tracking-tight">HR Question Bank</h2>
-            <p className="tf-body-muted mt-0.5">
+            <p className="tf-body-muted mt-0.5 col-start-2 col-span-2 max-sm:mt-0">
               Manage reusable HR questions for AI Assessments and AI Interviews. The same questions can be used across both.
             </p>
           </div>
@@ -459,7 +461,7 @@ export default function HRQuestionBank() {
           }}
           aria-disabled={!canCreateHRQuestionBank}
           title={!canCreateHRQuestionBank ? 'You do not have permission to add questions' : ''}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium shrink-0 transition-all ${
+          className={`col-start-3 row-start-1 flex items-center gap-1.5 px-3 py-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs rounded-lg text-sm font-medium shrink-0 whitespace-nowrap transition-all ${
             canCreateHRQuestionBank
               ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-60'

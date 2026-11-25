@@ -5,7 +5,7 @@ import { DISPLAY } from "../fonts";
 import { H2, SECTION, SHELL } from "../layout";
 import { ArrowLink } from "../Cta";
 import { RevealGroup, RevealHeading } from "../motion";
-import { CARD, ICON_TILE } from "./shared";
+import { CARD, ICON_TILE, PHONE_RAIL, PHONE_RAIL_ITEM } from "./shared";
 
 /** v2 §11 — Built for Teams. */
 const ITEMS = [
@@ -28,11 +28,11 @@ export function TeamsSection() {
 
         <RevealGroup
           as="ul"
-          className="mt-8 grid grid-cols-1 gap-4 sm:mt-14 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5"
+          className={`mt-8 grid grid-cols-1 gap-4 sm:mt-14 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5 ${PHONE_RAIL}`}
           stagger={0.06}
         >
           {ITEMS.map(({ icon: Icon, title, text }) => (
-            <li key={title} data-reveal className={`${CARD} p-5 sm:p-6`}>
+            <li key={title} data-reveal className={`${CARD} p-5 sm:p-6 ${PHONE_RAIL_ITEM}`}>
               <span aria-hidden="true" className={ICON_TILE}>
                 <Icon className="h-[18px] w-[18px]" />
               </span>

@@ -132,7 +132,7 @@ export default function SecurityPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [settings, setSettings] = useState<Partial<UserSettings>>({
     two_factor_enabled: false,
-    session_timeout_minutes: 1440,
+    session_timeout_minutes: 30,
   });
 
   // Password change state
@@ -862,7 +862,7 @@ export default function SecurityPage() {
           </div>
           <div className="relative" title={!canManage ? 'You do not have permission to manage security settings' : undefined}>
             <FilterSelect
-              value={settings.session_timeout_minutes?.toString() || '1440'}
+              value={settings.session_timeout_minutes?.toString() || '30'}
               onChange={(v) => {
                 if (!canManage) return;
                 handleSessionTimeoutChange(v);

@@ -25,9 +25,9 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { NoTeamTicketsState, NoTicketsFoundState } from '@/components/SupportEmptyStates';
 import { IconButton } from '@/components/ui/icon-button';
@@ -421,29 +421,6 @@ export default function InternalTicketAdmin() {
 
   // Search runs on the server now (across every page), so rows show as returned.
   const filteredTickets = tickets;
-  // The overview stat cards can set 'in_progress', so match either separator.
-  const statusFilterLabel = (v: string) =>
-    STATUS_FILTER_OPTIONS.find(o => o.value === v.replace(/_/g, '-'))?.label ?? v;
-  const activeFilterChips: FilterChip[] = [
-    filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: statusFilterLabel(filterStatus),
-      onRemove: () => setFilterStatus('all'),
-    },
-    filterAssignment !== 'all' && {
-      key: 'assignment',
-      label: 'Assignment',
-      value: ASSIGNMENT_FILTER_OPTIONS.find(o => o.value === filterAssignment)?.label ?? filterAssignment,
-      onRemove: () => setFilterAssignment('all'),
-    },
-    filterPriority !== 'all' && {
-      key: 'priority',
-      label: 'Priority',
-      value: PRIORITY_FILTER_OPTIONS.find(o => o.value === filterPriority)?.label ?? filterPriority,
-      onRemove: () => setFilterPriority('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
@@ -609,7 +586,9 @@ export default function InternalTicketAdmin() {
                 <Users className="relative w-8 h-8 mb-3" />
                 <h3 className="relative text-lg font-semibold text-white mb-1">Unassigned Tickets</h3>
                 <p className="relative text-sm text-white/85">
-                  {unassignedTickets} tickets need attention
+                  {stats ? unassignedTickets : statsFailed ? '—' : (
+                    <span role="status" aria-label="Loading count" className="inline-block h-3.5 w-5 rounded bg-white/30 align-middle animate-pulse motion-reduce:animate-none" />
+                  )} tickets need attention
                 </p>
               </button>
 
@@ -652,8 +631,14 @@ export default function InternalTicketAdmin() {
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-gray-600" />
+                <div className="space-y-3" aria-busy="true">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="rounded-lg border border-gray-200 p-4">
+                      <Skeleton className="mb-2 h-3 w-40" />
+                      <Skeleton className="mb-2 h-4 w-2/3" />
+                      <div className="flex gap-2"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+                    </div>
+                  ))}
                 </div>
               ) : tickets.length === 0 ? (
                 <NoTeamTicketsState />
@@ -752,14 +737,11 @@ export default function InternalTicketAdmin() {
                     className="px-4 sm:px-4 py-3 sm:py-3 rounded-lg sm:rounded-lg border-gray-300 text-gray-900 bg-white"
                   />
                 </div>
-                {activeFilterChips.length > 0 && <FilterChips className="mt-3" chips={activeFilterChips} />}
               </div>
 
               {/* Tickets Table */}
               {loading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-gray-600" />
-                </div>
+                <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
                 <>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>

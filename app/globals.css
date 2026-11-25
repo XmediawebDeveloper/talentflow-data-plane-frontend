@@ -1613,14 +1613,10 @@ input[type="password"]::-ms-clear {
   .tf-empty-text { font-size: var(--text-sm); line-height: var(--text-sm--line-height); font-weight: 400; color: var(--tf-type-meta); }
 
   /* Titles step up once, at sm (640px); stat values at lg (1024px). */
-  @media (width >= 40rem) {
-    .tf-page-title { font-size: var(--text-xl); line-height: var(--text-xl--line-height); }
-    .tf-section-title, .tf-popup-title { font-size: var(--text-lg); line-height: var(--text-lg--line-height); }
-    .tf-popup-desc { font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
-  }
-  @media (width >= 64rem) {
-    .tf-stat-value { font-size: var(--text-3xl); line-height: var(--text-3xl--line-height); }
-  }
+  .tf-page-title { @variant sm { font-size: var(--text-xl); line-height: var(--text-xl--line-height); } }
+  .tf-section-title, .tf-popup-title { @variant sm { font-size: var(--text-lg); line-height: var(--text-lg--line-height); } }
+  .tf-popup-desc { @variant sm { font-size: var(--text-sm); line-height: var(--text-sm--line-height); } }
+  .tf-stat-value { @variant lg { font-size: var(--text-3xl); line-height: var(--text-3xl--line-height); } }
 }
 
 .dark {
@@ -1942,8 +1938,7 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
    ============================================ */
 
 /* Mobile: Base responsive adjustments - MINIMAL CHANGES */
-@media (width < theme(--breakpoint-md)) {
-  /* Tables used to be given `display: block; overflow-x: auto` here so they
+/* Tables used to be given `display: block; overflow-x: auto` here so they
      could scroll sideways on a phone. Removed, and deliberately not replaced:
 
      - It was redundant. Every <table> in the app already sits inside a
@@ -1975,16 +1970,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   a[role="button"] {
     min-height: 44px;
   } */
-}
 
-/* Very small screens - phones in portrait */
-@media (width < theme(--breakpoint-sm)) {
-  /* Allow text to wrap */
-  body {
-    overflow-wrap: break-word;
-    word-wrap: break-word;
-  }
-}
+/* Very small screens - phones in portrait: long words wrap — `max-sm:wrap-break-word` on <body> (app/layout.tsx). */
 
 /* ============================================================
    DARK MODE GLOBAL OVERRIDES
@@ -2755,9 +2742,7 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   overflow-y: auto;
   padding: 1rem;
 }
-@media (width >= theme(--breakpoint-sm)) {
-  .modal-body { padding: 1.5rem; }
-}
+.modal-body { @variant sm { padding: 1.5rem; } }
 
 .modal-footer {
   flex-shrink: 0;
@@ -2768,8 +2753,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   flex-direction: column-reverse;
   gap: 0.5rem;
 }
-@media (width >= theme(--breakpoint-sm)) {
-  .modal-footer {
+.modal-footer {
+  @variant sm {
     flex-direction: row;
     justify-content: flex-end;
     padding: 1rem 1.5rem;
@@ -2816,8 +2801,8 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   overscroll-behavior-x: contain;
   overscroll-behavior-y: auto;
 }
-@media (width < theme(--breakpoint-sm)) {
-  [data-slot="dialog-content"] {
+[data-slot="dialog-content"] {
+  @variant max-sm {
     padding: 1rem;
     gap: 0.75rem;
   }
@@ -2836,18 +2821,14 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   width: 100%;
   border-collapse: collapse;
 }
-@media (width < theme(--breakpoint-sm)) {
-  .table-responsive { font-size: 0.8125rem; }
-  .table-responsive th,
-  .table-responsive td { padding: 0.5rem 0.625rem; }
-}
+.table-responsive { @variant max-sm { font-size: 0.8125rem; } }
+.table-responsive th,
+.table-responsive td { @variant max-sm { padding: 0.5rem 0.625rem; } }
 
 /* ── Container query: stack modal footer buttons full-width on tiny screens */
-@media (width < theme(--breakpoint-xs)) {
-  .modal-footer > button,
-  .modal-footer > a {
-    width: 100%;
-  }
+.modal-footer > button,
+.modal-footer > a {
+  @variant max-xs { width: 100%; }
 }
 
 /* ── Smoother transitions for interactive surfaces ─────────── */
@@ -3231,18 +3212,10 @@ html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gra
   padding-left: 1rem;
   padding-right: 1rem;
 }
-@media (width >= theme(--breakpoint-sm)) {
-  .tf-table-shell :is(th, td):is(.sm\:px-5, .sm\:px-6) { padding-left: 1rem; padding-right: 1rem; }
-}
-@media (width >= theme(--breakpoint-md)) {
-  .tf-table-shell :is(th, td):is(.md\:px-5, .md\:px-6) { padding-left: 1rem; padding-right: 1rem; }
-}
-@media (width >= theme(--breakpoint-lg)) {
-  .tf-table-shell :is(th, td):is(.lg\:px-5, .lg\:px-6) { padding-left: 1rem; padding-right: 1rem; }
-}
-@media (width >= theme(--breakpoint-xl)) {
-  .tf-table-shell :is(th, td):is(.xl\:px-5, .xl\:px-6) { padding-left: 1rem; padding-right: 1rem; }
-}
+.tf-table-shell :is(th, td):is(.sm\:px-5, .sm\:px-6) { @variant sm { padding-left: 1rem; padding-right: 1rem; } }
+.tf-table-shell :is(th, td):is(.md\:px-5, .md\:px-6) { @variant md { padding-left: 1rem; padding-right: 1rem; } }
+.tf-table-shell :is(th, td):is(.lg\:px-5, .lg\:px-6) { @variant lg { padding-left: 1rem; padding-right: 1rem; } }
+.tf-table-shell :is(th, td):is(.xl\:px-5, .xl\:px-6) { @variant xl { padding-left: 1rem; padding-right: 1rem; } }
 .tf-table-shell table[class*="min-w-["]:not(.table-fixed, .tf-keep-min-w) {
   min-width: 0;
 }
@@ -3788,8 +3761,8 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
 
    Breakpoints are declared once in the @theme block below and used only by
    name (`xs:`, `md:`, `max-sm:` …) — never `min-[400px]:` or a raw
-   `@media (min-width: …px)`. CSS in this file uses
-   `@media (width >= theme(--breakpoint-sm))`.
+   `@media (min-width: …px)`. CSS in this file uses Tailwind's
+   `@variant sm { … }` / `@variant max-sm { … }` inside the rule.
    ============================================================ */
 
 /* ── Screen sizes (the only breakpoints in the app) ──────────────────────
@@ -3800,13 +3773,20 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      lg   1024px  tablet landscape / laptop — sidebar appears
      xl   1280px  laptop
      2xl  1536px  desktop
+   Auth screens only (Login, Sign up, Forgot password, OTP) — their designed sizes:
+     auth-380 380px  ·  auth-420 420px  ·  auth-480 480px  ·  auth-560 560px  ·  auth-1120 1120px
    Test at 320px first: if a screen works there it works on every phone. */
 @theme {
   --breakpoint-2xs: 22.5rem;
+  --breakpoint-auth-380: 23.75rem;
   --breakpoint-xs: 25rem;
+  --breakpoint-auth-420: 26.25rem;
+  --breakpoint-auth-480: 30rem;
+  --breakpoint-auth-560: 35rem;
   --breakpoint-sm: 40rem;
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
+  --breakpoint-auth-1120: 70rem;
   --breakpoint-xl: 80rem;
   --breakpoint-2xl: 96rem;
 }
@@ -3883,6 +3863,8 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   /* Underline tabs — detail pages (job-details). */
   .tf-tab-line { @apply relative inline-flex items-center gap-2 px-3 sm:px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 border-transparent transition-colors text-gray-500 hover:text-gray-800 hover:border-gray-300 dark:text-[var(--text-muted)] dark:hover:text-slate-200 dark:hover:border-slate-600; }
   .tf-tab-line-active { @apply border-brand-blue text-brand-blue hover:border-brand-blue hover:text-brand-blue dark:border-[#2563eb] dark:text-[#93c5fd] dark:hover:border-[#2563eb] dark:hover:text-[#93c5fd]; }
+  /* A strip with <SlidingTabIndicator> (data-sliding-tabs) draws one sliding underline instead. */
+  [data-sliding-tabs] .tf-tab-line-active { border-bottom-color: transparent; }
   .tf-tab-line-disabled { @apply border-transparent text-gray-400 cursor-not-allowed hover:border-transparent hover:text-gray-400 dark:text-[var(--text-muted)] dark:hover:border-transparent dark:hover:text-[var(--text-muted)]; }
   .tf-tab-count { @apply px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500 dark:bg-[var(--surface-hover)] dark:text-[var(--text-muted)]; }
   .tf-tab-count-active { @apply bg-brand-blue/10 text-brand-blue dark:bg-[rgba(59,130,246,0.22)] dark:text-[#93c5fd]; }
@@ -3976,7 +3958,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-jd-card-version-open { @apply !border-brand-blue/30 !bg-brand-sky !text-brand-blue; }
   /* Phones / tablets: the version chip is a box (6px corners, like the Edit / View / ⋮
      buttons beside it), not a round pill. Laptop / desktop keep the pill. */
-  @media (width < theme(--breakpoint-lg)) {
+  @variant max-lg {
     .tf-jd-card-version { border-radius: 0.375rem; }
   }
 
@@ -4009,7 +3991,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-record-actions button.tf-ver-open-btn.tf-ver-open-btn[aria-expanded],
   .tf-record-actions button.tf-ver-open-btn.tf-ver-open-btn[aria-expanded]:hover { background-color: var(--color-brand-blue) !important; border-color: var(--color-brand-blue) !important; color: var(--color-white) !important; }
   /* Small phones: slightly smaller action buttons so the name keeps more room. */
-  @media (width < theme(--breakpoint-xs)) {
+  @variant max-xs {
     .tf-jd-card-actions > div { gap: 0.375rem !important; }
     .tf-jd-card-actions > div > button,
     .tf-jd-card-actions > div > div > button { height: 1.75rem !important; width: 1.75rem !important; }
@@ -4030,7 +4012,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      The view switch stays on line 1: beside the filter and Sort pills it needs ~386px,
      a 375px phone's toolbar has 311px. Lines are forced with zero-height full-width
      pseudo items; items are placed with `order`. */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-jdv-toolbar { gap: 0.5rem !important; }
     .tf-jdv-toolbar > .tf-tb-controls { display: contents !important; }
     /* Line 1: search · Filters button (8px corners, like the other toolbar boxes) · view switch. */
@@ -4124,7 +4106,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     }
     .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk > button:last-child > svg { display: none; }
     /* 360–399px: slightly tighter Clear / Actions so "N Selected ▾ · Clear · Actions" fit. */
-    @media (width < theme(--breakpoint-xs)) {
+    @variant max-xs {
       .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk { margin-right: 0.25rem; gap: 0.125rem; }
       .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk > button:last-child { padding-inline: 0.375rem !important; }
       .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk > :first-child:is(button),
@@ -4137,7 +4119,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     /* Under 360px the three need ~260px but the bar has ~239px: 13px text, tighter
        padding / gaps, and Actions drops its ▾ (it still opens the menu), so they fit.
        Last in this block so it wins over the 360–399px rules above (they match too). */
-    @media (width < theme(--breakpoint-2xs)) {
+    @variant max-2xs {
       .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk { margin-right: 0.25rem; gap: 0; }
       .tf-tab-toolbar:has(.tf-tb-bulk) .tf-jdv-toolbar > .tf-tb-lead { padding: 0 0.25rem !important; }
       .tf-tab-toolbar:has(.tf-tb-bulk) .tf-jdv-toolbar .tf-tb-selectall { padding-inline: 0.5rem !important; font-size: 0.8125rem !important; gap: 0.25rem !important; }
@@ -4155,7 +4137,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      Every crumb shows its full name: when the trail doesn't fit one line it wraps
      between crumbs onto the next line, and a single name longer than the bar wraps
      inside itself. Nothing is cut or hidden. */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-jdv-crumb { border-radius: 0.75rem; }
     .tf-jdv-crumb ol { flex-wrap: wrap !important; column-gap: 0.375rem !important; row-gap: 0.125rem !important; width: 100%; min-width: 0; }
     .tf-jdv-crumb ol > li { min-width: 0; max-width: 100%; }
@@ -4185,7 +4167,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
        ☐ Select all            Sort: Date posted ⇅  [↻]
      The toolbar's nested rows become `display: contents` so every piece is ordered
      directly in the card. From sm the toolbar is unchanged. */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-jobs-toolbar { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.5rem; row-gap: 0.625rem; }
     /* Any depth: every wrapper between the card and the toolbar row (a container-sized
        ListToolbar, a filter-panel wrapper, a page's toolbar slot) drops its box. */
@@ -4267,6 +4249,10 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
       box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-brand-blue) 10%, transparent) !important;
     }
     .tf-jobs-toolbar .tf-jobs-status-tabs::-webkit-scrollbar { display: none; }
+    /* Details pages' Results tab: a Status dropdown replaces the pills below lg. The row's
+       `max-lg:!hidden` can't beat the !important display above (an earlier layer wins for
+       !important), so the row is marked and hidden here. */
+    .tf-jobs-toolbar .tf-jobs-status-tabs[data-status-dropdown] { display: none !important; }
     /* Underline variant (AI Interviews). The view tabs run as a plain underlined
        strip across the TOP of the card, edge to edge, scrolling sideways; the
        status tabs (Active / Draft / Archived) leave the strip for a status menu
@@ -4408,25 +4394,20 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     }
     .tf-jobs-toolbar .tf-jobs-selectall[data-active] > svg { color: var(--color-brand-blue); }
     /* Under 360px: less inner padding and no ▾ so Select all · Sort · Refresh stay on one line. */
-    @media (width < theme(--breakpoint-2xs)) {
+    @variant max-2xs {
       .tf-jobs-toolbar .tf-jobs-selectall { padding: 0 0.5rem !important; gap: 0.25rem !important; }
       .tf-jobs-toolbar .tf-jobs-sortmenu { padding: 0 0.5rem !important; gap: 0.25rem !important; }
       .tf-jobs-toolbar .tf-jobs-selectall > svg:last-child, .tf-jobs-toolbar .tf-jobs-sortmenu > svg:last-child { display: none; }
     }
     .dark .tf-jobs-toolbar .tf-jobs-selectall:not([data-active]) { background: var(--color-slate-900) !important; border-color: var(--color-slate-700) !important; color: var(--color-slate-200) !important; }
   }
-  /* Job Openings toolbar on tablets / small laptops (640–1279px): three w-48 filters,
-     More Filters and Sort squeezed the search box down to an icon on the same line.
-     Here the search takes its own full line and the controls wrap on the line below. */
-  @media (width >= theme(--breakpoint-sm)) and (width < theme(--breakpoint-xl)) {
-    .tf-jobs-toolbar > .tf-tb-row { flex-wrap: wrap; }
-    .tf-jobs-toolbar > .tf-tb-row > .tf-tb-search { flex: 1 1 100%; }
-    .tf-jobs-toolbar > .tf-tb-row > .tf-tb-controls { flex: 1 1 100%; margin-left: 0 !important; }
-  }
+  /* Tablets / small laptops: the list toolbars' fluid row (components/ui/list-toolbar.tsx,
+     `FLUID`) — the search shrinks to 11rem before the controls wrap, and wrapped controls
+     fill their line. (It used to force the search and the controls onto full lines here.) */
   /* Detail-page section navs (AI Assessment / AI Interview details, `.tf-detail-nav`) below lg:
      the Job Details page's underlined tab strip (tf-tab-line) — one line, scrolling sideways —
      instead of pills wrapping over four lines. From lg the vertical rail is unchanged. */
-  @media (width < theme(--breakpoint-lg)) {
+  @variant max-lg {
     .tf-detail-nav { padding: 0 0.5rem !important; }
     .tf-detail-nav > div {
       flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: 0.25rem !important;
@@ -4441,10 +4422,11 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
       border-bottom: 2px solid transparent; margin-bottom: -1px;
     }
     .tf-detail-nav button:hover { color: var(--color-gray-800) !important; }
-    .tf-detail-nav button[aria-current="page"] { color: var(--color-brand-blue) !important; border-bottom-color: var(--color-brand-blue); }
+    /* The underline is <SlidingTabIndicator> (components/ui), sliding between tabs. */
+    .tf-detail-nav button[aria-current="page"] { color: var(--color-brand-blue) !important; }
     .dark .tf-detail-nav > div { border-color: var(--color-slate-700); }
     .dark .tf-detail-nav button { color: var(--color-slate-400) !important; }
-    .dark .tf-detail-nav button[aria-current="page"] { color: #93c5fd !important; border-bottom-color: #2563eb; }
+    .dark .tf-detail-nav button[aria-current="page"] { color: #93c5fd !important; }
   }
   /* ── Resume preview popup (candidate score page, shared ResumeTextPreviewModal) ─────────
      Phones: a full-screen sheet; from sm the centred 2xl panel. A white header (icon tile,
@@ -4473,7 +4455,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      the stat chips (three rows) and filters fill the height, and the card list — the one
      part allowed to shrink — got 0px with nothing to scroll to. Here the whole panel
      scrolls instead, every section at its natural height, so the cards always show. */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-tracker-panel { overflow-y: auto !important; }
     .tf-tracker-panel > * { flex-shrink: 0 !important; }
     .tf-tracker-panel > .flex-1 { flex: 0 0 auto !important; min-height: auto !important; overflow: visible !important; }
@@ -4492,7 +4474,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     padding: 0 0.75rem !important; white-space: nowrap !important; flex-shrink: 0;
     border-radius: 0.5rem !important; gap: 0.375rem !important; font-size: var(--text-xs) !important;
   }
-  @media (width < theme(--breakpoint-xs)) {
+  @variant max-xs {
     .tf-record-actions.tf-jdv-actions :is(button, a, [role="button"]):has(> svg:only-child):not([data-jdv-text]) { height: 1.75rem !important; width: 1.75rem !important; }
   }
   .dark .tf-jd-card-actions > div > button,
@@ -4582,7 +4564,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      width the icon sits above the label / value instead of beside them, and the click-arrow
      keeps the top-right corner, so the text gets the whole tile width. An odd last tile
      spans the full row rather than sitting alone in half of it. */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-stats-2up { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
     .tf-stats-2up > :is(button, div) { padding-right: 0.875rem !important; }
     .tf-stats-2up > :is(button, div) > .relative.items-start > div { flex-direction: column !important; }
@@ -4611,7 +4593,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
        ┌ Email Shared: … ┐               ← timeline in a soft panel
        ─────────────────
        [ Copy Link ] [ Revoke ]          ← equal-width buttons, full row */
-  @media (width < theme(--breakpoint-sm)) {
+  @variant max-sm {
     .tf-invite-card .tf-invite-timeline { @apply mt-3 rounded-lg bg-gray-50 px-2.5 py-2 dark:bg-slate-800/60; }
     .tf-invite-card .tf-invite-timeline span { @apply whitespace-normal; }
     .tf-invite-card .tf-jdv-actions-below { @apply flex-nowrap border-t border-gray-200 pt-3 dark:border-slate-700; }
@@ -4730,7 +4712,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      ┌ ✦ AI Talent Match (12) ┐ ┌ ★ Scored Resumes (8) ┐
      SAVED RESUMES
      ┌ ▤ Resume Database (127) ───────────────────────┐ */
-@media (width < 640px) {
+@variant max-sm {
   .tf-source-tabs[role="tablist"] {
     display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; overflow: visible;
     gap: 0.75rem; padding: 0.75rem; margin: 0; max-width: none;
@@ -4771,7 +4753,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
      [☐ Select All ▾]   View by [ Job | Candidates ]     [⇕ Expand all]
      [All 582] [Exact Match 61] [Partial Match 17] [No Match 504]
    Phones keep their own line layout (.tf-jobs-toolbar rules below sm). */
-@media (width >= theme(--breakpoint-sm)) and (width < theme(--breakpoint-lg)) {
+@variant sm { @variant max-lg {
   .tf-rs-toolbar .tf-tb-row { flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; column-gap: 0.5rem !important; row-gap: 0 !important; }
   .tf-rs-toolbar .tf-tb-controls { display: contents !important; }
   /* Line 1: search (takes what is left) · Sort by · list / grid. */
@@ -4802,7 +4784,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-rs-toolbar .tf-jobs-row2 .tf-jobs-method > div { flex: 1 1 auto !important; }
   .tf-rs-toolbar .tf-jobs-row2 .tf-jobs-refresh { order: 3; flex: 1 1 auto; min-width: 0; margin-left: 0 !important; justify-content: center; }
   .tf-rs-toolbar .tf-jobs-row2 .tf-jobs-status-tabs { order: 4; flex: 1 1 100%; }
-}
+}}
 
 /* ── Header icon buttons (Quick actions, Chat, Notifications, Theme) ─────────────────────
    components/icons/HeaderAnimatedIcons.tsx. Outline at rest; on hover,

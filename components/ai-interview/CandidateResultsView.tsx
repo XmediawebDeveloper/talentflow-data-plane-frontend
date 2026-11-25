@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { QrVerificationEmptyState, RecordingExpiredEmptyState } from './IllustratedEmptyState';
 // Shared with the assessment results page — one duration probe for all four recordings.
 import { VideoWithDuration, type VideoMarker } from '@/components/recording/RecordingPlayer';
+import { RecordingExpiryCountdown } from '@/components/recording/RecordingExpiryCountdown';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +54,7 @@ import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE } from '@/
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import api from '@/lib/services/api';
-import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
 import RecordPager from '@/components/RecordPager';
@@ -72,7 +73,7 @@ import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
 import { formatScore1, truncate1 } from '@/lib/utils/matchStatus';
 import { useBreadcrumbOffset } from './AIInterviewStepIndicator';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
-import { getAccessToken } from '@/lib/services/api';
+import { getAccessToken, handleUnauthorized } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -364,6 +365,9 @@ function RecordingTabContent({
   );
   const [candidateDuration, setCandidateDuration] = useState<number | null>(null);
   const [screenDuration, setScreenDuration] = useState<number | null>(null);
+  // Flipped by the live countdown when the plan retention time is reached
+  // while the page is open; the backend refuses the recording from then on.
+  const [expiredLive, setExpiredLive] = useState(false);
 
   // A seek requested from the Event Log: jump to the sub-view that actually has
   // a recording (prefer the Interview View / screen recording) before seeking.
@@ -395,19 +399,26 @@ function RecordingTabContent({
   const statusLabel = interview.recording_file_path || interview.screen_recording_file_path
     ? 'Transcribed'
     : interview.recording_view_expired ? 'Expired' : 'Unavailable';
-  const expiredText = interview.recording_view_expired
-    ? `Recordings can be viewed for ${interview.recording_view_days ?? 7} days after the interview.`
-      + (interview.recording_view_until ? ` This one expired on ${formatISTDate(interview.recording_view_until)}.` : '')
+  const expiredText = interview.recording_view_expired || expiredLive
+    ? (interview.recording_view_until
+      ? `Recording expired on ${formatISTStamp(interview.recording_view_until)} IST`
+      : 'Recording expired')
     : null;
 
   /* The viewing window has passed and both files are gone: one card in
      place of the players, instead of an empty pane under each sub-tab. */
-  if (expiredText && !interview.recording_file_path && !interview.screen_recording_file_path) {
+  if (expiredText && (expiredLive || (!interview.recording_file_path && !interview.screen_recording_file_path))) {
     return <RecordingExpiredEmptyState message={expiredText} />;
   }
 
   return (
     <div className="space-y-4">
+      {(interview.recording_file_path || interview.screen_recording_file_path) && (
+        <RecordingExpiryCountdown
+          until={interview.recording_view_until}
+          onExpire={() => setExpiredLive(true)}
+        />
+      )}
       {/* Sub-tab pills — Interview View (the default) first. Equal-width
           columns so one white indicator can slide between them. */}
       <div className="relative inline-grid grid-cols-2 bg-slate-100 rounded-lg p-1 ring-1 ring-slate-200">
@@ -987,9 +998,11 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
       ws.onerror = () => setLiveWsConnected(false);
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setLiveWsConnected(false);
         if (pingId) { clearInterval(pingId); pingId = null; }
+        // 4401: the recruiter's login session ended — sign out, don't reconnect.
+        if (event.code === 4401) { handleUnauthorized(); return; }
         // Reconnect after 3s unless torn down
         if (!dead) reconnectId = setTimeout(connect, 3000);
       };
@@ -3696,7 +3709,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 table directly (GET /ai-interview/{id}/environment-verifications),
                 not from proctoring_violations. See the fetch effect above for why. */}
             {!evaluationPending && activeTab === 'verification' && (
-              envVerificationsLoading && envVerifications === null ? (
+              envVerificationsLoading || envVerifications === null ? (
                 <div className="space-y-4">
                   {Array.from({ length: 2 }).map((_, i) => (
                     <div key={i} className="tf-card-soft overflow-hidden">
