@@ -1047,9 +1047,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 )}
               </div>
               {!loadingQuota && !quotaError && !isPendingStatus && !isExpiredSubscription && totalUnits.limit > 0 && (
-                /* Units used, as a bar and its percentage (same colour). */
+                /* Units used, as a bar and its percentage (same colour). From
+                   lg only: on tablets the header row overflowed (the plan
+                   dropdown shows the same figures). */
                 <div
-                  className="hidden sm:flex items-center gap-1"
+                  className="hidden lg:flex items-center gap-1"
                   title={`${percentLabel(usagePercentage, totalUnits.remaining)} of units used`}
                 >
                   <div
@@ -1525,10 +1527,14 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               setShowUserMenu(!showUserMenu);
               setShowPlanMenu(false);
             }}
-            className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
+            className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-0.5 2xs:px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
           >
             <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="md" />
-            <div className="hidden md:block text-left">
+            {/* Name + role from xl: on tablets and small laptops the header
+                row ran ~100px past the screen edge (name cut, and the page
+                column scrolled sideways when a menu took focus). The menu
+                itself shows the name. */}
+            <div className="hidden xl:block text-left">
               <div className="text-xs lg:text-sm text-gray-900 truncate max-w-[80px] lg:max-w-none">{user.name || user.email || 'User'}</div>
               <div className="tf-micro-hint lg:text-xs">{user.roleDisplay || prettyRole(user.role)}</div>
             </div>

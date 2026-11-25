@@ -262,7 +262,10 @@ export default function AppModal({
               {subtitle && (
                 <p
                   className={`${compact ? 'text-xs' : 'text-xs sm:text-sm'} ${
-                    warning ? 'text-gray-600 dark:text-slate-400' : tone === 'plain' ? 'truncate text-gray-600 dark:text-slate-400' : 'truncate text-white/80'
+                    /* Up to two lines (like the title), not one: a one-line
+                       cut hid warnings on narrow screens ("…changes access
+                       right away for the 1 p…" on Edit Role). */
+                    warning ? 'text-gray-600 dark:text-slate-400' : tone === 'plain' ? 'line-clamp-2 break-words text-gray-600 dark:text-slate-400' : 'line-clamp-2 break-words text-white/80'
                   }`}
                 >
                   {subtitle}

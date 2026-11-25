@@ -366,7 +366,7 @@ export default function DisputeHistoryPage() {
               Track chargebacks and payment disputes raised against your account, monitor deadlines, and download dispute records.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               onClick={() => setShowExportModal(true)}
               disabled={loading || filteredDisputes.length === 0}

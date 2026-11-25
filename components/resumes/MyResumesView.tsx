@@ -3394,7 +3394,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       );
                 }}
               />
-              <div className="min-w-[6.5rem] flex-1 basis-0">
+              {/* md+: a 12rem floor — at 768 the search was squeezed to "Sea"
+                  beside Select All · versions · Filter · Sort · view; the
+                  buttons now wrap to the next line instead. */}
+              <div className="min-w-[6.5rem] md:min-w-[12rem] flex-1 basis-0">
                 <UnifiedFolderResumeSearch
                   query={searchQuery}
                   onQueryChange={handleSearchChange}

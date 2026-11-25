@@ -155,8 +155,9 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
 
   return (
     <div ref={rootRef} className="relative">
-      {/* Same hover / focus tooltip as the Notifications bell beside it. */}
-      <Tooltip content="Chat" position="bottom">
+      {/* Same hover / focus tooltip as the Notifications bell beside it —
+          muted while the box is open, where it sat over "Open Chat". */}
+      <Tooltip content={open ? '' : 'Chat'} position="bottom">
       <button
         type="button"
         onClick={toggle}

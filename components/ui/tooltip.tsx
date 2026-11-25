@@ -201,7 +201,9 @@ export function Tooltip({ content, children, position = 'top', delay = 200 }: To
       onBlur={handlers.onBlur}
     >
       {children}
-      {isVisible && <TooltipBubble anchorRef={triggerRef} content={content} position={position} />}
+      {/* Empty content shows nothing — lets a trigger mute its tooltip while
+          its own popover is open (header Chat). */}
+      {isVisible && content && <TooltipBubble anchorRef={triggerRef} content={content} position={position} />}
     </div>
   );
 }

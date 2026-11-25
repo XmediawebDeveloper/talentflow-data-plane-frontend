@@ -7516,9 +7516,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               >
                 {TabIcon && <TabIcon className={TAB_PILL_ICON_CLASS} />}
                 {'short' in tab && tab.short ? (
+                  /* Short labels on phones, and from lg to 2xl too: at 1280 (a
+                     laptop at 150% display scale) the full labels wrapped the
+                     row, leaving Activity Logs · Settings and Refresh alone. */
                   <>
-                    <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.short}</span>
+                    <span className="hidden sm:inline lg:max-2xl:hidden">{tab.label}</span>
+                    <span className="sm:hidden lg:max-2xl:inline">{tab.short}</span>
                   </>
                 ) : (
                   tab.label

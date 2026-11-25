@@ -213,7 +213,10 @@ export default function BillingReports<T extends ReportInvoice>({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={periodData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval={0} />
+                  {/* preserveStartEnd (not interval={0}): on a phone all 12 month
+                      labels were forced in and ran together ("JanFebMarApr…");
+                      now labels that would overlap are skipped. */}
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
                   <YAxis tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
                   <ReTooltip
                     cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }}

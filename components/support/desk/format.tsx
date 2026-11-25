@@ -49,7 +49,7 @@ export function FormattedMessage({ text }: { text: string }) {
     } else {
       blocks.push(line.trim() === ''
         ? <div key={`b${i}`} className="h-2" />
-        : <p key={`b${i}`} className="whitespace-pre-wrap break-words">{renderInline(line, `p${i}`)}</p>);
+        : <p key={`b${i}`} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{renderInline(line, `p${i}`)}</p>);
       i++;
     }
   }

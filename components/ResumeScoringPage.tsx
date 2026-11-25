@@ -3955,8 +3955,10 @@ export default function ResumeScoringPage({
         /* Phones (globals.css, `.tf-jobs-toolbar`): the verdict pills become the Job
            Openings list's underlined status tabs and View by its full-width
            segmented row; from sm unchanged. */
+        /* lg: `contents`, so the pills and View by flow on Select All's line
+           instead of wrapping as one block and leaving Select All alone. */
         const viewPills = (
-        <div className="tf-jobs-contents flex items-center gap-2 flex-wrap">
+        <div className="tf-jobs-contents flex items-center gap-2 flex-wrap lg:contents">
           <div role="group" aria-label="Filter by match" className="tf-jobs-status-tabs flex items-center gap-2 flex-wrap">
             {verdictFilters.map(f => {
               const active = matchFilter === f.id;
@@ -3978,7 +3980,7 @@ export default function ResumeScoringPage({
             })}
           </div>
 
-          <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
+          <span aria-hidden className="hidden sm:block lg:max-2xl:hidden h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
 
           {/* "View by" once, then a sliding tile toggle: two equal halves on
               one track, and a white tile that slides under the active one. */}
@@ -4129,9 +4131,10 @@ export default function ResumeScoringPage({
               // Breaks on the toolbar's own width, not the viewport's: from
               // sm the viewport-based row gave the two 12rem selects and the
               // buttons their full width and crushed the search box to an
-              // icon on a tablet. Below 56rem the search gets its own line.
+              // icon on a tablet. Below 64rem (the default) the search gets
+              // its own line — at 1024 the 56rem break left it squeezed beside
+              // the selects with Sort by wrapping alone, unlike Job Openings.
               fitToContainer
-              containerBreakpoint="4xl"
               onToggleFilters={() => setShowHistoryFilters(!showHistoryFilters)}
               // Active filter tags: a popup on hovering More Filters (laptop / desktop).
               filterChips={historyFilterChips}
@@ -4329,7 +4332,8 @@ export default function ResumeScoringPage({
                 className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
               >
                 {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                {/* Icon only from lg to 2xl, so it stays on the Select All line at 1024 and at 1280 (a laptop at 150% display scale). */}
+                <span className="max-sm:sr-only lg:max-2xl:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
               </button>
             );
           })()}

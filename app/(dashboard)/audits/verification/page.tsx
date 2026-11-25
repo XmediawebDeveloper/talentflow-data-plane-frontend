@@ -320,7 +320,7 @@ export default function LogVerificationPage() {
                   <Sparkles className="h-3 w-3 text-brand-orange" />
                   Integrity check
                 </div>
-                <h1 className="tf-page-title">Log Verification</h1>
+                <h1 className="tf-page-title !text-white">Log Verification</h1>
                 <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">Verify audit log consistency after data plane actions.</p>
               </div>
             </div>

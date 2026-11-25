@@ -758,7 +758,9 @@ export default function JobOpeningsPage() {
 
       {/* Delete Warning Dialog - shown when JD is in use */}
       <AlertDialog open={deleteWarningDialog.open} onOpenChange={(open) => setDeleteWarningDialog(prev => ({ ...prev, open }))}>
-        <AlertDialogContent hideClose className="max-w-xl max-h-[90dvh] overflow-y-auto">
+        {/* max-w keeps the 12px phone gutter: a plain max-w-xl replaced the
+            dialog's own screen-minus-gutter cap and ran it edge to edge. */}
+        <AlertDialogContent hideClose className="max-w-[min(36rem,calc(100%-1.5rem))] max-h-[90dvh] overflow-y-auto">
           <AlertDialogHeader>
             <div className="flex items-start gap-4">
               <div className="flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-red-100 ring-4 ring-red-50 flex items-center justify-center">

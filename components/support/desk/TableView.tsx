@@ -6,8 +6,10 @@
    ticket in the drawer. */
 
 import type { ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Loader, Plus, Search, Ticket as TicketIcon } from 'lucide-react';
+import { Archive, CheckCircle2, CircleDot, Eye, Loader, Plus, Search, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListPagination from '@/components/ListPagination';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { can, type Status } from './model';
@@ -30,7 +32,8 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
   return (
     <div className="space-y-4">
       {/* KPI cards — each one filters the table */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Phones: the 5th card spans the row instead of sitting alone at half width. */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {kpis.map(k => {
           const active = f.status === k.key;
           return (
@@ -65,7 +68,42 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
             action={!filtered && can.create(scope) ? <Button size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button> : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones / tablets: cards (the list rule — table from lg). The
+              760px table scrolled sideways on a phone with Category, Priority
+              and Status off-screen. */}
+          <MobileRecordList className="p-3">
+            {desk.rows.map(t => (
+              <MobileRecordCard
+                key={t.id}
+                className="tf-jdv-actions-inline"
+                selected={desk.openId === t.id}
+                onClick={() => void desk.open(t.id, t)}
+                idBadge={<span className="inline-block max-w-full truncate tf-id-chip">#{t.number}</span>}
+                title={t.title}
+                wrapTitle
+                badges={
+                  <>
+                    <PriorityBadge priority={t.priority} />
+                    <StatusBadge status={t.status} />
+                    <WaitingTag t={t} />
+                    <ForwardedTag t={t} />
+                    <UnassignedTag t={t} />
+                  </>
+                }
+                fields={[
+                  { label: 'Category', value: <CategoryTag scope={t.scope} category={t.category} /> },
+                  { label: 'Created', value: `${formatISTDate(t.createdAt)}, ${formatISTTime(t.createdAt)}` },
+                ]}
+                actions={
+                  <IconButton bare label={`View ticket ${t.number}`} tooltip="View" type="button" onClick={() => void desk.open(t.id, t)} className="tf-icon-btn-outline">
+                    <Eye />
+                  </IconButton>
+                }
+              />
+            ))}
+          </MobileRecordList>
+          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto`}>
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-slate-800/60">
                 <tr>
@@ -98,6 +136,7 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               </tbody>
             </table>
           </div>
+          </>
         )}
         {desk.state === 'ready' && desk.total > 0 && (
           <div className="border-t border-gray-200 px-3 py-2 dark:border-slate-700">

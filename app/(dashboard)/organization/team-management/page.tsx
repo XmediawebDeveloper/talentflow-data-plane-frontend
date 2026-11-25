@@ -964,6 +964,10 @@ export default function TeamManagementPage() {
                 {(teams.length > 0 || listView === 'unassigned') && (
                   <ListToolbar
                     className="mb-4"
+                    // Lay out by the toolbar's own width: from the viewport's sm
+                    // the one-row layout squeezed the search to an icon box that
+                    // sat over Sort at 768. Stacked until the toolbar is 64rem.
+                    fitToContainer
                     // rounded-lg (8px) +10%
                     searchInputClassName="rounded-[8.8px]"
                     searchValue={searchQuery}

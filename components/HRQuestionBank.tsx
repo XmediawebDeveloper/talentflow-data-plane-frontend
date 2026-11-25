@@ -495,10 +495,12 @@ export default function HRQuestionBank() {
       {/* Add / Edit popup - a dialog over the list rather than a card pushed
           in above it, so the list never jumps and editing a question far down
           the page does not open the form somewhere else. The shell is the
-          Assessment flow's own "Add New Question" popup (AssessmentCreation). */}
+          Assessment flow's own "Add New Question" popup (AssessmentCreation).
+          `!m-0`: the parent's space-y gave this fixed backdrop a bottom
+          margin, which left an uncovered 14–24px strip of page below it. */}
       {showAddForm && (editingId ? canUpdateHRQuestionBank : canCreateHRQuestionBank) && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 !m-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="hr-question-form-title"
@@ -734,7 +736,7 @@ export default function HRQuestionBank() {
           the page dimming slowly after the click). */}
       {deleteTarget && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 !m-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="hr-question-delete-title"

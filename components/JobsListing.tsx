@@ -1535,7 +1535,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     toolbar's leadingActions above). Department was removed. */}
                 {uniqueWorkModes.length > 0 && (
                   <div>
-                    <label className="block tf-label mb-1.5">Work Mode</label>
+                    <label className="block tf-label mb-1.5">  </label>
                     <SearchableSelect
                       value={workModeFilter === 'all' ? '' : workModeFilter}
                       onChange={(v) => search.setFilter('workMode', v || 'all')}
@@ -1932,7 +1932,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'ai'}
                   className={`${segmentBtn(creationMethodFilter === 'ai')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Sparkles className="hidden sm:block w-3.5 h-3.5" />
+                  {/* lg–2xl (incl. a laptop at 150% display scale): icon hidden so Refresh stays on this row. */}
+                  <Sparkles className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   <span className="hidden sm:inline">AI Generated</span>
                   <span className="sm:hidden">AI</span>
                   {pillCountBadge(false, methodPillCount('ai'))}
@@ -1942,7 +1943,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'manual'}
                   className={`${segmentBtn(creationMethodFilter === 'manual')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Edit className="hidden sm:block w-3.5 h-3.5" />
+                  <Edit className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   Manual
                   {pillCountBadge(false, methodPillCount('manual'))}
                 </button>
@@ -2398,7 +2399,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 ? <CheckSquare className="w-5 h-5 text-brand-blue" />
                                 : <Square className="w-5 h-5 text-gray-500 hover:text-brand-blue" />}
                             </IconButton>
-                            <h3 className="tf-jd-card-title truncate" title={job.title}>{job.title}</h3>
+                            {/* Phones / tablets: the name in full (wraps); one line with "…" from lg. */}
+                            <h3 className="tf-jd-card-title lg:truncate" title={job.title}>{job.title}</h3>
                           </div>
                         </div>
                       </div>

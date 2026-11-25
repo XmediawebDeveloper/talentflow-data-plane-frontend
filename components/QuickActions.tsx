@@ -184,8 +184,9 @@ export default function QuickActions({ open, onOpenChange, subscriptionExpired }
             /* Phones: a compact box centred under the header (the bolt sits
                too far left for a box anchored to it) — fixed width, centred by
                left-3 right-3 + mx-auto, so it never stretches across a wide
-               phone. md+: anchored to the bolt. */
-            className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top md:origin-top-right fixed left-3 right-3 mx-auto w-[21rem] max-w-[calc(100vw-1.5rem)] top-[4.25rem] md:absolute md:left-auto md:right-0 md:mx-0 md:top-full md:mt-2 md:w-[24rem] max-h-[calc(100dvh-5rem)] overflow-y-auto p-1.5 md:p-2 grid grid-cols-4 gap-0.5 md:gap-1 bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 z-[85]"
+               phone. lg+: anchored to the bolt (on tablets the bolt sits too
+               far left for a 24rem box anchored to its right edge). */
+            className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top lg:origin-top-right fixed left-3 right-3 mx-auto w-[21rem] max-w-[calc(100vw-1.5rem)] top-[4.25rem] lg:absolute lg:left-auto lg:right-0 lg:mx-0 lg:top-full lg:mt-2 lg:w-[24rem] max-h-[calc(100dvh-5rem)] overflow-y-auto p-1.5 md:p-2 grid grid-cols-4 gap-0.5 md:gap-1 bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 z-[85]"
           >
             {QUICK_ACTIONS.map((action) => {
               const reason = lockReason(action);

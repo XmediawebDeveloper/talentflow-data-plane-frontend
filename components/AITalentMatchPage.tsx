@@ -3973,8 +3973,10 @@ export default function AITalentMatchPage({
     /* Phones (globals.css, `.tf-jobs-toolbar`): the rating pills become the Job
        Openings list's underlined status tabs and View by its full-width
        segmented row — as Resume Scoring. From sm unchanged. */
+    /* lg: `contents`, so the pills and View by flow on Select All's line
+       instead of wrapping as one block and leaving Select All alone. */
     const viewPills = (
-      <div className="tf-jobs-contents flex items-center gap-2 flex-wrap">
+      <div className="tf-jobs-contents flex items-center gap-2 flex-wrap lg:contents">
         <div role="group" aria-label="Filter by match rating" className="tf-jobs-status-tabs flex items-center gap-2 flex-wrap">
           {ratingFilters.map(f => {
             const active = candidateRatingBand === f.id;
@@ -4002,7 +4004,7 @@ export default function AITalentMatchPage({
           })}
         </div>
 
-        <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
+        <span aria-hidden className="hidden sm:block lg:max-2xl:hidden h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
 
         <div className="tf-jobs-method flex w-full sm:w-auto items-center gap-2">
           <span className="tf-label whitespace-nowrap">View by</span>
@@ -4423,7 +4425,7 @@ export default function AITalentMatchPage({
                       className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
                     >
                       {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                      <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                      <span className="max-sm:sr-only lg:max-2xl:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
                     </button>
                   );
                 })()}
@@ -6102,7 +6104,7 @@ export default function AITalentMatchPage({
                   className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
                 >
                   {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                  <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                  <span className="max-sm:sr-only lg:max-2xl:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
                 </button>
               );
             })()}

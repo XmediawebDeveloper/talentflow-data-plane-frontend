@@ -180,7 +180,8 @@ export type Measure = 'actions' | 'units';
 // ─── Unit stat cards ──────────────────────────────────────────────────────────
 
 /** Grid for the five unit cards — the same on Team Usage and Analytics. */
-export const UNIT_STAT_GRID = 'tf-grid-stats-5';
+/* Phones (2 columns): an odd last card spans the row instead of sitting alone. */
+export const UNIT_STAT_GRID = 'tf-grid-stats-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2';
 
 /**
  * One unit total (Resume Units … Total Units). Team Usage and Analytics both use
@@ -208,7 +209,9 @@ export function UnitStatCard({ label, value, icon: Icon, strong = false, loading
         <Icon className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate tf-meta">{label}</span>
+        {/* Wraps instead of "…": two cards a row on a phone cut "Team
+            Members" / "Teams Without Lead" to "Team Memb…". */}
+        <span className="block break-words tf-meta">{label}</span>
         {loading
           ? <span className="mt-1 block h-5 w-10 animate-pulse rounded bg-gray-100 dark:bg-slate-800" />
           : <span className="block tf-section-title max-sm:text-base leading-tight tracking-tight tabular-nums">{value}</span>}
