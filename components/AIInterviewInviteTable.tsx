@@ -830,7 +830,7 @@ export default function AIInterviewInviteTable({
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* A row's own job version Disabled or Archived locks it too (job-wide

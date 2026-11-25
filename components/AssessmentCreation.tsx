@@ -5780,8 +5780,11 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
               {/* Popup only: on the page the two buttons sit in the bar at
                   the foot of the page, as on the AI Interview wizard. */}
               {!readOnly && embedded && (
-              <div className="tf-card-soft p-3 sm:p-4">
-                <div className="grid grid-cols-2 gap-2">
+              <div className="tf-card-soft p-3 sm:p-4 @container">
+                {/* Side by side only when the card has room (24rem); in the
+                    narrow side column they stack full width — two halves of
+                    ~105px clipped "Publish Assessment" to "ublish Assessment". */}
+                <div className="grid grid-cols-1 gap-2 @[24rem]:grid-cols-2 [&>*]:!w-full">
                   {stepActionButtons}
                 </div>
               </div>

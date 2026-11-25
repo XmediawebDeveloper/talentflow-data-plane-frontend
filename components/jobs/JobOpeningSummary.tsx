@@ -283,8 +283,10 @@ export function JobOpeningPrimaryItems({ job, hideEmpty = false, breakBeforeType
    [&>span]:flex-shrink-0 matters at sm+: a flex item can shrink below its own
    content width even under flex-nowrap, which with nowrap text would push the
    label out of its box instead of scrolling the row. */
+/* The single line starts at xl, not lg: at 1024 it ran past the card on the
+   Assessment / AI Interview job pickers and clipped "0 assessed" mid-word. */
 const SINGLE_LINE_ROW =
-  'flex-wrap gap-x-3 gap-y-1.5 sm:max-lg:[&>span]:whitespace-nowrap lg:flex-nowrap lg:gap-y-0 lg:whitespace-nowrap lg:overflow-x-auto lg:scrollbar-hide lg:[&>span]:flex-shrink-0';
+  'flex-wrap gap-x-3 gap-y-1.5 sm:max-xl:[&>span]:whitespace-nowrap xl:flex-nowrap xl:gap-y-0 xl:whitespace-nowrap xl:overflow-x-auto xl:scrollbar-hide xl:[&>span]:flex-shrink-0';
 
 /* `phoneGrid` (compact phone layout): below sm the row's fields are drawn at
    text-xs with 14px icons and tighter gaps, and each field stays whole on one
@@ -414,7 +416,9 @@ export default function JobOpeningSummary({
             wherever a job name is drawn - see the Job Name cell in
             components/assessments/AllAssessmentsTable, where they were settled. */}
         <h3
-          className={`text-sm sm:text-base font-medium text-gray-900 dark:text-slate-50 truncate min-w-0 ${
+          /* Phones / tablets: the name in full (wraps, the card-name rule);
+             truncates from lg, where the row is wide. */
+          className={`text-sm sm:text-base font-medium text-gray-900 dark:text-slate-50 break-words lg:truncate min-w-0 ${
             /* Compact phone layout: up to two lines, so the role reads in
                full instead of "Junior Software T…". */
             phoneGrid ? 'max-sm:whitespace-normal max-sm:line-clamp-2 max-sm:leading-snug' : ''

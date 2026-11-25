@@ -1361,7 +1361,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
 
             {/* Quota Cards Grid - Dynamic */}
-            <div className="tf-grid-stats-5">
+            <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
               {quotaSummary.quotas?.filter((quota: QuotaInfo) => {
                 if (quota.quota_type === 'storage_gb') return false;
                 // Every quota card is shown; one whose feature is not in the plan
@@ -1544,7 +1544,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
           <div>
             {addonsLoading && (
-              <div className="tf-grid-stats-5">
+              <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="flex flex-col rounded-xl border border-gray-200 p-3 dark:border-slate-700">
                     <div className="mb-3 flex items-center gap-2.5">
@@ -1577,7 +1577,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             )}
 
             {!addonsLoading && addons.length > 0 && (
-              <div className="tf-grid-stats-5">
+              <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
                 {/* Reorder addons: Extra Max Jobs before Extra Max Seats, filter by plan features */}
                 {/* Add-ons for features not in the plan stay listed but disabled
                     (addonNotInPlan below) instead of being dropped. */}

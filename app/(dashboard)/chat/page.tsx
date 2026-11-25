@@ -1335,7 +1335,7 @@ export default function TeamChatPage() {
 
   return (
     // Card, breadcrumb and frame come from chat/layout.tsx — this is the chat window.
-    <div className="flex flex-1 min-h-0 flex-col [@media(max-height:500px)]:h-[calc(100dvh-4.5rem)] [@media(max-height:500px)]:flex-none">
+    <div className="flex flex-1 min-h-0 flex-col [@media(max-height:700px)]:h-[calc(100dvh-4.5rem)] [@media(max-height:700px)]:flex-none">
       {/* A container, so the layout follows the window's width:
             < 768   one panel at a time + bottom navigation
             768+    two panels (list with section tabs · chat)

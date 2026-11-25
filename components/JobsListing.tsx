@@ -1003,7 +1003,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // Export opens the CSV / Excel picker; the file is written in runBulkExport
   const handleBulkExport = () => setShowExportModal(true);
 
-  const runBulkExport = async (format: ExportFileFormat) => {
+  const runBulkExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
     const selectedJobsData = selectedVisibleJobs;
     const rows = selectedJobsData.map(job => [
       (job as any).job_id || '',
@@ -1028,7 +1028,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       job.applicants || 0
     ]);
 
-    await exportRows(format, JOBS_EXPORT_HEADERS, rows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
+    /* Only the columns ticked in the export popup (its column picker, as on
+       the other modules), in JOBS_EXPORT_HEADERS order. Rows are built
+       positionally above, so the same indexes pick the matching values. */
+    const keep = pickedColumns && pickedColumns.length > 0
+      ? JOBS_EXPORT_HEADERS.map((h, i) => (pickedColumns.includes(h) ? i : -1)).filter((i) => i >= 0)
+      : JOBS_EXPORT_HEADERS.map((_, i) => i);
+    const headers = keep.map((i) => JOBS_EXPORT_HEADERS[i]);
+    const pickedRows = rows.map((row) => keep.map((i) => row[i]));
+
+    await exportRows(format, headers, pickedRows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
     // Like every other bulk action: once the file is written, the selection and
     // the actions bar clear. Only on success — if exportRows throws, this line is
     // skipped and ExportFormatModal stays open with its error toast, so the user
@@ -1536,7 +1545,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     toolbar's leadingActions above). Department was removed. */}
                 {uniqueWorkModes.length > 0 && (
                   <div>
-                    <label className="block tf-label mb-1.5">Work Mode</label>
+                    <label className="block tf-label mb-1.5">  </label>
                     <SearchableSelect
                       value={workModeFilter === 'all' ? '' : workModeFilter}
                       onChange={(v) => search.setFilter('workMode', v || 'all')}
@@ -1933,7 +1942,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'ai'}
                   className={`${segmentBtn(creationMethodFilter === 'ai')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Sparkles className="hidden sm:block w-3.5 h-3.5" />
+                  {/* lg–2xl (incl. a laptop at 150% display scale): icon hidden so Refresh stays on this row. */}
+                  <Sparkles className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   <span className="hidden sm:inline">AI Generated</span>
                   <span className="sm:hidden">AI</span>
                   {pillCountBadge(false, methodPillCount('ai'))}
@@ -1943,7 +1953,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   data-active={creationMethodFilter === 'manual'}
                   className={`${segmentBtn(creationMethodFilter === 'manual')} relative z-10 duration-300 ${methodChip ? "!bg-transparent !shadow-none" : ""} flex-auto sm:flex-none justify-center whitespace-nowrap !gap-1 sm:!gap-1.5 [&>span]:!ml-0 sm:[&>span]:!ml-1.5 !px-1.5 sm:!px-2.5`}
                 >
-                  <Edit className="hidden sm:block w-3.5 h-3.5" />
+                  <Edit className="hidden sm:block lg:max-2xl:hidden w-3.5 h-3.5" />
                   Manual
                   {pillCountBadge(false, methodPillCount('manual'))}
                 </button>
@@ -2398,7 +2408,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 ? <CheckSquare className="w-5 h-5 text-brand-blue" />
                                 : <Square className="w-5 h-5 text-gray-500 hover:text-brand-blue" />}
                             </IconButton>
-                            <h3 className="tf-jd-card-title truncate" title={job.title}>{job.title}</h3>
+                            {/* Phones / tablets: the name in full (wraps); one line with "…" from lg. */}
+                            <h3 className="tf-jd-card-title lg:truncate" title={job.title}>{job.title}</h3>
                           </div>
                         </div>
                       </div>
@@ -2995,6 +3006,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         recordCount={selectedVisibleJobs.length}
         selected
         columns={JOBS_EXPORT_HEADERS}
+        /* Columns are picked with checkboxes (remembered per browser), like
+           the other modules' exports, instead of a fixed list. */
+        columnPrefsKey="jobOpeningsExportColumns"
         onExport={runBulkExport}
       />
     </main>

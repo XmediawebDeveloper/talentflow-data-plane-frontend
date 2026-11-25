@@ -398,7 +398,7 @@ export default function SecurityPage() {
                 <Sparkles className="h-3 w-3 text-brand-orange" />
                 Account protection
               </div>
-              <h1 className="tf-page-title">Security Settings</h1>
+              <h1 className="tf-page-title !text-white">Security Settings</h1>
               <p className="mt-2 max-w-2xl text-sm text-white/80">Manage password, two-factor auth, sessions, and trust controls.</p>
             </div>
           </div>
@@ -1054,7 +1054,8 @@ export default function SecurityPage() {
                       <p className="tf-row-name truncate">{session.device_info || 'Unknown Device'}</p>
                       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 md:gap-2 tf-body-muted">
                         <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                        <span className="truncate max-w-[100px] sm:max-w-none">{session.location || 'Unknown Location'}</span>
+                        {/* Wraps (the row already wraps) instead of a 100px cap that cut "Unknown Loca…". */}
+                        <span className="min-w-0 break-words">{session.location || 'Unknown Location'}</span>
                         {session.ip_address && (
                           <span className="text-gray-500 dark:text-slate-500 truncate">({session.ip_address})</span>
                         )}
@@ -1124,7 +1125,9 @@ export default function SecurityPage() {
                     variant="destructive"
                     onClick={confirmRevokeAllOtherSessions}
                     disabled={isRevokingSession}
-                    className="flex-1 font-medium text-sm"
+                    /* sm:flex-1, not flex-1: in the phone column flex-1's 0
+                       basis squeezed the button to a ~16px strip. */
+                    className="w-full sm:w-auto sm:flex-1 font-medium text-sm"
                   >
                     {isRevokingSession ? (
                       <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />

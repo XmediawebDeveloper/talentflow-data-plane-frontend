@@ -337,7 +337,7 @@ export default function RefundHistoryPage() {
               Review refunds issued to your account, track their status, and download refund records.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             onClick={() => {
               if (!canExportRefundHistory) return;

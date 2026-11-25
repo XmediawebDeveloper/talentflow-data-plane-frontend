@@ -130,10 +130,25 @@ export default function SearchableSelect({
      set filter starts on that row instead of at the top of a list the user has
      to scroll again. Doing it in an effect keyed on `open` would be the same
      work one render later, for no benefit. */
+  /* Where the menu opens, measured when it opens: upward when there is not
+     room for it below the trigger (filters near the bottom of the screen ran
+     off it at 768), and aligned to the trigger's right edge when a menu wider
+     than the trigger would otherwise pass the screen's right edge. */
+  const [placement, setPlacement] = React.useState<{ up: boolean; alignRight: boolean }>({ up: false, alignRight: false });
+
   const openMenu = () => {
     setQuery('');
     const idx = rows.findIndex((r) => r.value === value);
     setHighlight(idx >= 0 ? idx : 0);
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (r) {
+      const MENU_H = 300; // search box + the list's max-h-56, with a margin
+      const below = window.innerHeight - r.bottom;
+      setPlacement({
+        up: below < MENU_H && r.top > below,
+        alignRight: window.innerWidth - r.left < 22 * 16 + 12,
+      });
+    }
     setOpen(true);
   };
 
@@ -257,8 +272,14 @@ export default function SearchableSelect({
 
       {open && (
         <div
+          /* At least the trigger's width (and 13rem), growing to fit long
+             options up to 22rem / the screen, so "Bangalore, Madurai, …"
+             rows are no longer cut to the same text. */
           className={cn(
-            'absolute z-40 mt-1 w-full min-w-[13rem] rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/5 overflow-hidden',
+            'absolute z-40 w-max min-w-[max(100%,13rem)] max-w-[min(22rem,calc(100vw-1.5rem))]',
+            placement.up ? 'bottom-full mb-1' : 'top-full mt-1',
+            placement.alignRight ? 'right-0' : 'left-0',
+            'rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/5 overflow-hidden',
             menuClassName,
           )}
           onKeyDown={onKeyDown}
@@ -306,7 +327,7 @@ export default function SearchableSelect({
                     onMouseEnter={() => setHighlight(index)}
                     onClick={() => commit(row.value)}
                     className={cn(
-                      'w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors',
+                      'w-full flex items-start gap-2 px-3 py-1.5 text-left text-sm transition-colors',
                       index === activeIndex
                         ? 'bg-brand-blue/10 text-brand-blue'
                         : 'text-gray-700 dark:text-slate-300',
@@ -314,15 +335,20 @@ export default function SearchableSelect({
                   >
                     <Check
                       className={cn(
-                        'w-3.5 h-3.5 flex-shrink-0',
+                        'w-3.5 h-3.5 mt-[3px] flex-shrink-0',
                         isSelected ? 'text-brand-blue' : 'opacity-0',
                       )}
                     />
-                    <span className="truncate" title={row.label}>
+                    {/* Wraps: long values ("Ariyalur, Bengaluru Rural, …")
+                        that differ only at the end read in full. */}
+                    <span className="min-w-0 break-words" title={row.label}>
                       {row.label}
                     </span>
                     {'hint' in row && row.hint && (
-                      <span className="ml-auto tf-hint flex-shrink-0">{row.hint}</span>
+                      /* Capped and wrapping, so a long hint ("Uzbekistan
+                         Standard Time") no longer squeezes the value itself
+                         to "(UTC+05:00) Asi…". */
+                      <span className="ml-auto max-w-[45%] text-right break-words tf-hint">{row.hint}</span>
                     )}
                   </button>
                 );

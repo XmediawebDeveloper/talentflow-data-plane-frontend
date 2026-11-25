@@ -7,7 +7,7 @@ import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listS
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { collapseAIInterviewLineages } from '@/lib/utils/aiInterviewJobOrder';
 import { rememberAIInterviewPagerOrder, type AIInterviewPagerList } from '@/lib/utils/aiInterviewPagerList';
-import { useState, useEffect, useRef, useCallback, useMemo, type ComponentType } from 'react';
+import { Fragment, useState, useEffect, useRef, useCallback, useMemo, type ComponentType } from 'react';
 import { useBackgroundWorkRefresh } from '@/lib/backgroundWorkEvents';
 import { createPortal } from 'react-dom';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
@@ -3124,16 +3124,16 @@ export default function AIInterview() {
     <>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-card-soft @container/ai-row p-3 sm:p-4">
-                  <div className="flex flex-col gap-3 @5xl/ai-row:flex-row @5xl/ai-row:items-center @5xl/ai-row:gap-4">
-                    <div className="flex items-center gap-2.5 min-w-0 @5xl/ai-row:w-[280px] @6xl/ai-row:w-[360px] @5xl/ai-row:flex-shrink-0">
+                  <div className="flex flex-col gap-3 @7xl/ai-row:flex-row @7xl/ai-row:items-center @7xl/ai-row:gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 @7xl/ai-row:w-[360px] @7xl/ai-row:flex-shrink-0">
                       <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
                       <Skeleton className="h-4 w-16 rounded-md shrink-0" />
                       <Skeleton className="h-4 w-40" />
                     </div>
-                    <div className="flex-shrink-0 @5xl/ai-row:w-[104px]">
+                    <div className="flex-shrink-0 @7xl/ai-row:w-[104px]">
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </div>
-                    <div className="tf-grid-stats @5xl/ai-row:flex-1 @5xl/ai-row:min-w-0">
+                    <div className="tf-grid-stats @7xl/ai-row:flex-1 @7xl/ai-row:min-w-0">
                       {Array.from({ length: 4 }).map((_, j) => (
                         <div key={j} className="space-y-1.5">
                           <Skeleton className="h-3 w-16" />
@@ -3634,9 +3634,12 @@ export default function AIInterview() {
             // Server counts (/configs/stats, the same shared WHERE the lists
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
+            /* `short`: the label from lg to 2xl — at 1280 (a laptop at 150%
+               display scale) the full labels wrapped the row and left Refresh
+               alone on a second line. */
             return [
-              { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
-              { key: 'all-interviews', label: 'All Interviews', count: stats?.total_configs ?? 0 },
+              { key: 'all', label: 'Configured Jobs', short: 'Jobs', count: stats?.total_jobs ?? 0 },
+              { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
               { key: 'archived', label: 'Archived', count: stats?.archived_configs ?? 0 },
@@ -3661,7 +3664,7 @@ export default function AIInterview() {
                     : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                 }`}
               >
-                {tab.label}
+                {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
                 <span className={`ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                   isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
                 }`}>
@@ -3679,7 +3682,7 @@ export default function AIInterview() {
               { key: 'candidate-results', label: 'Results', count: interviewedCount ?? stats?.completed ?? 0 },
               // Every invitation across every interview — the Assessments
               // page's Invitation Status tab, for AI interviews.
-              { key: 'invitation-status', label: 'Invitation Status', count: stats?.candidates_invited ?? 0 },
+              { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats?.candidates_invited ?? 0 },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
@@ -3695,7 +3698,7 @@ export default function AIInterview() {
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
+                  {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
                   {'count' in tab && (
                     <span className={`ml-1 px-1 py-0.5 rounded text-xs font-semibold tabular-nums ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
@@ -3897,7 +3900,7 @@ export default function AIInterview() {
                 <>
                 {/* List: one full-width card per job. Card: the same cards in a
                     grid — each reflows by its own width (@container/ai-row). */}
-                <div className={listDisplayMode === 'grid' ? 'tf-grid-3 items-start' : 'space-y-3'}>
+                <div className={listDisplayMode === 'grid' ? 'tf-grid-3 grid-flow-row-dense items-start' : 'space-y-3'}>
                   {paginatedConfigs.map((config) => {
                     const normalizedStatus = normalizeConfigStatus(config.status);
                     const statusPillStyles: Record<string, string> = {
@@ -3972,179 +3975,17 @@ export default function AIInterview() {
                           ? 'Publish the interview to view results'
                           : 'Share the interview to view results';
 
-                    return (
-                      <div key={config.id}
-                        {...clickableProps}
-                        /* One row = one JOB, as on the Assessments Job List:
-                           clicking it opens the job's version history in place,
-                           the same thing View Versions does. The interviews
-                           themselves, with their own actions, are listed inside. */
-                        onClick={() => hasVersionHistory && toggleVersions()}
-                        className={`@container/ai-row relative p-3 sm:p-4 ${
-                          /* The open version history is a wide table — give it the whole row. */
-                          listDisplayMode === 'grid' && openVersionsFor === config.id ? 'col-span-full' : ''
-                        } bg-white dark:bg-slate-900 rounded-xl border border-gray-300 dark:border-slate-700 ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all duration-150 ${
-                          hasVersionHistory
-                            ? 'cursor-pointer hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 hover:-translate-y-0.5'
-                            : 'cursor-default'
-                        }`}
-                      >
-                        <div className="flex flex-col gap-3 @5xl/ai-row:flex-row @5xl/ai-row:items-center @5xl/ai-row:gap-4">
-                          {/* Header — identity left, status pill top-right on the
-                              same line (phones / tablets). From @5xl the wrapper
-                              is `contents`, so both fall back into the desktop
-                              row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @5xl/ai-row:contents">
-                          {/* Identity — icon, Job ID, title. As on the Job Openings
-                              card (JobOpeningSummary): ID + name keep one line and
-                              truncate, and the job badge wraps under them on a phone
-                              rather than squeezing the name; one line again from @5xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @5xl/ai-row:flex-none @5xl/ai-row:flex-nowrap @5xl/ai-row:w-[280px] @6xl/ai-row:w-[360px] @5xl/ai-row:flex-shrink-0">
-                            <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
-                              <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
-                                <Briefcase className="h-4 w-4 text-brand-blue" />
-                              </div>
-                              {config.jd_short_id && (
-                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
-                              )}
-                              <h3
-                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
-                                className="tf-row-name break-words lg:truncate min-w-0"
-                                title={config.jd_title || config.position || 'Untitled'}
-                              >
-                                {config.jd_title || config.position || 'Untitled'}
-                              </h3>
-                            </div>
-                            {(() => {
-                              const lockBadge = jobLockBadgeForCard(config);
-                              return lockBadge ? <AIInterviewJobStatusBadge kind={lockBadge} /> : null;
-                            })()}
-                          </div>
-
-                          {/* Status of the job's representative interview —
-                              boxed to a fixed width so the metric columns line up. */}
-                          {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className="flex-shrink-0 mt-1.5 @5xl/ai-row:mt-0 @5xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @5xl/ai-row:justify-start gap-1">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${statusPill}`}>
-                              <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
-                              {statusPillLabel}
-                            </span>
-                            {/* Live, with saved edits waiting for Publish. */}
-                            {hasUnpublishedChanges(config) && <UnpublishedChangesChip />}
-                          </div>
-                          </div>
-
-                          {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
-                              tiles. From @5xl: four columns in one divided row. */}
-                          <div className="grid grid-cols-2 gap-2 @5xl/ai-row:grid-cols-4 @5xl/ai-row:gap-0 @5xl/ai-row:flex-1 @5xl/ai-row:min-w-0">
-                            {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
-                              <div
-                                key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @5xl/ai-row:rounded-none @5xl/ai-row:!bg-transparent @5xl/ai-row:ring-0 @5xl/ai-row:py-0 @5xl/ai-row:border-l @5xl/ai-row:border-gray-100 dark:@5xl/ai-row:border-slate-700/60 @5xl/ai-row:first:border-l-0 @5xl/ai-row:first:pl-0"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
-                                  <span className="tf-row-title">{value}</span>
-                                </div>
-                                <p className="tf-micro-hint truncate mt-0.5">{label}</p>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Actions — View Versions, Track, Result. Phones /
-                              tablets: a full-width footer row under a hairline,
-                              each button an equal share (*:flex-1) with its label.
-                              From @5xl: right-aligned, natural widths. */}
-                          <div
-                            className="flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @5xl/ai-row:w-auto @5xl/ai-row:pt-0 @5xl/ai-row:border-t-0 @5xl/ai-row:*:flex-none @5xl/ai-row:ml-auto"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {hasVersionHistory && (
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); toggleVersions(); }}
-                                aria-expanded={openVersionsFor === config.id}
-                                title={openVersionsFor === config.id ? 'Hide version history' : 'View version history'}
-                                /* The Job Descriptions list's View Versions
-                                   (JobsListing.tsx): solid brand blue while
-                                   closed, the version table's brand-sky tint
-                                   while open, label shown at every width.
-                                   h-8 keeps it level with Track / Result. */
-                                className={`h-8 px-3 inline-flex items-center gap-1 whitespace-nowrap border rounded-lg text-xs font-medium transition-all duration-200 ${
-                                  openVersionsFor === config.id
-                                    ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
-                                    : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
-                                }`}
-                              >
-                                {openVersionsFor === config.id ? 'Hide Versions' : 'View Versions'}
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                    openVersionsFor === config.id ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
-                            )}
-
-                            {hasVersionHistory && (
-                              <button
-                                type="button"
-                                disabled={jobInvitations === 0}
-                                aria-disabled={!canTrack}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!canTrack || !trackTarget) return;
-                                  // Every interview of this job, so the popup totals match this row.
-                                  const lineage = [...configs, ...archivedConfigs].filter(
-                                    (c) => configLineageKeyOf(c) === configLineageKeyOf(config));
-                                  void handleViewInvitations(trackTarget, true, lineage.map((c) => ({
-                                    config: c,
-                                    jobVersion: c.jd_version ?? 1,
-                                    interviewVersion: interviewVersionOrdinal(c, [...configs, ...archivedConfigs]),
-                                  })));
-                                }}
-                                className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
-                                  canTrack
-                                    ? 'bg-white dark:bg-slate-900 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/5'
-                                    : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
-                                }`}
-                                aria-label={trackReason}
-                                title={trackReason}
-                              >
-                                <Radar className="w-3.5 h-3.5" />
-                                <span>Track</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              disabled={!hasCompleted}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!hasCompleted) return;
-                                // Every interview version of this job, as Track lists them.
-                                router.push(`/recruitment/ai-interviews/${config.id}/results?scope=job`);
-                              }}
-                              className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
-                                hasCompleted
-                                  ? 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
-                                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
-                              }`}
-                              aria-label={resultReason}
-                              title={resultReason}
-                            >
-                              <BarChart2 className="w-3.5 h-3.5" />
-                              <span>Result</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {openVersionsFor === config.id && config.jd_id && (
+                    /* The job's version history (View Versions) — inline in the
+                       list, a full-width strip after the card in the grid. */
+                    const versionsPanel = (
                           /* No divider of its own: the panel draws the one
                              line above its heading, as on the JD list. */
                           <div onClick={(e) => e.stopPropagation()}>
                             <AssessmentVersionHistoryPanel
                               /* Drawn as the Job Descriptions list's version table. */
                               jdStyle
+                              /* Grid view: job versions and interviews as cards. */
+                              displayMode={listDisplayMode}
                               /* Same rule the Assessments Job List panel uses:
                                  a Draft is not yet a version of the job, and
                                  the row's count beside Layers reads `active`
@@ -4267,8 +4108,192 @@ export default function AIInterview() {
                               onRowClick={openInterviewFromList}
                             />
                           </div>
-                        )}
+                    );
+                    return (
+                      <Fragment key={config.id}>
+                      <div key={config.id}
+                        {...clickableProps}
+                        /* One row = one JOB, as on the Assessments Job List:
+                           clicking it opens the job's version history in place,
+                           the same thing View Versions does. The interviews
+                           themselves, with their own actions, are listed inside. */
+                        onClick={() => hasVersionHistory && toggleVersions()}
+                        className={`@container/ai-row relative p-3 sm:p-4 ${
+                          /* Grid: an open card keeps its size (blue edge); its version history is the strip after it. */
+                          listDisplayMode === 'grid' && openVersionsFor === config.id ? '!border-brand-blue/40' : ''
+                        } bg-white dark:bg-slate-900 rounded-xl border border-gray-300 dark:border-slate-700 ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all duration-150 ${
+                          hasVersionHistory
+                            ? 'cursor-pointer hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 hover:-translate-y-0.5'
+                            : 'cursor-default'
+                        }`}
+                      >
+                        <div className="flex flex-col gap-3 @7xl/ai-row:flex-row @7xl/ai-row:items-center @7xl/ai-row:gap-4">
+                          {/* Header — identity left, status pill top-right on the
+                              same line (phones / tablets). From @5xl the wrapper
+                              is `contents`, so both fall back into the desktop
+                              row as separate columns, unchanged. */}
+                          <div className="flex items-start justify-between gap-2 @7xl/ai-row:contents">
+                          {/* Identity — icon, Job ID, title. As on the Job Openings
+                              card (JobOpeningSummary): ID + name keep one line and
+                              truncate, and the job badge wraps under them on a phone
+                              rather than squeezing the name; one line again from @4xl. */}
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @7xl/ai-row:flex-none @7xl/ai-row:flex-nowrap @7xl/ai-row:w-[360px] @7xl/ai-row:flex-shrink-0">
+                            <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
+                              {/* Grid: no icon tile, and the Job ID moves to the right with the
+                                  status (name first) — the Resume Scoring / AI Talent Match grid card. */}
+                              <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${listDisplayMode === 'grid' ? 'hidden' : ''}`}>
+                                <Briefcase className="h-4 w-4 text-brand-blue" />
+                              </div>
+                              {config.jd_short_id && listDisplayMode !== 'grid' && (
+                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                              )}
+                              <h3
+                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
+                                className={`tf-row-name break-words min-w-0 ${listDisplayMode === 'grid' ? 'font-semibold' : 'lg:truncate'}`}
+                                title={config.jd_title || config.position || 'Untitled'}
+                              >
+                                {config.jd_title || config.position || 'Untitled'}
+                              </h3>
+                            </div>
+                            {(() => {
+                              const lockBadge = jobLockBadgeForCard(config);
+                              return lockBadge ? <AIInterviewJobStatusBadge kind={lockBadge} /> : null;
+                            })()}
+                          </div>
+
+                          {/* Status of the job's representative interview —
+                              boxed to a fixed width so the metric columns line up. */}
+                          {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
+                          <div className={`flex-shrink-0 @7xl/ai-row:mt-0 @7xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @7xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                            {listDisplayMode === 'grid' && config.jd_short_id && (
+                              <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                            )}
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${statusPill}`}>
+                              <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
+                              {statusPillLabel}
+                            </span>
+                            {/* Live, with saved edits waiting for Publish. */}
+                            {hasUnpublishedChanges(config) && <UnpublishedChangesChip />}
+                          </div>
+                          </div>
+
+                          {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
+                              tiles. From @4xl: four columns in one divided row. */}
+                          {/* @3xl: the four tiles in one row (at 1024 the 2×2
+                              grid left most of the wide card empty). */}
+                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @7xl/ai-row:gap-0 @7xl/ai-row:flex-1 @7xl/ai-row:min-w-0">
+                            {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
+                              <div
+                                key={key}
+                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @7xl/ai-row:rounded-none @7xl/ai-row:!bg-transparent @7xl/ai-row:ring-0 @7xl/ai-row:py-0 @7xl/ai-row:border-l @7xl/ai-row:border-gray-100 dark:@7xl/ai-row:border-slate-700/60 @7xl/ai-row:first:border-l-0 @7xl/ai-row:first:pl-0"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
+                                  <span className="tf-row-title">{value}</span>
+                                </div>
+                                <p className="tf-micro-hint truncate mt-0.5">{label}</p>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Actions — View Versions, Track, Result. Phones /
+                              tablets: a full-width footer row under a hairline,
+                              each button an equal share (*:flex-1) with its label.
+                              From @5xl: right-aligned, natural widths. */}
+                          <div
+                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @7xl/ai-row:w-auto @7xl/ai-row:pt-0 @7xl/ai-row:border-t-0 @7xl/ai-row:*:flex-none @7xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {hasVersionHistory && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); toggleVersions(); }}
+                                aria-expanded={openVersionsFor === config.id}
+                                title={openVersionsFor === config.id ? 'Hide version history' : 'View version history'}
+                                /* The Job Descriptions list's View Versions
+                                   (JobsListing.tsx): solid brand blue while
+                                   closed, the version table's brand-sky tint
+                                   while open, label shown at every width.
+                                   h-8 keeps it level with Track / Result. */
+                                className={`h-8 px-3 inline-flex items-center gap-1 whitespace-nowrap border rounded-lg text-xs font-medium transition-all duration-200 ${
+                                  openVersionsFor === config.id
+                                    ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
+                                    : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
+                                }`}
+                              >
+                                {openVersionsFor === config.id ? 'Hide Versions' : 'View Versions'}
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                    openVersionsFor === config.id ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            )}
+
+                            {hasVersionHistory && (
+                              <button
+                                type="button"
+                                disabled={jobInvitations === 0}
+                                aria-disabled={!canTrack}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!canTrack || !trackTarget) return;
+                                  // Every interview of this job, so the popup totals match this row.
+                                  const lineage = [...configs, ...archivedConfigs].filter(
+                                    (c) => configLineageKeyOf(c) === configLineageKeyOf(config));
+                                  void handleViewInvitations(trackTarget, true, lineage.map((c) => ({
+                                    config: c,
+                                    jobVersion: c.jd_version ?? 1,
+                                    interviewVersion: interviewVersionOrdinal(c, [...configs, ...archivedConfigs]),
+                                  })));
+                                }}
+                                className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
+                                  canTrack
+                                    ? 'bg-white dark:bg-slate-900 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/5'
+                                    : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
+                                }`}
+                                aria-label={trackReason}
+                                title={trackReason}
+                              >
+                                <Radar className="w-3.5 h-3.5" />
+                                <span>Track</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={!hasCompleted}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!hasCompleted) return;
+                                // Every interview version of this job, as Track lists them.
+                                router.push(`/recruitment/ai-interviews/${config.id}/results?scope=job`);
+                              }}
+                              className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
+                                hasCompleted
+                                  ? 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
+                                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
+                              }`}
+                              aria-label={resultReason}
+                              title={resultReason}
+                            >
+                              <BarChart2 className="w-3.5 h-3.5" />
+                              <span>Result</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {listDisplayMode !== 'grid' && openVersionsFor === config.id && config.jd_id && versionsPanel}
                       </div>
+                      {/* Grid: the card keeps its size; the version history is a full-width
+                          strip after it (the grid's dense flow keeps the rest of
+                          that row's cards beside the card). */}
+                      {listDisplayMode === 'grid' && openVersionsFor === config.id && config.jd_id && (
+                        <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900 [&>*:first-child]:!mt-0 [&>*:first-child]:!pt-0 [&>*:first-child]:!border-t-0">
+                          {versionsPanel}
+                        </div>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </div>

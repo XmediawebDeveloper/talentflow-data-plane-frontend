@@ -1190,7 +1190,10 @@ export default function AuditTrailPage() {
                       <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
                       <span>
                         {isCustomRange && customFrom ? `Since ${customFrom}` : `Last ${cardStats.period_days} days`}
-                        <span className="text-gray-500 dark:text-slate-500"> · {anyFilterActive ? 'Click to clear filters' : 'Click to view all'}</span>
+                        {/* Hidden lg–2xl (the card's tooltip says the same): at
+                            1280 it wrapped "all" onto a 2nd line and lifted this
+                            card's number out of line with the other three. */}
+                        <span className="text-gray-500 dark:text-slate-500 lg:max-2xl:hidden"> · {anyFilterActive ? 'Click to clear filters' : 'Click to view all'}</span>
                       </span>
                     </p>
                   </div>
@@ -2060,11 +2063,13 @@ export default function AuditTrailPage() {
                         return true;
                       })
                       .map(([key, value]) => (
-                      <div key={key} className="flex items-start px-4 py-3 gap-4">
-                        <span className="tf-caption min-w-[140px] flex-shrink-0 pt-0.5 capitalize">
+                      /* Phones: label over value. Side by side, the 140px label
+                         left the value ~100px and an email broke mid-word. */
+                      <div key={key} className="flex flex-col sm:flex-row items-start px-4 py-3 gap-1 sm:gap-4">
+                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 pt-0.5 capitalize">
                           {(DETAIL_KEY_LABELS as Record<string, string>)[key] || key.replace(/_/g, ' ')}
                         </span>
-                        <span className="tf-body break-all">
+                        <span className="tf-body min-w-0 [overflow-wrap:anywhere]">
                           {value === null || value === undefined
                             ? '—'
                             : typeof value === 'boolean'
