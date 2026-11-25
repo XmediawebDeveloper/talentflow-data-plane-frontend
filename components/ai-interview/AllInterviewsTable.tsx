@@ -1416,7 +1416,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
       ) : (
       <>
       {/* ── The table ── */}
-      <div className={`tf-card-soft overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
+      <div className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
         <div ref={scrollRef} className="tf-table-shell">
           <table className="w-full text-sm border-collapse">
             {hasBodyRows && (

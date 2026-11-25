@@ -577,7 +577,7 @@ export default function IntegrityCheckTab({
           </div>
         </div>
 
-        <div className={`bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] shadow-sm overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+        <div className={`tf-card overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
           {/* No rows, no width floor and no header — see `TABLE_EMPTY_PANEL_CLASS`.
               720px is above a phone's viewport, so the one empty cell centred
               across it put the message off-screen behind a scrollbar. */}

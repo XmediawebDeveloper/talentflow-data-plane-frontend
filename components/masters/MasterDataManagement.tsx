@@ -441,7 +441,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
     <>
       {header}
       {/* Table (phones: cards below, once there are rows) */}
-      <div className={`tf-card-soft overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
+      <div className={`tf-card overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
         {loading ? (
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full">

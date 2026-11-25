@@ -320,7 +320,7 @@ export default function BillingReports<T extends ReportInvoice>({
           <p className="mx-auto mt-1 max-w-md tf-body-muted">Try a different year, module, status or search.</p>
         </div>
       ) : (
-        <div className="overflow-hidden tf-card-soft">
+        <div className="overflow-hidden tf-card">
           <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
             <table className="w-full min-w-[900px] tf-premium-table">
               <thead className="bg-white dark:bg-slate-900">

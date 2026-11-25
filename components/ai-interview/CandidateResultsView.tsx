@@ -4639,7 +4639,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                           {/* Scrolls on its own (max 70vh) so the header row can
                               stay pinned to the top while the rows scroll. */}
-                          <div className={`overflow-auto max-h-[70vh] tf-card-soft tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+                          <div className={`overflow-auto max-h-[70vh] tf-card tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                             <table className="w-full text-sm">
                               <thead className="bg-white tf-meta">
                                 <tr>
@@ -5324,7 +5324,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                   ) : (
                     <>
-                      <div className={`tf-card-soft overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+                      <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                         <table className="w-full text-sm">
                           <thead className="bg-white border-b border-gray-100">
                             <tr>

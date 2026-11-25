@@ -214,7 +214,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         </div>
 
         {/* Assessments Table */}
-        <div className="tf-card-soft overflow-hidden tf-table-shell">
+        <div className="tf-card overflow-hidden tf-table-shell">
           <table className="w-full min-w-[880px]">
             <thead className="bg-white border-b border-gray-100">
               <tr>
@@ -351,7 +351,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       {/* Assessments List */}
       {filteredAssessments.length > 0 && (
         <>
-            <div className="tf-card-soft overflow-hidden tf-table-shell">
+            <div className="tf-card overflow-hidden tf-table-shell">
               <table className="w-full min-w-[880px]">
                 <thead className="bg-white border-b border-gray-100">
                   <tr>

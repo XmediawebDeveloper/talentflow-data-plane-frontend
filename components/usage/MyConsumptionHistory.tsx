@@ -341,7 +341,7 @@ export default function MyConsumptionHistory() {
       </div>
 
       {/* Consumption History Table */}
-      <div className={`tf-card-soft overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
+      <div className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
         <div className="overflow-x-auto tf-table-shell">
           <table className="w-full">
             <thead className="bg-white border-b border-gray-200">

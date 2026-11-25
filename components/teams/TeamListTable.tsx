@@ -32,7 +32,7 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
   const sort: TableSort<TeamListSortKey> = { sortKey, sortDir, toggleSort: onSort };
   return (
     // Phones / tablets: no frame — the team cards sit straight on the page.
-    <section className="tf-card-soft overflow-hidden max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
+    <section className="tf-card overflow-hidden max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
       {/* Phones: compact rows instead of the 820px-wide table. Sorting stays
           on the toolbar's Sort dropdown. */}
       <MobileRecordList className="p-3 max-lg:p-0">
