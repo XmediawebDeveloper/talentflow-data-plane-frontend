@@ -166,7 +166,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
           aria-disabled={disabled || undefined}
           title={disabled ? 'Everyone always has this' : on && adjusted ? 'Click to turn everything back on' : undefined}
           onClick={disabled ? undefined : () => setLevel(m, v)}
-          className={`relative whitespace-nowrap rounded-[7px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors max-[720px]:flex-1 ${
+          className={`relative whitespace-nowrap rounded-[7px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors max-md:flex-1 ${
             on ? `bg-white shadow-sm dark:bg-slate-900 ${v === 'full' ? 'text-brand-blue' : 'text-gray-900 dark:text-slate-100'}` : 'text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100'
           } ${disabled ? 'cursor-not-allowed opacity-35' : ''}`}
         >
@@ -181,7 +181,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     const autoBy = (auto[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name).filter((n): n is string => !!n);
     return (
       <div key={m.id} className="border-b border-gray-100 px-4 py-3.5 last:border-b-0 dark:border-slate-800">
-        <div className="flex items-center gap-3 max-[720px]:flex-wrap">
+        <div className="flex items-center gap-3 max-md:flex-wrap">
           <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-lg ${tile}`}><ModuleIcon module={m} className="h-[17px] w-[17px]" /></span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-slate-100">
@@ -206,12 +206,12 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
             </div>
             <div className="text-[13px] text-gray-500 dark:text-slate-400">{can}</div>
           </div>
-          <div role="radiogroup" aria-label={`${m.name} access`} className="flex shrink-0 gap-0.5 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-[720px]:ml-[46px] max-[720px]:w-[calc(100%-46px)]">
+          <div role="radiogroup" aria-label={`${m.name} access`} className="flex shrink-0 gap-0.5 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-md:ml-[46px] max-md:w-[calc(100%-46px)]">
             {PICKABLE_LEVELS.map(levelButton)}
           </div>
         </div>
         {ownMissing.length > 0 && (
-          <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-[720px]:flex-col max-[720px]:gap-1">
+          <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-md:flex-col max-md:gap-1">
             <span className="min-w-[86px] pt-px text-[12.5px] text-gray-500 dark:text-slate-400">Turned off</span>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {ownMissing.map((c) => <Chip key={c} state="off" label={missingLabel(c)} title="Tick to turn it back on" onClick={() => toggleOne(c)} />)}

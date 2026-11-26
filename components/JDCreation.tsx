@@ -12325,7 +12325,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && !isResolvingIndustryGate && setIndustryGate(null)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               {industryGate?.outcome === 'duplicate'
@@ -12406,7 +12406,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && setShowExperienceContradictionDialog(false)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               This JD also welcomes freshers

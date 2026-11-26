@@ -1688,7 +1688,7 @@ export default function ServerCandidatePicker({
       {typeof document !== 'undefined' && createPortal(uploadFlowElements, document.body)}
       <AlertDialog open={!!archiveAsk} onOpenChange={(open) => { if (!open) doneAsking(setArchiveAsk); }}>
         <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <AlertDialogTitle className="flex items-center gap-2"><Archive className="w-5 h-5 text-amber-600" />Archive Resume</AlertDialogTitle>
             <AlertDialogDescription>
               Archive {archiveAsk?.name ? <b className="font-semibold">{archiveAsk.name}</b> : 'this resume'}? It moves to Archived Resumes and cannot be invited until it is unarchived.

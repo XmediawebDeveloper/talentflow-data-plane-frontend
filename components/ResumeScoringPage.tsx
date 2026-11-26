@@ -5957,7 +5957,7 @@ export default function ResumeScoringPage({
                   short to fit the rest, instead of silently cutting it. */}
               <div className="flex-1 min-h-0 overflow-y-auto">
               <div className="px-4 sm:px-6 pt-5">
-                <div className="tf-grid-4">
+                <div className="tf-grid-4 max-sm:grid-cols-2 max-sm:gap-3 max-sm:auto-rows-fr">
                   <div className="tf-panel flex items-center gap-2.5 px-3.5 py-3.5 sm:px-4 sm:py-4">
                     <div className="w-10 h-10 rounded-full bg-brand-blue/10 flex items-center justify-center flex-shrink-0">
                       <FileText className="w-4 h-4 text-brand-blue" />

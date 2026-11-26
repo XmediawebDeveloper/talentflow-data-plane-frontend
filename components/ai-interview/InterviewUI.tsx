@@ -11242,7 +11242,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               the message is calm and Refresh is optional; once they are used
               up it asks for a refresh, as it always did. */}
           {status.includes('reconnecting') ? (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 w-full max-w-[95vw] sm:max-w-md text-center shadow-2xl ring-1 ring-sky-100 dark:ring-slate-700">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 w-full max-w-[95vw] sm:max-w-md text-center shadow-2xl ring-1 ring-sky-100 dark:ring-slate-700 max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <div className="mx-auto mb-4 w-14 h-14 rounded-full bg-sky-50 dark:bg-sky-500/15 flex items-center justify-center">
                 <Loader2 className="w-7 h-7 text-brand-blue dark:text-sky-300 animate-spin" />
               </div>
@@ -11357,7 +11357,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           Done just hid this overlay. */}
       {showCompletionModal && (
         <div className="fixed inset-0 z-[110] bg-black/70 flex items-center justify-center backdrop-blur-sm animate-in fade-in duration-300" role="status" aria-live="polite">
-          <div className="bg-white dark:bg-slate-900 ring-1 ring-sky-100 dark:ring-slate-700 rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full mx-4 text-center shadow-2xl">
+          <div className="bg-white dark:bg-slate-900 ring-1 ring-sky-100 dark:ring-slate-700 rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full mx-4 text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="w-14 h-14 rounded-full bg-sky-50 dark:bg-sky-500/15 flex items-center justify-center mx-auto mb-4">
               <Loader2 className="w-7 h-7 text-brand-blue dark:text-sky-300 animate-spin" />
             </div>
@@ -12688,7 +12688,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
       {/* ── Fullscreen exit overlay — shows when candidate leaves fullscreen mid-interview ── */}
       {isFullscreenExited && isConnected && !isClosing && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-white/10 rounded-2xl shadow-2xl shadow-black/60 p-7 flex flex-col items-center gap-5">
+          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-white/10 rounded-2xl shadow-2xl shadow-black/60 p-7 flex flex-col items-center gap-5 max-h-[calc(100dvh-2rem)] overflow-y-auto">
             {/* Warning icon */}
             <div className="flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/15 border border-amber-400/30">
               <Maximize className="w-6 h-6 text-amber-400" />
@@ -12805,7 +12805,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             ? 'pointer-events-none'
             : 'pointer-events-auto bg-black/70 backdrop-blur-sm'
         }`}>
-          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/30 rounded-2xl shadow-2xl shadow-black/60 p-7 flex flex-col items-center gap-5 pointer-events-auto">
+          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/30 rounded-2xl shadow-2xl shadow-black/60 p-7 flex flex-col items-center gap-5 pointer-events-auto max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="flex items-center justify-center w-14 h-14 rounded-full bg-red-500/15 border border-red-400/30">
               {_camDown
                 ? <Camera className="w-6 h-6 text-red-400" />
@@ -12867,7 +12867,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           hook) — no separate "resume" flow needed. ── */}
       {proctoringState.isPiPActive && isConnected && !isClosing && (
         <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/90 backdrop-blur-md">
-          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/40 rounded-2xl shadow-2xl shadow-red-900/40 p-7 flex flex-col items-center gap-5">
+          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/40 rounded-2xl shadow-2xl shadow-red-900/40 p-7 flex flex-col items-center gap-5 max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="flex items-center justify-center w-14 h-14 rounded-full bg-red-500/20 border border-red-400/40">
               <PictureInPicture2 className="w-6 h-6 text-red-400" />
             </div>
@@ -12887,7 +12887,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
       {mediaBlocked && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/90 backdrop-blur-md">
-          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/40 rounded-2xl shadow-2xl shadow-red-900/40 p-7 flex flex-col items-center gap-5">
+          <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-red-500/40 rounded-2xl shadow-2xl shadow-red-900/40 p-7 flex flex-col items-center gap-5 max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="flex items-center justify-center w-14 h-14 rounded-full bg-red-500/20 border border-red-400/40">
               <MicOff className="w-7 h-7 text-red-400" />
             </div>

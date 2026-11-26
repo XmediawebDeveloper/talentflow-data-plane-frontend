@@ -860,7 +860,7 @@ export default function GlobalScoringProgressIndicator() {
             {lookCount > 0 && <span className={`tf-stat-chip tf-stat-chip-warning ${CHIP_SM} max-sm:!hidden`}>{lookCount} need a look</span>}
             {overviewRows.length > 1 && (
               <Button variant="secondary" size="sm" className={BTN_SM} onClick={() => openOverview(firstKind)} title="Every job in one popup">
-                <Maximize2 /><span className="max-[359px]:sr-only">View all</span>
+                <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
             {/* Close: hides the list back into the round button. Tasks keep
