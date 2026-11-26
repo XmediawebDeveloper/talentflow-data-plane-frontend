@@ -5299,11 +5299,11 @@ export default function AIInterview() {
                                 />
                               </div>
                               <div>
-                                <label className="block tf-meta mb-1">Recording retention</label>
+                                <label className="block tf-meta mb-1">Recording availability</label>
                                 <div className="w-full px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-gray-50 dark:bg-slate-800">
-                                  As per your plan&apos;s data retention period
+                                  As per your plan&apos;s recording availability period
                                 </div>
-                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Recordings can be viewed until the retention period ends, then they are deleted.</p>
+                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Recordings can be viewed until the recording availability period ends, then they are deleted.</p>
                               </div>
                             </div>
 

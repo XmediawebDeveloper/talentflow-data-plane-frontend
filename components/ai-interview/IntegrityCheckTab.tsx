@@ -1005,7 +1005,7 @@ function VoiceEnrollmentSection({ interviewId }: { interviewId: string }) {
       </p>
       {data.expired ? (
         <p className="tf-body-muted">
-          This audio has expired as per your plan&apos;s data retention period.
+          This audio has expired as per your plan&apos;s recording availability period.
           {data.view_until ? ` It expired on ${formatISTDate(data.view_until)}.` : ''}
         </p>
       ) : (
