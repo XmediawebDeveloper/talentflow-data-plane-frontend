@@ -4101,12 +4101,16 @@ export default function AIInterview() {
                             : 'cursor-default'
                         }`}
                       >
-                        <div className="flex flex-col gap-3 @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
+                        {/* Three layouts by card width: below @3xl a stacked card
+                            (phones / tablets); @3xl–@6xl two compact lines —
+                            header + actions, then the stats (laptops, zoomed-in
+                            browsers); from @6xl one line. */}
+                        <div className="flex flex-col gap-3 @3xl/ai-row:grid @3xl/ai-row:grid-cols-[minmax(0,1fr)_auto] @3xl/ai-row:items-center @3xl/ai-row:gap-x-4 @6xl/ai-row:flex @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
                           {/* Header — identity left, status pill top-right on the
                               same line (phones / tablets). From @6xl the wrapper
                               is `contents`, so both fall back into the desktop
                               row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @6xl/ai-row:contents">
+                          <div className="flex items-start justify-between gap-2 @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents">
                           {/* Identity — icon, Job ID, title. As on the Job Openings
                               card (JobOpeningSummary): ID + name keep one line and
                               truncate, and the job badge wraps under them on a phone
@@ -4138,7 +4142,7 @@ export default function AIInterview() {
                           {/* Status of the job's representative interview —
                               boxed to a fixed width so the metric columns line up. */}
                           {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className={`flex-shrink-0 @6xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                          <div className={`flex-shrink-0 @3xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
                             {listDisplayMode === 'grid' && config.jd_short_id && (
                               <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
                             )}
@@ -4152,14 +4156,14 @@ export default function AIInterview() {
                           </div>
 
                           {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
-                              tiles. From @6xl: four columns in one divided row. */}
-                          {/* @3xl: the four tiles in one row (at 1024 the 2×2
-                              grid left most of the wide card empty). */}
-                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @6xl/ai-row:gap-0 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
+                              tiles. From @3xl: four columns in one divided row
+                              (the second line of the compact layout, then part
+                              of the single line from @6xl). */}
+                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
                             {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                               <div
                                 key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @6xl/ai-row:rounded-none @6xl/ai-row:!bg-transparent @6xl/ai-row:ring-0 @6xl/ai-row:py-0 @6xl/ai-row:border-l @6xl/ai-row:border-gray-100 dark:@6xl/ai-row:border-slate-700/60 @6xl/ai-row:first:border-l-0 @6xl/ai-row:first:pl-0"
+                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0"
                               >
                                 <div className="flex items-center gap-1.5">
                                   <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
@@ -4173,9 +4177,10 @@ export default function AIInterview() {
                           {/* Actions — View Versions, Track, Result. Phones /
                               tablets: a full-width footer row under a hairline,
                               each button an equal share (*:flex-1) with its label.
-                              From @6xl: right-aligned, natural widths. */}
+                              From @3xl: natural widths, beside the header
+                              (compact layout); right-aligned from @6xl. */}
                           <div
-                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @6xl/ai-row:w-auto @6xl/ai-row:pt-0 @6xl/ai-row:border-t-0 @6xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             {hasVersionHistory && (
