@@ -47,7 +47,7 @@ import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import { UnitsBadge, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -3914,6 +3914,7 @@ export default function ResumeScoringPage({
                   available={rsQuota.availableUnits}
                   total={rsQuota.totalUnits}
                   unlimited={rsQuota.isUnlimited}
+                  className={UNITS_BADGE_AS_BUTTON}
                 />
               )}
 
@@ -4715,7 +4716,7 @@ export default function ResumeScoringPage({
               /* One ⋮ menu per job row: View Details, View Progress and
                  Scoring History (which used to sit beside the job title). */
               const renderJobActionsMenu = (sizeClass: string) => (
-                <DropdownMenu>
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
                       variant="secondary"
@@ -5901,13 +5902,13 @@ export default function ResumeScoringPage({
         const historyLabelClass = 'block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1';
 
         return (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/50">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/50 max-sm:items-end max-sm:p-0">
             <div
               /* Width comes from the breakpoint ladder and no state touches
                  it; height is what moved, so only height is pinned, and only
                  while a refresh is in flight. */
               {...historyModalHeightLock.dialogProps}
-              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col tf-round-edges">
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
               <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="hidden sm:flex w-11 h-11 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-xl items-center justify-center flex-shrink-0">

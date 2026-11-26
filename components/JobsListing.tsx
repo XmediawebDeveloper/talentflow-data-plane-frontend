@@ -31,6 +31,7 @@ import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import { fetchRemainingPages } from '@/lib/utils/fetchPagesParallel';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import FilterSelect from '@/components/ui/filter-select';
 import JobOpeningSummary, { JobOpeningPrimaryItems, JobOpeningDatesGrid } from '@/components/jobs/JobOpeningSummary';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
@@ -253,20 +254,9 @@ const JobsListLoading = () => (
 /** The status transitions the bulk Actions menu can apply. */
 export type BulkStatusAction = 'disable' | 'reenable' | 'archive' | 'unarchive';
 
-export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false, onRefresh }: JobsListingProps) {
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  // Assigned once the paged list exists (below); Refresh re-reads it bypassing the cache.
+export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false }: JobsListingProps) {
+  // Assigned once the paged list exists (below); the load-error Retry re-reads it.
   const refreshListRef = useRef<() => void>(() => {});
-  const handleRefresh = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    try {
-      refreshListRef.current();
-      await onRefresh?.();
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode, hasPermission, tenant } = useAuth();
   // NOTE: canUpdateJD/canDeleteJD/canArchiveJD/canDisableJD (capital JD) are the
@@ -1350,7 +1340,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               {quotaInfo && quotaInfo.remaining <= 0 && (
                 <div className="flex items-start gap-2 px-3 py-1.5 bg-destructive-subtle border border-destructive-line rounded-lg tf-error">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>Job publishing limit reached ({quotaInfo.used}/{quotaInfo.limit}). <a href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</a></span>
+                  <span>Job publishing limit reached ({quotaInfo.used}/{quotaInfo.limit}). <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link></span>
                 </div>
               )}
               {(configHref || onCreateNew) && (
@@ -1388,10 +1378,25 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-disabled={onCreateNewDisabled}
                       title={onCreateNewDisabled ? 'You do not have permission to create job descriptions' : undefined}
                       icon={<Plus className="w-4 h-4" />}
-                      className={`min-w-0 flex-1 sm:flex-none ${onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      className={`max-lg:hidden min-w-0 flex-1 sm:flex-none ${onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       Create New Job
                     </Button>
+                  )}
+                  {onCreateNew && (
+                    <MobileActionBar>
+                      <Button
+                        variant="primary"
+                        size="md"
+                        onClick={handleCreateNewJob}
+                        aria-disabled={onCreateNewDisabled}
+                        title={onCreateNewDisabled ? 'You do not have permission to create job descriptions' : undefined}
+                        icon={<Plus className="w-4 h-4" />}
+                        className={onCreateNewDisabled ? 'opacity-50 cursor-not-allowed' : ''}
+                      >
+                        Create New Job
+                      </Button>
+                    </MobileActionBar>
                   )}
                 </div>
               )}
@@ -1999,21 +2004,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               </DropdownMenu>
             )}
 
-            {/* Refresh — right corner of the pill row, as on AI Interviews. */}
-            {(
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                title="Refresh"
-                aria-label="Refresh"
-                icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
-                className="tf-jobs-refresh flex-shrink-0 !h-9 sm:ml-auto"
-              >
-                <span className="hidden 2xl:inline">{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-              </Button>
-            )}
           </div>
           {/* Active filter tags: not shown in the card. Laptop / desktop see them by
               hovering More Filters; phones / tablets inside the More Filters panel. */}
@@ -2620,7 +2610,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             router.push(`/recruitment/job-details?id=${versionId}`);
                           }}
                           renderAction={(versionJob) => (
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="More actions"
                                   className="p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 rounded-lg transition-colors dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
@@ -2957,8 +2947,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
       {/* Quota Exceeded Modal */}
       {showQuotaModal && (
-        <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-2rem)] flex flex-col">
+        <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Header */}
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-lg tracking-tight">Insufficient Units</h3>
@@ -2989,7 +2979,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 size="md"
                 onClick={() => {
                   setShowQuotaModal(false);
-                  window.location.href = '/subscription/current-plan';
+                  router.push('/subscription/current-plan');
                 }}
               >
                 Upgrade Plan

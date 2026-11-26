@@ -9,6 +9,8 @@ import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import SkillsList from '@/components/ui/SkillsList';
+import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { getDisplaySkills } from '@/lib/utils/resumeSkills';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
@@ -3309,7 +3311,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             }}
             aria-disabled={!canUploadMyResumes}
             title={!canUploadMyResumes ? 'You do not have permission to upload resumes' : undefined}
-            className={`flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-md transition-all text-sm whitespace-nowrap flex-1 sm:flex-initial shadow-sm ring-1 ${
+            className={`max-lg:hidden flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-md transition-all text-sm whitespace-nowrap flex-1 sm:flex-initial shadow-sm ring-1 ${
               canUploadMyResumes
                 ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-brand-blue/25 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30 cursor-pointer'
                 : 'bg-gray-200 text-gray-400 shadow-none ring-transparent cursor-not-allowed opacity-60'
@@ -3319,6 +3321,21 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             <span className="hidden sm:inline">Upload Resume</span>
             <span className="sm:hidden">Upload</span>
           </button>
+          <MobileActionBar>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (!canUploadMyResumes) return;
+                openUploadToFolder(undefined);
+              }}
+              aria-disabled={!canUploadMyResumes}
+              title={!canUploadMyResumes ? 'You do not have permission to upload resumes' : undefined}
+              icon={<Plus className="w-4 h-4" />}
+              className={!canUploadMyResumes ? 'opacity-60 cursor-not-allowed' : ''}
+            >
+              Upload Resume
+            </Button>
+          </MobileActionBar>
         </div>
       </div>
       )}
@@ -4295,8 +4312,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             onClick={() => !isDownloadingZip && setIsZipDownloadModalOpen(false)}
           />
           {/* Modal */}
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
               {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">
@@ -4377,8 +4394,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             onClick={() => !isArchivingResumes && setIsArchiveModalOpen(false)}
           />
           {/* Modal */}
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
               {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">

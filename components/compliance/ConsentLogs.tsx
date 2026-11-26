@@ -602,7 +602,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
       {/* Detail Modal */}
       {selectedLog && showAuditTrail && (
         <ModalA11y><div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center p-3 sm:p-6">
+          <div className="flex min-h-full items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
             <div
               className="fixed inset-0 bg-gray-500 bg-opacity-75"
               onClick={() => {
@@ -610,7 +610,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                 setShowAuditTrail(false);
               }}
             />
-            <div className="relative bg-white rounded-lg shadow-xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[85dvh] flex flex-col overflow-hidden">
+            <div className="relative bg-white rounded-lg shadow-xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[85dvh] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
               <div className="flex-shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 flex items-center justify-between">
                 <h3 className="tf-section-title">Consent Log Details</h3>
                 <IconButton bare label="Close"

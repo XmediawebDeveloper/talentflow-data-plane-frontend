@@ -1280,6 +1280,7 @@ export default function TeamChatPage() {
     const what = count > 1 ? `${count} messages` : hasImage ? 'image' : 'message';
     return (
       <AppModal
+        mobileSheet
         open
         onCancel={() => { if (!deletingScope) setDeleteTargets(null); }}
         cancelDisabled={!!deletingScope}

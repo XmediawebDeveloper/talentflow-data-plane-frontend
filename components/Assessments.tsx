@@ -31,6 +31,7 @@ import AssessmentEditModal from './AssessmentEditModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), { ssr: false, loading: () => null });
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,7 +138,7 @@ import { assessmentResendExpiry } from '@/lib/utils/resendExpiry';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import { UnitsBadge, UnitsNotice, unitState, noUnitsReason, unitsToast } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason, unitsToast } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import Dropdown from '@/components/ui/filter-select';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
@@ -4246,32 +4247,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  /* Refresh button at the right end of the tab-pills row — the AI Interviews
-     page's. Refetches whichever tab is on screen; it replaces the icon-only
-     Refresh that only Invitation Status had. */
-  const [isRefreshingTab, setIsRefreshingTab] = useState(false);
-  // Activity Logs owns its data — bumped by Refresh as its cue to refetch.
-  const [auditRefreshSignal, setAuditRefreshSignal] = useState(0);
-  const handleRefreshCurrentTab = async () => {
-    if (isRefreshingTab) return;
-    setIsRefreshingTab(true);
-    try {
-      if (activeTab === 'completed-candidates') {
-        await loadAllCompletedCandidates();
-      } else if (activeTab === 'invitation-status') {
-        await loadAllInviteStatuses();
-      } else if (activeTab === 'settings' && settingsSubTab === 'activity') {
-        setAuditRefreshSignal((n) => n + 1);
-      } else if (activeTab === 'settings') {
-        await Promise.all([loadTopicSettings(), loadProctoringData()]);
-      } else {
-        // Total Jobs / All / Active / Draft / Archived (+ stats and quota).
-        await Promise.all([reloadAssessments(), loadJdsWithAssessments()]);
-      }
-    } finally {
-      setIsRefreshingTab(false);
-    }
-  };
 
   /**
    * After a status action SUCCEEDS (Activate, Unarchive, Archive, Pause,
@@ -4323,7 +4298,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
     // Check if quota is available (use availableUnits from API)
     if (availableUnits !== null && availableUnits <= 0) {
-      unitsToast.refused('No Assessment units left — add units to create or send assessments.');
+      unitsToast.refused('No Assessment units left — add units to create or send assessments.', { navigate: router.push });
       return;
     }
 
@@ -7064,7 +7039,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 unlimited={isUnlimited}
                 /* Phones: its own full row, so the number and "Units Left"
                    have room instead of squeezing into half of one. */
-                className="max-sm:col-span-2"
+                className={`max-sm:col-span-2 ${UNITS_BADGE_AS_BUTTON}`}
               />
             )}
             {/* RBAC: always shown; greyed with a tooltip without access. */}
@@ -7080,7 +7055,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               aria-disabled={!canAccessHRQuestionBank}
               title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : undefined}
               icon={<ClipboardList className="w-4 h-4" />}
-              className={`${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">HR Question Bank</span>
               <span className="sm:hidden">Questions</span>
@@ -7113,8 +7088,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   ? 'You do not have permission to invite candidates'
                   : 'Send an assessment invitation'
               }
-              icon={<Mail className="w-4 h-4" />}
-              className={`${!canInviteFromStatusTab ? 'opacity-50 cursor-not-allowed' : ''}`}
+              icon={<Send className="w-4 h-4" />}
+              className={`px-3 ${!canInviteFromStatusTab ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Send Invite</span>
               <span className="sm:hidden">Invite</span>
@@ -7136,11 +7111,28 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               aria-disabled={!canCreateAssessment}
               title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
               icon={<Plus className="w-4 h-4" />}
-              className={`max-sm:col-span-2 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`max-lg:hidden max-sm:col-span-2 px-3 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Create AI Assessment</span>
                 <span className="sm:hidden">Create</span>
               </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  if (!canCreateAssessment) return;
+                  handleOpenCreation();
+                }}
+                disabled={asUnitsExhausted}
+                aria-disabled={!canCreateAssessment}
+                title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
+                icon={<Plus className="w-4 h-4" />}
+                className={!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}
+              >
+                Create AI Assessment
+              </Button>
+            </MobileActionBar>
           </div>
         </div>
 
@@ -7720,20 +7712,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   </>
                 );
               })()}
-              {/* Refresh — right corner of the pill row, on every tab, as on
-                  the AI Interviews page. */}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleRefreshCurrentTab}
-                disabled={isRefreshingTab}
-                title="Refresh"
-                aria-label="Refresh"
-                icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshingTab ? 'animate-spin' : ''}`} />}
-                className="tf-jobs-refresh flex-shrink-0 !h-9"
-              >
-                <span className="hidden max-sm:inline 2xl:inline">{isRefreshingTab ? 'Refreshing...' : 'Refresh'}</span>
-              </Button>
               </div>
             </div>
           );
@@ -8330,6 +8308,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <span><span className="text-gray-500 dark:text-slate-500">Duration:</span> {formatTimeSpent(result.time_spent_seconds)}</span>
                                         </div>
                                       )}
+                                      {/* The whole trail: the Invitation History popup. */}
+                                      {hasMoreTimelineHistory(result) && (
+                                        <ViewFullHistoryLink onClick={() => setHistoryInviteTarget({ ...result, id: result.invitation_id })} />
+                                      )}
                                     </div>
                                   </td>
                                   <td className="tf-td whitespace-nowrap">
@@ -8504,6 +8486,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 { label: 'Started', value: result.started_at ? formatIST(result.started_at) : null },
                                 { label: 'Completed at', value: result.completed_at ? formatIST(result.completed_at) : null },
                                 { label: 'Duration', value: formatTimeSpent(result.time_spent_seconds) !== '-' ? formatTimeSpent(result.time_spent_seconds) : null },
+                                { label: 'History', value: hasMoreTimelineHistory(result) ? <ViewFullHistoryLink compact onClick={() => setHistoryInviteTarget({ ...result, id: result.invitation_id })} /> : null },
                                 { label: 'Job Version', value: result._jd_version ? <VersionPill kind="job" version={result._jd_version} /> : '—' },
                                 { label: 'Assessment Version', value: result._assessment_version ? <VersionPill kind="assessment" version={result._assessment_version} /> : '—' },
                                 {
@@ -9860,7 +9843,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {settingsSubTab === 'activity' ? (
                   <AssessmentAuditTrail
                     toolbarSlot={toolbarSlotNode}
-                    refreshSignal={auditRefreshSignal}
                     displayMode={listDisplayMode}
                     onDisplayModeChange={setListDisplayMode}
                   />
@@ -10814,8 +10796,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         const closeIfIdle = () => { if (!isCloning) setCloneTargetAssessment(null); };
 
         return (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Header and the two panels scroll together, so the actions stay
                 reachable on a short viewport. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">

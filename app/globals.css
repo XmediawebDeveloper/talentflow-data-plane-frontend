@@ -1848,11 +1848,12 @@ a:focus-visible,
   border-radius: 0.375rem;
 }
 
-/* Input elements get a more subtle focus ring */
+/* Input elements get a more subtle focus ring — the inputs' own soft brand-blue ring
+   colour, not a dark grey border (still visible for keyboard users). */
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--text-secondary);
+  outline: 2px solid color-mix(in srgb, var(--brand-blue) 30%, transparent);
   outline-offset: 0;
 }
 
@@ -2364,7 +2365,7 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
 .dark input:focus-visible,
 .dark textarea:focus-visible,
 .dark select:focus-visible {
-  outline-color: var(--text-muted);
+  outline-color: color-mix(in srgb, var(--brand-blue) 45%, transparent);
 }
 
 /* ── Slate family (used heavily as page/card surfaces) ───── */
@@ -2808,6 +2809,18 @@ html[data-input="pointer"] [aria-haspopup="menu"]:focus-visible {
   }
 }
 
+/* DropdownMenu `mobileSheet` (components/ui/dropdown-menu.tsx): on phones the
+   menu docks to the bottom of the screen as a sheet. Radix places the menu with
+   inline styles on this wrapper, so only a rule here can override them. */
+[data-radix-popper-content-wrapper]:has(> [data-mobile-sheet]) {
+  @variant max-sm {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+}
+
 /* ── Responsive table wrapper ────────────────────────────────
    Use on a wrapper div around <table> so horizontal scroll is
    smooth on touch and the header doesn't compress unreadably. */
@@ -3031,6 +3044,25 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
    last rows / buttons can be scrolled clear of it instead of hidden under it. */
 html:has([data-activity-dock]) .tf-page-scroll {
   padding-bottom: 4.5rem;
+}
+/* Phones/tablets: a page's MobileActionBar (components/ui/mobile-action-bar.tsx)
+   pins its primary button to the bottom. The page gets room for it (and for the
+   My Activities button too when both show), and My Activities — button, popup
+   and hint — moves up to sit above the bar instead of on it. */
+html:has([data-mobile-action-bar]) .tf-page-scroll {
+  @variant max-lg {
+    padding-bottom: 5.5rem;
+  }
+}
+html:has([data-mobile-action-bar]):has([data-activity-dock]) .tf-page-scroll {
+  @variant max-lg {
+    padding-bottom: 9.5rem;
+  }
+}
+html:has([data-mobile-action-bar]) [data-activity-layer] {
+  @variant max-lg {
+    translate: 0 -4.5rem;
+  }
 }
 html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gray-900/"], [class*="bg-gray-800/"], [class*="bg-slate-900/"], [class*="bg-slate-950/"], [class*="bg-opacity-"]), [data-slot="dialog-overlay"], [aria-modal="true"])),
 html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gray-900/"], [class*="bg-gray-800/"], [class*="bg-slate-900/"], [class*="bg-slate-950/"], [class*="bg-opacity-"]), [data-slot="dialog-overlay"], [aria-modal="true"])) body,
@@ -4301,6 +4333,13 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .tf-jobs-toolbar .tf-ai-statusmenu { order: 2; flex: none; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) [data-tb-filters] { order: 3; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) :is(.tf-tb-trailing, .tf-tb-controls > [data-list-view-toggle]) { display: none !important; }
+    /* AI Interviews: Select all is its own piece (not inside .tf-jobs-tools), so it slid up
+       onto the search line and squeezed the search to "Sea…" and itself onto two lines.
+       A zero-height break after the filter icon ends line 1 (search · status · filter);
+       Select all · Sort · Refresh then share line 2. */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu)::after { content: ""; order: 6; flex: 1 1 100%; height: 0; }
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu) .tf-jobs-select .tf-jobs-selectall { white-space: nowrap; }
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 2 1 0% !important; }
     /* Grouped tabs (AI Assessments): the groups' boxes drop, their tabs join the strip. */
     .tf-jobs-toolbar .tf-jobs-status-tabs > div { display: contents !important; }
     .tf-jobs-toolbar .tf-jobs-status-tabs > button,
@@ -4727,8 +4766,10 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; padding: 0; background: none;
   }
   .tf-source-tabs > [role="group"] > div > [role="tab"]:only-child { grid-column: 1 / -1; }
+  /* height: auto — the global phone tab rule fixes every tab at 1.75rem, so a tile whose
+     count wraps under its label ("AI Talent Match / (125)") spilled out of its border. */
   .tf-source-tabs [role="tab"] {
-    margin: 0; min-width: 0; min-height: 2.5rem; justify-content: flex-start; flex-wrap: wrap; row-gap: 0.125rem;
+    margin: 0; min-width: 0; height: auto; min-height: 2.5rem; justify-content: flex-start; flex-wrap: wrap; row-gap: 0.125rem;
     white-space: normal; text-align: left; padding: 0.5rem 0.625rem;
     border: 1px solid var(--color-gray-200); border-radius: 0.5rem;
     background: #fff; color: var(--color-gray-700); box-shadow: none; scroll-snap-align: none;

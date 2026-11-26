@@ -225,6 +225,8 @@ export default function VersionInviteDialog({
       };
   if (!inviteAllowed) perms.canInvite = false;
   const label = KIND_LABEL[kind];
+  // In a sentence: "assessment", "AI interview" (not "ai interview").
+  const singularInText = label.singular.toLowerCase().replace(/ai/, 'AI');
   const article = label.singular === 'Assessment' ? 'an assessment' : 'an AI interview';
   const off = disabledReason || null;
   const deniedTitle = !perms.canInvite
@@ -1264,13 +1266,13 @@ export default function VersionInviteDialog({
         className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'}`}
         onClick={minimizing ? undefined : requestClose}
       />
-      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''}`}>
+      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''}`}>
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="version-invite-title"
-          className={`${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}
+          className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 ${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}
         >
           {/* Header: what this is, and the units it spends. No X — the
               footer's Cancel closes (the popup standard). While a send runs,
@@ -1298,7 +1300,7 @@ export default function VersionInviteDialog({
                 <h2 id="version-invite-title" className="tf-section-title sm:text-lg tracking-tight">
                   Invite to {label.singular}
                 </h2>
-                <p className="tf-meta">Send the {label.singular.toLowerCase()} link to candidates</p>
+                <p className="tf-meta">Send the {singularInText} link to candidates</p>
               </div>
             </div>
             {/* Units belong to choosing and sending; once sent, they are gone from here. */}
@@ -1308,8 +1310,9 @@ export default function VersionInviteDialog({
                 refreshKey={quotaKey}
                 /* Add-ons (more units), always at hand — not only once they run out. */
                 action={canAddUnits ? (
-                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} className="h-6 px-2 gap-1 text-2xs whitespace-nowrap">
-                    Add-ons
+                  /* Phones: icon only (the label stays for screen readers and the tooltip). */
+                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add-ons" title="Add-ons — get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+                    <span className="max-sm:sr-only">Add-ons</span>
                   </Button>
                 ) : undefined}
                 onStats={(s) => {
@@ -1381,7 +1384,7 @@ export default function VersionInviteDialog({
                     {!jdId && (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     )}
                     {current !== 'version' && (
@@ -1462,7 +1465,7 @@ export default function VersionInviteDialog({
                     {!jdId && !selected ? (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     ) : <h4 className="tf-row-title">Select {label.singular.toLowerCase()} version</h4>}
                     {!error && <VersionUsage kind={kind} used={versions.length} />}
@@ -1594,7 +1597,8 @@ export default function VersionInviteDialog({
                   <h3 className={INTRO_H}>Check the message and send</h3>
                   <p className={INTRO_P}>This is the email each candidate receives with their personal link.</p>
                 </div>
-                <dl className="tf-grid-3">
+                {/* Phones: the name on its own row, the two counts side by side under it. */}
+                <dl className="tf-grid-3 max-sm:grid-cols-2 max-sm:gap-2 max-sm:[&>:first-child]:col-span-2">
                   {[
                     { term: label.singular, value: pickedName, bad: false },
                     {
@@ -1610,7 +1614,7 @@ export default function VersionInviteDialog({
                       bad: unitsAfter !== null && unitsAfter < 0,
                     },
                   ].map((d) => (
-                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5">
+                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5 max-sm:py-2">
                       <dt className="tf-meta">{d.term}</dt>
                       <dd className={`mt-0.5 truncate text-[0.9375rem] font-semibold tabular-nums ${d.bad ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`} title={d.value}>{d.value}</dd>
                     </div>

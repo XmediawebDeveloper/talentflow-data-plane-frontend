@@ -4759,7 +4759,7 @@ export default function AITalentMatchPage({
                                                       <ChevronDown className="w-4 h-4" />
                                                     </span>
                                                   )}
-                                                  <DropdownMenu>
+                                                  <DropdownMenu mobileSheet>
                                                     <DropdownMenuTrigger asChild>
                                                       <IconButton bare label="Actions"
                                                         type="button"
@@ -4863,7 +4863,7 @@ export default function AITalentMatchPage({
                           </IconButton>
                           );
                           const actionsMenu = (
-                          <DropdownMenu>
+                          <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
                               <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
                                 <MoreVertical className="w-4 h-4" />
@@ -4954,7 +4954,7 @@ export default function AITalentMatchPage({
                                       {/* Stops clicks here, as the list's Actions cell does — the
                                           menu's portal clicks still bubble through React. */}
                                       <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                                        <DropdownMenu>
+                                        <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
                                             <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
                                               <MoreVertical className="w-4 h-4" />
@@ -5739,7 +5739,7 @@ export default function AITalentMatchPage({
                             )}
                           </td>
                           <td className="tf-td whitespace-nowrap tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   type="button"
@@ -6238,7 +6238,7 @@ export default function AITalentMatchPage({
               /* One ⋮ menu per job row — View Details and Match History (which
                  used to sit beside the job title), as on Resume Scoring. */
               const renderJobActionsMenu = (sizeClass: string) => (
-                <DropdownMenu>
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
                       variant="secondary"
@@ -6309,7 +6309,7 @@ export default function AITalentMatchPage({
                     <ChevronDown className="w-4 h-4" />
                   </span>
                 )}
-                <DropdownMenu>
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
                       type="button"
@@ -7458,8 +7458,8 @@ export default function AITalentMatchPage({
         );
 
         return (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-6xl h-[85dvh] flex flex-col tf-round-edges">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 max-sm:items-end max-sm:p-0">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-6xl h-[85dvh] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
               <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-slate-700/60 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -8889,7 +8889,7 @@ export default function AITalentMatchPage({
                     </td>
                     )}
                     <td className="tf-td text-right tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
+                      <DropdownMenu mobileSheet>
                         <DropdownMenuTrigger asChild>
                           <IconButton bare label="Actions"
                             type="button"

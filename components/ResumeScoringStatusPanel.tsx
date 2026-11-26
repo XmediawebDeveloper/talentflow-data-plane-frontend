@@ -599,8 +599,8 @@ export default function ResumeScoringStatusPanel({
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 animate-in fade-in duration-200" />
 
       {/* Status Panel */}
-      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-hidden pointer-events-auto animate-in zoom-in-95 duration-200 flex flex-col">
+      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-hidden pointer-events-auto animate-in zoom-in-95 duration-200 flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
           {/* Header */}
           <div className="bg-gradient-to-r from-gray-800 via-gray-700 to-gray-900 px-6 py-5">
             <div className="flex items-center gap-3 mb-4">

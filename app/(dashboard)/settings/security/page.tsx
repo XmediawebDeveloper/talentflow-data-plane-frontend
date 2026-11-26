@@ -1094,7 +1094,7 @@ export default function SecurityPage() {
 
         {/* Revoke All Other Sessions Popup Modal */}
         {showRevokeAllDialog && (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 max-sm:items-end max-sm:p-0">
             {/* Backdrop */}
             <div
               className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -1102,7 +1102,7 @@ export default function SecurityPage() {
             />
 
             {/* Modal */}
-            <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 animate-in fade-in zoom-in duration-200">
+            <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 animate-in fade-in zoom-in duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="tf-section-title">Revoke All Other Sessions</h3>
                 <IconButton bare label="Close"

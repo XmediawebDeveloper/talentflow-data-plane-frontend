@@ -205,11 +205,11 @@ type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string
  *  silently collapsed a row's history down to just its latest state. The
  *  fallback inside buildFullTimeline still covers rows from before this
  *  field existed. */
-/** Compact view caps at the 4 most recent events, still read oldest-first
+/** Compact view caps at the 2 most recent events (every table's Timeline), still read oldest-first
  *  (ascending, matching the full history) — older ones drop off the table
  *  cell but stay reachable via "View full history", which reads the uncapped
  *  trail separately. */
-const COMPACT_TIMELINE_LIMIT = 4;
+const COMPACT_TIMELINE_LIMIT = 2;
 
 /** A candidate who reloads or reconnects lands on the system check again, and
  *  every consent click (rules_acknowledged, final_accept) is logged as
@@ -251,9 +251,8 @@ export const InviteTimelineLines = ({ inv, duration, limit }: { inv: any; durati
   );
 };
 
-/** "View full history" only earns its place once something is actually
- *  hidden from the compact cell by the 4-event cap —
- *  otherwise the link would open a modal identical to what's on screen. */
+/** "View full history" shows only when the trail has more than the two events
+ *  the Timeline cell already shows. */
 export const hasMoreTimelineHistory = (inv: any, limit?: number): boolean =>
   collapseRepeatedSystemChecks(buildFullTimeline(inv, inv.timeline || [])).length > timelineEvents(inv, limit).length;
 
@@ -949,7 +948,7 @@ export default function AIInterviewInviteTable({
   /* A row's ⋮ menu — the desktop table's Actions cell, and the Track popups'
      cards (top-right corner). */
   const actionsMenu = (actions: RowAction[]) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
           className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
@@ -1137,7 +1136,7 @@ export default function AIInterviewInviteTable({
                     <span className={`truncate ${tone}`}>{label}: {formatIST(at)}</span>
                   </div>
                 )) : <span className="text-gray-400 dark:text-slate-500">—</span>}
-                {events.length > 0 && (
+                {hasMoreTimelineHistory(inv, timelineLimit) && (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); openTimeline(inv); }}
@@ -1441,7 +1440,7 @@ export default function AIInterviewInviteTable({
                     <TrackerTimeline
                       events={events}
                       hiddenCount={timelineEvents(inv, Infinity).length - events.length}
-                      onHistory={events.length > 0 ? () => openTimeline(inv) : undefined}
+                      onHistory={hasMoreTimelineHistory(inv, timelineLimit) ? () => openTimeline(inv) : undefined}
                     />
                   ) : (
                     <div className="tf-meta">
@@ -1457,8 +1456,8 @@ export default function AIInterviewInviteTable({
                       ) : (
                         <span className="text-gray-400 dark:text-slate-500">—</span>
                       )}
-                      {/* Desktop table: always offer the full trail, not only once the 4-event cap hides some. */}
-                      {events.length > 0 && (
+                      {/* Desktop table: the full trail, once there is more than the two lines above. */}
+                      {hasMoreTimelineHistory(inv, timelineLimit) && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); openTimeline(inv); }}

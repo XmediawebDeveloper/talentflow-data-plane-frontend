@@ -24,7 +24,11 @@ import {
   InvitationActionsMenu,
   isRevocableInvitation,
   canResendInvite,
+  ViewFullHistoryLink,
+  InvitationHistoryDialog,
+  hasMoreTimelineHistory,
 } from '@/components/AssessmentInviteActions';
+import { useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -210,6 +214,8 @@ export interface AssessmentInviteTableProps {
   onCancelEditEmail: () => void;
   onSubmitEmail: (inv: any) => void;
   isSendingChangeEmail: boolean;
+  /** The invitation's assessment — enables "View full history" under each Timeline. */
+  getAssessmentId?: (inv: AssessmentInviteTableProps['invitations'][number]) => string;
 }
 
 export default function AssessmentInviteTable({
@@ -237,12 +243,18 @@ export default function AssessmentInviteTable({
   onCancelEditEmail,
   onSubmitEmail,
   isSendingChangeEmail,
+  getAssessmentId,
 }: AssessmentInviteTableProps) {
+  // "View full history": the invitation whose whole trail is open.
+  const [historyTarget, setHistoryTarget] = useState<AssessmentInviteTableProps['invitations'][number] | null>(null);
   // Resend / Edit / Revoke need Assessments "Invite" (2026-11-10).
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
   const canInviteRows = isOwnerForInvites || hasCodeForInvites('assessments:invite');
   return (
     <>
+      {getAssessmentId && (
+        <InvitationHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} getAssessmentId={getAssessmentId} />
+      )}
       {isInitialLoading ? (
         /* Nothing to show yet, so the spinner IS the body - and it
            FILLS it, rather than collapsing the dialog to a 200px box
@@ -397,6 +409,9 @@ export default function AssessmentInviteTable({
                                   <span className={tone}>{label}: {formatIST(at)}</span>
                                 </div>
                               ))
+                            )}
+                            {getAssessmentId && hasMoreTimelineHistory(invitation) && (
+                              <ViewFullHistoryLink onClick={() => setHistoryTarget(invitation)} />
                             )}
                           </div>
                         </td>
@@ -652,6 +667,9 @@ export default function AssessmentInviteTable({
                         <span className={tone}>{label}: {formatIST(at)}</span>
                       </div>
                     ))
+                  )}
+                  {getAssessmentId && hasMoreTimelineHistory(invitation) && (
+                    <ViewFullHistoryLink onClick={() => setHistoryTarget(invitation)} />
                   )}
                 </div>
                 {editingEmailId === invitation.id && (

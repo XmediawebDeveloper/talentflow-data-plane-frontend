@@ -1624,7 +1624,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const recordCardVariant = useMobileRecordCardVariant();
 
   const renderRowMenu = (candidate: CandidateResult) => (
-      <DropdownMenu>
+      <DropdownMenu mobileSheet>
         <DropdownMenuTrigger asChild>
           <IconButton bare label={`Actions for ${candidate.name || 'candidate'}`} tooltip="Actions"
             type="button"
