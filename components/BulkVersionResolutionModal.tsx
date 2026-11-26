@@ -109,7 +109,7 @@ export default function BulkVersionResolutionModal({ items, onClose, onResolved 
   };
 
   return (
-    <ModalA11y onClose={isSubmitting ? undefined : onClose}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-6">
+    <ModalA11y onClose={isSubmitting ? undefined : onClose}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-6 max-sm:items-end max-sm:p-0 max-sm:[&>*:first-child]:!max-w-full max-sm:[&>*:first-child]:!max-h-[92dvh] max-sm:[&>*:first-child]:!rounded-b-none max-sm:[&>*:first-child]:!rounded-t-2xl max-sm:[&>*:first-child]:!mb-0">
       <ResumeUpdatePanel
         items={panelItems}
         selectedAction={selectedAction}

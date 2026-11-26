@@ -40,6 +40,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { toISODateIST } from '@/lib/utils/dateUtils';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
@@ -50,7 +51,6 @@ import ListPagination from '@/components/ListPagination';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import NameAvatar from '@/components/ui/name-avatar';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { ClearSortChip, SortableHeader, ariaSort, sortRows, useTableSort, type SortDir } from '@/components/ui/sortable-header';
 import type { TeamListSortKey } from '@/components/teams/TeamListTable';
@@ -510,29 +510,6 @@ export default function TeamManagementPage() {
       .filter((lead, index, self) => self.findIndex((item) => item.id === lead.id) === index);
   }, [teams]);
 
-  // Active filter tags — one per filter the toolbar's `filtersApplied` counts
-  // for the current view, each removed with the same setter as its dropdown.
-  const activeFilterChips: FilterChip[] = [
-    isTeamsView && !!filterTeamLead && {
-      key: 'teamLead',
-      label: 'Team Lead',
-      value: teamLeads.find((lead) => lead.id === filterTeamLead)?.name ?? filterTeamLead,
-      onRemove: () => setFilterTeamLead(''),
-    },
-    isTeamsView && !!attentionFilter && {
-      key: 'attention',
-      label: 'Teams',
-      value: attentionFilter === 'no-lead' ? 'No lead' : 'No members',
-      onRemove: () => setAttentionFilter(''),
-    },
-    listView === 'members' && !!memberTeamFilter && {
-      key: 'memberTeam',
-      label: 'Team',
-      value: teams.find((team) => team.id === memberTeamFilter)?.name ?? memberTeamFilter,
-      onRemove: () => setMemberTeamFilter(''),
-    },
-  ].filter(Boolean) as FilterChip[];
-
   const fetchAvailableUsers = async () => {
     setIsLoadingUsers(true);
     try {
@@ -818,19 +795,36 @@ export default function TeamManagementPage() {
               title="Teams"
               description="Group users into teams, assign leads, and track each team's hiring activity."
               actions={
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    if (!canCreateTeams) return;
-                    handleOpenCreateModal();
-                  }}
-                  aria-disabled={!canCreateTeams}
-                  title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
-                  className={`${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
-                  icon={<Plus className="h-4 w-4" />}
-                >
-                  Create Team
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      if (!canCreateTeams) return;
+                      handleOpenCreateModal();
+                    }}
+                    aria-disabled={!canCreateTeams}
+                    title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
+                    className={`max-lg:hidden ${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                    icon={<Plus className="h-4 w-4" />}
+                  >
+                    Create Team
+                  </Button>
+                  <MobileActionBar>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        if (!canCreateTeams) return;
+                        handleOpenCreateModal();
+                      }}
+                      aria-disabled={!canCreateTeams}
+                      title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
+                      className={`${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                      icon={<Plus className="h-4 w-4" />}
+                    >
+                      Create Team
+                    </Button>
+                  </MobileActionBar>
+                </>
               }
             />
 
@@ -965,6 +959,10 @@ export default function TeamManagementPage() {
                 {(teams.length > 0 || listView === 'unassigned') && (
                   <ListToolbar
                     className="mb-4"
+                    // Lay out by the toolbar's own width: from the viewport's sm
+                    // the one-row layout squeezed the search to an icon box that
+                    // sat over Sort at 768. Stacked until the toolbar is 64rem.
+                    fitToContainer
                     // rounded-lg (8px) +10%
                     searchInputClassName="rounded-[8.8px]"
                     searchValue={searchQuery}
@@ -1048,13 +1046,13 @@ export default function TeamManagementPage() {
                         ))}
                       </ToolbarFilterSelect>
                     )}
-                    {/* Clear sort: shown only away from the default order (Teams: Name A–Z;
-                        Members: unsorted). */}
+                    {/* Clear sort. Teams: only when a header click reversed the order — the Sort
+                        dropdown already names the column. Members: when sorted (no dropdown). */}
                     {isTeamsView ? (
                       <ClearSortChip
                         sort={{ sortKey: sortBy, sortDir }}
                         labels={{ name: 'Team', newest: 'Created', members: 'Members', units: 'Units' }}
-                        isDefault={sortBy === 'name' && sortDir === 'asc'}
+                        isDefault={sortDir === naturalTeamSortDir(sortBy)}
                         onClear={() => { applyTeamSort('name'); setCurrentPage(1); }}
                       />
                     ) : listView === 'members' ? (
@@ -1065,10 +1063,6 @@ export default function TeamManagementPage() {
                       />
                     ) : null}
                   </ListToolbar>
-                )}
-                {/* Active filter tags, right under the toolbar row. */}
-                {(teams.length > 0 || listView === 'unassigned') && activeFilterChips.length > 0 && (
-                  <FilterChips className="-mt-1 mb-4" chips={activeFilterChips} />
                 )}
 
                 {isTeamsView && (

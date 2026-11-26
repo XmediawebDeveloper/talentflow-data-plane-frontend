@@ -5,19 +5,26 @@
    Priority · Status · Created On), server-side pagination. A row opens the
    ticket in the drawer. */
 
-import type { ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Loader, Plus, Search, Ticket as TicketIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Archive, CheckCircle2, CircleDot, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
+import ListToolbar from '@/components/ui/list-toolbar';
+import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListPagination from '@/components/ListPagination';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { can, type Status } from './model';
 import type { Desk } from './useDesk';
 import {
-  CategoryTag, EmptyState, ErrorState, FilterBar, ForwardedTag, LoadingRows, PriorityBadge, StatusBadge, UnassignedTag, WaitingTag,
+  CategoryTag, EmptyState, ErrorState, FilterFields, ForwardedTag, LoadingRows, PriorityBadge, SortSelect, StatusBadge, UnassignedTag, WaitingTag,
+  clearedFilters, countActiveFilters,
 } from './ui';
 
 export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: 'support' | 'team' | 'requests'; onNew: () => void }) {
   const { filters: f, setFilters, stats } = desk;
+  const [showFilters, setShowFilters] = useState(false);
+  const activeCount = countActiveFilters(scope, f);
   const kpis: { key: Status | 'all'; label: string; value: number; icon: ReactNode; tile: string }[] = [
     { key: 'all', label: 'All tickets', value: stats.total, icon: <TicketIcon className="h-4 w-4" />, tile: 'bg-brand-blue/10 text-brand-blue' },
     { key: 'open', label: 'Open', value: stats.open, icon: <CircleDot className="h-4 w-4" />, tile: 'bg-brand-blue/10 text-brand-blue' },
@@ -30,7 +37,8 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
   return (
     <div className="space-y-4">
       {/* KPI cards — each one filters the table */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Phones: the 5th card spans the row instead of sitting alone at half width. */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {kpis.map(k => {
           const active = f.status === k.key;
           return (
@@ -49,13 +57,30 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
       </div>
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-        <div className="flex flex-col gap-3 border-b border-gray-200 p-3 dark:border-slate-700 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1 lg:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input value={f.q} onChange={e => setFilters({ ...f, q: e.target.value })} placeholder="Search by ticket ID, title or description…" aria-label="Search tickets" className="tf-input h-9 pl-9" />
-          </div>
-          <FilterBar scope={scope} f={f} onChange={setFilters} />
-          {can.create(scope) && <Button size="sm" className="lg:ml-auto" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
+        {/* Search, Filters (status / priority / category / assignment in the panel), Reset and Sort. */}
+        <div className="border-b border-gray-200 p-3 dark:border-slate-700">
+          <ListToolbar
+            className="mb-0"
+            searchValue={f.q}
+            onSearchChange={q => setFilters({ ...f, q })}
+            // useDesk debounces the query itself.
+            searchDebounceMs={0}
+            searchPlaceholder="Search by ticket ID, title or description…"
+            onToggleFilters={() => setShowFilters(v => !v)}
+            filtersOpen={showFilters}
+            activeFilterCount={activeCount}
+            filtersApplied={activeCount > 0}
+            onClearFilters={() => setFilters(clearedFilters(f))}
+            filterPanel={
+              <ListFilterPanel footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}>
+                <FilterFields scope={scope} f={f} onChange={setFilters} />
+              </ListFilterPanel>
+            }
+          >
+            <SortSelect scope={scope} f={f} onChange={setFilters} />
+            {/* From lg the button sits here; below lg it moves to the bottom bar (thumb reach). */}
+            {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
+          </ListToolbar>
         </div>
 
         {desk.state === 'loading' ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
@@ -65,7 +90,42 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
             action={!filtered && can.create(scope) ? <Button size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button> : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones / tablets: cards (the list rule — table from lg). The
+              760px table scrolled sideways on a phone with Category, Priority
+              and Status off-screen. */}
+          <MobileRecordList className="p-3">
+            {desk.rows.map(t => (
+              <MobileRecordCard
+                key={t.id}
+                className="tf-jdv-actions-inline"
+                selected={desk.openId === t.id}
+                onClick={() => void desk.open(t.id, t)}
+                idBadge={<span className="inline-block max-w-full truncate tf-id-chip">#{t.number}</span>}
+                title={t.title}
+                wrapTitle
+                badges={
+                  <>
+                    <PriorityBadge priority={t.priority} />
+                    <StatusBadge status={t.status} />
+                    <WaitingTag t={t} />
+                    <ForwardedTag t={t} />
+                    <UnassignedTag t={t} />
+                  </>
+                }
+                fields={[
+                  { label: 'Category', value: <CategoryTag scope={t.scope} category={t.category} /> },
+                  { label: 'Created', value: `${formatISTDate(t.createdAt)}, ${formatISTTime(t.createdAt)}` },
+                ]}
+                actions={
+                  <IconButton bare label={`View ticket ${t.number}`} tooltip="View" type="button" onClick={() => void desk.open(t.id, t)} className="tf-icon-btn-outline">
+                    <Eye />
+                  </IconButton>
+                }
+              />
+            ))}
+          </MobileRecordList>
+          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto`}>
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-slate-800/60">
                 <tr>
@@ -98,6 +158,7 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               </tbody>
             </table>
           </div>
+          </>
         )}
         {desk.state === 'ready' && desk.total > 0 && (
           <div className="border-t border-gray-200 px-3 py-2 dark:border-slate-700">
@@ -106,6 +167,13 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
           </div>
         )}
       </div>
+
+      {/* Phones/tablets: primary action pinned to the bottom, in thumb reach. */}
+      {can.create(scope) && (
+        <div className="sticky bottom-0 z-10 rounded-xl border border-gray-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/95">
+          <Button className="h-11 w-full" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>
+        </div>
+      )}
     </div>
   );
 }

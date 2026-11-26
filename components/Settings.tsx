@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -86,6 +87,8 @@ export default function Settings() {
   const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
   const [isAvatarBusy, setIsAvatarBusy] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  // Retry after a failed load re-runs the load below, without reloading the page.
+  const [reloadKey, setReloadKey] = useState(0);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const profileFormFromApi = (profile: UserProfile) => ({
@@ -214,7 +217,7 @@ export default function Settings() {
     };
 
     loadData();
-  }, []);
+  }, [reloadKey]);
 
   const validateProfile = (): string | null => {
     const name = (profileData.full_name || '').trim();
@@ -522,7 +525,10 @@ export default function Settings() {
         {/* Left Sidebar - Tabs */}
         <div className="w-full lg:w-64 flex-shrink-0">
           <div className="tf-card-soft p-2 lg:sticky lg:top-8">
-            <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
+            {/* Phones / tablets: the items wrap at their own width. They were
+                full-width in a sideways scroller, so only "My Profile" showed
+                and the other sections were unreachable without a swipe. */}
+            <nav className="flex flex-wrap lg:flex-nowrap lg:flex-col gap-1">
               {shownTabs.map((tab) => {
                 const Icon = tab.icon;
                 const locked = !tab.visible;
@@ -532,7 +538,7 @@ export default function Settings() {
                     onClick={() => { if (!locked) setActiveTab(tab.id); }}
                     aria-disabled={locked}
                     title={locked ? (tab.deniedMessage || PERMISSION_DENIED_MESSAGE) : undefined}
-                    className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                    className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                       locked
                         ? 'text-gray-400 cursor-not-allowed opacity-60'
                         : activeTab === tab.id
@@ -564,7 +570,7 @@ export default function Settings() {
                         aria-disabled={locked}
                         title={locked ? link.deniedMessage : undefined}
                         aria-current={activeTab === link.id ? 'page' : undefined}
-                        className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                        className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                           locked
                             ? 'text-gray-400 cursor-not-allowed opacity-60'
                             : activeTab === link.id
@@ -641,7 +647,7 @@ export default function Settings() {
                 {profileLoadError && (
                   <div className="mb-6 rounded-lg ring-1 ring-red-200 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300 flex items-center justify-between gap-3">
                     <span>Couldn&apos;t load your profile: {profileLoadError}</span>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setReloadKey(k => k + 1)}>
                       Retry
                     </Button>
                   </div>
@@ -1169,7 +1175,7 @@ export default function Settings() {
                       {visibleAdminSettingsLinks.some(link => link.id === 'security') ? (
                         <button type="button" onClick={() => setActiveTab('security')} className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</button>
                       ) : (
-                        <a href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</a>
+                        <Link href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</Link>
                       )}{' '}
                       page.
                     </p>

@@ -3779,13 +3779,13 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
             {envFrameViewer && (
               <ModalA11y closeOnEscape={false}><div
-                className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6"
+                className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6 max-sm:items-end max-sm:p-0"
                 onClick={() => setEnvFrameViewer(null)}
               >
                 <IconButton bare label="Close"
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setEnvFrameViewer(null); }}
-                  className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
+                  className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
                 >
                   <X className="w-6 h-6" />
                 </IconButton>
@@ -4616,7 +4616,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                               {transcriptExpanded
                                 ? <ChevronsDownUp className="w-3.5 h-3.5" />
                                 : <ChevronsUpDown className="w-3.5 h-3.5" />}
-                              {transcriptExpanded ? 'Collapse all' : 'Expand all'}
+                              {transcriptExpanded ? 'Collapse' : 'Expand'}
                             </Button>
                             <Button
                               variant="primary"

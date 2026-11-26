@@ -1261,7 +1261,7 @@ Best regards`);
     setExpandedGroupKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
+      else return new Set([key]);
       return next;
     });
   };
@@ -3026,12 +3026,12 @@ Best regards`);
                   })
                 }
                 aria-pressed={allOpen}
-                title={allOpen ? 'Collapse all' : 'Expand all'}
+                title={allOpen ? 'Collapse' : 'Expand'}
                 /* Phones (standalone): an icon square beside Sort, like the Job Openings list's Refresh. */
                 className={`${embedded ? '' : 'tf-jobs-refresh '}${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
               >
                 {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse' : 'Expand'}</span>
               </button>
             );
           })()}
@@ -3083,7 +3083,7 @@ Best regards`);
               ) : undefined}
             />
           ) : (
-            <div className="tf-grid-4 p-4">
+            <div className="tf-grid-4 grid-flow-row-dense p-4">
               {gridRows.map(({ resume, groupKey, groupRows }) => {
                 // Grouped cards open in place and tick the whole candidate;
                 // flat cards keep their per-row click / tick.
@@ -3092,11 +3092,12 @@ Best regards`);
                   ? isGroupSelected(groupRows)
                   : selectedResumes.includes(resume.id);
                 return (
+                <Fragment key={groupKey || resume.id}>
                 <div key={groupKey || resume.id} {...clickableProps}
                   onClick={(e) => (groupKey ? toggleGroupExpanded(groupKey) : handleRowClick(resume.id, e))}
                   aria-expanded={groupKey ? cardExpanded : undefined}
                   className={`group relative text-left bg-white rounded-xl border border-gray-200 hover:shadow-md hover:border-[var(--border-dark)] transition-all p-4 flex flex-col gap-3 cursor-pointer ${
-                    cardExpanded ? 'sm:col-span-2 lg:col-span-3 xl:col-span-4 !border-brand-blue/40' : 'hover:-translate-y-0.5'
+                    cardExpanded ? '!border-brand-blue/40' : 'hover:-translate-y-0.5'
                   } ${gridCardSelectedClass(cardSelected)}`}
                 >
                   <GridCardSelect
@@ -3273,7 +3274,7 @@ Best regards`);
                       <span className="flex-1" aria-hidden />
                     )}
                     {groupKey && renderExpandButton(groupKey, cardExpanded)}
-                    <DropdownMenu>
+                    <DropdownMenu mobileSheet>
                       <DropdownMenuTrigger asChild>
                         <IconButton bare label="Actions"
                           className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3290,13 +3291,17 @@ Best regards`);
                     </DropdownMenu>
                   </div>
 
-                  {/* The candidate's job history, opened in place — the grid
-                      counterpart of the list view's expanded rows. */}
+                </div>
+                  {/* Grid: the candidate's job history as a full-width strip after the
+                      card (the card keeps its size; the grid's dense flow keeps
+                      the rest of that row's cards beside it). */}
                   {cardExpanded && groupRows && (
                     <div
-                      className="tf-grid-3 mt-1 pt-3 border-t border-gray-100 cursor-default"
+                      className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 cursor-default dark:bg-slate-900"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <p className="tf-label mb-3">{resume.candidateName || 'Candidate'} <span className="font-normal text-gray-500">· scored jobs</span></p>
+                      <div className="tf-grid-3">
                       {groupRows.map((row) => (
                         <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
@@ -3343,7 +3348,7 @@ Best regards`);
                                 item (even a disabled Invite) also hit the row's
                                 onClick and opened the scorecard. */}
                             <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   className="p-2 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all shrink-0"
@@ -3359,9 +3364,10 @@ Best regards`);
                           </div>
                         </div>
                       ))}
+                      </div>
                     </div>
                   )}
-                </div>
+                </Fragment>
                 );
               })}
             </div>
@@ -3506,7 +3512,7 @@ Best regards`);
                         <td className="tf-td text-left tf-sticky-col" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1.5">
                           {renderExpandButton(key, isExpanded)}
-                          <DropdownMenu>
+                          <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
                               <IconButton bare label="Actions"
                                 className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3573,7 +3579,7 @@ Best regards`);
                                       </td>
                                       {tableColumns.filter((col) => col.id !== 'candidateName').map((col) => renderResumeCell(col, row))}
                                       <td className="tf-td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                        <DropdownMenu>
+                                        <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
                                             <IconButton bare label="Actions"
                                               className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3673,7 +3679,7 @@ Best regards`);
                     },
                   ]}
                   actions={
-                    <DropdownMenu>
+                    <DropdownMenu mobileSheet>
                       <DropdownMenuTrigger asChild>
                         <IconButton bare label="Actions"
                           className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3721,7 +3727,7 @@ Best regards`);
                                 <Eye className="w-4 h-4" />
                               </IconButton>
                             )}
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-gray-100 border border-gray-200 hover:bg-gray-200 data-[state=open]:bg-gray-200 transition-colors dark:bg-slate-800 dark:border-slate-700"
@@ -3849,7 +3855,7 @@ Best regards`);
 
                 {/* Actions Column — Invite is the menu's first entry. */}
                 <td className="tf-td whitespace-nowrap tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
+                  <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
                         className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -4048,7 +4054,7 @@ Best regards`);
                 </Button>
               )}
 
-              <DropdownMenu>
+              <DropdownMenu mobileSheet>
                 <DropdownMenuTrigger asChild>
                   <IconButton bare label="Actions"
                     className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -4154,8 +4160,8 @@ Best regards`);
           open: the attachment with an eye to read it, then recipient, subject
           and message. */}
       {shareCandidate && (
-        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 sm:p-6">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="px-5 sm:px-7 pt-5 sm:pt-7 pb-5">
               <div className="flex items-start justify-between gap-3 mb-6">
                 <div className="flex items-center gap-3 min-w-0">
@@ -4344,8 +4350,8 @@ Best regards`);
       {/* The scorecard, read in place. z-[60] puts it over the share
           dialog, the same level the resume preview uses. */}
       {scorecardPreviewUrl && scorecardPreviewCandidate && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
+        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-gray-100 bg-gray-50 flex-shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="hidden sm:flex w-7 h-7 rounded-lg bg-brand-blue items-center justify-center shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 flex-shrink-0">
@@ -4494,9 +4500,9 @@ export function BulkActionConfirmModal({
   const chosen = rows.filter((r) => included[bucketOf(r)] && !info.locked?.[bucketOf(r)]);
 
   return (
-    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6" onClick={onCancel}>
+    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0" onClick={onCancel}>
       <div
-        className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col"
+        className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

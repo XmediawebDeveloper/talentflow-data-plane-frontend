@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Wand2, FileText, Copy, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
 import LeaveJDDialog from '@/components/jobs/LeaveJDDialog';
 import SuccessAnimation from '@/components/ui/success-animation';
@@ -9668,7 +9669,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
-                            <a href="/subscription" className="underline font-medium">Upgrade your plan</a> to create more jobs.
+                            <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
                         </div>
                       </div>
@@ -12126,14 +12127,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 closes; the overlay and X close without downloading. */}
             {showDownloadFormatDialog && (
               <ModalA11y innerDialog><div
-                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
                 onClick={() => setShowDownloadFormatDialog(false)}
               >
                 <div
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="jd-download-format-title"
-                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden"
+                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">

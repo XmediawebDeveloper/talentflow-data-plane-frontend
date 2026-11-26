@@ -52,12 +52,12 @@ export default function ArchiveAssessmentModal({ isOpen, target, onConfirm, onCa
   ].filter((part): part is string => !!part);
 
   return (
-    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-3 sm:p-6">
+    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="archive-assessment-title"
-        className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl w-full animate-scale-in max-h-[calc(100dvh-1.5rem)] flex flex-col tf-round-edges"
+        className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl w-full animate-scale-in max-h-[calc(100dvh-1.5rem)] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0"
       >
         <div className="flex-1 min-h-0 px-4 sm:px-8 pt-7 sm:pt-8 pb-5 overflow-y-auto">
           {/* Header: tinted disc + title */}

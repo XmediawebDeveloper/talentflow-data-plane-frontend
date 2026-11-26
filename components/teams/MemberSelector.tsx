@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, Check, Loader2, Crown, X } from 'lucide-react';
+import { Search, Check, Loader2, Crown } from 'lucide-react';
 import { ApiUser } from '@/lib/services/userService';
 import NameAvatar from '@/components/ui/name-avatar';
 import { IconButton } from '@/components/ui/icon-button';
@@ -77,33 +77,6 @@ export default function MemberSelector({
           {selectedMemberIds.length} selected
         </span>
       </div>
-
-      {/* Picked members as chips — visible without scrolling the list; × removes. */}
-      {selectedMembers.length > 0 && (
-        <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-          {selectedMembers.map((m) => (
-            <span
-              key={m.id}
-              className={`inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pl-1 pr-1.5 text-xs ring-1 ${
-                m.id === teamLeadId
-                  ? 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20'
-                  : 'bg-gray-50 text-gray-700 ring-gray-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700'
-              }`}
-            >
-              <NameAvatar name={m.name} fallback={m.email} src={m.avatar_url} userId={m.id} size="xs" className="h-5 w-5 text-2xs" />
-              {m.id === teamLeadId && <Crown className="h-3 w-3 shrink-0" aria-label="Team lead" />}
-              <span className="truncate">{m.name}</span>
-              <IconButton bare label={`Remove ${m.name}`}
-                type="button"
-                onClick={() => onToggleMember(m.id)}
-                className="shrink-0 rounded-full p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="h-3 w-3" />
-              </IconButton>
-            </span>
-          ))}
-        </div>
-      )}
 
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />

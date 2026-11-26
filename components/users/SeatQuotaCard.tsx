@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Users,
   AlertTriangle,
@@ -44,6 +45,7 @@ interface SeatQuotaCardProps {
 
 
 export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact = false, refreshTrigger = 0 }: SeatQuotaCardProps) {
+  const router = useRouter();
   // Buying seats is a billing action (2026-11-10): Subscription & Billing
   // Access (Upgrade Plan), same as the add-on API.
   const { isTenantAdmin: isOwnerForSeats, hasPermission: hasPermissionForSeats } = useAuth();
@@ -162,7 +164,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => window.location.href = '/subscription/current-plan'}
+                  onClick={() => router.push('/subscription/current-plan')}
                   icon={<TrendingUp className="w-3.5 h-3.5" />}
                 >
                   Upgrade Plan
@@ -256,7 +258,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
               </p>
             </div>
             <button
-              onClick={() => window.location.href = '/subscription/current-plan'}
+              onClick={() => router.push('/subscription/current-plan')}
               className="flex-shrink-0 inline-flex items-center gap-1 bg-brand-orange hover:bg-brand-orange-deep text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-all shadow-md shadow-brand-orange/25 ring-1 ring-white/10"
             >
               <TrendingUp className="w-3 h-3" />
@@ -279,7 +281,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => window.location.href = '/subscription/current-plan'}
+              onClick={() => router.push('/subscription/current-plan')}
               icon={<TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
             >
               Upgrade

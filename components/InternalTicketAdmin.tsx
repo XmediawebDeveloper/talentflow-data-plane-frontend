@@ -28,7 +28,6 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { NoTeamTicketsState, NoTicketsFoundState } from '@/components/SupportEmptyStates';
 import { IconButton } from '@/components/ui/icon-button';
@@ -422,29 +421,6 @@ export default function InternalTicketAdmin() {
 
   // Search runs on the server now (across every page), so rows show as returned.
   const filteredTickets = tickets;
-  // The overview stat cards can set 'in_progress', so match either separator.
-  const statusFilterLabel = (v: string) =>
-    STATUS_FILTER_OPTIONS.find(o => o.value === v.replace(/_/g, '-'))?.label ?? v;
-  const activeFilterChips: FilterChip[] = [
-    filterStatus !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: statusFilterLabel(filterStatus),
-      onRemove: () => setFilterStatus('all'),
-    },
-    filterAssignment !== 'all' && {
-      key: 'assignment',
-      label: 'Assignment',
-      value: ASSIGNMENT_FILTER_OPTIONS.find(o => o.value === filterAssignment)?.label ?? filterAssignment,
-      onRemove: () => setFilterAssignment('all'),
-    },
-    filterPriority !== 'all' && {
-      key: 'priority',
-      label: 'Priority',
-      value: PRIORITY_FILTER_OPTIONS.find(o => o.value === filterPriority)?.label ?? filterPriority,
-      onRemove: () => setFilterPriority('all'),
-    },
-  ].filter(Boolean) as FilterChip[];
 
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
@@ -480,7 +456,7 @@ export default function InternalTicketAdmin() {
                     <Sparkles className="h-3 w-3 text-brand-orange" />
                     Internal helpdesk
                   </div>
-                  <h1 className="tf-page-title">Team Support Tickets</h1>
+                  <h1 className="tf-page-title !text-white">Team Support Tickets</h1>
                   <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">Manage help requests from your team members in one place.</p>
                 </div>
               </div>
@@ -643,7 +619,7 @@ export default function InternalTicketAdmin() {
             </div>
 
             {/* Recent Tickets */}
-            <div className="tf-card-soft p-6">
+            <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="font-semibold text-gray-900">Recent Team Tickets</h3>
                 <button
@@ -678,16 +654,19 @@ export default function InternalTicketAdmin() {
                       }}
                       className="w-full text-left p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200"
                     >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="tf-meta">{ticket.ticket_number}</span>
+                      {/* Phones: the parts wrap as whole units — at 320 the ID
+                          and date broke one word per line and the status badge
+                          spilled past the card. */}
+                      <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                        <div className="min-w-0 flex-1 basis-[12rem]">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
+                            <span className="tf-meta whitespace-nowrap">{ticket.ticket_number}</span>
                             <span className="tf-hint">-</span>
                             <span className="tf-meta">from {ticket.created_by?.name}</span>
                           </div>
-                          <h4 className="tf-row-name">{ticket.title}</h4>
+                          <h4 className="tf-row-name break-words">{ticket.title}</h4>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {!ticket.assigned_to && (
                             <span className="px-2 py-1 bg-orange-100 text-orange-700 text-xs rounded border border-orange-200">
                               Unassigned
@@ -696,12 +675,12 @@ export default function InternalTicketAdmin() {
                           {getStatusBadge(ticket.status)}
                         </div>
                       </div>
-                      <div className="flex items-center gap-3 tf-meta">
-                        <span>{getCategoryLabel(ticket.category)}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta">
+                        <span className="whitespace-nowrap">{getCategoryLabel(ticket.category)}</span>
                         <span>-</span>
                         {getPriorityBadge(ticket.priority)}
                         <span>-</span>
-                        <span>{formatISTDate(ticket.updated_at)}</span>
+                        <span className="whitespace-nowrap">{formatISTDate(ticket.updated_at)}</span>
                       </div>
                     </button>
                   ))}
@@ -758,7 +737,6 @@ export default function InternalTicketAdmin() {
                     className="px-4 sm:px-4 py-3 sm:py-3 rounded-lg sm:rounded-lg border-gray-300 text-gray-900 bg-white"
                   />
                 </div>
-                {activeFilterChips.length > 0 && <FilterChips className="mt-3" chips={activeFilterChips} />}
               </div>
 
               {/* Tickets Table */}

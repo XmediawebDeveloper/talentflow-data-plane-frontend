@@ -398,7 +398,7 @@ export default function SecurityPage() {
                 <Sparkles className="h-3 w-3 text-brand-orange" />
                 Account protection
               </div>
-              <h1 className="tf-page-title">Security Settings</h1>
+              <h1 className="tf-page-title !text-white">Security Settings</h1>
               <p className="mt-2 max-w-2xl text-sm text-white/80">Manage password, two-factor auth, sessions, and trust controls.</p>
             </div>
           </div>
@@ -1054,7 +1054,8 @@ export default function SecurityPage() {
                       <p className="tf-row-name truncate">{session.device_info || 'Unknown Device'}</p>
                       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 md:gap-2 tf-body-muted">
                         <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                        <span className="truncate max-w-[100px] sm:max-w-none">{session.location || 'Unknown Location'}</span>
+                        {/* Wraps (the row already wraps) instead of a 100px cap that cut "Unknown Loca…". */}
+                        <span className="min-w-0 break-words">{session.location || 'Unknown Location'}</span>
                         {session.ip_address && (
                           <span className="text-gray-500 dark:text-slate-500 truncate">({session.ip_address})</span>
                         )}
@@ -1093,7 +1094,7 @@ export default function SecurityPage() {
 
         {/* Revoke All Other Sessions Popup Modal */}
         {showRevokeAllDialog && (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 max-sm:items-end max-sm:p-0">
             {/* Backdrop */}
             <div
               className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -1101,7 +1102,7 @@ export default function SecurityPage() {
             />
 
             {/* Modal */}
-            <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 animate-in fade-in zoom-in duration-200">
+            <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 animate-in fade-in zoom-in duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="tf-section-title">Revoke All Other Sessions</h3>
                 <IconButton bare label="Close"
@@ -1124,7 +1125,9 @@ export default function SecurityPage() {
                     variant="destructive"
                     onClick={confirmRevokeAllOtherSessions}
                     disabled={isRevokingSession}
-                    className="flex-1 font-medium text-sm"
+                    /* sm:flex-1, not flex-1: in the phone column flex-1's 0
+                       basis squeezed the button to a ~16px strip. */
+                    className="w-full sm:w-auto sm:flex-1 font-medium text-sm"
                   >
                     {isRevokingSession ? (
                       <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />

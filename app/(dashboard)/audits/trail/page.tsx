@@ -2,7 +2,6 @@
 
 import {
   ScrollText,
-  Search,
   Filter,
   Download,
   Calendar,
@@ -49,10 +48,11 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import FilterSelect from '@/components/ui/filter-select';
 import SearchableSelect from '@/components/ui/searchable-select';
 import FilterChips from '@/components/ui/filter-chips';
+import ListToolbar from '@/components/ui/list-toolbar';
+import ListFilterPanel from '@/components/ui/list-filter-panel';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -305,8 +305,8 @@ const REFUND_FILTER_LABELS: Record<string, string> = { YES: 'Refunded', NO: 'Not
 const INVALID_EMAIL_BOUNCE_REASONS = new Set(['Email address not found', 'Email domain not found']);
 
 /* Long, data-driven filter lists (actions, entities, error codes) use the
-   searchable dropdown; its trigger is sized to sit beside the FilterSelects. */
-const SEARCHABLE_FILTER_CLASS = 'w-full sm:w-[210px]';
+   searchable dropdown; it fills its cell in the More Filters panel grid. */
+const SEARCHABLE_FILTER_CLASS = 'w-full';
 // Same text colour and chrome as the FilterSelect triggers (no lighter placeholder grey,
 // no tint when set), so all filters in the row look identical.
 const SEARCHABLE_TRIGGER_CLASS =
@@ -358,6 +358,8 @@ export default function AuditTrailPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
+  // More Filters panel (the dropdowns and dates) — closed by default.
+  const [showFilters, setShowFilters] = useState(false);
   const [actionFilter, setActionFilter] = useState('');
   const [entityFilter, setEntityFilter] = useState('');
   const [dateRange, setDateRange] = useState('30');
@@ -1090,6 +1092,8 @@ export default function AuditTrailPage() {
     errorCodeFilter && { key: 'error_code', name: 'Error code', value: errorCodeLabel(errorCodeFilter), clear: () => { setErrorCodeFilter(''); setPage(1); } },
     refundFilter && { key: 'refund', name: 'Refund', value: REFUND_FILTER_LABELS[refundFilter] ?? refundFilter, clear: () => { setRefundFilter(''); setPage(1); } },
   ].filter(Boolean) as Array<{ key: string; name: string; value: string; clear: () => void }>;
+  // The More Filters badge counts filters only — the search box shows itself.
+  const panelFilterCount = filterChips.filter((c) => c.key !== 'search').length;
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -1190,7 +1194,10 @@ export default function AuditTrailPage() {
                       <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
                       <span>
                         {isCustomRange && customFrom ? `Since ${customFrom}` : `Last ${cardStats.period_days} days`}
-                        <span className="text-gray-500 dark:text-slate-500"> · {anyFilterActive ? 'Click to clear filters' : 'Click to view all'}</span>
+                        {/* Hidden lg–2xl (the card's tooltip says the same): at
+                            1280 it wrapped "all" onto a 2nd line and lifted this
+                            card's number out of line with the other three. */}
+                        <span className="text-gray-500 dark:text-slate-500 lg:max-2xl:hidden"> · {anyFilterActive ? 'Click to clear filters' : 'Click to view all'}</span>
                       </span>
                     </p>
                   </div>
@@ -1395,142 +1402,148 @@ export default function AuditTrailPage() {
             </div>
           </div>
 
-          {/* Filters */}
+          {/* Filters — search + More Filters (the dropdowns and dates sit in the
+              panel, so the row stays short); active filters show as tags below. */}
           <div className="px-3 sm:px-4 md:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50">
-            <div className="flex flex-col gap-2 sm:gap-3">
-              <div className="w-full">
-                <div className="relative">
-                  <Search className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500 dark:text-slate-500 z-10" />
-                  <Input
-                    type="text"
-                    placeholder="Search this page by user, action, or IP..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9 sm:pl-11"
+            <ListToolbar
+              className="mb-0"
+              searchValue={searchQuery}
+              onSearchChange={setSearchQuery}
+              searchDebounceMs={0}
+              searchPlaceholder="Search this page by user, action, or IP..."
+              onToggleFilters={() => setShowFilters((v) => !v)}
+              filtersOpen={showFilters}
+              activeFilterCount={panelFilterCount}
+              filtersApplied={filterChips.length > 0}
+              onClearFilters={clearAllFilters}
+              filterChips={filterChips.map((c) => ({ key: c.key, label: c.name, value: c.value, onRemove: c.clear }))}
+              filterPanel={
+                <ListFilterPanel
+                  footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}
+                >
+                  <SearchableSelect
+                    ariaLabel="Filter by action"
+                    value={actionFilter}
+                    onChange={(v) => { setActionFilter(v); setPage(1); }}
+                    options={availableActions}
+                    placeholder="All Actions"
+                    allLabel="All Actions"
+                    searchPlaceholder="Search actions..."
+                    emptyMessage="No matching actions"
+                    className={SEARCHABLE_FILTER_CLASS}
+                    triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                    menuClassName={SEARCHABLE_MENU_CLASS}
                   />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-3">
-                <SearchableSelect
-                  ariaLabel="Filter by action"
-                  value={actionFilter}
-                  onChange={(v) => { setActionFilter(v); setPage(1); }}
-                  options={availableActions}
-                  placeholder="All Actions"
-                  allLabel="All Actions"
-                  searchPlaceholder="Search actions..."
-                  emptyMessage="No matching actions"
-                  className={SEARCHABLE_FILTER_CLASS}
-                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
-                  menuClassName={SEARCHABLE_MENU_CLASS}
-                />
-                <SearchableSelect
-                  ariaLabel="Filter by entity"
-                  value={entityFilter}
-                  onChange={(v) => { setEntityFilter(v); setPage(1); }}
-                  options={availableEntities}
-                  placeholder="All Entities"
-                  allLabel="All Entities"
-                  searchPlaceholder="Search entities..."
-                  emptyMessage="No matching entities"
-                  className={SEARCHABLE_FILTER_CLASS}
-                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
-                  menuClassName={SEARCHABLE_MENU_CLASS}
-                />
-                <FilterSelect
-                  ariaLabel="Date range"
-                  icon={Calendar}
-                  value={dateRange}
-                  onChange={(v) => {
-                    // Custom starts from the last 30 days, so it's usable straight away.
-                    if (v === 'custom' && !customRangeReady) {
-                      setCustomFrom(daysAgoLocal(30));
-                      setCustomTo(localDay(new Date()));
-                    }
-                    setDateRange(v);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: '7', label: '7 days' },
-                    { value: '30', label: '30 days' },
-                    { value: '90', label: '90 days' },
-                    { value: '365', label: '1 year' },
-                    { value: 'custom', label: 'Custom range' },
-                  ]}
-                />
-                <FilterSelect
-                  ariaLabel="Filter by error origin"
-                  icon={Shield}
-                  value={errorOriginFilter}
-                  onChange={(v) => { setErrorOriginFilter(v as '' | ErrorOrigin); setPage(1); }}
-                  options={[
-                    { value: '', label: 'All Origins' },
-                    { value: 'TENANT', label: 'Tenant' },
-                    { value: 'SYSTEM', label: 'System' },
-                    { value: 'NONE', label: 'Normal' },
-                  ]}
-                />
-                <SearchableSelect
-                  ariaLabel="Filter by error code"
-                  value={errorCodeFilter}
-                  onChange={(v) => { setErrorCodeFilter(v); setPage(1); }}
-                  options={[
-                    // Codes that occur in this period (with the other filters applied)
-                    ...Object.entries(stats?.actions_by_error_code ?? cardStats?.actions_by_error_code ?? {})
-                      .sort(([a], [b]) => errorCodeLabel(a).localeCompare(errorCodeLabel(b)))
-                      .map(([code, count]) => ({ value: code, label: errorCodeLabel(code), hint: `${count} records` })),
-                    // Keep a restored/selected code selectable even if it is not in this period
-                    ...(errorCodeFilter && !(stats?.actions_by_error_code ?? {})[errorCodeFilter]
-                      ? [{ value: errorCodeFilter, label: errorCodeLabel(errorCodeFilter) }] : []),
-                  ]}
-                  placeholder="All Error Codes"
-                  allLabel="All Error Codes"
-                  searchPlaceholder="Search error codes..."
-                  emptyMessage="No matching error codes"
-                  className={SEARCHABLE_FILTER_CLASS}
-                  triggerClassName={SEARCHABLE_TRIGGER_CLASS}
-                  menuClassName={SEARCHABLE_MENU_CLASS}
-                />
-                <FilterSelect
-                  ariaLabel="Filter by refund flag"
-                  icon={RotateCcw}
-                  value={refundFilter}
-                  onChange={(v) => { setRefundFilter(v as '' | RefundFlag); setPage(1); }}
-                  options={[
-                    { value: '', label: 'All Refund Flags' },
-                    { value: 'YES', label: 'Refunded' },
-                    { value: 'NO', label: 'Not refunded' },
-                  ]}
-                />
-              </div>
-              {isCustomRange && (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:items-center">
-                  <DateField
-                    aria-label="From date"
-                    value={customFrom}
-                    max={customTo || localDay(new Date())}
-                    onChange={(v) => { setCustomFrom(v); setPage(1); }}
-                    className="w-full sm:w-[160px]"
+                  <SearchableSelect
+                    ariaLabel="Filter by entity"
+                    value={entityFilter}
+                    onChange={(v) => { setEntityFilter(v); setPage(1); }}
+                    options={availableEntities}
+                    placeholder="All Entities"
+                    allLabel="All Entities"
+                    searchPlaceholder="Search entities..."
+                    emptyMessage="No matching entities"
+                    className={SEARCHABLE_FILTER_CLASS}
+                    triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                    menuClassName={SEARCHABLE_MENU_CLASS}
                   />
-                  <span className="text-xs font-medium text-gray-500 dark:text-slate-500">to</span>
-                  <DateField
-                    aria-label="To date"
-                    value={customTo}
-                    min={customFrom}
-                    max={localDay(new Date())}
-                    onChange={(v) => { setCustomTo(v); setPage(1); }}
-                    className="w-full sm:w-[160px]"
+                  <FilterSelect
+                    ariaLabel="Date range"
+                    icon={Calendar}
+                    value={dateRange}
+                    onChange={(v) => {
+                      // Custom starts from the last 30 days, so it's usable straight away.
+                      if (v === 'custom' && !customRangeReady) {
+                        setCustomFrom(daysAgoLocal(30));
+                        setCustomTo(localDay(new Date()));
+                      }
+                      setDateRange(v);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '7', label: '7 days' },
+                      { value: '30', label: '30 days' },
+                      { value: '90', label: '90 days' },
+                      { value: '365', label: '1 year' },
+                      { value: 'custom', label: 'Custom range' },
+                    ]}
                   />
-                </div>
-              )}
-              {/* Shared filter tags. Clear all kept: it is this toolbar's only reset. */}
-              {filterChips.length > 0 && (
+                  <FilterSelect
+                    ariaLabel="Filter by error origin"
+                    icon={Shield}
+                    value={errorOriginFilter}
+                    onChange={(v) => { setErrorOriginFilter(v as '' | ErrorOrigin); setPage(1); }}
+                    options={[
+                      { value: '', label: 'All Origins' },
+                      { value: 'TENANT', label: 'Tenant' },
+                      { value: 'SYSTEM', label: 'System' },
+                      { value: 'NONE', label: 'Normal' },
+                    ]}
+                  />
+                  <SearchableSelect
+                    ariaLabel="Filter by error code"
+                    value={errorCodeFilter}
+                    onChange={(v) => { setErrorCodeFilter(v); setPage(1); }}
+                    options={[
+                      // Codes that occur in this period (with the other filters applied)
+                      ...Object.entries(stats?.actions_by_error_code ?? cardStats?.actions_by_error_code ?? {})
+                        .sort(([a], [b]) => errorCodeLabel(a).localeCompare(errorCodeLabel(b)))
+                        .map(([code, count]) => ({ value: code, label: errorCodeLabel(code), hint: `${count} records` })),
+                      // Keep a restored/selected code selectable even if it is not in this period
+                      ...(errorCodeFilter && !(stats?.actions_by_error_code ?? {})[errorCodeFilter]
+                        ? [{ value: errorCodeFilter, label: errorCodeLabel(errorCodeFilter) }] : []),
+                    ]}
+                    placeholder="All Error Codes"
+                    allLabel="All Error Codes"
+                    searchPlaceholder="Search error codes..."
+                    emptyMessage="No matching error codes"
+                    className={SEARCHABLE_FILTER_CLASS}
+                    triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                    menuClassName={SEARCHABLE_MENU_CLASS}
+                  />
+                  <FilterSelect
+                    ariaLabel="Filter by refund flag"
+                    icon={RotateCcw}
+                    value={refundFilter}
+                    onChange={(v) => { setRefundFilter(v as '' | RefundFlag); setPage(1); }}
+                    options={[
+                      { value: '', label: 'All Refund Flags' },
+                      { value: 'YES', label: 'Refunded' },
+                      { value: 'NO', label: 'Not refunded' },
+                    ]}
+                  />
+                  {isCustomRange && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:col-span-2">
+                    <DateField
+                      aria-label="From date"
+                      value={customFrom}
+                      max={customTo || localDay(new Date())}
+                      onChange={(v) => { setCustomFrom(v); setPage(1); }}
+                      className="w-full sm:w-[160px]"
+                    />
+                    <span className="text-xs font-medium text-gray-500 dark:text-slate-500">to</span>
+                    <DateField
+                      aria-label="To date"
+                      value={customTo}
+                      min={customFrom}
+                      max={localDay(new Date())}
+                      onChange={(v) => { setCustomTo(v); setPage(1); }}
+                      className="w-full sm:w-[160px]"
+                    />
+                  </div>
+                  )}
+                </ListFilterPanel>
+              }
+            />
+            {/* Shared filter tags. Clear all kept: it is this toolbar's reset too. */}
+            {filterChips.length > 0 && (
+              <div className="mt-2 sm:mt-3">
                 <FilterChips
                   chips={filterChips.map((c) => ({ key: c.key, label: c.name, value: c.value, onRemove: c.clear }))}
                   onClearAll={clearAllFilters}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Table Content */}
@@ -1823,8 +1836,8 @@ export default function AuditTrailPage() {
 
       {/* Detail Modal */}
       {selectedLog && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-[95vw] sm:max-w-lg md:max-w-2xl w-full flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-[95vw] sm:max-w-lg md:max-w-2xl w-full flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
             {/* Modal Header */}
             <div className="flex-shrink-0 px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/50 dark:to-slate-900">
               <div className="flex items-center gap-2 sm:gap-3">
@@ -2060,11 +2073,13 @@ export default function AuditTrailPage() {
                         return true;
                       })
                       .map(([key, value]) => (
-                      <div key={key} className="flex items-start px-4 py-3 gap-4">
-                        <span className="tf-caption min-w-[140px] flex-shrink-0 pt-0.5 capitalize">
+                      /* Phones: label over value. Side by side, the 140px label
+                         left the value ~100px and an email broke mid-word. */
+                      <div key={key} className="flex flex-col sm:flex-row items-start px-4 py-3 gap-1 sm:gap-4">
+                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 pt-0.5 capitalize">
                           {(DETAIL_KEY_LABELS as Record<string, string>)[key] || key.replace(/_/g, ' ')}
                         </span>
-                        <span className="tf-body break-all">
+                        <span className="tf-body min-w-0 [overflow-wrap:anywhere]">
                           {value === null || value === undefined
                             ? '—'
                             : typeof value === 'boolean'
@@ -2164,8 +2179,8 @@ export default function AuditTrailPage() {
 
       {/* Export Modal */}
       {exportModalOpen && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] overflow-hidden flex flex-col">
+        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Header */}
             <div className="px-5 max-sm:px-4 py-4 max-sm:py-3 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between gap-3 bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/50 dark:to-slate-900">
               <div className="flex items-center gap-3">

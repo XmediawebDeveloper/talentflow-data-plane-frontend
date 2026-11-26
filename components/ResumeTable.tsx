@@ -1189,7 +1189,8 @@ export default function ResumeTable({
       </div>
 
       {/* FIX-008: Mobile Card View - visible only on mobile */}
-      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 ${flushCards ? 'py-3' : 'px-2'}`}>
+      {/* Phones: candidate names a step smaller (~13px semibold) than the job-card title size. */}
+      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!text-[0.9375rem] max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!font-semibold ${flushCards ? 'py-3' : 'px-2'}`}>
         {paginatedItems.map((resume) => {
           const isBlocked = isBlockedResume(resume);
           return (
@@ -1330,8 +1331,8 @@ export default function ResumeTable({
 
       {/* Edit Details Modal */}
       {showEditModal && selectedResumeForAction && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6 border-b border-gray-200 shrink-0 flex items-start justify-between">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3 mb-2">
@@ -1443,8 +1444,8 @@ export default function ResumeTable({
 
       {/* Archive Resume Modal */}
       {showArchiveModal && selectedResumeForAction && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6 border-b border-gray-200 shrink-0 flex items-start justify-between">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3 mb-2">

@@ -17,7 +17,6 @@ import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
@@ -323,30 +322,6 @@ export default function RefundHistoryPage() {
   };
 
   const hasActiveFilters = searchQuery || statusFilter !== 'all' || startDate || endDate;
-  // Active filter tags: Status and the date range as one tag (the search
-  // shows in its own box). Each removes just its own filter.
-  const formatChipDate = (v: string) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
-    return Number.isNaN(d.getTime())
-      ? v
-      : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const activeFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && {
-      key: 'status',
-      label: 'Status',
-      value: STATUS_OPTIONS.find(opt => opt.value === statusFilter)?.label ?? statusFilter,
-      onRemove: () => setStatusFilter('all'),
-    },
-    (startDate || endDate) && {
-      key: 'date',
-      label: 'Date',
-      value: startDate && endDate
-        ? `${formatChipDate(startDate)} – ${formatChipDate(endDate)}`
-        : startDate ? `From ${formatChipDate(startDate)}` : `Until ${formatChipDate(endDate)}`,
-      onRemove: () => { setStartDate(''); setEndDate(''); },
-    },
-  ].filter(Boolean) as FilterChip[];
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -362,7 +337,7 @@ export default function RefundHistoryPage() {
               Review refunds issued to your account, track their status, and download refund records.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             onClick={() => {
               if (!canExportRefundHistory) return;
@@ -522,9 +497,6 @@ export default function RefundHistoryPage() {
               onChange={setEndDate}
             />
           </div>
-          {activeFilterChips.length > 0 && (
-            <FilterChips className="mt-3" chips={activeFilterChips} />
-          )}
         </div>
 
         {/* Error State */}
@@ -728,8 +700,8 @@ export default function RefundHistoryPage() {
 
         {/* Refund Detail Modal */}
         {selectedRefund && (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-            <div className="max-h-[90dvh] flex flex-col w-full max-w-[95vw] sm:max-w-2xl overflow-hidden rounded-2xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
+            <div className="max-h-[90dvh] flex flex-col w-full max-w-[95vw] sm:max-w-2xl overflow-hidden rounded-2xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
               <div className="flex-shrink-0 relative overflow-hidden bg-brand-blue px-5 py-4 text-white sm:px-6">
                 <div className="pointer-events-none absolute -top-10 right-0 h-32 w-32 rounded-full bg-white/10 blur-3xl" />
                 <div className="relative flex items-start justify-between gap-3">

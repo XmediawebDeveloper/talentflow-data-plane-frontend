@@ -136,12 +136,39 @@ export function EmptyState({ title, hint, action }: { title: string; hint: strin
 }
 
 /* ── Filters (server-side) ── */
-export function FilterBar({ scope, f, onChange, hideStatus = false, children }: {
-  scope: Scope; f: Filters; onChange: (f: Filters) => void; hideStatus?: boolean; children?: ReactNode;
-}) {
-  const cls = 'h-8 text-xs';
+/* The list toolbar keeps search, Filters, Reset and Sort in one short row; the
+   filters themselves (status, priority, category, assignment) sit in the
+   Filters panel (ListToolbar's `filterPanel`). */
+
+/** How many panel filters narrow the list — the Filters button's badge. */
+export function countActiveFilters(scope: Scope, f: Filters, hideStatus = false): number {
+  return [
+    !hideStatus && f.status !== 'all',
+    f.priority !== 'all',
+    can.categoryFilter(scope) && f.category !== 'all',
+    scope === 'team' && f.assignment !== 'all',
+  ].filter(Boolean).length;
+}
+
+/** Reset: search and every panel filter back to "all"; the sort order is kept. */
+export const clearedFilters = (f: Filters): Filters => ({ ...f, q: '', status: 'all', priority: 'all', category: 'all', assignment: 'all' });
+
+/** Sort order — stays in the toolbar row (it orders the list, it doesn't narrow it). */
+export function SortSelect({ scope, f, onChange }: { scope: Scope; f: Filters; onChange: (f: Filters) => void }) {
+  if (!can.sort(scope)) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <FilterSelect ariaLabel="Sort" className="h-9 text-xs" value={f.sort} onChange={v => onChange({ ...f, sort: v })}
+      options={[{ value: 'default', label: 'Sort: Default' }, { value: 'newest', label: 'Newest first' }, { value: 'updated', label: 'Last updated' }, { value: 'priority', label: 'Priority (high → low)' }]} />
+  );
+}
+
+/** The Filters panel's fields, one per grid cell. */
+export function FilterFields({ scope, f, onChange, hideStatus = false }: {
+  scope: Scope; f: Filters; onChange: (f: Filters) => void; hideStatus?: boolean;
+}) {
+  const cls = 'w-full sm:w-full';
+  return (
+    <>
       {!hideStatus && (
         <FilterSelect ariaLabel="Status" className={cls} value={f.status} onChange={v => onChange({ ...f, status: v })}
           options={[{ value: 'all', label: 'All statuses' }, { value: 'open', label: 'Open' }, { value: 'in-progress', label: 'In Progress' }, { value: 'resolved', label: 'Resolved' }, { value: 'closed', label: 'Closed' }]} />
@@ -156,12 +183,7 @@ export function FilterBar({ scope, f, onChange, hideStatus = false, children }: 
         <FilterSelect ariaLabel="Assignment" className={cls} value={f.assignment} onChange={v => onChange({ ...f, assignment: v })}
           options={[{ value: 'all', label: 'All tickets' }, { value: 'mine', label: 'Assigned to me' }, { value: 'unassigned', label: 'Unassigned' }]} />
       )}
-      {can.sort(scope) && !hideStatus && (
-        <FilterSelect ariaLabel="Sort" className={cls} value={f.sort} onChange={v => onChange({ ...f, sort: v })}
-          options={[{ value: 'default', label: 'Sort: Default' }, { value: 'newest', label: 'Newest first' }, { value: 'updated', label: 'Last updated' }, { value: 'priority', label: 'Priority (high → low)' }]} />
-      )}
-      {children}
-    </div>
+    </>
   );
 }
 
@@ -180,7 +202,10 @@ function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
           {agent && <span className="rounded bg-brand-blue/10 px-1 text-[10px] font-semibold text-brand-blue">{agentLabel}</span>}
           <span className="text-gray-500">{dateTimeOf(r.at)}</span>
         </span>
-        <div className={`break-words rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${!mine ? 'rounded-tl-md bg-white text-gray-800 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 [&_a]:text-brand-blue' : 'rounded-tr-md bg-brand-blue text-white'}`}>
+        {/* overflow-wrap:anywhere (not just break-words) so one long unbroken
+            word can't set the bubble's min width and push the whole
+            conversation and Send Reply off-screen. */}
+        <div className={`break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${!mine ? 'rounded-tl-md bg-white text-gray-800 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 [&_a]:text-brand-blue' : 'rounded-tr-md bg-brand-blue text-white'}`}>
           <FormattedMessage text={r.message} />
         </div>
       </div>
@@ -437,7 +462,10 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
         <div className="hidden h-4 @min-[760px]:block" />
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1fr)_minmax(280px,34%)]">
+      {/* grid-cols-[minmax(0,1fr)] below 760px: an implicit `auto` column
+          grew to its widest content (a long message, the forwarded note) and
+          pushed the conversation and Send Reply past the drawer's edge. */}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1fr)_minmax(280px,34%)]">
         {/* Conversation — always mounted (keeps a half-typed reply); on its tab, or always when wide */}
         <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-h-0 flex-col bg-slate-50/50 dark:bg-slate-950/30 @min-[760px]:flex`}>
           <Conversation t={t} desk={desk} draftKey={draftKey} />

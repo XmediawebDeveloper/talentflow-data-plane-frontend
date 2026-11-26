@@ -7,7 +7,6 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import { Badge } from '@/components/ui/badge';
 import ListPagination from '@/components/ListPagination';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 
@@ -185,11 +184,6 @@ export default function BillingReports<T extends ReportInvoice>({
 
   const moduleOptions = [{ value: 'all', label: 'All Modules' }, ...[...MODULES, OTHERS].map(m => ({ value: m.key, label: m.key }))];
   const hasFilters = statusFilter !== 'all' || moduleFilter !== 'all' || search !== '';
-  // Active filter tags for the table: Status and Module (search shows in its box).
-  const tableFilterChips: FilterChip[] = [
-    statusFilter !== 'all' && { key: 'status', label: 'Status', value: STATUSES.find(s => s.key === statusFilter)?.label ?? statusFilter, onRemove: () => changeStatus('all') },
-    moduleFilter !== 'all' && { key: 'module', label: 'Module', value: moduleFilter, onRemove: () => changeModule('all') },
-  ].filter(Boolean) as FilterChip[];
 
   const emptyChart = (
     <div className="flex h-full items-center justify-center tf-body-muted">No paid invoices in this period</div>
@@ -213,7 +207,10 @@ export default function BillingReports<T extends ReportInvoice>({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={periodData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval={0} />
+                  {/* preserveStartEnd (not interval={0}): on a phone all 12 month
+                      labels were forced in and ran together ("JanFebMarApr…");
+                      now labels that would overlap are skipped. */}
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
                   <YAxis tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
                   <ReTooltip
                     cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }}
@@ -312,9 +309,6 @@ export default function BillingReports<T extends ReportInvoice>({
           )}
         </div>
       </div>
-      {tableFilterChips.length > 0 && (
-        <FilterChips className="-mt-2" chips={tableFilterChips} />
-      )}
 
       {/* Invoice table */}
       {tableRows.length === 0 ? (
