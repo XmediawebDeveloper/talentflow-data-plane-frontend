@@ -338,12 +338,22 @@ export const candidateAIInterviewService = {
     // transcript to match this before accepting (defeats silence/noise).
     formData.append('expected_text', expectedText);
     const url = `${API_BASE_URL}/candidate/ai-interview/${token}/enroll-voice`;
+    // Time-box the request: without it a slow server left the panel on
+    // "verifying" indefinitely. A timeout is a failed attempt (Retry shown),
+    // not "server disabled", so it must not fall through to the local path.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
     try {
-      const response = await fetch(url, { method: 'POST', body: formData });
+      const response = await fetch(url, { method: 'POST', body: formData, signal: controller.signal });
       if (!response.ok) return { enabled: true, ok: false, reason: `http_${response.status}` };
       return await response.json();
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return { enabled: true, ok: false, reason: 'timeout' };
+      }
       return { enabled: false, ok: false, reason: 'network' };
+    } finally {
+      clearTimeout(timer);
     }
   },
 
