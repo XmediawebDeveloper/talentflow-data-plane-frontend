@@ -472,6 +472,12 @@ export interface ProctoringStats {
 }
 
 export interface DetailedResultResponse {
+  /** Set when a question could not be loaded: no Pass / Fail, review first. */
+  review_reason?: string | null;
+  review_rounds?: string[];
+  review_question_ids?: string[];
+  /** Closed by the time limit rather than by the candidate pressing Submit. */
+  auto_submitted?: boolean;
   id: string;
   assessment_id: string;
   candidate_display_id?: string;  // Human-readable candidate ID like CID-001
@@ -716,6 +722,8 @@ export interface CombinedAuditActivity {
   actor_email?: string;
   candidate_name?: string;
   candidate_email?: string;
+  /** Global Candidate ID (CID), looked up from the candidate's email. */
+  candidate_cid?: string | null;
   score?: number;
   passed?: boolean;
   timestamp: string;

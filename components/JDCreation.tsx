@@ -2865,6 +2865,13 @@ function buildRestorePayload(jd: JDResponse): Partial<JDCreate> {
   return payload as Partial<JDCreate>;
 }
 
+/** The backend's own words for a failed model call ("The AI took too long…").
+ *  Without this a 5xx toast replaces them with a generic line. */
+const aiFailureReason = (error: unknown) => {
+  const text = friendlyErrorMessage(error, '');
+  return /\bAI\b/.test(text) ? { description: text } : undefined;
+};
+
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onClose, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -5674,13 +5681,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         // Check if it's a quota error
         const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-        if (errorMessage.includes('quota') || errorMessage.includes('rate') || errorMessage.includes('insufficient')) {
+        // "rate limit", not "rate": that also matched "generate" and "operate".
+        if (errorMessage.includes('quota') || errorMessage.includes('rate limit') || errorMessage.includes('insufficient')) {
           toast.error({
             title: 'OpenAI Quota Exceeded',
             description: 'The AI service is temporarily unavailable. Please try again later or contact support.'
           });
         } else {
-          showErrorToast(error, "Couldn't generate the job description");
+          showErrorToast(error, "Couldn't generate the job description", aiFailureReason(error));
         }
         throw error;
       }
@@ -6706,15 +6714,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setHasProceededToExtract(false);
 
       // Show appropriate error message
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      if (errorMessage.includes('AI service')) {
-        showErrorToast(error, "Couldn't extract details from the job description", {
-          description: 'The AI extraction service is currently unavailable. Please try again later.',
-        });
-      } else {
-        // Network / status / readable-detail cases are picked by the helper.
-        showErrorToast(error, "Couldn't extract details from the job description");
-      }
+      // Network / status cases are picked by the helper.
+      showErrorToast(error, "Couldn't extract details from the job description", aiFailureReason(error));
     } finally {
       setIsExtracting(false);
       // Cleared in `finally`, not only on success: if the extraction call throws, a flag
@@ -8377,7 +8378,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }
     } catch (error) {
       console.error('[TalentFlow] Regeneration failed:', error);
-      showErrorToast(error, "Couldn't regenerate the job description");
+      showErrorToast(error, "Couldn't regenerate the job description", aiFailureReason(error));
     } finally {
       setIsRegenerating(false);
     }

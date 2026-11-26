@@ -201,6 +201,7 @@ interface CandidateResult {
   percentage: number;
   tech_score?: number;  // Technical round score percentage
   coding_score?: number; // Coding round score percentage
+  review_rounds?: string[]; // Rounds with a question that never loaded
   hr_score?: number; // HR round score percentage
   status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending';
   scoring_status?: string;  // "pending", "processing", "completed", "error"
@@ -1189,6 +1190,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               tech_score,
               coding_score,
               hr_score,
+              review_rounds: scoringDone ? item.review_rounds ?? [] : [],
               status,
               scoring_status: scoringStatus,
               sent_at: item.sent_at || undefined,
@@ -1614,6 +1616,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
      Pass / Fail is the card's own, against `passingThreshold`. */
   const getMobileOverallScore = (candidate: CandidateResult) => {
     if (candidate.status !== 'Completed' || candidate.scoring_status !== 'completed') return null;
+    if (candidate.review_rounds?.length) return null;
     return candidate.percentage;
   };
 
@@ -2871,8 +2874,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                      score columns. */
                   scores={[
                     { label: 'Overall Score', value: getMobileOverallScore(candidate) },
-                    ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech Score', value: candidate.tech_score }] : []),
-                    ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding Score', value: candidate.coding_score }] : []),
+                    ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech Score', value: candidate.tech_score, needsReview: candidate.review_rounds?.includes('technical') }] : []),
+                    ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding Score', value: candidate.coding_score, needsReview: candidate.review_rounds?.includes('coding') }] : []),
                   ]}
                   passMark={passingThreshold}
                   inviteSource={<InviteSourceValue inv={{ invite_source: candidate.inviteSource }} iconClassName="w-3 h-3" />}
@@ -2907,11 +2910,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 const isSelected = selectedRows.includes(candidate.id);
                 /* Phone cards show the per-round scores only (no Overall). */
                 const rounds = [
-                  ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech', value: candidate.tech_score }] : []),
-                  ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding', value: candidate.coding_score }] : []),
+                  ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech', value: candidate.tech_score, needsReview: candidate.review_rounds?.includes('technical') }] : []),
+                  ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding', value: candidate.coding_score, needsReview: candidate.review_rounds?.includes('coding') }] : []),
                 ];
                 if (recordCardVariant === 'jd') {
-                  const shownRounds = rounds.filter(({ value }) => value !== undefined);
+                  const shownRounds = rounds.filter(({ value, needsReview }) => value !== undefined || needsReview);
                   return (
                     <MobileRecordCard
                       key={candidate.id}
@@ -2949,12 +2952,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       ]}
                       footer={shownRounds.length > 0 ? (
                         <>
-                          {shownRounds.map(({ label, value }) => (
+                          {shownRounds.map(({ label, value, needsReview }) => (
                             <MobileStatChip
                               key={label}
-                              tone={typeof value !== 'number' ? 'neutral' : value >= passingThreshold ? 'success' : 'danger'}
+                              tone={needsReview || typeof value !== 'number' ? 'neutral' : value >= passingThreshold ? 'success' : 'danger'}
                             >
-                              {label}: {typeof value === 'number' ? `${value}% - ${value >= passingThreshold ? 'Pass' : 'Fail'}` : '—'}
+                              {label}: {needsReview ? 'Needs review' : typeof value === 'number' ? `${value}% - ${value >= passingThreshold ? 'Pass' : 'Fail'}` : '—'}
                             </MobileStatChip>
                           ))}
                         </>
@@ -2992,10 +2995,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           <p className="tf-meta [overflow-wrap:anywhere]">{candidate.email}</p>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                          {rounds.map(({ label, value }) => (
+                          {rounds.map(({ label, value, needsReview }) => (
                             <span key={label} className="text-gray-500">
                               {label}{' '}
-                              {typeof value === 'number'
+                              {needsReview
+                                ? <span className="font-semibold text-warning-strong">Needs review</span>
+                                : typeof value === 'number'
                                 ? <span className={`font-semibold ${value >= passingThreshold ? 'text-success' : 'text-destructive'}`}>{value}%</span>
                                 : <span className="text-gray-500">&mdash;</span>}
                             </span>
@@ -3292,7 +3297,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                                 though it failed the 70% threshold. Now color
                                 matches the Pass/Fail outcome consistently. */}
                             <span className={`${SCORE_CELL_TEXT} ${candidate.tech_score !== undefined ? (candidate.tech_score >= passingThreshold ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                              {candidate.tech_score !== undefined ? `${candidate.tech_score}%` : '-'}
+                              {candidate.tech_score !== undefined ? `${candidate.tech_score}%` : candidate.review_rounds?.includes('technical') ? <span className="text-xs font-medium text-warning-strong">Needs review</span> : '-'}
                             </span>
                             {candidate.tech_score !== undefined && (
                               <span className={`text-xs font-medium ${candidate.tech_score >= passingThreshold ? 'text-success' : 'text-destructive'}`}>
@@ -3306,7 +3311,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <td className={`${cellPad} text-right`}>
                           <div className="flex items-center justify-end gap-1.5">
                             <span className={`${SCORE_CELL_TEXT} ${candidate.coding_score !== undefined ? (candidate.coding_score >= passingThreshold ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                              {candidate.coding_score !== undefined ? `${candidate.coding_score}%` : '-'}
+                              {candidate.coding_score !== undefined ? `${candidate.coding_score}%` : candidate.review_rounds?.includes('coding') ? <span className="text-xs font-medium text-warning-strong">Needs review</span> : '-'}
                             </span>
                             {candidate.coding_score !== undefined && (
                               <span className={`text-xs font-medium ${candidate.coding_score >= passingThreshold ? 'text-success' : 'text-destructive'}`}>

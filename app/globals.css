@@ -4263,7 +4263,9 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .tf-jobs-toolbar .tf-jobs-filter-chips { order: 10000 !important; flex: 1 1 100% !important; min-width: 0; margin: 0 !important; }
     .tf-jobs-toolbar .tf-jobs-filter-chips:empty { display: none !important; }
     /* A page's toolbar slot holding a hand-built toolbar (AI Interviews' All Interviews): a full line. */
-    .tf-jobs-toolbar .tf-jobs-slot { order: 1; flex: 1 1 100%; }
+    /* No mb-3 here: the card's row-gap already spaces the next line (a tab's
+       portalled toolbar left a double gap above Select all). */
+    .tf-jobs-toolbar .tf-jobs-slot { order: 1; flex: 1 1 100%; margin-bottom: 0 !important; }
     /* A selection's Actions inside the toolbar row (AI Talent Match results): a line of its own. */
     .tf-jobs-toolbar .tf-jobs-actions-line { order: 10; display: flex !important; flex: 1 1 100%; flex-wrap: wrap; gap: 0.5rem; }
     /* Toolbar buttons (Customize Columns · Export, AI Assessment results) right under the filters. */
@@ -4348,8 +4350,19 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
        A zero-height break after the filter icon ends line 1 (search · status · filter);
        Select all · Sort · Refresh then share line 2. */
     .tf-jobs-toolbar:has(.tf-ai-statusmenu)::after { content: ""; order: 6; flex: 1 1 100%; height: 0; }
+    /* The zero-height break is a flex line of its own, so the row-gap came twice
+       above Select all. Its line's pieces pull up by one gap — the same gap as
+       All Interviews (a line can't shrink below 0, so this can't sit on ::after). */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu) :is(.tf-jobs-select, .tf-jobs-tools, [data-list-bulk-slot]:not(:empty)) { margin-top: -0.625rem !important; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) .tf-jobs-select .tf-jobs-selectall { white-space: nowrap; }
-    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 2 1 0% !important; }
+    /* Select all and Sort: equal halves, as on All Interviews (below). */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 1 1 0% !important; }
+    /* AI Interviews tabs without the status menu (All Interviews, Results …) and
+       AI Assessments: Sort took a full line under Select all. It shares Select
+       all's line, equal halves.
+         [ ☐ Select All ▾ ] [ ⇅ Sort ▾ ]
+       Not while rows are ticked — Actions + Clear lay that line out (below). */
+    .tf-jobs-toolbar:has(.tf-jobs-select):not(:has(.tf-ai-statusmenu)):not(:has([data-list-bulk-slot]:not(:empty))) .tf-jobs-tools { flex: 1 1 0% !important; }
     /* Grouped tabs (AI Assessments): the groups' boxes drop, their tabs join the strip. */
     .tf-jobs-toolbar .tf-jobs-status-tabs > div { display: contents !important; }
     .tf-jobs-toolbar .tf-jobs-status-tabs > button,

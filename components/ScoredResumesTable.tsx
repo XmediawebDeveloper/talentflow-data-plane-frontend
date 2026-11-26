@@ -188,6 +188,7 @@ const CENTERED_COLUMNS = new Set(['jobVersion', 'scorePercentage', 'version']);
 
 const TABLE_COLUMNS = [
   { id: 'candidateName', label: 'Candidate' },
+  { id: 'cid', label: 'CID' },
   { id: 'jdId', label: 'JD ID' },
   { id: 'jobTitle', label: 'Job Title' },
   { id: 'jobVersion', label: 'Job Version' },
@@ -279,6 +280,8 @@ export interface ScoredResume {
   id: string;
   resumeId?: string;  // Actual resume ID (different from score ID)
   candidateName: string;
+  // Global Candidate ID (CID-0001 ...) from the candidates table, one per email.
+  candidateCid?: string | null;
   email: string;
   phone: string;
   matchStatus: string;
@@ -1856,6 +1859,15 @@ Best regards`);
         </td>
       );
     }
+    if (col.id === 'cid') {
+      return (
+        <td key={col.id} className="tf-td whitespace-nowrap">
+          {resume.candidateCid
+            ? <span className="font-mono text-xs">{resume.candidateCid}</span>
+            : <span className="tf-body">-</span>}
+        </td>
+      );
+    }
     if (col.id === 'jdId') {
       // The row's own code in cross-job lists; the host job's in a single-job table.
       const code = rowJobCode(resume);
@@ -2287,6 +2299,7 @@ Best regards`);
               <Skeleton className="h-3 w-3/4" />
             </div>
           );
+        case 'cid':
         case 'jdId':
           return <Skeleton className="h-6 w-16 rounded-md" />;
         case 'jobTitle':
@@ -3091,6 +3104,25 @@ Best regards`);
                 const cardSelected = groupRows
                   ? isGroupSelected(groupRows)
                   : selectedResumes.includes(resume.id);
+                /* The card's ⋮ — in the footer on grouped cards, at the right
+                   of the name on flat ones. */
+                const cardActionsMenu = (
+                  <DropdownMenu mobileSheet>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton bare label="Actions"
+                        className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                      >
+                        <MoreVertical className="w-4 h-4 text-gray-600" />
+                      </IconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                    >
+                      {renderRowMenuItems(resume, groupRows)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
                 return (
                 <Fragment key={groupKey || resume.id}>
                 <div key={groupKey || resume.id} {...clickableProps}
@@ -3105,6 +3137,9 @@ Best regards`);
                     onToggle={() => (groupRows ? handleSelectGroup(groupRows) : handleSelectResume(resume.id))}
                     label={resume.candidateName || 'candidate'}
                     selectionActive={effectiveSelectedRows.length > 0}
+                    /* Centred on the name's first line: flat cards' name is a
+                       24px line (1.125rem down), grouped cards' a 20px one. */
+                    className={groupRows ? undefined : 'top-[1.125rem] left-4'}
                   />
                   {groupRows ? (() => {
                     /* View by Candidates: exactly what the list row shows —
@@ -3116,20 +3151,20 @@ Best regards`);
                         {/* pr-7 leaves room for the corner checkbox; pl-7 keeps the
                             top-left select seal (touch, hover, any selection) off the name. */}
                         <div className="min-w-0 pr-7 pl-7">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {onViewCandidate ? (
-                              <button
-                                onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
-                                className="block max-w-full truncate text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
-                              >
-                                {showName(resume.candidateName) || 'Candidate'}
-                              </button>
-                            ) : (
-                              <p className="tf-row-name truncate">{showName(resume.candidateName) || 'Candidate'}</p>
-                            )}
-                            {resume.isArchived && <ResumeArchivedBadge />}
-                          </div>
+                          {/* Name in full (wraps); Resume Archived on its own
+                              line under the email, not beside the name. */}
+                          {onViewCandidate ? (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
+                              className="block max-w-full break-words text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                            >
+                              {showName(resume.candidateName) || 'Candidate'}
+                            </button>
+                          ) : (
+                            <p className="tf-row-name break-words">{showName(resume.candidateName) || 'Candidate'}</p>
+                          )}
                           <p className="tf-meta truncate" title={resume.email || undefined}>{resume.email || '—'}</p>
+                          {resume.isArchived && <div className="mt-1.5"><ResumeArchivedBadge /></div>}
                         </div>
 
                         <div>
@@ -3159,13 +3194,19 @@ Best regards`);
                   {/* No initials avatar — there is no profile photo behind it.
                       pl-7 keeps the top-left select seal (touch, hover, any
                       selection) off the name. */}
+                  {/* Name + email, ⋮ at the right of the name (no footer row
+                      holding a lone ⋮). */}
                   <div className="flex items-start gap-2.5 pl-7">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{showName(resume.candidateName) || 'Candidate'}</p>
-                        {resume.isArchived && <ResumeArchivedBadge />}
-                      </div>
-                      <p className="tf-meta truncate">{resume.email || '—'}</p>
+                      {/* The name in full (wraps, never cut to "ARUN…"); the
+                          Resume Archived tag gets its own line under the email
+                          instead of squeezing the name. */}
+                      <p className="font-semibold text-gray-900 break-words">{showName(resume.candidateName) || 'Candidate'}</p>
+                      <p className="tf-meta truncate" title={resume.email || undefined}>{resume.email || '—'}</p>
+                      {resume.isArchived && <div className="mt-1.5"><ResumeArchivedBadge /></div>}
+                    </div>
+                    <div className="shrink-0 -mt-1 -mr-1" onClick={(e) => e.stopPropagation()}>
+                      {cardActionsMenu}
                     </div>
                   </div>
 
@@ -3179,30 +3220,43 @@ Best regards`);
                     </p>
                   )}
 
-                  <div className="flex items-center justify-between gap-2">
-                    {resume.resumeDeleted ? (
+                  {/* Score bar: the result and the score on one tinted strip,
+                      tinted by the result (green / amber / red). */}
+                  {resume.resumeDeleted ? (
+                    <div>
                       <span className={RESUME_DELETED_BADGE_CLASS} title={RESUME_DELETED_ROW_MESSAGE}>{RESUME_DELETED_BADGE_LABEL}</span>
-                    ) : (
-                      <>
-                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs border ${matchBadgeClass(resume.matchStatus)}`}>
+                    </div>
+                  ) : (() => {
+                    const verdict = normalizeMatchResult(resume.matchStatus) ?? 'No Match';
+                    const tint = verdict === 'Exact Match'
+                      ? 'bg-success-subtle border-success/20'
+                      : verdict === 'Partial Match'
+                        ? 'bg-warning-subtle border-warning/20'
+                        : 'bg-red-50 border-red-100 dark:bg-red-950/30 dark:border-red-900/40';
+                    return (
+                      <div className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${tint}`}>
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs border bg-white/70 dark:bg-transparent ${matchBadgeClass(resume.matchStatus)}`}>
                           {resume.matchStatus}
                         </span>
-                        <span className={`text-sm font-semibold ${
-                          MATCH_SCORE_TEXT_CLASS[normalizeMatchResult(resume.matchStatus) ?? 'No Match']
-                        }`}>
+                        <span className={`text-lg font-semibold tabular-nums ${MATCH_SCORE_TEXT_CLASS[verdict]}`}>
                           {formatOverallScore(resume.overallRating10, resume.scorePercentage)}
                         </span>
-                      </>
-                    )}
-                  </div>
+                      </div>
+                    );
+                  })()}
                   {resume.resumeDeleted && (
                     <p className="text-2xs text-gray-500 dark:text-slate-400">{RESUME_DELETED_ROW_MESSAGE}</p>
                   )}
 
                   {/* Job / Resume version — the list's two version columns, so
                       a job showing every version (All) tells the cards apart. */}
+                  {/* Labelled details — Versions / Scored by / Scored on — one
+                      line each, labels in a column, under a hairline. */}
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-gray-100 pt-3 tf-meta dark:border-slate-700/60">
                   {!hiddenColumnIds?.includes('jobVersion') && (
-                    <div className="flex flex-wrap items-center gap-1.5 tf-meta">
+                    <>
+                      <dt className="text-gray-500">Versions</dt>
+                      <dd className="flex flex-wrap items-center gap-1.5 min-w-0">
                       {resume.jobVersion != null && (
                         <span className="inline-flex items-center gap-1">
                           Job
@@ -3216,8 +3270,24 @@ Best regards`);
                           onView={resume.resumeId && !resume.resumeDeleted ? () => setViewResumeCandidate(resume) : undefined}
                         />
                       </span>
-                    </div>
+                      </dd>
+                    </>
                   )}
+                  {!hiddenColumnIds?.includes('scoredDate') && (
+                    <>
+                      <dt className="text-gray-500">Scored by</dt>
+                      <dd className="min-w-0 truncate text-gray-700" title={resume.scoredBy || undefined}>{resume.scoredBy || '—'}</dd>
+                      <dt className="text-gray-500">Scored on</dt>
+                      <dd className="flex items-center gap-1.5 min-w-0">
+                        <Calendar className="w-3.5 h-3.5 shrink-0 text-gray-500" />
+                        <span className="truncate">
+                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
+                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
+                        </span>
+                      </dd>
+                    </>
+                  )}
+                  </dl>
 
                   {/* The rest of the list's columns, so the card carries what a
                       table row does: JD ID + Job Title (unless the global view's
@@ -3236,21 +3306,6 @@ Best regards`);
                       )}
                     </div>
                   )}
-                  {!hiddenColumnIds?.includes('scoredDate') && (
-                    <div className="space-y-0.5 tf-meta min-w-0">
-                      <p className="[overflow-wrap:anywhere]">
-                        <span className="text-gray-500">Scored by:</span>{' '}
-                        <span className="text-gray-700">{resume.scoredBy || '—'}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 shrink-0 text-gray-500" />
-                        <span>
-                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
-                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
-                        </span>
-                      </p>
-                    </div>
-                  )}
                   </>
                   )}
 
@@ -3258,38 +3313,23 @@ Best regards`);
                       card in a row lines up: Latest Updated on the left (the
                       list's column of that name), ⋮ on the right. No View
                       button — ⋮ › View Results does the same. */}
+                  {/* Grouped cards only (flat ones carry ⋮ by the name). */}
+                  {groupRows && (
                   <div
                     className="mt-auto pt-1 flex items-center gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {groupRows ? (
-                      <div className="flex-1 min-w-0 tf-meta">
-                        <div className="tf-micro-hint uppercase tracking-wide">Latest Updated</div>
-                        <div className="truncate">
-                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
-                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
-                        </div>
+                    <div className="flex-1 min-w-0 tf-meta">
+                      <div className="tf-micro-hint uppercase tracking-wide">Latest Updated</div>
+                      <div className="truncate">
+                        <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
+                        <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
                       </div>
-                    ) : (
-                      <span className="flex-1" aria-hidden />
-                    )}
+                    </div>
                     {groupKey && renderExpandButton(groupKey, cardExpanded)}
-                    <DropdownMenu mobileSheet>
-                      <DropdownMenuTrigger asChild>
-                        <IconButton bare label="Actions"
-                          className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
-                        >
-                          <MoreVertical className="w-4 h-4 text-gray-600" />
-                        </IconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
-                      >
-                        {renderRowMenuItems(resume, groupRows)}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {cardActionsMenu}
                   </div>
+                  )}
 
                 </div>
                   {/* Grid: the candidate's job history as a full-width strip after the
@@ -4337,6 +4377,11 @@ Best regards`);
             jobCode={jobCode}
             jobVersion={hostJobVersion}
             jobTitle={scoreTableCandidate.jobTitle || jobTitle}
+            header={{
+              candidateId: scoreTableCandidate.candidateCid,
+              jobVersion: scoreTableCandidate.jobVersion ?? hostJobVersion ?? null,
+              resumeVersion: scoreTableCandidate.resumeVersion ?? scoreTableCandidate.version ?? null,
+            }}
             onClose={() => setScoreTableCandidate(null)}
             jobPager={jobRows && jobIdx >= 0 ? {
               page: jobIdx + 1,

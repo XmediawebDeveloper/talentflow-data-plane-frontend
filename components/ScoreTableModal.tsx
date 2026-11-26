@@ -160,9 +160,9 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
                   <h2 className="tf-section-title sm:text-lg tracking-tight truncate min-w-0">
                     {resume.candidateName || 'Candidate'}
                   </h2>
-                  {header.candidateId && (
+                  {(header.candidateId ?? detail?.candidate_cid ?? resume.candidateCid) && (
                     <span className="inline-flex items-center whitespace-nowrap text-xs font-mono font-medium bg-brand-blue/5 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 rounded flex-shrink-0">
-                      {header.candidateId}
+                      {header.candidateId ?? detail?.candidate_cid ?? resume.candidateCid}
                     </span>
                   )}
                 </div>

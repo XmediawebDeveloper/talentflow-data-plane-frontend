@@ -237,7 +237,7 @@ export default function InvoiceDetailView({
             </div>
 
             {/* Line items */}
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-700/60">
+            <div className="overflow-x-auto tf-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-brand-blue text-left text-2xs font-bold uppercase tracking-[0.06em] text-white">

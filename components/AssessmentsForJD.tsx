@@ -220,7 +220,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
             <Skeleton key={i} className="h-28 w-full rounded-xl" />
           ))}
         </div>
-        <div className={`tf-card-soft overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+        <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
           <table className="w-full min-w-[880px]">
             <thead className="bg-white border-b border-gray-100">
               <tr>
@@ -458,7 +458,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       {/* Assessments List */}
       {filteredAssessments.length > 0 && (
         <>
-            <div className={`tf-card-soft overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+            <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
               <table className="w-full min-w-[880px]">
                 <thead className="bg-white border-b border-gray-100">
                   <tr>

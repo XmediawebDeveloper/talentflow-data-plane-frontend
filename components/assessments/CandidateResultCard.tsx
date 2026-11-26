@@ -17,6 +17,8 @@ export interface CandidateResultCardScore {
   label: string;
   /** A missing score is an empty track and a dash — "not run", never zero. */
   value?: number | null;
+  /** The round has a question that never loaded: no score, no Pass / Fail. */
+  needsReview?: boolean;
 }
 
 export interface CandidateResultCardProps {
@@ -148,14 +150,18 @@ export default function CandidateResultCard({
           colour, with the figure and its Pass / Fail tag above it. */}
       {scores.length > 0 && (
         <div className="space-y-3">
-          {scores.map(({ label, value }) => {
+          {scores.map(({ label, value, needsReview }) => {
             const scored = typeof value === 'number';
             const passed = scored && value >= passMark;
             return (
               <div key={label}>
                 <div className="flex items-center justify-between gap-3 mb-1.5">
                   <span className="min-w-0 truncate tf-micro-hint uppercase tracking-wider">{label}</span>
-                  {scored ? (
+                  {needsReview ? (
+                    <span className="shrink-0 text-2xs font-medium px-1.5 py-0.5 rounded ring-1 bg-warning-subtle text-warning-strong ring-warning-line">
+                      Needs review
+                    </span>
+                  ) : scored ? (
                     <span className="flex shrink-0 items-center gap-1.5">
                       <span className={`text-sm font-medium ${passed ? 'text-brand-blue' : 'text-destructive'}`}>
                         {formatScore(value)}%

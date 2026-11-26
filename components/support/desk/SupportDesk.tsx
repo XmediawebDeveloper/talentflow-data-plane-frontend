@@ -71,6 +71,7 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
           onClose={() => setCreating(false)}
           userId={userId}
           recent={desk.rows}
+          searchTickets={q => desk.svc.list({ page: 1, pageSize: 10, status: 'all', priority: 'all', category: 'all', assignment: 'all', search: q, sort: 'default' }).then(r => r.items)}
           onCreate={desk.create}
           onOpenTicket={t => { setCreating(false); void desk.open(t.id, t); }}
         />

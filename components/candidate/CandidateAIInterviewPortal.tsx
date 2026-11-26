@@ -1591,13 +1591,19 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     } catch (err) {
       console.warn('[Portal] Device capability detection failed (using defaults):', err);
     }
-    // Record system check (fire-and-forget)
-    candidateAIInterviewService.recordSystemCheck(token, {
-      camera: 'granted',
-      microphone: 'granted',
-      network: 'stable',
-      ai_engine: 'ready',
-    }).catch(() => {});
+    // Record system check. Not awaited, but retried: the server refuses to
+    // start an interview whose check it never received.
+    const recordCheck = (attempt: number) => {
+      candidateAIInterviewService.recordSystemCheck(token, {
+        camera: 'granted',
+        microphone: 'granted',
+        network: 'stable',
+        ai_engine: 'ready',
+      }).catch(() => {
+        if (attempt < 3) setTimeout(() => recordCheck(attempt + 1), 2000 * attempt);
+      });
+    };
+    recordCheck(1);
     // Skip intro_video step entirely if no video is configured
     if (interview?.introduction_video_url) {
       setStep('intro_video');
@@ -2175,6 +2181,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       const detail = err?.response?.data?.detail || 'Failed to start interview';
       if (detail.includes('completed') || detail.includes('cancelled') || detail.includes('expired')) {
         await loadInterview();
+      } else if (detail.includes('system check')) {
+        // The server has no passed check for this interview: run it again. The
+        // saved step is dropped so a refresh does not skip back past it.
+        clearInterviewStep(token);
+        setStep('system_check');
+        toast.error(detail, { id: 'ai-interview-start-error', duration: 8000 });
       } else {
         // A 409 means the job behind this interview is disabled — the backend's
         // reason is shown as the description, and there is no Retry button.

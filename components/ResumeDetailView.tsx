@@ -206,6 +206,9 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                   <div className="flex items-start justify-between mb-4">
                     <div>
                       <h1 className="tf-page-title mb-2">{resume.name}</h1>
+                      {resume.candidate_cid && (
+                        <p className="tf-body-muted font-mono mb-2" title="Candidate ID">{resume.candidate_cid}</p>
+                      )}
                       <p className="text-xl text-gray-700 mb-3">{resume.title}</p>
                       <div className="flex items-center gap-4 tf-body-secondary">
                         {resume.location && (
