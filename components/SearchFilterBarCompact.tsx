@@ -8,6 +8,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListToolbarCard from '@/components/ui/list-toolbar-card';
 import { type FilterChip } from '@/components/ui/filter-chips';
+import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 
 // More Filters panel fields — the Job Openings panel's labels and 36px controls.
 const PANEL_LABEL = 'mb-1.5 block tf-label';
@@ -378,6 +379,13 @@ export default function SearchFilterBarCompact({
         row2={(beforeSearch || trailing) ? (
           <>
             {beforeSearch}
+            {/* Phones: Sort sits on Select All's line (the Job Openings list's Sort
+                menu); the inline Sort by in row 1 hides there. */}
+            <PhoneSortMenu
+              value={sortBy === 'date' ? 'latest' : sortBy}
+              options={SORT_OPTIONS}
+              onChange={onSortChange}
+            />
             {trailing && <div className="ml-auto flex items-center gap-2">{trailing}</div>}
           </>
         ) : undefined}
@@ -408,7 +416,12 @@ export default function SearchFilterBarCompact({
           }}
           filterPanel={filterPanel}
         >
-          <ResumeSortPill value={sortBy === 'date' ? 'latest' : sortBy} onChange={onSortChange} />
+          <ResumeSortPill
+            value={sortBy === 'date' ? 'latest' : sortBy}
+            onChange={onSortChange}
+            /* Phones sort from the menu on Select All's line (row 2), when there is one. */
+            className={(beforeSearch || trailing) ? 'max-sm:hidden' : ''}
+          />
         </ListToolbar>
       </ListToolbarCard>
     </div>
@@ -426,9 +439,9 @@ const SORT_OPTIONS = [
 
 /** The Job Openings "Sort by [field ▾]" pill (SortByControl's look). Each option already
  *  carries its direction, so there is no separate order toggle. */
-function ResumeSortPill({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function ResumeSortPill({ value, onChange, className = '' }: { value: string; onChange: (v: string) => void; className?: string }) {
   return (
-    <div data-toolbar-sort="" className="tf-jobs-sort flex items-center gap-2">
+    <div data-toolbar-sort="" className={`tf-jobs-sort flex items-center gap-2 ${className}`}>
       <span className="tf-body whitespace-nowrap">Sort by</span>
       <div className="inline-flex items-center rounded-lg bg-brand-blue/5 p-1 dark:bg-brand-blue/10">
         <div className="relative w-[8.5rem] min-w-0 2xs:w-[9.5rem]">

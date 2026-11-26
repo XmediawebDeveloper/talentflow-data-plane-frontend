@@ -26,8 +26,12 @@ import {
   Globe,
   Search,
   X,
+  ChevronDown,
+  Download,
+  ExternalLink,
   type LucideIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -46,6 +50,8 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip } from '@/components/ui/tooltip';
 import { EmptyState } from '@/components/ui/empty-state';
 import Pagination from '@/components/Pagination';
+import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
+import { exportRows } from '@/lib/utils/exportUtils';
 
 // /audits/recent only takes a limit (no offset), so the latest entries are
 // fetched once and paged on the client.
@@ -125,6 +131,24 @@ const ACTION_FILTERS: { id: ActionFilter; label: string; match: string[] }[] = [
   { id: 'login', label: 'Login', match: ['login', 'logout'] },
 ];
 
+// Pages that open one record by id — only the routes the app already links to this way.
+const entityHref = (type: string | null, id: string | null): string | null => {
+  if (!type || !id) return null;
+  const safe = encodeURIComponent(id);
+  if (type === 'job_description') return `/recruitment/job-details?id=${safe}`;
+  if (type === 'resume') return `/recruitment/resume-view/${safe}`;
+  if (type === 'assessment') return `/recruitment/assessments/${safe}`;
+  return null;
+};
+
+const detailLabel = (key: string) => key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
+const detailValue = (value: unknown): string =>
+  value === null || value === undefined ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
+/** Activity export columns (CSV / Excel); the viewer can untick any. */
+const ACTIVITY_EXPORT_COLUMNS = ['Date', 'Time', 'User', 'Email', 'Role', 'Action', 'Entity type', 'Entity ID', 'IP address', 'Details'];
+const exportCell = (value: unknown) => (value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : value);
+
 export default function ActivityLogsPage() {
   const [activeTab, setActiveTab] = useState<ActivityTab>('audit');
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -134,6 +158,14 @@ export default function ActivityLogsPage() {
   const [pageSize, setPageSize] = useState(25);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<ActionFilter>('all');
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
+  const [showExport, setShowExport] = useState(false);
+  const toggleExpanded = (id: string) => setExpandedIds(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   // Persist the tab + page/page size and the scroll position so returning to this
   // page (browser back / remount) lands the user where they left off. The
@@ -182,13 +214,13 @@ export default function ActivityLogsPage() {
           return;
         }
         const errorData = await response.json().catch(() => ({}));
-        console.error('[DEBUG] Activity logs error:', response.status, errorData);
         throw new Error(errorData.detail || `Failed to fetch activity logs (${response.status})`);
       }
 
       const data = await response.json();
       if (isStale()) return;
       setLogs(data || []);
+      setLastFetchedAt(new Date().toISOString());
     } catch (err: any) {
       if (isStale()) return;
       console.error('Error fetching activity:', err);
@@ -217,6 +249,17 @@ export default function ActivityLogsPage() {
     setSearch('');
     setActionFilter('all');
     setPage(1);
+  };
+
+  // The filtered list (every page), as a CSV file.
+  // The filtered list (every page), as CSV or Excel with the picked columns.
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const all = filteredLogs.map(log => [
+      formatISTDate(log.created_at), formatISTTime(log.created_at), log.user_name, log.user_email, log.actor_role,
+      log.action_label, log.entity_type, log.entity_id, log.ip_address, log.details,
+    ].map(exportCell));
+    const keep = ACTIVITY_EXPORT_COLUMNS.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter(i => i >= 0);
+    await exportRows(format, keep.map(i => ACTIVITY_EXPORT_COLUMNS[i]), all.map(r => keep.map(i => r[i])), `activity-log-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Activity Log' });
   };
 
   // Group logs by date
@@ -287,6 +330,19 @@ export default function ActivityLogsPage() {
           </div>
           {activeTab === 'activity' && (
             <div className="flex flex-wrap items-center gap-2">
+              {lastFetchedAt && (
+                <span className="tf-meta" aria-live="polite">Updated {formatISTTime(lastFetchedAt)}</span>
+              )}
+              <Button
+                variant="secondary"
+                onClick={() => setShowExport(true)}
+                disabled={filteredLogs.length === 0}
+                aria-label="Export activity"
+                icon={<Download className="w-4 h-4" />}
+                className="sm:px-4"
+              >
+                <span className="hidden sm:inline">Export</span>
+              </Button>
               <Tooltip content="Refresh activity">
                 <Button
                   variant="primary"
@@ -415,6 +471,20 @@ export default function ActivityLogsPage() {
             </div>
           </div>
         )}
+        {logs.length >= FETCH_LIMIT && (
+          <p className="-mt-2 mb-4 tf-meta">
+            Showing the latest {FETCH_LIMIT} events. Older activity is not listed here.
+          </p>
+        )}
+
+        {/* A failed Refresh keeps the last list on screen — say so. */}
+        {error && logs.length > 0 && (
+          <div role="alert" className="mb-4 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-3 sm:p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+            <p className="flex-1 text-sm font-medium text-destructive">{error}<span className="block text-xs font-normal">Showing the last loaded activity.</span></p>
+            <Button variant="secondary" size="sm" onClick={fetchRecentActivity}>Retry</Button>
+          </div>
+        )}
 
         {loading && logs.length === 0 ? (
           <div className="overflow-hidden tf-card-soft">
@@ -486,7 +556,7 @@ export default function ActivityLogsPage() {
                     return (
                       <div
                         key={log.id}
-                        className="group tf-card-soft p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:border-brand-blue/20 hover:shadow-md"
+                        className="group tf-card-soft p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:border-brand-blue/20 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                       >
                         <div className="flex items-start gap-2.5 sm:gap-4">
                           {/* Action icon tile — soft tinted */}
@@ -507,7 +577,7 @@ export default function ActivityLogsPage() {
                                 </div>
                                 {/* Line 2 — action + entity */}
                                 <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 tf-body-secondary max-sm:text-xs">
-                                  <span>{log.action_label.toLowerCase()}</span>
+                                  <span>{log.action_label}</span>
                                   {log.entity_type && (
                                     <span className="inline-flex items-center gap-1 rounded-md bg-brand-blue/5 px-1.5 py-0.5 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10">
                                       {EntityIcon && <EntityIcon className="h-3 w-3" />}
@@ -519,7 +589,11 @@ export default function ActivityLogsPage() {
 
                               {/* Timestamp */}
                               <Tooltip content={`${formatISTDate(log.created_at)} · ${formatISTTime(log.created_at)}`}>
-                                <div className="shrink-0 cursor-default text-right">
+                                <div
+                                  tabIndex={0}
+                                  aria-label={`${formatISTDate(log.created_at)} ${formatISTTime(log.created_at)}`}
+                                  className="shrink-0 cursor-default rounded text-right"
+                                >
                                   {getRelativeTime(log.created_at) ? (
                                     <>
                                       <p className="whitespace-nowrap tf-caption">{getRelativeTime(log.created_at)}</p>
@@ -545,6 +619,47 @@ export default function ActivityLogsPage() {
                                   <span>Title: <span className="font-medium text-gray-700 dark:text-slate-300">{log.details.title}</span></span>
                                 )}
                               </div>
+                            )}
+
+                            {/* View details / Open the record */}
+                            {(Object.keys(log.details || {}).length > 0 || log.entity_id || log.user_email || entityHref(log.entity_type, log.entity_id)) && (
+                              <div className="mt-2 flex flex-wrap items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleExpanded(log.id)}
+                                  aria-expanded={expandedIds.has(log.id)}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-blue hover:underline"
+                                >
+                                  {expandedIds.has(log.id) ? 'Hide details' : 'View details'}
+                                  <ChevronDown className={`h-3.5 w-3.5 transition-transform motion-reduce:transition-none ${expandedIds.has(log.id) ? 'rotate-180' : ''}`} aria-hidden="true" />
+                                </button>
+                                {entityHref(log.entity_type, log.entity_id) && (
+                                  <Link
+                                    href={entityHref(log.entity_type, log.entity_id)!}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-blue hover:underline"
+                                  >
+                                    Open {log.entity_type?.replace(/_/g, ' ')}
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </Link>
+                                )}
+                              </div>
+                            )}
+                            {expandedIds.has(log.id) && (
+                              <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg bg-gray-50 p-3 tf-meta dark:bg-slate-800/50 sm:grid-cols-[auto_1fr]">
+                                {[
+                                  ...(log.user_email ? [['Email', log.user_email]] : []),
+                                  ...(log.entity_type ? [['Entity type', log.entity_type.replace(/_/g, ' ')]] : []),
+                                  ...(log.entity_id ? [['Entity ID', log.entity_id]] : []),
+                                  ...(log.module_type ? [['Module', log.module_type]] : []),
+                                  ...(log.error_code ? [['Error code', log.error_code]] : []),
+                                  ...Object.entries(log.details || {}).map(([k, v]) => [detailLabel(k), detailValue(v)]),
+                                ].map(([k, v], i) => (
+                                  <div key={i} className="contents">
+                                    <dt className="font-medium text-gray-600 dark:text-slate-400">{k}</dt>
+                                    <dd className="min-w-0 break-all text-gray-800 dark:text-slate-200">{v}</dd>
+                                  </div>
+                                ))}
+                              </dl>
                             )}
 
                             {/* Metadata chips — IP + session indicators */}
@@ -588,7 +703,7 @@ export default function ActivityLogsPage() {
         )}
 
         {/* Pagination footer */}
-        {!error && filteredLogs.length > 0 && (
+        {filteredLogs.length > 0 && (
           <div className="mt-6 overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 shadow-sm shadow-brand-blue/5 [&>div]:border-t-0">
             <Pagination
               currentPage={currentPage}
@@ -604,6 +719,16 @@ export default function ActivityLogsPage() {
         )}
       </div>
       </div>
+      <ExportFormatModal
+        open={showExport}
+        onClose={() => setShowExport(false)}
+        title="Export Activity Log"
+        recordCount={filteredLogs.length}
+        columns={ACTIVITY_EXPORT_COLUMNS}
+        columnPrefsKey="activityLogExportColumns"
+        defaultFormat="xlsx"
+        onExport={handleExport}
+      />
     </main>
   );
 }
