@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/select';
 import { IconButton } from '@/components/ui/icon-button';
 import AppModal from '@/components/ui/app-modal';
-import { isForcedNavigation } from '@/lib/utils/forcedNavigation';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 
 // ApiError (handleApiError) carries the backend `detail` as its message.
 const noopSubscribe = () => () => {};
@@ -152,36 +152,8 @@ export default function Settings() {
   // not on this page — so nothing here reads or applies it.
   const isProfileDirty = isAvatarDirty || (Object.keys(emptyProfile) as (keyof typeof emptyProfile)[])
     .some(k => (profileData[k] || '') !== savedProfile[k]);
-  // In-app link the user clicked while My Profile had unsaved changes.
-  const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null);
-
-  // Unsaved My Profile changes: reload / closing the tab gets the browser's
-  // "Leave site?" prompt, and an in-app link asks first (Leave dialog below).
-  // Buttons that navigate with router.push are not caught.
-  useEffect(() => {
-    if (!isProfileDirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isForcedNavigation()) return;
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-      const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setPendingLeaveHref(url.pathname + url.search + url.hash);
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [isProfileDirty]);
+  // Unsaved My Profile changes: browser prompt on reload / close, Leave dialog (below) on in-app links.
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave } = useLeaveGuard(isProfileDirty);
 
   // Load user profile and settings on mount
   useEffect(() => {
@@ -1487,7 +1459,7 @@ export default function Settings() {
       </div>
       <AppModal
         open={!!pendingLeaveHref}
-        onCancel={() => setPendingLeaveHref(null)}
+        onCancel={() => clearPendingLeave()}
         size="sm"
         tone="warning"
         icon={<Info />}
@@ -1498,7 +1470,7 @@ export default function Settings() {
           label: 'Leave',
           onClick: () => {
             const href = pendingLeaveHref;
-            setPendingLeaveHref(null);
+            clearPendingLeave();
             if (href) router.push(href);
           },
         }]}

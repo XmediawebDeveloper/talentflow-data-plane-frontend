@@ -15,17 +15,20 @@ import { ArrowLeft,
   Check,
   AlertCircle,
   Eye,
+  EyeOff,
   Lock,
   ShieldAlert,
   KeyRound,
   Users as UsersIcon,
   UserCheck,
   UserX,
-  Sparkles,
+  Send,
   Info,
   ChevronRight,
   Shield,
   X,
+  MoreHorizontal,
+  Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
@@ -58,8 +61,13 @@ import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { Tooltip } from '@/components/ui/tooltip';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
+import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
+import { exportRows } from '@/lib/utils/exportUtils';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { useTableSort, sortRows, ariaSort, SortableHeader, ClearSortChip } from '@/components/ui/sortable-header';
 import RoleAccessSummary from '@/components/roles/access/RoleAccessSummary';
+import { getPermissionLabel } from '@/lib/constants/permissionCategories';
 import RoleEditorModal, { roleCodes } from '@/components/roles/access/RoleEditorModal';
 import { AccessInline, AccessLegend } from '@/components/roles/access/AccessDots';
 import { copyBlockedReason } from '@/lib/permissions/moduleLevels';
@@ -96,42 +104,18 @@ const defaultRoleLabels: Record<string, string> = {
 
 // Default badge colors for known roles - RBAC01-07
 const defaultRoleBadgeColors: Record<string, string> = {
-  tenant_admin: 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25',
-  admin: 'bg-brand-blue/10 text-brand-blue',
-  recruiter: 'bg-brand-cyan/10 text-brand-cyan',
-  viewer: 'bg-gray-100 text-gray-600',
-  billing_manager: 'bg-success-subtle text-success',
+  tenant_admin: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/25',
+  admin: 'bg-brand-blue/[0.06] text-brand-blue ring-brand-blue/15',
+  recruiter: 'bg-gray-100 text-gray-700 ring-gray-200 dark:ring-slate-700',
+  viewer: 'bg-gray-100 text-gray-700 ring-gray-200 dark:ring-slate-700',
+  billing_manager: 'bg-gray-100 text-gray-700 ring-gray-200 dark:ring-slate-700',
 };
 
-// Color palette for custom roles - each custom role gets a distinct color
-const customRoleColors = [
-  'bg-blue-100 text-blue-700',
-  'bg-purple-100 text-purple-700',
-  'bg-pink-100 text-pink-700',
-  'bg-indigo-100 text-indigo-700',
-  'bg-cyan-100 text-cyan-700',
-  'bg-teal-100 text-teal-700',
-  'bg-success-subtle text-success',
-  'bg-lime-100 text-lime-700',
-  'bg-warning-subtle text-warning',
-  'bg-orange-100 text-orange-700',
-  'bg-rose-100 text-rose-700',
-  'bg-fuchsia-100 text-fuchsia-700',
-];
-
-// Simple hash function for consistent color assignment based on role code
-const hashString = (str: string): number => {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash; // Convert to 32bit integer
-  }
-  return Math.abs(hash);
-};
+/** Custom roles: one outlined style, so colour never hints at a status (green = ok, orange = warning). */
+const CUSTOM_ROLE_BADGE = 'bg-white text-gray-700 ring-gray-300 dark:bg-transparent dark:text-slate-200 dark:ring-slate-600';
 
 // Get role label - use RBAC name or fallback to defaults
-type UserSortKey = 'id' | 'user' | 'role' | 'status' | 'created';
+type UserSortKey = 'id' | 'user' | 'role' | 'status' | 'created' | 'lastLogin';
 
 /** "just now" / "5 minutes ago" / "3 days ago" for the last 30 days; null when
  *  older (or unparseable) so the caller shows the full date instead. */
@@ -172,19 +156,19 @@ const getRoleBadgeColor = (role: string, availableRoles: RoleListItem[]): string
     return defaultRoleBadgeColors[roleCode];
   }
 
-  // For custom roles, check if it exists in availableRoles
+  // Custom roles share one outlined style; other built-in roles stay neutral grey.
   const customRole = availableRoles.find(r => r.code.toLowerCase() === roleCode);
-  if (customRole && !customRole.is_system) {
-    // Generate consistent color based on role code using hash
-    const colorIndex = hashString(roleCode) % customRoleColors.length;
-    return customRoleColors[colorIndex];
-  }
+  if (customRole && !customRole.is_system) return CUSTOM_ROLE_BADGE;
 
-  // Fallback for unknown roles
-  return 'bg-gray-100 text-gray-700';
+  return 'bg-gray-100 text-gray-700 ring-gray-200 dark:ring-slate-700';
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Columns offered in the Users export (CSV / Excel); the user can untick any. */
+const USER_EXPORT_HEADERS = ['User ID', 'Name', 'Email', 'Role', 'Role type', 'Status', 'Created', 'Last sign-in'];
 
 /* POST /users/sync (seat-count reconcile with the Admin API) used to run on
    every mount of this page. It now runs at most once per USER_SYNC_INTERVAL_MS
@@ -257,15 +241,16 @@ export default function UserManagement() {
   // clicking a stat card re-filters it. `statusFilter` carries the card that was
   // clicked so the list is pre-filtered.
   const [pageView, setPageView] = useState<'cards' | 'list'>('list');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'dormant'>('all');
   // Role filter (client-side, over the already-loaded users). 'all' or a role code (lowercase).
   const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [roleTypeFilter, setRoleTypeFilter] = useState<'all' | 'system' | 'custom'>('all');
   const isOverviewCardActive = (filter: typeof statusFilter) => pageView === 'list' && statusFilter === filter;
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   // Click-to-sort table headings. No default sort — the list keeps its server
   // order until a heading is clicked; a sort change jumps back to page 1.
-  const userSort = useTableSort<UserSortKey>({ descFirst: ['status', 'created'] });
+  const userSort = useTableSort<UserSortKey>({ descFirst: ['status', 'created', 'lastLogin'] });
   const userSortWithReset = {
     ...userSort,
     toggleSort: (key: UserSortKey) => {
@@ -311,6 +296,22 @@ export default function UserManagement() {
   // ?invite=1&role=<id>: open Invite User with that role already picked
   // (same permission / seat checks as the Invite User button). Runs once,
   // after the seat limits load, then clears the query.
+  // "N users" on a role card links here as ?roleFilter=<role code>: open the list filtered to that role.
+  // Read once, on the first client render (no effect, so no extra render pass).
+  const [roleLinkRead, setRoleLinkRead] = useState(false);
+  if (!roleLinkRead && typeof window !== 'undefined') {
+    setRoleLinkRead(true);
+    const code = new URLSearchParams(window.location.search).get('roleFilter');
+    if (code) {
+      setRoleFilter(code.toLowerCase());
+      setStatusFilter('all');
+      setCurrentPage(1);
+    }
+  }
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('roleFilter')) router.replace('/organization/user-management');
+  }, [router]);
+
   const inviteFromLinkHandled = useRef(false);
   useEffect(() => {
     if (inviteFromLinkHandled.current || !limits || typeof window === 'undefined') return;
@@ -345,16 +346,20 @@ export default function UserManagement() {
   const [resetPwMode, setResetPwMode] = useState<'choose' | 'direct'>('choose');
   const [directPw, setDirectPw] = useState('');
   const [directPwConfirm, setDirectPwConfirm] = useState('');
-  const [directPwForceChange, setDirectPwForceChange] = useState(false); // default OFF
+  const [directPwForceChange, setDirectPwForceChange] = useState(true); // default ON — the admin knows this password
   const [directPwShow, setDirectPwShow] = useState(false);
   const [resetPwSubmitting, setResetPwSubmitting] = useState(false);
+  const [forcingPwUserId, setForcingPwUserId] = useState<string | null>(null);
+  const [showExport, setShowExport] = useState(false);
+  // The "Email a temporary password" confirm is open — keeps Esc from also closing the Reset popup.
+  const [resetPwConfirming, setResetPwConfirming] = useState(false);
 
   const closeResetPwModal = () => {
     setResetPwUser(null);
     setResetPwMode('choose');
     setDirectPw('');
     setDirectPwConfirm('');
-    setDirectPwForceChange(false);
+    setDirectPwForceChange(true);
     setDirectPwShow(false);
     setResetPwSubmitting(false);
   };
@@ -371,6 +376,10 @@ export default function UserManagement() {
     available: true,
   });
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  // The email the last availability check passed for — drives the "✓ Available" line.
+  const [emailCheckedFor, setEmailCheckedFor] = useState('');
+  const [createErrors, setCreateErrors] = useState<{ name?: string; email?: string }>({});
+  const [createDiscardConfirming, setCreateDiscardConfirming] = useState(false);
   const emailCheckTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Current user state (for hiding Edit/Delete buttons on self)
@@ -438,7 +447,7 @@ export default function UserManagement() {
         // A failed or unconfirmed sync doesn't count: retry on the next visit.
         if (!syncResult.success) resetUserSyncThrottle();
         if (syncResult.synced) {
-          console.log(`[USER-SYNC] Tenant ${syncResult.tenant_id}: Local=${syncResult.local_count}, Admin=${syncResult.admin_count}, Synced=${syncResult.synced_users || 0} users`);
+          // Synced — nothing to tell the user.
         } else if (syncResult.error === 'USER_LIMIT_EXCEEDED' && syncResult.upgrade_required) {
           console.warn(`[USER-SYNC] Plan limit exceeded: ${syncResult.message}`);
           toast.warning(
@@ -496,9 +505,12 @@ export default function UserManagement() {
 
     // Reset validation state
     setEmailCheckResult({ error: null, available: true });
+    setEmailCheckedFor('');
+    email = email.trim();
 
-    // Skip validation if email is empty or not a valid-looking email
-    if (!email || !email.includes('@')) {
+    // Skip validation until it looks like a full address
+    if (!INVITE_EMAIL_RE.test(email)) {
+      setIsCheckingEmail(false);
       return;
     }
 
@@ -515,6 +527,7 @@ export default function UserManagement() {
           error: result.error,
           available: result.available,
         });
+        if (result.available) setEmailCheckedFor(email);
       } catch (error) {
         console.error('Error checking email:', error);
         // Show error to user
@@ -608,16 +621,31 @@ export default function UserManagement() {
     }
   };
 
+  // Active, but no sign-in for 30+ days (or never) — the accounts to review.
+  const DORMANT_MS = 30 * 86400 * 1000;
+  // Taken once when the page opens — render stays pure (no Date.now() per render).
+  const [openedAt] = useState(() => Date.now());
+  const isDormant = (u: { is_active: boolean; last_login?: string | null }) =>
+    u.is_active && (!u.last_login || openedAt - new Date(u.last_login).getTime() > DORMANT_MS);
+  const dormantUsersCount = users.filter(isDormant).length;
+
   const filteredUsers = users.filter(user => {
+    const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
-      (user.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (user.email || '').toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      [user.name, user.email, user.user_display_id, getRoleLabel(user.role, availableRoles)]
+        .some(v => (v || '').toLowerCase().includes(q));
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'active' && user.is_active) ||
-      (statusFilter === 'inactive' && !user.is_active);
+      (statusFilter === 'inactive' && !user.is_active) ||
+      (statusFilter === 'dormant' && isDormant(user));
     const matchesRole = roleFilter === 'all' || (user.role || '').toLowerCase() === roleFilter;
-    return matchesSearch && matchesStatus && matchesRole;
+    const userRole = roleTypeFilter === 'all' ? undefined : roleOfUser(user);
+    const matchesRoleType = roleTypeFilter === 'all'
+      || (roleTypeFilter === 'system' && !!userRole?.is_system)
+      || (roleTypeFilter === 'custom' && !!userRole && !userRole.is_system);
+    return matchesSearch && matchesStatus && matchesRole && matchesRoleType;
   });
 
   // Role filter options — only roles that some loaded user actually has.
@@ -630,11 +658,12 @@ export default function UserManagement() {
   ).sort((a, b) => a[1].localeCompare(b[1]));
 
   // Anything narrowing the list (search, status pill, role) — drives "N of M" + Clear.
-  const isUserListNarrowed = searchQuery.trim() !== '' || statusFilter !== 'all' || roleFilter !== 'all';
+  const isUserListNarrowed = searchQuery.trim() !== '' || statusFilter !== 'all' || roleFilter !== 'all' || roleTypeFilter !== 'all';
   const clearUserFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setRoleFilter('all');
+    setRoleTypeFilter('all');
     userSort.clearSort?.();
     setCurrentPage(1);
   };
@@ -653,10 +682,30 @@ export default function UserManagement() {
         contentClassName="max-sm:!max-w-64"
         options={[
           { value: 'all', label: 'All roles' },
-          ...roleFilterOptions.map(([code, label]) => ({ value: code, label })),
+          ...roleFilterOptions.map(([code, label]) => ({ value: code, label: `${label} (${users.filter((u) => (u.role || '').toLowerCase() === code).length})` })),
         ]}
         className={`h-9 data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 w-36 shrink-0 rounded-[6.6px] sm:rounded-[6.6px] px-2 sm:px-2 text-sm transition-colors hover:border-brand-blue/40 sm:w-40 ${
           roleFilter === 'all'
+            ? 'border-gray-200 text-gray-700 dark:border-slate-700 dark:text-slate-300'
+            : 'border-brand-blue/40 text-brand-blue dark:border-brand-blue/40 dark:text-brand-blue'
+        } ${className}`}
+      />
+    ) : null;
+
+  // System / Custom role filter — beside the Role filter.
+  const renderRoleTypeFilter = (className: string) =>
+    hasRoleFilter ? (
+      <FilterSelect
+        value={roleTypeFilter}
+        onChange={(v) => setRoleTypeFilter(v as 'all' | 'system' | 'custom')}
+        ariaLabel="Filter by role type"
+        options={[
+          { value: 'all', label: 'All role types' },
+          { value: 'system', label: `System (${users.filter((u) => roleOfUser(u)?.is_system).length})` },
+          { value: 'custom', label: `Custom (${users.filter((u) => { const r = roleOfUser(u); return !!r && !r.is_system; }).length})` },
+        ]}
+        className={`h-9 data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 w-36 shrink-0 rounded-[6.6px] sm:rounded-[6.6px] px-2 sm:px-2 text-sm ${
+          roleTypeFilter === 'all'
             ? 'border-gray-200 text-gray-700 dark:border-slate-700 dark:text-slate-300'
             : 'border-brand-blue/40 text-brand-blue dark:border-brand-blue/40 dark:text-brand-blue'
         } ${className}`}
@@ -669,7 +718,30 @@ export default function UserManagement() {
     role: (user) => getRoleLabel(user.role, availableRoles),
     status: (user) => (user.is_active ? 1 : 0),
     created: (user) => (user.created_at ? new Date(user.created_at).getTime() : null),
+    lastLogin: (user) => (user.last_login ? new Date(user.last_login).getTime() : null),
   });
+
+  // Export (CSV / Excel, pick the columns) — the list as filtered and sorted, every page.
+  const handleExportUsers = async (format: ExportFileFormat, picked?: string[]) => {
+    const all = sortedUsers.map((u) => {
+      const r = roleOfUser(u);
+      return [
+        u.user_display_id || '', u.name || '', u.email || '', getRoleLabel(u.role, availableRoles),
+        r ? (r.is_system ? 'System' : 'Custom') : '',
+        u.is_active ? 'Active' : 'Inactive',
+        u.created_at ? formatIST(u.created_at) : '',
+        u.last_login ? formatIST(u.last_login) : 'Never',
+      ];
+    });
+    const keep = USER_EXPORT_HEADERS.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter((i) => i >= 0);
+    await exportRows(
+      format,
+      keep.map((i) => USER_EXPORT_HEADERS[i]),
+      all.map((row) => keep.map((i) => row[i])),
+      `users-${new Date().toISOString().slice(0, 10)}`,
+      { sheetName: 'Users' },
+    );
+  };
 
   const paginatedUsers = sortedUsers.slice(
     (currentPage - 1) * itemsPerPage,
@@ -739,62 +811,42 @@ export default function UserManagement() {
         </button>
       </Tooltip>
 
-      {/* Edit button - requires users:update, disabled when user is inactive.
-          Icon stays visible (never removed from the DOM) when the permission
-          is off, matching the is_active disabled treatment right below it —
-          and reacts live to a permission change because canUpdateUser is
-          derived from currentUser?.permissions on every render. */}
+      {/* Edit / Reset password / Force change in one menu. Not for the owner or yourself. */}
       {(user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId && (
-        <Tooltip content={!canUpdateUser ? 'You do not have permission to edit users' : user.is_active ? 'Edit User' : 'Cannot edit inactive user'}>
-          <button
-            onClick={() => canUpdateUser && user.is_active && openEditModal(user)}
-            aria-disabled={!canUpdateUser || !user.is_active}
-            aria-label="Edit user"
-            className={`p-2 rounded-lg transition-all ${
-              canUpdateUser && user.is_active
-                ? 'text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 cursor-pointer'
-                : 'text-gray-300 dark:text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
-
-      {/* Reset Password — requires users:reset_password. Icon stays visible; see Edit button above. */}
-      {(user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId && (
-        <Tooltip content={!canResetPassword ? 'You do not have permission to reset passwords' : user.is_active ? 'Reset Password' : 'Cannot reset password for inactive user'}>
-          <button
-            onClick={() => { if (canResetPassword && user.is_active) { setResetPwMode('choose'); setResetPwUser(user); } }}
-            aria-disabled={!canResetPassword || !user.is_active}
-            aria-label="Reset password"
-            className={`p-2 rounded-lg transition-all ${
-              canResetPassword && user.is_active
-                ? 'text-gray-500 dark:text-slate-500 hover:text-warning hover:bg-warning-subtle cursor-pointer'
-                : 'text-gray-300 dark:text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            <KeyRound className="w-4 h-4" />
-          </button>
-        </Tooltip>
-      )}
-
-      {/* Force Password Change — requires users:force_password_change. Icon stays visible; see Edit button above. */}
-      {(user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId && (
-        <Tooltip content={!canForcePwChange ? 'You do not have permission to force a password change' : user.is_active ? 'Force password change on next login' : 'Cannot update inactive user'}>
-          <button
-            onClick={() => canForcePwChange && user.is_active && handleForcePasswordChange(user)}
-            aria-disabled={!canForcePwChange || !user.is_active}
-            aria-label="Force password change"
-            className={`p-2 rounded-lg transition-all ${
-              canForcePwChange && user.is_active
-                ? 'text-gray-500 dark:text-slate-500 hover:text-brand-orange hover:bg-brand-orange/10 cursor-pointer'
-                : 'text-gray-300 dark:text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            <ShieldAlert className="w-4 h-4" />
-          </button>
-        </Tooltip>
+        <DropdownMenu>
+          <Tooltip content="More actions">
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`More actions for ${user.name || user.email}`}
+                className="p-2 rounded-lg transition-all text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 cursor-pointer"
+              >
+                {forcingPwUserId === user.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreHorizontal className="w-4 h-4" />}
+              </button>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <DropdownMenuContent align="end" className={`w-64 ${MENU_PANEL_BORDER_CLASS}`} onClick={(e) => e.stopPropagation()}>
+            {([
+              { key: 'edit', label: 'Edit user', icon: <Pencil className="h-4 w-4 text-brand-blue" />,
+                reason: !canUpdateUser ? 'You do not have permission to edit users' : !user.is_active ? 'Activate this user to edit them' : undefined,
+                run: () => openEditModal(user) },
+              { key: 'reset', label: 'Reset password', icon: <KeyRound className="h-4 w-4 text-warning" />,
+                reason: !canResetPassword ? 'You do not have permission to reset passwords' : !user.is_active ? 'Activate this user to reset their password' : undefined,
+                run: () => { setResetPwMode('choose'); setResetPwUser(user); } },
+              { key: 'force', label: 'Force password change', icon: <ShieldAlert className="h-4 w-4 text-brand-orange" />,
+                reason: !canForcePwChange ? 'You do not have permission to force a password change' : !user.is_active ? 'Activate this user first' : forcingPwUserId === user.id ? 'Working…' : undefined,
+                run: () => { void handleForcePasswordChange(user); } },
+            ] as { key: string; label: string; icon: React.ReactNode; reason?: string; run: () => void }[]).map((a) => (
+              <DropdownMenuItem key={a.key} disabled={!!a.reason} onSelect={() => { if (!a.reason) a.run(); }} className={`group items-start ${MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`}>
+                <span className="mt-0.5 shrink-0">{a.icon}</span>
+                <span className="min-w-0">
+                  <span className="block"><span className={MENU_ITEM_SCALE_CLASS}>{a.label}</span></span>
+                  {a.reason && <span className="block text-xs text-gray-500 dark:text-slate-400">{a.reason}</span>}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </div>
   );
@@ -804,7 +856,7 @@ export default function UserManagement() {
   /** Opened under a user (table row or card): what their role can do, when they
    *  were added and when they last signed in. One column on phones, three from sm. */
   const renderUserDetails = (user: (typeof users)[number]) => (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Access (from role)</div>
         {renderUserAccess(user, 99)}
@@ -816,7 +868,8 @@ export default function UserManagement() {
           {formatIST(user.created_at)}
         </div>
       </div>
-      <div className="min-w-0">
+      {/* The table has a Last sign-in column from lg, so this repeats it only on the cards. */}
+      <div className="min-w-0 lg:hidden">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Last Login</div>
         {user.last_login ? (
           <div className="text-sm text-gray-700 dark:text-slate-300">
@@ -843,7 +896,7 @@ export default function UserManagement() {
     return (
       <span
         title={isSystem ? `${label} · System role (can't be edited)` : label}
-        className={`inline-flex items-center gap-1 align-middle font-semibold rounded-full ring-1 ring-inset ring-black/5 ${sizeClass} ${getRoleBadgeColor(user.role, availableRoles)}`}
+        className={`inline-flex items-center gap-1 align-middle font-semibold rounded-full ring-1 ring-inset ${sizeClass} ${getRoleBadgeColor(user.role, availableRoles)}`}
       >
         {isSystem && <Lock className="h-3 w-3 shrink-0" aria-label="System role" />}
         <span className="min-w-0 truncate">{label}</span>
@@ -877,18 +930,16 @@ export default function UserManagement() {
   // Reset to first page when search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, roleFilter]);
+  }, [searchQuery, roleFilter, roleTypeFilter]);
 
-  const handleCreateUser = async () => {
-    if (!newUser.name || !newUser.email) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
-
-    if (!newUser.email.includes('@')) {
-      toast.error('Please enter a valid email address');
-      return;
-    }
+  const handleCreateUser = async (addAnother = false) => {
+    const name = newUser.name.trim();
+    const email = newUser.email.trim();
+    const errs: { name?: string; email?: string } = {};
+    if (name.length < 2) errs.name = 'Enter the full name (at least 2 characters).';
+    if (!INVITE_EMAIL_RE.test(email)) errs.email = 'Enter a valid email address.';
+    setCreateErrors(errs);
+    if (errs.name || errs.email) return;
 
     if (!selectedRoleId) {
       toast.error('Please select a role');
@@ -913,8 +964,8 @@ export default function UserManagement() {
           'Authorization': `Bearer ${getAccessToken()}`,
         },
         body: JSON.stringify({
-          name: newUser.name,
-          email: newUser.email,
+          name,
+          email,
           // No password — backend generates a temp password and emails the user
           role: roleCode,
           role_id: selectedRoleId,
@@ -944,7 +995,7 @@ export default function UserManagement() {
           if (validationError?.msg) {
             // Show user-friendly error message
             if (validationError.msg.includes('email')) {
-              toast.error('Invalid email format. Please check the username.');
+              toast.error('Invalid email address. Please check it and try again.');
             } else {
               toast.error(validationError.msg);
             }
@@ -959,7 +1010,7 @@ export default function UserManagement() {
         return;
       }
 
-      toast.success('User created! An invite email has been sent with their login details.');
+      toast.success(`Invite sent to ${email}`, { description: 'They get an email with their sign-in details.' });
 
       // RBAC02 AC3: surface any dependency the backend force-enabled on top of
       // what was selected (e.g. granting Resume Scoring also enables Resume
@@ -975,7 +1026,15 @@ export default function UserManagement() {
         // Response body already consumed or not JSON — nothing to surface.
       }
 
-      resetCreateModal();
+      if (addAnother) {
+        // Keep the popup and the role; clear the person for the next invite.
+        setNewUser({ name: '', email: '' });
+        setCreateErrors({});
+        setEmailCheckResult({ error: null, available: true });
+        setEmailCheckedFor('');
+      } else {
+        resetCreateModal();
+      }
       refreshLimits(); // Refresh user limits count
       setSeatQuotaRefreshTrigger(prev => prev + 1); // Refresh SeatQuotaCard
       // Small delay to let backend finish RBAC sync before re-fetching
@@ -988,8 +1047,27 @@ export default function UserManagement() {
     }
   };
 
+  const requestCloseCreate = async () => {
+    if (createDiscardConfirming) return;
+    if (newUser.name.trim() || newUser.email.trim()) {
+      setCreateDiscardConfirming(true);
+      const discard = await dialog.confirm({
+        title: 'Discard this invite?',
+        message: 'The name and email you entered will be lost.',
+        variant: 'warning',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+      });
+      setCreateDiscardConfirming(false);
+      if (!discard) return;
+    }
+    resetCreateModal();
+  };
+
   const resetCreateModal = () => {
     setNewUser({ name: '', email: '' });
+    setCreateErrors({});
+    setEmailCheckedFor('');
     setSelectedRoleId(null);
     setIsCreateModalOpen(false);
     // Clear email validation state
@@ -1009,10 +1087,13 @@ export default function UserManagement() {
     setEditOriginalRoleId(roleId);
   };
 
+  const [editErrors, setEditErrors] = useState<{ name?: string; email?: string }>({});
+  const [editDiscardConfirming, setEditDiscardConfirming] = useState(false);
   const resetEditModal = () => {
     setEditingUser(null);
     setEditSelectedRoleId(null);
     setEditOriginalRoleId(null);
+    setEditErrors({});
   };
   const handleDeleteUser = async (id: string) => {
     if (!await dialog.confirm({
@@ -1069,6 +1150,15 @@ export default function UserManagement() {
     // Every toast from this toggle names the user it was about: email · ID underneath.
     const userName = user.name || user.email || 'User';
     const who = { description: [user.email, user.user_display_id || user.id].filter(Boolean).join(' · ') };
+
+    // Deactivating signs the person out of TalentFlow — ask first. Activating stays one click.
+    if (user.is_active && !await dialog.confirm({
+      title: 'Deactivate User',
+      message: `Deactivate ${userName}? They will be signed out and can't sign in until you activate them again.`,
+      variant: 'warning',
+      confirmText: 'Deactivate',
+      cancelText: 'Cancel',
+    })) return;
 
     // Pre-check: if activating and already at limit, show clear message
     if (!user.is_active && isAtLimit) {
@@ -1139,6 +1229,17 @@ export default function UserManagement() {
   // Email-a-temp-password flow: rotates a temp password, emails it to the user,
   // and forces a change on next login. No password is ever shown to the admin.
   const handleResetPasswordEmail = async (user: ApiUser) => {
+    // Their current password stops working at once — ask before sending.
+    setResetPwConfirming(true);
+    const ok = await dialog.confirm({
+      title: 'Email a temporary password',
+      message: `Reset the password for ${user.email} and email them a temporary one? Their current password stops working right away.`,
+      variant: 'warning',
+      confirmText: 'Send email',
+      cancelText: 'Cancel',
+    });
+    setResetPwConfirming(false);
+    if (!ok) return;
     setResetPwSubmitting(true);
     try {
       const response = await fetch(`${API_URL}/users/${user.id}/reset-password`, {
@@ -1202,6 +1303,7 @@ export default function UserManagement() {
 
   // Force the user to change their password on next login (no rotation, no email).
   const handleForcePasswordChange = async (user: ApiUser) => {
+    if (forcingPwUserId) return;
     if (!await dialog.confirm({
       title: 'Force Password Change',
       message: `Require ${user.email} to change their password on next login? Their active sessions will be signed out immediately.`,
@@ -1211,6 +1313,7 @@ export default function UserManagement() {
     })) {
       return;
     }
+    setForcingPwUserId(user.id);
     try {
       const response = await fetch(`${API_URL}/users/${user.id}/force-password-change`, {
         method: 'POST',
@@ -1222,10 +1325,12 @@ export default function UserManagement() {
         showErrorToast({ ...errorData, status: response.status }, "Couldn't force password change");
         return;
       }
-      toast.success('User will be required to change their password on next login');
+      toast.success(`${user.name || user.email} will be asked to change their password at next sign-in`, { description: user.email });
     } catch (error: any) {
       console.error('Error forcing password change:', error);
       showErrorToast(error, "Couldn't force password change");
+    } finally {
+      setForcingPwUserId(null);
     }
   };
 
@@ -1315,6 +1420,25 @@ export default function UserManagement() {
       identityChanges.push({ field: 'Email', from: editingSavedUser.email || '—', to: editingUser.email || '—' });
     }
   }
+  const hasEditChanges = editSelectedRoleId !== editOriginalRoleId || identityChanges.length > 0;
+
+  // Cancel / Esc with changes asks first; nothing changed closes straight away.
+  const requestCloseEdit = async () => {
+    if (editDiscardConfirming) return;
+    if (hasEditChanges) {
+      setEditDiscardConfirming(true);
+      const discard = await dialog.confirm({
+        title: 'Discard changes?',
+        message: 'Your changes to this user will be lost.',
+        variant: 'warning',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+      });
+      setEditDiscardConfirming(false);
+      if (!discard) return;
+    }
+    resetEditModal();
+  };
 
   const closeIdentityOtp = () => {
     setIdentityOtp(null);
@@ -1363,13 +1487,11 @@ export default function UserManagement() {
   const handleUpdateUser = async (otp?: { code: string; requestId: string }, staleRetried = false): Promise<void> => {
 
     if (!editingUser) {
-      console.error('[UPDATE USER] editingUser is null/undefined!');
       toast.error('No user selected for editing. Please try again.');
       return;
     }
 
     if (!editingUser.id) {
-      console.error('[UPDATE USER] editingUser.id is missing!', editingUser);
       toast.error('Invalid user data. Please close and reopen the edit dialog.');
       return;
     }
@@ -1378,11 +1500,6 @@ export default function UserManagement() {
     // Use toString() comparison to guard against numeric vs string id type mismatch
     const userStillExists = users.some(u => u.id.toString() === editingUser.id.toString());
     if (!userStillExists) {
-      console.error('[UPDATE USER] User no longer exists in the current list!', {
-        editingUserId: editingUser.id,
-        editingUserEmail: editingUser.email,
-        currentUserIds: users.map(u => u.id)
-      });
       toast.error('This user no longer exists or has been removed. Refreshing list...');
       resetEditModal();
       loadUsers();
@@ -1392,6 +1509,15 @@ export default function UserManagement() {
     if (!editSelectedRoleId) {
       toast.error('Please select a role');
       return;
+    }
+    if (!otp) {
+      const errs: { name?: string; email?: string } = {};
+      const name = (editingUser.name || '').trim();
+      const email = (editingUser.email || '').trim();
+      if (name.length < 2) errs.name = 'Enter the full name (at least 2 characters).';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.email = 'Enter a valid email address.';
+      setEditErrors(errs);
+      if (errs.name || errs.email) return;
     }
 
     const selectedRole = availableRoles.find(r => r.id === editSelectedRoleId);
@@ -1412,7 +1538,6 @@ export default function UserManagement() {
       requestBody.request_id = otp.requestId;
     }
 
-    console.log('[UPDATE USER] PUT', `${API_URL}/users/${editingUser.id}`, { role: roleCode, role_id: editSelectedRoleId, withOtp: !!otp });
 
     setIsSaving(true);
     try {
@@ -1492,8 +1617,6 @@ export default function UserManagement() {
 
       // ✅ CRITICAL FIX: Parse response and update user in state immediately
       const updatedUserData = await response.json();
-      console.log('[UPDATE USER] ✅ Response received:', updatedUserData);
-      console.log('[UPDATE USER] ✅ Updated role:', updatedUserData.role);
 
       // Update the user in local state immediately (don't wait for loadUsers)
       setUsers(prevUsers => {
@@ -1512,7 +1635,6 @@ export default function UserManagement() {
               }
             : user
         );
-        console.log('[UPDATE USER] 🔄 State updated, user role is now:', updated.find(u => u.id === editingUser.id)?.role);
         return updated;
       });
 
@@ -1619,6 +1741,20 @@ export default function UserManagement() {
                 <>
                   <b className="font-semibold text-gray-900 dark:text-slate-100">{personName || 'This user'}</b> moves from {original!.name} to{' '}
                   <b className="font-semibold text-gray-900 dark:text-slate-100">{role!.name}</b> when you save.
+                  {(() => {
+                    const before = codesOfRole(original!);
+                    const after = codesOfRole(role!);
+                    const gains = [...after].filter((c) => !before.has(c)).map(getPermissionLabel);
+                    const loses = [...before].filter((c) => !after.has(c)).map(getPermissionLabel);
+                    const list = (items: string[]) => items.slice(0, 4).join(', ') + (items.length > 4 ? ` +${items.length - 4} more` : '');
+                    if (!gains.length && !loses.length) return <span className="mt-1 block">Same access as before.</span>;
+                    return (
+                      <span className="mt-1.5 block space-y-1">
+                        {gains.length > 0 && <span className="block text-success-strong"><b className="font-semibold">Gains:</b> {list(gains)}</span>}
+                        {loses.length > 0 && <span className="block text-destructive"><b className="font-semibold">Loses:</b> {list(loses)}</span>}
+                      </span>
+                    );
+                  })()}
                 </>
               ) : role ? (
                 'To change what this role can do, edit it in Role Management.'
@@ -1649,7 +1785,7 @@ export default function UserManagement() {
               }}
               className={`mt-2 inline-flex max-w-full items-center gap-1 text-left text-[13px] font-medium ${
                 dupBlockedReason
-                  ? 'cursor-not-allowed text-gray-400 dark:text-slate-500'
+                  ? 'cursor-not-allowed text-gray-500 dark:text-slate-500'
                   : 'text-brand-blue hover:underline dark:text-blue-300'
               }`}
             >
@@ -1754,6 +1890,7 @@ export default function UserManagement() {
               { key: 'all', label: 'All users', Icon: UsersIcon, count: totalUsersCount, of: null },
               { key: 'active', label: 'Active', Icon: UserCheck, count: activeUsersCount, of: limits?.max_users === -1 ? '∞' : (limits?.max_users ?? null) },
               { key: 'inactive', label: 'Inactive', Icon: UserX, count: inactiveUsersCount, of: null },
+              { key: 'dormant', label: 'No sign-in 30+ days', Icon: Clock, count: dormantUsersCount, of: null },
             ] as const).map(({ key, label, Icon, count, of }) => {
               const active = isOverviewCardActive(key);
               return (
@@ -1774,7 +1911,7 @@ export default function UserManagement() {
                   }`}
                 >
                   <Icon className="hidden h-4 w-4 sm:block" />
-                  {key === 'all' ? <><span className="sm:hidden">All</span><span className="hidden sm:inline">{label}</span></> : label}
+                  {key === 'all' ? <><span className="sm:hidden">All</span><span className="hidden sm:inline">{label}</span></> : key === 'dormant' ? <><span className="sm:hidden">30+ days</span><span className="hidden sm:inline">{label}</span></> : label}
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
                       active ? 'bg-white/20 text-white' : 'bg-white text-gray-900 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700'
@@ -1840,7 +1977,8 @@ export default function UserManagement() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
                 <Input
                   type="text"
-                  placeholder="Search users..."
+                  placeholder="Search name, email, ID or role"
+                  aria-label="Search users"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="h-9 pl-9 rounded-[6.6px]"
@@ -1848,11 +1986,25 @@ export default function UserManagement() {
               </div>
               {/* Role filter: here from sm up (one row); phones show it on the second line. */}
               {renderRoleFilter('hidden sm:flex')}
+              {renderRoleTypeFilter('hidden sm:flex')}
             </div>
             {/* Right: clear-sort chip (desktop) + count. On phones with a role filter this
                 becomes the full-width second line: role filter left, count right. */}
-            <div className={`flex shrink-0 items-center gap-2 ${hasRoleFilter ? 'w-full justify-between sm:w-auto sm:justify-end' : ''}`}>
+            <div className={`flex shrink-0 flex-wrap items-center gap-2 ${hasRoleFilter ? 'w-full justify-between sm:w-auto sm:justify-end' : ''}`}>
               {renderRoleFilter('sm:hidden')}
+              {renderRoleTypeFilter('sm:hidden')}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowExport(true)}
+                disabled={filteredUsers.length === 0}
+                icon={<Download className="h-4 w-4" />}
+                aria-label="Export users"
+                title="Export the users shown (all pages) as CSV or Excel"
+                className="h-8 shrink-0"
+              >
+                <span className="hidden sm:inline">Export</span>
+              </Button>
               {/* Key for the Access (from role) dots — below lg it sits on its own line. */}
               <div className="hidden lg:block">
                 <AccessLegend />
@@ -1861,7 +2013,7 @@ export default function UserManagement() {
                   phones, where the table headings (and so the sort) aren't shown. */}
               <ClearSortChip
                 sort={userSort}
-                labels={{ id: 'User ID', user: 'User', role: 'Role', status: 'Status', created: 'Created' }}
+                labels={{ id: 'User ID', user: 'User', role: 'Role', status: 'Status', created: 'Created', lastLogin: 'Last sign-in' }}
                 onClear={() => { userSort.clearSort?.(); setCurrentPage(1); }}
                 className="hidden lg:inline-flex"
               />
@@ -1922,16 +2074,18 @@ export default function UserManagement() {
             ))}
           </div>
           <div className="hidden lg:block tf-table-shell">
-            <div className="grid grid-cols-5 gap-4 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 px-6 py-4">
+            <div className="grid grid-cols-6 xl:grid-cols-7 gap-4 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 px-6 py-4">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-24" />
               <Skeleton className="h-3 w-12" />
+              <Skeleton className="h-3 w-16 hidden xl:block" />
               <Skeleton className="h-3 w-14" />
+              <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-16" />
             </div>
             <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
               {Array.from({ length: 8 }).map((_, r) => (
-                <div key={r} className="grid grid-cols-5 items-center gap-4 px-6 py-4">
+                <div key={r} className="grid grid-cols-6 xl:grid-cols-7 items-center gap-4 px-6 py-4">
                   <Skeleton className="h-5 w-16 rounded" />
                   <div className="flex items-center gap-2">
                     <Skeleton className="h-8 w-8 rounded-full shrink-0" />
@@ -1941,7 +2095,9 @@ export default function UserManagement() {
                     </div>
                   </div>
                   <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-5 w-14 rounded-full hidden xl:block" />
                   <Skeleton className="h-5 w-14 rounded-full" />
+                  <Skeleton className="h-4 w-20" />
                   <div className="flex items-center justify-center gap-1">
                     <Skeleton className="h-8 w-8 rounded-lg" />
                     <Skeleton className="h-8 w-8 rounded-lg" />
@@ -1967,8 +2123,12 @@ export default function UserManagement() {
                   <th className="tf-th-cell text-left tf-th" aria-sort={ariaSort(userSort, 'role')}>
                     <SortableHeader label="Role" column="role" sort={userSortWithReset} className="ml-3" />
                   </th>
+                  <th className="tf-th-cell text-left tf-th hidden xl:table-cell">Role type</th>
                   <th className="tf-th-cell text-center tf-th" aria-sort={ariaSort(userSort, 'status')}>
                     <SortableHeader label="Status" column="status" sort={userSortWithReset} />
+                  </th>
+                  <th className="tf-th-cell text-left tf-th" aria-sort={ariaSort(userSort, 'lastLogin')}>
+                    <SortableHeader label="Last sign-in" column="lastLogin" sort={userSortWithReset} />
                   </th>
                   <th className="tf-th-cell text-center tf-th tf-sticky-col">
                     Actions
@@ -1988,9 +2148,9 @@ export default function UserManagement() {
                     data-row-selected={open || undefined}
                     className={`cursor-pointer transition-colors ${open ? 'bg-brand-blue/[0.08] hover:bg-brand-blue/[0.12]' : 'hover:bg-[var(--raw-fafbfc)] dark:hover:bg-brand-blue/5'}`}
                   >
-                    <td className={`px-3 xl:px-4 2xl:px-5 py-2.5 lg:py-3 ${user.is_active ? '' : 'opacity-60'}`}>
+                    <td className="px-3 xl:px-4 2xl:px-5 py-2.5 lg:py-3">
                       <div className="flex items-center gap-2">
-                      <IconButton bare label={open ? 'Hide details' : 'Show details'} tooltip={open ? 'Hide details' : 'Show access, created and last login'}
+                      <IconButton bare label={open ? 'Hide details' : 'Show details'} tooltip={open ? 'Hide details' : 'Show access and created date'}
                         type="button"
                         onClick={() => toggleUserDetails(user.id)}
                         aria-expanded={open}
@@ -2014,8 +2174,7 @@ export default function UserManagement() {
                       </div>
                     </td>
                     <td className="tf-td">
-                      {/* Inactive users read faded (identity only — toggle/actions stay full strength). */}
-                      <div className={`flex items-center gap-2 sm:gap-3 ${user.is_active ? '' : 'opacity-60'}`}>
+                      <div className="flex items-center gap-2 sm:gap-3">
                         <NameAvatar name={user.name} fallback={user.email} src={user.avatar_url} userId={user.id} size="md" />
                         <div className="min-w-0 max-w-[220px] xl:max-w-[320px] 2xl:max-w-[400px]">
                           <div className="flex min-w-0 items-center gap-1.5">
@@ -2036,11 +2195,34 @@ export default function UserManagement() {
                         </div>
                       </div>
                     </td>
-                    <td className={`px-3 xl:px-4 2xl:px-5 py-2.5 lg:py-3 ${user.is_active ? '' : 'opacity-60'}`}>
+                    <td className="px-3 xl:px-4 2xl:px-5 py-2.5 lg:py-3">
                       {renderRoleBadge(user, 'max-w-[140px] lg:max-w-[180px] px-2 sm:px-2.5 py-0.5 sm:py-1 text-[0.675rem]')}
+                    </td>
+                    {/* From xl only — below that the lock on the Role badge says the same. */}
+                    <td className="tf-td whitespace-nowrap hidden xl:table-cell">
+                      {(() => {
+                        const r = roleOfUser(user);
+                        if (!r) return <span className="tf-hint">—</span>;
+                        return r.is_system ? (
+                          <span className="tf-badge bg-gray-100 text-gray-700 ring-1 ring-gray-200 dark:ring-slate-700" title="Built-in role — can't be edited">
+                            <Lock className="h-3 w-3" aria-hidden="true" />System
+                          </span>
+                        ) : (
+                          <span className="tf-badge bg-brand-blue/[0.06] text-brand-blue ring-1 ring-brand-blue/20 dark:text-sky-300" title="Made by your organization — can be edited in Role Management">
+                            Custom
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="tf-td">
                       {renderUserStatus(user, true)}
+                    </td>
+                    <td className="tf-td whitespace-nowrap">
+                      {user.last_login ? (
+                        <span className="tf-body-secondary" title={formatIST(user.last_login)}>{relativeTimeFromNow(user.last_login) ?? formatIST(user.last_login)}</span>
+                      ) : (
+                        <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>
+                      )}
                     </td>
                     <td className="tf-td tf-sticky-col">
                       {renderUserActions(user)}
@@ -2048,7 +2230,7 @@ export default function UserManagement() {
                   </tr>
                   {open && (
                     <tr id={`user-details-${user.id}`} className="bg-slate-50/70 dark:bg-slate-800/40">
-                      <td colSpan={5} className={`py-4 pl-10 pr-6 xl:pl-14 ${user.is_active ? '' : 'opacity-80'}`}>
+                      <td colSpan={7} className="py-4 pl-10 pr-6 xl:pl-14">
                         <div className="border-l-2 border-brand-blue/25 pl-5">
                           {renderUserDetails(user)}
                         </div>
@@ -2063,7 +2245,7 @@ export default function UserManagement() {
                     400px box. colSpan covers every column. */}
                 {filteredUsers.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="p-0">
+                    <td colSpan={7} className="p-0">
                       <div className={TABLE_EMPTY_PANEL_CLASS}>
                         <EmptyState
                           icon={UserCog}
@@ -2088,8 +2270,6 @@ export default function UserManagement() {
               (shown above 5 users) closes the card. */}
           <MobileRecordList className={`p-3 max-sm:px-0 ${filteredUsers.length <= 5 ? 'rounded-b-xl' : ''}`}>
             {paginatedUsers.map((user) => {
-              // Inactive users read faded (identity only — the toggle stays full strength).
-              const fade = user.is_active ? '' : 'opacity-60';
               return (
                 <MobileRecordCard
                   key={user.id}
@@ -2101,14 +2281,14 @@ export default function UserManagement() {
                         type="button"
                         onClick={() => copyText(user.user_display_id!, 'User ID')}
                         title="Copy User ID"
-                        className={`shrink-0 px-1.5 py-0.5 text-2xs font-mono font-semibold bg-brand-blue/5 text-brand-blue rounded ring-1 ring-brand-blue/15 ${fade}`}
+                        className={`shrink-0 px-1.5 py-0.5 text-2xs font-mono font-semibold bg-brand-blue/5 text-brand-blue rounded ring-1 ring-brand-blue/15`}
                       >
                         {user.user_display_id}
                       </button>
                     ) : undefined
                   }
                   title={
-                    <span className={`flex min-w-0 items-center gap-2 ${fade}`}>
+                    <span className={`flex min-w-0 items-center gap-2`}>
                       <NameAvatar name={user.name} fallback={user.email} src={user.avatar_url} userId={user.id} size="sm" />
                       {/* Name in full — wraps beside the avatar (no "…"). */}
                       <span className="min-w-0 break-words">{user.name || user.email || 'Unknown'}</span>
@@ -2117,7 +2297,8 @@ export default function UserManagement() {
                   badges={
                     <>
                       {renderYouTag(user)}
-                      {renderRoleBadge(user, `min-w-0 px-2 py-0.5 text-2xs sm:px-2.5 sm:py-1 sm:text-xs ${fade}`)}
+                      {renderRoleBadge(user, `min-w-0 px-2 py-0.5 text-2xs sm:px-2.5 sm:py-1 sm:text-xs`)}
+                      {!user.last_login && <span className="tf-badge shrink-0 bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
                     </>
                   }
                   meta={[
@@ -2127,7 +2308,7 @@ export default function UserManagement() {
                           type="button"
                           onClick={() => copyText(user.email, 'Email')}
                           title={`Copy ${user.email}`}
-                          className={`flex max-w-full items-center gap-1 text-left transition-colors hover:text-brand-blue ${fade}`}
+                          className={`flex max-w-full items-center gap-1 text-left transition-colors hover:text-brand-blue`}
                         >
                           <Mail className="w-3.5 h-3.5 flex-shrink-0 text-gray-500" />
                           <span className="min-w-0 break-all">{user.email}</span>
@@ -2157,7 +2338,7 @@ export default function UserManagement() {
                     {expandedUserId === user.id ? 'Hide details' : 'Show details'}
                   </button>
                   {expandedUserId === user.id && (
-                    <div id={`user-card-details-${user.id}`} className={`mt-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50 ${fade}`}>
+                    <div id={`user-card-details-${user.id}`} className={`mt-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50`}>
                       {renderUserDetails(user)}
                     </div>
                   )}
@@ -2207,19 +2388,35 @@ export default function UserManagement() {
           size="lg"
           mobileSheet
           zIndexClass="z-50"
-          onCancel={resetCreateModal}
-          cancelDisabled={isSaving}
+          onCancel={() => { void requestCloseCreate(); }}
+          cancelDisabled={isSaving || createDiscardConfirming}
           icon={<Plus />}
           title="Invite New User"
-          subtitle="They get an email invite to set their password."
+          subtitle="Invite a teammate by email and choose their role."
+          footerStart={limits && limits.max_users > 0 ? (() => {
+            const left = Math.max(0, limits.max_users - limits.current_users);
+            return (
+              <span className={`text-xs font-medium ${left <= 1 ? 'text-warning-strong' : 'text-gray-500 dark:text-slate-400'}`}>
+                {left} of {limits.max_users} {limits.max_users === 1 ? 'seat' : 'seats'} left{left === 1 ? ' — this is the last one' : ''}
+              </span>
+            );
+          })() : null}
           actions={[
             {
+              label: 'Invite & add another',
+              variant: 'secondary',
+              onClick: () => { void handleCreateUser(true); },
+              locked: !selectedRoleId,
+              title: !selectedRoleId ? 'Choose a role' : 'Send this invite and start another with the same role',
+              disabled: isSaving || !emailCheckResult.available || isCheckingEmail,
+            },
+            {
               label: 'Invite User',
-              onClick: handleCreateUser,
+              onClick: () => { void handleCreateUser(); },
               locked: !selectedRoleId,
               title: !selectedRoleId ? 'Choose a role' : undefined,
               disabled: isSaving || !emailCheckResult.available || isCheckingEmail,
-              icon: isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />,
+              icon: isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />,
             },
           ]}
         >
@@ -2230,30 +2427,48 @@ export default function UserManagement() {
             fields: (
               <>
                 <div>
-                  <Label className="mb-1.5">
-                    Full Name <span className="text-destructive">*</span>
-                  </Label>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                    <Label htmlFor="invite-user-name">
+                      Full Name <span className="text-destructive">*</span>
+                    </Label>
+                    <span className={`text-xs tabular-nums ${newUser.name.length >= 50 ? 'text-brand-orange' : 'text-gray-500 dark:text-slate-500'}`}>{newUser.name.length}/50</span>
+                  </div>
                   <Input
+                    id="invite-user-name"
                     type="text"
                     value={newUser.name}
-                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                    maxLength={50}
+                    aria-invalid={!!createErrors.name}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && selectedRoleId && !isSaving && !isCheckingEmail) { e.preventDefault(); void handleCreateUser(); } }}
+                    onChange={(e) => { setNewUser({ ...newUser, name: e.target.value.slice(0, 50) }); if (createErrors.name) setCreateErrors((er) => ({ ...er, name: undefined })); }}
                     placeholder="e.g. Neha Kapoor"
                   />
+                  {createErrors.name && <p className="mt-1 text-xs font-medium text-destructive">{createErrors.name}</p>}
                 </div>
                 <div>
-                  <Label className="mb-1.5">
+                  <Label htmlFor="invite-user-email" className="mb-1.5">
                     Email <span className="text-destructive">*</span>
                   </Label>
                   <Input
+                    id="invite-user-email"
                     type="email"
                     value={newUser.email}
+                    aria-invalid={!!createErrors.email || !!emailCheckResult.error}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && selectedRoleId && !isSaving && !isCheckingEmail) { e.preventDefault(); void handleCreateUser(); } }}
                     onChange={(e) => {
                       const value = e.target.value;
                       setNewUser({ ...newUser, email: value });
+                      if (createErrors.email) setCreateErrors((er) => ({ ...er, email: undefined }));
                       checkEmailAvailability(value);
                     }}
                     placeholder="name@company.com"
                   />
+                  {createErrors.email && <p className="mt-1 text-xs font-medium text-destructive">{createErrors.email}</p>}
+                  {!isCheckingEmail && !emailCheckResult.error && emailCheckedFor && emailCheckedFor === newUser.email.trim() && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-success-strong">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" /> Email is available
+                    </p>
+                  )}
                   {/* Email validation feedback */}
                   {isCheckingEmail && (
                     <div className="mt-2 flex items-center gap-2 tf-body-muted">
@@ -2286,14 +2501,14 @@ export default function UserManagement() {
           size="lg"
           mobileSheet
           zIndexClass="z-50"
-          onCancel={resetEditModal}
-          cancelDisabled={isSaving}
+          onCancel={() => { void requestCloseEdit(); }}
+          cancelDisabled={isSaving || editDiscardConfirming}
           icon={<Pencil />}
           title="Edit User"
           subtitle={editingSavedUser?.email ?? editingUser.email}
           footerStart={
-            editSelectedRoleId !== editOriginalRoleId || identityChanges.length > 0 ? (
-              <span className="hidden items-center gap-1.5 text-xs font-medium text-brand-orange sm:inline-flex">
+            hasEditChanges ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-orange">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand-orange" />
                 Unsaved changes
               </span>
@@ -2304,8 +2519,8 @@ export default function UserManagement() {
               label: identityChanges.length > 0 && !neverSignedIn ? 'Send code & Save' : 'Save Changes',
               onClick: () => handleUpdateUser(),
               locked: !editSelectedRoleId,
-              title: !editSelectedRoleId ? 'Choose a role' : undefined,
-              disabled: isSaving,
+              title: !editSelectedRoleId ? 'Choose a role' : !hasEditChanges ? 'No changes to save' : undefined,
+              disabled: isSaving || !hasEditChanges,
               icon: isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined,
             },
           ]}
@@ -2321,26 +2536,39 @@ export default function UserManagement() {
               <>
                 <div>
                   <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                    <Label>Full Name</Label>
+                    <Label htmlFor="edit-user-name">Full Name</Label>
                     <span className={`text-xs tabular-nums ${editingUser.name.length >= 50 ? 'text-brand-orange' : 'text-gray-500 dark:text-slate-500'}`}>
                       {editingUser.name.length}/50
                     </span>
                   </div>
                   <Input
+                    id="edit-user-name"
                     type="text"
                     value={editingUser.name}
                     maxLength={50}
-                    onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value.slice(0, 50) })}
+                    aria-invalid={!!editErrors.name}
+                    onChange={(e) => { setEditingUser({ ...editingUser, name: e.target.value.slice(0, 50) }); if (editErrors.name) setEditErrors((er) => ({ ...er, name: undefined })); }}
                   />
+                  {editErrors.name && <p className="mt-1 text-xs font-medium text-destructive">{editErrors.name}</p>}
                 </div>
                 <div>
-                  <Label className="mb-1.5">Email</Label>
+                  <Label htmlFor="edit-user-email" className="mb-1.5">Email</Label>
                   <Input
+                    id="edit-user-email"
                     type="email"
                     value={editingUser.email}
-                    onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                    aria-invalid={!!editErrors.email}
+                    onChange={(e) => { setEditingUser({ ...editingUser, email: e.target.value }); if (editErrors.email) setEditErrors((er) => ({ ...er, email: undefined })); }}
                     placeholder="name@company.com"
                   />
+                  {editErrors.email && <p className="mt-1 text-xs font-medium text-destructive">{editErrors.email}</p>}
+                  {/* Last sign-in — also why a code is or isn't needed below. */}
+                  <p className="mt-1.5 flex items-center gap-1.5 tf-meta">
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {editingSavedUser?.last_login
+                      ? <>Last sign-in {relativeTimeFromNow(editingSavedUser.last_login) ?? formatIST(editingSavedUser.last_login)}</>
+                      : <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
+                  </p>
                 </div>
                 {identityChanges.length > 0 && neverSignedIn ? (
                   <div className="flex gap-2.5 rounded-xl border border-brand-blue/20 bg-brand-blue/[0.05] p-3">
@@ -2409,7 +2637,7 @@ export default function UserManagement() {
           open
           size="sm"
           onCancel={closeResetPwModal}
-          cancelDisabled={resetPwSubmitting}
+          cancelDisabled={resetPwSubmitting || resetPwConfirming}
           icon={<KeyRound />}
           title="Reset Password"
           subtitle={resetPwUser.email}
@@ -2438,9 +2666,9 @@ export default function UserManagement() {
                     className="w-full text-left p-4 rounded-xl ring-1 ring-gray-200 dark:ring-slate-600 hover:ring-warning-line hover:bg-warning-subtle/50 dark:hover:bg-slate-700/50 transition-all disabled:opacity-60"
                   >
                     <div className="flex items-center gap-3">
-                      <Mail className="w-5 h-5 text-warning flex-shrink-0" />
+                      {resetPwSubmitting ? <Loader2 className="w-5 h-5 animate-spin text-warning flex-shrink-0" /> : <Mail className="w-5 h-5 text-warning flex-shrink-0" />}
                       <div>
-                        <p className="tf-row-name">Email a temporary password</p>
+                        <p className="tf-row-name">{resetPwSubmitting ? 'Sending…' : 'Email a temporary password'}</p>
                         <p className="tf-meta mt-0.5">Sends a temp password to the user and forces a reset on next login. You never see it.</p>
                       </div>
                     </div>
@@ -2463,9 +2691,11 @@ export default function UserManagement() {
               ) : (
                 <>
                   <div>
-                    <label className="block tf-label mb-1">New password</label>
+                    <label htmlFor="reset-pw-new" className="block tf-label mb-1">New password</label>
                     <div className="relative">
                       <Input
+                        id="reset-pw-new"
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !resetPwSubmitting) { e.preventDefault(); handleSetPasswordDirect(resetPwUser); } }}
                         type={directPwShow ? 'text' : 'password'}
                         value={directPw}
                         onChange={(e) => setDirectPw(e.target.value)}
@@ -2473,14 +2703,33 @@ export default function UserManagement() {
                         className="pr-10"
                         placeholder="Min 8 chars, upper, lower, number, special"
                       />
-                      <IconButton bare label="Toggle visibility" type="button" onClick={() => setDirectPwShow(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-600">
-                        <Eye className="w-4 h-4" />
+                      <IconButton bare label={directPwShow ? 'Hide password' : 'Show password'} type="button" onClick={() => setDirectPwShow(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-600">
+                        {directPwShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </IconButton>
                     </div>
+                    {/* Live rules — the same checks Set Password runs. */}
+                    <ul className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2" aria-label="Password rules">
+                      {([
+                        ['8+ characters', directPw.length >= 8],
+                        ['Uppercase letter', /[A-Z]/.test(directPw)],
+                        ['Lowercase letter', /[a-z]/.test(directPw)],
+                        ['Number', /[0-9]/.test(directPw)],
+                        ['Special character', /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/.test(directPw)],
+                        ['Passwords match', !!directPw && directPw === directPwConfirm],
+                      ] as [string, boolean][]).map(([label, met]) => (
+                        <li key={label} className={`flex items-center gap-1.5 text-xs ${met ? 'text-success-strong' : 'text-gray-500 dark:text-slate-400'}`}>
+                          {met ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                          {label}
+                          <span className="sr-only">{met ? '(done)' : '(missing)'}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   <div>
-                    <label className="block tf-label mb-1">Confirm password</label>
+                    <label htmlFor="reset-pw-confirm" className="block tf-label mb-1">Confirm password</label>
                     <Input
+                      id="reset-pw-confirm"
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !resetPwSubmitting) { e.preventDefault(); handleSetPasswordDirect(resetPwUser); } }}
                       type={directPwShow ? 'text' : 'password'}
                       value={directPwConfirm}
                       onChange={(e) => setDirectPwConfirm(e.target.value)}
@@ -2502,6 +2751,17 @@ export default function UserManagement() {
         </AppModal>
       )}
 
+
+      <ExportFormatModal
+        open={showExport}
+        onClose={() => setShowExport(false)}
+        title="Export Users"
+        recordCount={sortedUsers.length}
+        columns={USER_EXPORT_HEADERS}
+        columnPrefsKey="usersExportColumns"
+        defaultFormat="xlsx"
+        onExport={handleExportUsers}
+      />
 
       {/* Add Seats Modal - opens when user limit is exhausted */}
       <AddSeatsModal
@@ -2528,7 +2788,7 @@ export default function UserManagement() {
             size="lg"
             mobileSheet
             onCancel={() => setViewingUser(null)}
-            cancelLabel="Close"
+            closeButton
             icon={<Eye />}
             title="User details"
             subtitle="Read only. This person's access comes from their role."
@@ -2539,9 +2799,14 @@ export default function UserManagement() {
                 <div className="min-w-0">
                   <div className="truncate text-base font-semibold text-gray-900 dark:text-slate-100">{viewingUser.name || viewingUser.email}</div>
                   <div className="truncate text-[13px] text-gray-500 dark:text-slate-400">{viewingUser.email}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tf-meta">
+                    {viewingUser.user_display_id && <span className="font-mono">{viewingUser.user_display_id}</span>}
+                    {viewingUser.user_display_id && viewingUser.created_at && <span aria-hidden="true">·</span>}
+                    {viewingUser.created_at && <span>Added {formatIST(viewingUser.created_at)}</span>}
+                  </div>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-4 sm:flex sm:gap-6">
+              <div className="grid grid-cols-2 gap-4 sm:flex sm:gap-6">
                 <div className="min-w-0">
                   <div className="text-xs text-gray-500 dark:text-slate-400">Role</div>
                   <div className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">{role?.name ?? getRoleLabel(viewingUser.role, availableRoles)}</div>
@@ -2558,7 +2823,9 @@ export default function UserManagement() {
                     className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100"
                     title={viewingUser.last_login ? formatIST(viewingUser.last_login) : undefined}
                   >
-                    {viewingUser.last_login ? (relativeTimeFromNow(viewingUser.last_login) ?? formatIST(viewingUser.last_login)) : 'Never'}
+                    {viewingUser.last_login
+                      ? (relativeTimeFromNow(viewingUser.last_login) ?? formatIST(viewingUser.last_login))
+                      : <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
                   </div>
                 </div>
               </div>
@@ -2636,8 +2903,9 @@ export default function UserManagement() {
           </ol>
 
           <div>
-            <label className="mb-1.5 block tf-label">6-digit code</label>
+            <label htmlFor="identity-otp-code" className="mb-1.5 block tf-label">6-digit code</label>
             <Input
+              id="identity-otp-code"
               autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -2652,7 +2920,7 @@ export default function UserManagement() {
               }}
               className="text-center tracking-[0.5em] font-mono text-lg max-sm:text-base"
             />
-            {identityOtpError && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{identityOtpError}</p>}
+            {identityOtpError && <p className="mt-1.5 text-xs font-medium text-destructive">{identityOtpError}</p>}
           </div>
 
           <p className="tf-meta">
