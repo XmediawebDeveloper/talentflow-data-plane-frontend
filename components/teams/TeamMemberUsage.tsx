@@ -160,7 +160,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
         </div>
 
         {/* Table Skeleton */}
-        <div className="tf-card-soft overflow-hidden">
+        <div className="tf-card overflow-hidden">
           <div className="bg-gray-50 dark:bg-slate-800/50 px-6 py-3">
             <div className="flex gap-4">
               {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -279,7 +279,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
       {/* Members Table */}
       {members.length > 0 ? (
         <>
-        <div className={`tf-card-soft overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+        <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
           <table className="w-full" role="table" aria-label="Team member usage statistics">
             <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
               <tr>

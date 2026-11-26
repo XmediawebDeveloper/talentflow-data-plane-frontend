@@ -3691,14 +3691,20 @@ export default function AITalentMatchPage({
               type="button"
               onClick={(e) => e.stopPropagation()}
               title="Show all job titles"
-              className="block text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
+              className="block max-w-full text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
             >
-              {titles.slice(0, 2).map(title => (
-                <span key={title} className="block tf-body">{title}</span>
-              ))}
-              {hidden > 0 && (
-                <span className="tf-badge mt-1 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
-                  +{hidden} more
+              {/* Two lines: the first title, then the second with "+N more"
+                  beside it (not on a third line). A long title truncates;
+                  the full list is in the popover. */}
+              {titles[0] && <span className="block truncate tf-body" title={titles[0]}>{titles[0]}</span>}
+              {(titles[1] || hidden > 0) && (
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {titles[1] && <span className="min-w-0 truncate tf-body" title={titles[1]}>{titles[1]}</span>}
+                  {hidden > 0 && (
+                    <span className="tf-badge shrink-0 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
+                      +{hidden} more
+                    </span>
+                  )}
                 </span>
               )}
             </button>
@@ -4472,7 +4478,7 @@ export default function AITalentMatchPage({
               <>
                 {/* No tf-table-shell height cap here: the page itself scrolls,
                     and each opened candidate's job list scrolls in its own box. */}
-                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} rounded-xl border border-gray-100 dark:border-slate-700/60 overflow-hidden`}>
+                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} tf-card overflow-hidden`}>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[900px]">
                       <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
@@ -4586,7 +4592,10 @@ export default function AITalentMatchPage({
                                     );
                                   })() : <span className="inline-block h-6 w-14 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse" aria-label="Loading" />}
                                 </td>
-                                <td className="tf-td align-top">
+                                {/* Wider Job Titles (24%, at least 15rem): the
+                                    two titles read on their own lines without
+                                    the candidate column taking the room. */}
+                                <td className="tf-td align-top w-[24%] min-w-[15rem]">
                                   {renderJobTitlesCell(row)}
                                 </td>
                                 <td className="tf-td align-top whitespace-nowrap">
@@ -4605,20 +4614,25 @@ export default function AITalentMatchPage({
                                     >
                                       <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                     </IconButton>
-                                    <IconButton bare label="View Resume"
-                                      type="button"
-                                      onClick={() => openCandidateResume(row, sortedCandidateRows)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Eye className="w-4 h-4" />
-                                    </IconButton>
-                                    <IconButton bare label="Attachments"
-                                      type="button"
-                                      onClick={() => handleAttachmentsClick(row.best)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Paperclip className="w-4 h-4" />
-                                    </IconButton>
+                                    {/* View Resume and Attachments in the ⋮ menu — the
+                                        same menu as this candidate's card. */}
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                          <MoreVertical className="w-4 h-4" />
+                                        </IconButton>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
+                                          <Eye className="w-4 h-4 text-menu-icon-view" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
+                                          <Paperclip className="w-4 h-4 text-menu-icon-download" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>Attachments</span>
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   </div>
                                 </td>
                               </tr>
@@ -4729,20 +4743,8 @@ export default function AITalentMatchPage({
                                                   </span>
                                                 </td>
                                                 <td className="tf-td tf-sticky-col" onClick={(e) => e.stopPropagation()}>
+                                                  {/* ▾ first, then ⋮ — the outer row's order. */}
                                                   <div className="inline-flex items-center gap-1.5">
-                                                  <DropdownMenu mobileSheet>
-                                                    <DropdownMenuTrigger asChild>
-                                                      <IconButton bare label="Actions"
-                                                        type="button"
-                                                        className={ROW_ACTION_BUTTON_CLASS}
-                                                      >
-                                                        <MoreVertical className="w-4 h-4" />
-                                                      </IconButton>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
-                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
-                                                    </DropdownMenuContent>
-                                                  </DropdownMenu>
                                                   {jobScoreId ? (
                                                     <IconButton bare label={jobSummaryOpen ? 'Hide score' : 'Show score'}
                                                       type="button"
@@ -4757,6 +4759,19 @@ export default function AITalentMatchPage({
                                                       <ChevronDown className="w-4 h-4" />
                                                     </span>
                                                   )}
+                                                  <DropdownMenu mobileSheet>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <IconButton bare label="Actions"
+                                                        type="button"
+                                                        className={ROW_ACTION_BUTTON_CLASS}
+                                                      >
+                                                        <MoreVertical className="w-4 h-4" />
+                                                      </IconButton>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
                                                   </div>
                                                 </td>
                                               </tr>
@@ -5541,7 +5556,7 @@ export default function AITalentMatchPage({
               </>
             ) : (
               <>
-                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto rounded-xl border border-gray-100 dark:border-slate-700/60 tf-table-shell">
+                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto tf-card tf-table-shell">
                   <table className="w-full min-w-[1600px] table-auto">
                     <thead className="sticky top-0 z-10">
                       <tr>
@@ -6279,6 +6294,21 @@ export default function AITalentMatchPage({
                 const archivedLocked = !!c.isArchived;
                 return (
                 <div className="inline-flex items-center gap-1.5">
+                {/* ▾ — the score, inline (scored candidates only). */}
+                {scored ? (
+                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
+                    type="button"
+                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
+                    aria-expanded={summaryOpen}
+                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
+                  >
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
+                  </IconButton>
+                ) : inCard ? null : (
+                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
+                    <ChevronDown className="w-4 h-4" />
+                  </span>
+                )}
                 <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
@@ -6331,21 +6361,6 @@ export default function AITalentMatchPage({
                     {renderRowInviteItems(inviteRow, 'job', item.jobTitle)}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {/* ▾ — the score, inline (scored candidates only). */}
-                {scored ? (
-                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
-                    type="button"
-                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
-                    aria-expanded={summaryOpen}
-                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
-                  >
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
-                  </IconButton>
-                ) : inCard ? null : (
-                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
-                    <ChevronDown className="w-4 h-4" />
-                  </span>
-                )}
                 </div>
                 );
               };
@@ -7054,10 +7069,10 @@ export default function AITalentMatchPage({
                       </div>
                     ))}
 
-                    {/* Footer — ⋮ then View Candidates filling the rest, pinned
-                        to the card's bottom. */}
+                    {/* Footer — View Candidates filling the row, ⋮ at its right
+                        end, pinned to the card's bottom. */}
                     <div className="mt-auto flex items-center gap-2 pt-1">
-                      {renderJobActionsMenu('h-9 w-9')}
+                      <div className="order-last flex-shrink-0">{renderJobActionsMenu('h-9 w-9')}</div>
                       {hasMatches && (
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
@@ -8633,7 +8648,7 @@ export default function AITalentMatchPage({
           ) : (
           /* Below lg the panel chrome is dropped so the cards sit straight on the page,
              as on the JD details AI Talent Match tab (no card inside a card). */
-          <div className="tf-card-soft overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
+          <div className="tf-card overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
             {/* Bounded viewport so only the rows scroll — pagination below stays put. */}
             <div className={`${resultsDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} max-h-[calc(100dvh-20rem)] overflow-auto tf-table-shell`}>
             <table className="w-full" style={{ minWidth: 260 + visibleResultColumnCount * 110 }}>

@@ -1241,7 +1241,7 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
       })
     : [...visible].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
-  const shell = 'tf-card-soft overflow-hidden';
+  const shell = 'tf-card overflow-hidden';
   const TH = 'px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-slate-300';
   const teamsText = (r: MemberUsageRow) => r.teams.join(', ');
   const empty = (
@@ -1847,7 +1847,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
         </div>
       ) : (
       /* Outer team table — 7 cols (Team, 4 unit types, Total, % of total) */
-      <div className="tf-card-soft overflow-hidden tf-table-shell">
+      <div className="tf-card overflow-hidden tf-table-shell">
         <table className="w-full">
           <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
             <tr>

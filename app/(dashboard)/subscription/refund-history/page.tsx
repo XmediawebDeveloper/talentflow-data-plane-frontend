@@ -578,7 +578,7 @@ export default function RefundHistoryPage() {
 
         {/* Refunds Table */}
         {!loading && !error && filteredRefunds.length > 0 && (
-          <div className="overflow-hidden tf-card-soft">
+          <div className="overflow-hidden tf-card">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Refunds</h2>

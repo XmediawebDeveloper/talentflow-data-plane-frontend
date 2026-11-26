@@ -250,7 +250,7 @@ export default function LegalCompliancePage() {
       </section>
 
       {/* Content */}
-      <div className="tf-card-soft overflow-hidden">
+      <div className="tf-card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-5 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">

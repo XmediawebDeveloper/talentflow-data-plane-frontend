@@ -1107,7 +1107,7 @@ export default function TeamManagementPage() {
                 {/* Team Members view — every assigned member across all teams.
                     Clicking a member opens their team. */}
                 {listView === 'members' && (
-                  <section className="overflow-hidden tf-card-soft max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
+                  <section className="overflow-hidden tf-card max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
                     {flattenedMembers.length === 0 ? (
                       <IllustratedEmptyState
                         bordered={false}
@@ -1210,7 +1210,7 @@ export default function TeamManagementPage() {
 
                 {/* Unassigned users — active users who belong to no team. */}
                 {listView === 'unassigned' && (
-                  <section className="overflow-hidden tf-card-soft">
+                  <section className="overflow-hidden tf-card">
                     {filteredUnassigned.length === 0 ? (
                       <div className="px-6 py-16 text-center">
                         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
