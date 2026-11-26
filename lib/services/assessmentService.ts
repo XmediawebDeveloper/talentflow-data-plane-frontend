@@ -722,6 +722,8 @@ export interface CombinedAuditActivity {
   actor_email?: string;
   candidate_name?: string;
   candidate_email?: string;
+  /** Global Candidate ID (CID), looked up from the candidate's email. */
+  candidate_cid?: string | null;
   score?: number;
   passed?: boolean;
   timestamp: string;

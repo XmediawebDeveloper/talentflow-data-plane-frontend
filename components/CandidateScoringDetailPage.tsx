@@ -53,6 +53,7 @@ interface ScoredResume {
   /** The account owner deleted this resume: score erased, page shows only the notice. */
   resumeDeleted?: boolean;
   candidateName: string;
+  candidateCid?: string | null;
   email: string;
   phone: string;
   // Whether the underlying resume has been archived — blocks inviting this
@@ -765,6 +766,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
               // Full resume data for Personal Info tab (prioritize full resume over scored resume)
               // Note: Backend returns snake_case, we map to camelCase for frontend
               candidateName: fr?.candidate_name || resumeProp.candidateName,
+              candidateCid: resumeProp.candidateCid ?? completeResumeData.candidate_cid ?? null,
               professionalSummary: fr?.professional_summary || '', // Don't fall back to AI summary
               experienceDetails: fr?.experience || [],
               educationDetails: fr?.education || [],
@@ -1604,6 +1606,11 @@ Best regards`);
             <div className="min-w-0">
               <h1 className="tf-page-title mb-2 truncate flex items-center gap-2">
                 <span className="truncate">{resume.candidateName}</span>
+                {resume.candidateCid && (
+                  <span className="inline-flex items-center shrink-0 whitespace-nowrap text-xs font-mono font-medium bg-brand-blue/5 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 rounded">
+                    {resume.candidateCid}
+                  </span>
+                )}
                 {resumeArchived && <ResumeArchivedBadge />}
               </h1>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">

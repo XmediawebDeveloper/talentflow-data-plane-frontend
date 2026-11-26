@@ -4133,7 +4133,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       candidateName,
                       status: detail('Status'),
                       mode: detail('Mode'),
-                      identity: [detail('CID'), detail('Email'), detail('Job')],
+                      identity: [detail('CID') || 'CID —', detail('Email'), detail('Job')],
                       timing: [
                         detail('Completed') && `Completed ${detail('Completed')}`,
                         detail('Time Taken') && `Time taken: ${detail('Time Taken')}`,

@@ -1721,6 +1721,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           resume_id: item.resume_id || '',
           resumeId: item.resume_id || '',
           candidateName: item.candidate_name || 'Unknown',
+          candidateCid: item.candidate_cid || null,
           email: item.candidate_email || '',
           phone: item.phone || '',
           isArchived: !!item.is_archived,
