@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import FilterSelect from '@/components/ui/filter-select';
+import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatIST } from '@/lib/utils/dateUtils';
@@ -162,26 +163,37 @@ export function SortSelect({ scope, f, onChange }: { scope: Scope; f: Filters; o
   );
 }
 
-/** The Filters panel's fields, one per grid cell. */
+/** Status / priority / category / assignment as inline toolbar pills (no Filters panel). */
 export function FilterFields({ scope, f, onChange, hideStatus = false }: {
   scope: Scope; f: Filters; onChange: (f: Filters) => void; hideStatus?: boolean;
 }) {
-  const cls = 'w-full sm:w-full';
   return (
     <>
       {!hideStatus && (
-        <FilterSelect ariaLabel="Status" className={cls} value={f.status} onChange={v => onChange({ ...f, status: v })}
-          options={[{ value: 'all', label: 'All statuses' }, { value: 'open', label: 'Open' }, { value: 'in-progress', label: 'In Progress' }, { value: 'resolved', label: 'Resolved' }, { value: 'closed', label: 'Closed' }]} />
+        <ToolbarFilterSelect ariaLabel="Status" value={f.status} onChange={v => onChange({ ...f, status: v })}>
+          <option value="all">All statuses</option>
+          <option value="open">Open</option>
+          <option value="in-progress">In Progress</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed</option>
+        </ToolbarFilterSelect>
       )}
-      <FilterSelect ariaLabel="Priority" className={cls} value={f.priority} onChange={v => onChange({ ...f, priority: v })}
-        options={[{ value: 'all', label: 'All priorities' }, ...priorityOptions(scope).map(p => ({ value: p, label: PRIORITY_STYLE[p].label }))]} />
+      <ToolbarFilterSelect ariaLabel="Priority" value={f.priority} onChange={v => onChange({ ...f, priority: v })}>
+        <option value="all">All priorities</option>
+        {priorityOptions(scope).map(p => <option key={p} value={p}>{PRIORITY_STYLE[p].label}</option>)}
+      </ToolbarFilterSelect>
       {can.categoryFilter(scope) && (
-        <FilterSelect ariaLabel="Category" className={cls} value={f.category} onChange={v => onChange({ ...f, category: v })}
-          options={[{ value: 'all', label: 'All categories' }, ...categoriesOf(scope)]} />
+        <ToolbarFilterSelect ariaLabel="Category" value={f.category} onChange={v => onChange({ ...f, category: v })}>
+          <option value="all">All categories</option>
+          {categoriesOf(scope).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </ToolbarFilterSelect>
       )}
       {scope === 'team' && (
-        <FilterSelect ariaLabel="Assignment" className={cls} value={f.assignment} onChange={v => onChange({ ...f, assignment: v })}
-          options={[{ value: 'all', label: 'All tickets' }, { value: 'mine', label: 'Assigned to me' }, { value: 'unassigned', label: 'Unassigned' }]} />
+        <ToolbarFilterSelect ariaLabel="Assignment" value={f.assignment} onChange={v => onChange({ ...f, assignment: v })}>
+          <option value="all">All tickets</option>
+          <option value="mine">Assigned to me</option>
+          <option value="unassigned">Unassigned</option>
+        </ToolbarFilterSelect>
       )}
     </>
   );

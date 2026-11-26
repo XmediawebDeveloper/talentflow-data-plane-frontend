@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Copy, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Copy, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -16,6 +16,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip } from '@/components/ui/tooltip';
 import FilterSelect from '@/components/ui/filter-select';
+import AppModal from '@/components/ui/app-modal';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
+import { brandingApi } from '@/lib/services/settingsService';
 import PhoneInput, { isValidPhoneNumber, parsePhoneNumber } from 'react-phone-number-input';
 import phoneFlags from 'react-phone-number-input/flags';
 import 'react-phone-number-input/style.css';
@@ -208,6 +211,25 @@ const initialFormState = {
   zipCode: '',
 };
 
+const READ_ONLY_TITLE = "You can view the company profile, but your role can't change it";
+
+// Label and edit-form section of each detail, for the "Missing" list and its jump.
+const FIELD_INFO: Record<keyof typeof initialFormState, { label: string; section: string }> = {
+  name: { label: 'Company name', section: 'cp-edit-basic' },
+  website: { label: 'Website', section: 'cp-edit-basic' },
+  email: { label: 'Contact email', section: 'cp-edit-basic' },
+  phone: { label: 'Phone', section: 'cp-edit-basic' },
+  industry: { label: 'Industry', section: 'cp-edit-basic' },
+  size: { label: 'Company size', section: 'cp-edit-basic' },
+  founded: { label: 'Founded year', section: 'cp-edit-basic' },
+  description: { label: 'Description', section: 'cp-edit-about' },
+  address: { label: 'Street address', section: 'cp-edit-address' },
+  city: { label: 'City', section: 'cp-edit-address' },
+  state: { label: 'State', section: 'cp-edit-address' },
+  country: { label: 'Country', section: 'cp-edit-address' },
+  zipCode: { label: 'ZIP / postal code', section: 'cp-edit-address' },
+};
+
 // Company Size field: dropdown + manual input fallback
 const CUSTOM_SIZE = '__custom__';
 
@@ -279,7 +301,7 @@ function CompanySizeField({
 
 export default function CompanyProfilePage() {
   const router = useRouter();
-  const { tenant, isTenantAdmin, hasPermissionCode } = useAuth();
+  const { tenant, isTenantAdmin, hasPermissionCode, hasPermission } = useAuth();
   // Viewing needs Settings view; CHANGING the profile needs Settings Access
   // (settings:general), same as the server (2026-11-10). Viewer: read-only.
   const canEditProfile = isTenantAdmin || hasPermissionCode('settings:general');
@@ -290,6 +312,27 @@ export default function CompanyProfilePage() {
   const [successMessage, setSuccessMessage] = useState('');
   const [companyData, setCompanyData] = useState(initialFormState);
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+  // Last values the server confirmed — drives the unsaved-changes checks.
+  const [savedData, setSavedData] = useState(initialFormState);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [adminUpdatedWhileEditing, setAdminUpdatedWhileEditing] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const isDirty = (Object.keys(initialFormState) as (keyof typeof initialFormState)[])
+    .some(k => companyData[k] !== savedData[k]);
+  const { pendingHref, clearPending } = useLeaveGuard(isEditing && isDirty);
+
+  // The Branding logo, for the hero. Only for users who may read Branding, so
+  // nobody gets a 403; everyone else keeps the initials.
+  const canViewBranding = isTenantAdmin || hasPermission('canViewBranding');
+  useEffect(() => {
+    if (!canViewBranding) return;
+    let cancelled = false;
+    brandingApi.get()
+      .then(b => { if (!cancelled) setLogoUrl(b.logo_url || null); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [canViewBranding]);
 
   const hasFetched = useRef(false);
 
@@ -328,6 +371,8 @@ export default function CompanyProfilePage() {
       if (!isEditing) {
         fetchOrganizationProfile();
         toast.info('Company profile was updated by your admin.', { duration: 4000 });
+      } else {
+        setAdminUpdatedWhileEditing(true);
       }
     };
     window.addEventListener('company-profile-updated', handler);
@@ -337,9 +382,10 @@ export default function CompanyProfilePage() {
   const fetchOrganizationProfile = async () => {
     setIsLoading(true);
     setError('');
+    setLoadFailed(false);
     try {
       const token = getAccessToken();
-      if (!token) { setError('Session expired. Please log in again.'); return; }
+      if (!token) { setError('Session expired. Please log in again.'); setLoadFailed(true); return; }
 
       const response = await fetch(`${API_URL}/settings/organization-profile`, {
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -347,7 +393,7 @@ export default function CompanyProfilePage() {
 
       if (response.ok) {
         const data: OrganizationProfile = await response.json();
-        setCompanyData({
+        const form = {
           name: data.company_name || tenant?.name || '',
           website: data.website || '',
           email: data.contact_email || '',
@@ -361,10 +407,19 @@ export default function CompanyProfilePage() {
           founded: data.founded_year || '',
           description: data.description || '',
           zipCode: data.zip_code || '',
-        });
+        };
+        setCompanyData(form);
+        setSavedData(form);
+        setAdminUpdatedWhileEditing(false);
+      } else if (response.status === 401) {
+        handleUnauthorized();
+      } else {
+        setError(`Couldn't load your company profile (error ${response.status}).`);
+        setLoadFailed(true);
       }
     } catch {
       setError('Failed to load organization profile');
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -375,6 +430,12 @@ export default function CompanyProfilePage() {
     const errors = validate(companyData);
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
+      // Bring the first invalid field into view — the Save button sits far below Company Name.
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>('main [aria-invalid="true"]');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.focus({ preventScroll: true });
+      });
       return;
     }
     setValidationErrors({});
@@ -408,6 +469,8 @@ export default function CompanyProfilePage() {
 
       if (response.ok) {
         setSuccessMessage('Organization profile saved successfully');
+        setSavedData(companyData);
+        setAdminUpdatedWhileEditing(false);
         setIsEditing(false);
         setTimeout(() => setSuccessMessage(''), 3000);
       } else {
@@ -422,27 +485,38 @@ export default function CompanyProfilePage() {
     }
   };
 
-  const handleCancel = () => {
+  const discardChanges = () => {
+    setConfirmDiscard(false);
     setIsEditing(false);
     setValidationErrors({});
+    setAdminUpdatedWhileEditing(false);
     fetchOrganizationProfile();
+  };
+
+  const handleCancel = () => {
+    if (isDirty) { setConfirmDiscard(true); return; }
+    discardChanges();
   };
 
   // Card "Edit"/"Update" links open edit mode scrolled to their section.
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
-  const openEditAt = (id: string) => {
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const openEditAt = (id: string, fieldId?: string) => {
     if (!canEditProfile) return;
     setScrollTarget(id);
+    setFocusTarget(fieldId ?? null);
     setIsEditing(true);
   };
   useEffect(() => {
     if (!isEditing || !scrollTarget) return;
     const frame = requestAnimationFrame(() => {
       document.getElementById(scrollTarget)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (focusTarget) document.getElementById(focusTarget)?.focus({ preventScroll: true });
       setScrollTarget(null);
+      setFocusTarget(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isEditing, scrollTarget]);
+  }, [isEditing, scrollTarget, focusTarget]);
 
   const [isLocating, setIsLocating] = useState(false);
   const handleUseCurrentLocation = async () => {
@@ -472,14 +546,18 @@ export default function CompanyProfilePage() {
 
   const field = (label: string, key: keyof typeof companyData, opts?: {
     type?: string; placeholder?: string; required?: boolean; className?: string;
+    inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; maxLength?: number;
   }) => (
     <div className={opts?.className}>
-      <Label className="mb-1.5">
+      <Label htmlFor={`cp-${key}`} className="mb-1.5">
         {label}
         {opts?.required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
       <Input
+        id={`cp-${key}`}
         type={opts?.type || 'text'}
+        inputMode={opts?.inputMode}
+        maxLength={opts?.maxLength}
         value={companyData[key]}
         placeholder={opts?.placeholder}
         onChange={(e) => setValue(key, e.target.value)}
@@ -525,39 +603,45 @@ export default function CompanyProfilePage() {
     return k === 'industry' ? !!industryLabel : !!v.trim();
   }).length;
   const completeness = Math.round((filledCount / completenessKeys.length) * 100);
+  const missingKeys = completenessKeys.filter((k) => (k === 'industry' ? !industryLabel : !companyData[k].trim()));
   const foundedYear = /^\d{4}$/.test(companyData.founded) ? parseInt(companyData.founded, 10) : null;
   const yearsActive = foundedYear !== null ? new Date().getFullYear() - foundedYear : null;
 
   return (
-    <main className="tf-page max-xl:bg-white max-xl:dark:bg-slate-900">
+    <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
-      <div className="p-3 sm:p-4 md:p-8 w-full bg-white dark:bg-slate-900 rounded-none xl:rounded-2xl my-0 xl:my-5 shadow-none xl:shadow-2xl">
+      <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Company Profile' }]} />
 
-        {/* Title row */}
-        <div className="mb-4 flex items-center justify-between gap-3 sm:mb-5">
+        {/* Title — the same icon header card as the Settings pages */}
+        <section className="mb-4 flex items-start justify-between gap-3 tf-card-soft p-4 sm:mb-6 sm:p-6">
+          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+            <Building2 className="h-5 w-5 text-brand-blue" />
+          </div>
           <div className="min-w-0">
             <h1 className="tf-page-title">Company Profile</h1>
-            <p className="mt-0.5 tf-meta sm:text-sm">
+            <p className="mt-2 max-w-2xl tf-body-secondary">
               {isEditing
                 ? 'Update your organization’s details, then save.'
                 : 'Your organization’s identity, contact info and address.'}
             </p>
           </div>
-          {!isEditing && (
+          </div>
+          {!isEditing && !loadFailed && (
             <Button
               variant="primary"
               onClick={() => { if (canEditProfile) setIsEditing(true); }}
               icon={<Edit2 className="h-4 w-4" />}
               aria-disabled={!canEditProfile}
-              title={canEditProfile ? undefined : "You can view the company profile, but your role can't change it"}
+              title={canEditProfile ? undefined : READ_ONLY_TITLE}
               className={`shrink-0 ${!canEditProfile ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Edit Profile</span>
               <span className="sm:hidden">Edit</span>
             </Button>
           )}
-        </div>
+        </section>
 
         {successMessage && (
           <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-brand-teal/20 bg-brand-teal/[0.06] px-4 py-3">
@@ -565,13 +649,25 @@ export default function CompanyProfilePage() {
             <p className="text-sm font-medium text-brand-teal">{successMessage}</p>
           </div>
         )}
-        {error && (
+        {error && !isEditing && !loadFailed && (
           <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-destructive-line bg-destructive-subtle/80 px-4 py-3">
             <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
             <p className="text-sm font-medium text-destructive">{error}</p>
           </div>
         )}
 
+        {loadFailed ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 px-4 py-12 text-center dark:border-slate-700">
+            <p className="flex items-center gap-2 text-sm font-medium text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {error || "Couldn't load your company profile."}
+            </p>
+            <Button variant="secondary" size="sm" onClick={fetchOrganizationProfile} icon={<RefreshCw className="h-4 w-4" />}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+        <>
         {/* ── Hero: identity + completeness (live preview while editing) ── */}
         {/* Phones: flat (no card frame) — the details below are a list, not boxes. */}
         <section className="relative mb-5 overflow-hidden sm:mb-6 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-6 sm:shadow-sm sm:dark:border-slate-700/60 sm:dark:bg-slate-900">
@@ -586,9 +682,19 @@ export default function CompanyProfilePage() {
           />
           <div className="relative flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
             <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the Branding logo, any host
+                <img
+                  src={logoUrl}
+                  alt={`${companyData.name || 'Company'} logo`}
+                  onError={() => setLogoUrl(null)}
+                  className="h-14 w-14 shrink-0 rounded-2xl bg-white object-contain p-1.5 shadow-md ring-1 ring-gray-200 sm:h-20 sm:w-20 sm:ring-4 sm:ring-slate-50 dark:ring-slate-700 sm:dark:ring-slate-800"
+                />
+              ) : (
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue to-slate-900 text-xl font-extrabold tracking-wider text-white shadow-md sm:h-20 sm:w-20 sm:text-3xl sm:ring-4 sm:ring-slate-50 sm:dark:ring-slate-800">
                 {initials}
               </div>
+              )}
               <div className="min-w-0 space-y-1 sm:space-y-2">
                 <h2 className="truncate tf-section-title tracking-tight sm:text-xl">
                   {companyData.name || 'Your company'}
@@ -641,9 +747,9 @@ export default function CompanyProfilePage() {
                 ) : !isEditing ? (
                   <button
                     type="button"
-                    onClick={() => { if (canEditProfile) setIsEditing(true); }}
+                    onClick={() => { if (missingKeys[0]) openEditAt(FIELD_INFO[missingKeys[0]].section, `cp-${missingKeys[0]}`); }}
                     aria-disabled={!canEditProfile}
-                    title={canEditProfile ? undefined : "You can view the company profile, but your role can't change it"}
+                    title={canEditProfile ? undefined : READ_ONLY_TITLE}
                     className={`font-semibold text-brand-blue hover:underline ${!canEditProfile ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     Complete profile
@@ -653,6 +759,12 @@ export default function CompanyProfilePage() {
                 )}
                 <span className="tabular-nums">{filledCount} of {completenessKeys.length} details</span>
               </div>
+              {!isEditing && missingKeys.length > 0 && (
+                <p className="mt-1.5 tf-caption">
+                  Missing: {missingKeys.slice(0, 3).map(k => FIELD_INFO[k].label).join(', ')}
+                  {missingKeys.length > 3 ? ` +${missingKeys.length - 3} more` : ''}
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -660,14 +772,21 @@ export default function CompanyProfilePage() {
         {isEditing ? (
           /* ── Edit mode: the form ── */
           <div className="space-y-4 sm:space-y-5">
+            {adminUpdatedWhileEditing && (
+              <div className="flex flex-col gap-2 rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-warning-strong">Your admin updated this profile while you were editing. Saving will replace their changes.</p>
+                <Button variant="secondary" size="sm" onClick={discardChanges} className="shrink-0">Discard my edits & reload</Button>
+              </div>
+            )}
             <Section id="cp-edit-basic" icon={Building2} title="Basic information" subtitle="Identity, contact and industry details.">
               <div className="tf-grid-2">
                 {field('Company Name', 'name', { placeholder: 'Acme Corp', required: true })}
-                {field('Website', 'website', { placeholder: 'https://example.com' })}
+                {field('Website', 'website', { type: 'url', inputMode: 'url', placeholder: 'https://example.com' })}
                 {field('Contact Email', 'email', { type: 'email', placeholder: 'admin@company.com' })}
                 <div>
-                  <Label className="mb-1.5">Phone</Label>
+                  <Label htmlFor="cp-phone" className="mb-1.5">Phone</Label>
                   <PhoneField
+                    id="cp-phone"
                     value={companyData.phone}
                     onChange={(v) => setValue('phone', v)}
                     invalid={!!validationErrors.phone}
@@ -690,7 +809,7 @@ export default function CompanyProfilePage() {
                           ariaLabel="Industry"
                           placeholder="Select industry"
                           value={selectValue}
-                          onChange={(v) => setCompanyData({ ...companyData, industry: v === 'Other' ? '__other__' : v })}
+                          onChange={(v) => setValue('industry', v === 'Other' ? '__other__' : v)}
                           options={INDUSTRY_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
                           className="w-full sm:w-full data-[size=default]:h-auto sm:data-[size=default]:h-auto py-2.5 sm:py-2.5 px-3 sm:px-3 rounded-lg sm:rounded-lg focus-visible:ring-4 focus-visible:ring-brand-blue/10 focus-visible:border-brand-blue/30"
                         />
@@ -698,7 +817,7 @@ export default function CompanyProfilePage() {
                           <Input
                             type="text"
                             value={companyData.industry === '__other__' ? '' : companyData.industry}
-                            onChange={(e) => setCompanyData({ ...companyData, industry: e.target.value || '__other__' })}
+                            onChange={(e) => setValue('industry', e.target.value || '__other__')}
                             placeholder="Specify your industry"
                             autoFocus
                             aria-invalid={!!validationErrors.industry}
@@ -716,22 +835,23 @@ export default function CompanyProfilePage() {
                   <Label className="mb-1.5">Company Size</Label>
                   <CompanySizeField
                     value={companyData.size}
-                    onChange={(val) => setCompanyData({ ...companyData, size: val })}
+                    onChange={(val) => setValue('size', val)}
                     disabled={false}
                   />
                 </div>
 
-                {field('Founded Year', 'founded', { placeholder: '2010' })}
+                {field('Founded Year', 'founded', { inputMode: 'numeric', maxLength: 4, placeholder: '2010' })}
               </div>
             </Section>
 
             <Section id="cp-edit-address" icon={MapPin} title="Address" subtitle="Where your organization is headquartered.">
               <div className="tf-grid-2">
                 <div className="sm:col-span-2">
-                  <Label className="mb-1.5">Street Address</Label>
+                  <Label htmlFor="cp-address" className="mb-1.5">Street Address</Label>
                   {/* "Use current location" sits inside the field, right corner */}
                   <div className="relative">
                     <Input
+                      id="cp-address"
                       type="text"
                       value={companyData.address}
                       placeholder="123 Main Street"
@@ -760,6 +880,8 @@ export default function CompanyProfilePage() {
 
             <Section id="cp-edit-about" icon={FileText} title="About the company" subtitle="A short summary of what your company does.">
               <Textarea
+                id="cp-description"
+                aria-label="About the company"
                 value={companyData.description}
                 onChange={(e) => setValue('description', e.target.value)}
                 rows={5}
@@ -775,6 +897,12 @@ export default function CompanyProfilePage() {
               </div>
             </Section>
 
+            {error && (
+              <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-destructive-line bg-destructive-subtle/80 px-4 py-3">
+                <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+                <p className="text-sm font-medium text-destructive">{error}</p>
+              </div>
+            )}
             {/* Form actions — part of the page, not a card */}
             <div className="flex items-center justify-between gap-3 pt-1">
               <p className="hidden tf-meta sm:block">
@@ -787,7 +915,8 @@ export default function CompanyProfilePage() {
                 <Button
                   variant="primary"
                   onClick={handleSave}
-                  disabled={isSaving}
+                  disabled={isSaving || !isDirty}
+                  title={!isDirty && !isSaving ? 'No changes to save' : undefined}
                   icon={isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   className="flex-1 sm:flex-none"
                 >
@@ -801,7 +930,7 @@ export default function CompanyProfilePage() {
           <>
           {/* Phones: grouped list (label above, rows with dividers) instead of cards */}
           <div className="space-y-5 sm:hidden">
-            <MobileGroup title="Contact" onEdit={() => openEditAt('cp-edit-basic')}>
+            <MobileGroup disabled={!canEditProfile} title="Contact" onEdit={() => openEditAt('cp-edit-basic')}>
               <MobileRow
                 icon={Mail}
                 label="Email"
@@ -822,7 +951,7 @@ export default function CompanyProfilePage() {
               </MobileRow>
             </MobileGroup>
 
-            <MobileGroup title="Company details" onEdit={() => openEditAt('cp-edit-basic')}>
+            <MobileGroup disabled={!canEditProfile} title="Company details" onEdit={() => openEditAt('cp-edit-basic')}>
               <MobileRow icon={Briefcase} label="Industry">{industryLabel}</MobileRow>
               <MobileRow icon={Users} label="Company size">{companyData.size ? `${companyData.size} employees` : ''}</MobileRow>
               <MobileRow icon={CalendarDays} label="Founded">
@@ -832,7 +961,7 @@ export default function CompanyProfilePage() {
               </MobileRow>
             </MobileGroup>
 
-            <MobileGroup title="Headquarters" onEdit={() => openEditAt('cp-edit-address')}>
+            <MobileGroup disabled={!canEditProfile} title="Headquarters" onEdit={() => openEditAt('cp-edit-address')}>
               <MobileRow
                 icon={MapPin}
                 label="Address"
@@ -853,7 +982,7 @@ export default function CompanyProfilePage() {
               )}
             </MobileGroup>
 
-            <MobileGroup title="About" onEdit={() => openEditAt('cp-edit-about')} editLabel="Update">
+            <MobileGroup disabled={!canEditProfile} title="About" onEdit={() => openEditAt('cp-edit-about')} editLabel="Update">
               {companyData.description ? (
                 <p className="whitespace-pre-line break-words px-3 py-3 tf-meta leading-relaxed">
                   {companyData.description}
@@ -869,7 +998,7 @@ export default function CompanyProfilePage() {
               icon={Mail}
               title="Contact information"
               subtitle="How candidates and clients reach your team."
-              action={<SectionEditButton onClick={() => openEditAt('cp-edit-basic')} />}
+              action={<SectionEditButton disabled={!canEditProfile} onClick={() => openEditAt('cp-edit-basic')} />}
             >
               <dl className="space-y-3">
                 <InfoRow icon={Mail} label="Email">
@@ -912,7 +1041,7 @@ export default function CompanyProfilePage() {
               icon={Building2}
               title="Company details"
               subtitle="Industry, size and founding year."
-              action={<SectionEditButton onClick={() => openEditAt('cp-edit-basic')} />}
+              action={<SectionEditButton disabled={!canEditProfile} onClick={() => openEditAt('cp-edit-basic')} />}
             >
               <dl className="space-y-3">
                 <InfoRow icon={Briefcase} label="Industry">
@@ -944,7 +1073,7 @@ export default function CompanyProfilePage() {
               icon={MapPin}
               title="Headquarters address"
               subtitle="Where your organization is based."
-              action={<SectionEditButton onClick={() => openEditAt('cp-edit-address')} />}
+              action={<SectionEditButton disabled={!canEditProfile} onClick={() => openEditAt('cp-edit-address')} />}
               footer={
                 addressLines.length > 0 ? (
                   <>
@@ -983,7 +1112,7 @@ export default function CompanyProfilePage() {
                   </address>
                 </div>
               ) : (
-                <EmptyHint text="No address added yet." onAdd={() => openEditAt('cp-edit-address')} />
+                <EmptyHint disabled={!canEditProfile} text="No address added yet." onAdd={() => openEditAt('cp-edit-address')} />
               )}
             </Section>
 
@@ -991,7 +1120,7 @@ export default function CompanyProfilePage() {
               icon={FileText}
               title="About the company"
               subtitle="A short summary of what your company does."
-              action={<SectionEditButton onClick={() => openEditAt('cp-edit-about')} label="Update" />}
+              action={<SectionEditButton disabled={!canEditProfile} onClick={() => openEditAt('cp-edit-about')} label="Update" />}
             >
               {companyData.description ? (
                 <div className="rounded-xl border border-gray-200/70 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
@@ -1000,13 +1129,42 @@ export default function CompanyProfilePage() {
                   </p>
                 </div>
               ) : (
-                <EmptyHint text="No description added yet." onAdd={() => openEditAt('cp-edit-about')} />
+                <EmptyHint disabled={!canEditProfile} text="No description added yet." onAdd={() => openEditAt('cp-edit-about')} />
               )}
             </Section>
           </div>
           </>
         )}
+        </>
+        )}
 
+        <AppModal
+          open={confirmDiscard}
+          onCancel={() => setConfirmDiscard(false)}
+          size="sm"
+          tone="warning"
+          icon={<AlertCircle />}
+          title="Discard your changes?"
+          subtitle="Your edits to the company profile will be lost."
+          cancelLabel="Keep editing"
+          actions={[{ label: 'Discard', onClick: discardChanges }]}
+        >
+          <p className="tf-body-secondary">Click Keep editing, then Save Changes to keep them.</p>
+        </AppModal>
+
+        <AppModal
+          open={!!pendingHref}
+          onCancel={clearPending}
+          size="sm"
+          tone="warning"
+          icon={<AlertCircle />}
+          title="Leave without saving?"
+          subtitle="Your edits to the company profile will be lost."
+          cancelLabel="Stay"
+          actions={[{ label: 'Leave', onClick: () => { const href = pendingHref; clearPending(); if (href) router.push(href); } }]}
+        >
+          <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>
+        </AppModal>
       </div>
       </div>
     </main>
@@ -1017,16 +1175,19 @@ export default function CompanyProfilePage() {
 
 /** Country picker (flag + dial code) + number, capped at the country's max length. */
 function PhoneField({
+  id,
   value,
   onChange,
   invalid,
 }: {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   invalid?: boolean;
 }) {
   return (
     <PhoneInput
+      id={id}
       international
       countryCallingCodeEditable={false}
       limitMaxLength
@@ -1100,9 +1261,11 @@ function MobileGroup({
   title,
   onEdit,
   editLabel = 'Edit',
+  disabled,
   children,
 }: {
   title: string;
+  disabled?: boolean;
   onEdit: () => void;
   editLabel?: string;
   children: React.ReactNode;
@@ -1111,7 +1274,7 @@ function MobileGroup({
     <section>
       <div className="mb-1.5 flex items-center justify-between px-1">
         <h3 className="tf-eyebrow">{title}</h3>
-        <button type="button" onClick={onEdit} className="text-xs font-semibold text-brand-blue">
+        <button type="button" onClick={onEdit} aria-disabled={disabled || undefined} title={disabled ? READ_ONLY_TITLE : undefined} className={`text-xs font-semibold text-brand-blue ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
           {editLabel}
         </button>
       </div>
@@ -1184,12 +1347,14 @@ function MobileRow({
   );
 }
 
-function SectionEditButton({ onClick, label = 'Edit' }: { onClick: () => void; label?: string }) {
+function SectionEditButton({ onClick, label = 'Edit', disabled }: { onClick: () => void; label?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold text-brand-blue transition-colors hover:bg-brand-blue/[0.06]"
+      aria-disabled={disabled || undefined}
+      title={disabled ? READ_ONLY_TITLE : undefined}
+      className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold text-brand-blue transition-colors hover:bg-brand-blue/[0.06] ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
     >
       {label}
     </button>
@@ -1260,11 +1425,11 @@ function CopyButton({ text, label, showText }: { text: string; label: string; sh
   );
 }
 
-function EmptyHint({ text, onAdd }: { text: string; onAdd: () => void }) {
+function EmptyHint({ text, onAdd, disabled }: { text: string; onAdd: () => void; disabled?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-gray-200 px-4 py-4 dark:border-slate-700">
       <span className="tf-hint">{text}</span>
-      <button type="button" onClick={onAdd} className="shrink-0 text-xs font-semibold text-brand-blue hover:underline">
+      <button type="button" onClick={onAdd} aria-disabled={disabled || undefined} title={disabled ? READ_ONLY_TITLE : undefined} className={`shrink-0 text-xs font-semibold text-brand-blue hover:underline ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
         Add
       </button>
     </div>
