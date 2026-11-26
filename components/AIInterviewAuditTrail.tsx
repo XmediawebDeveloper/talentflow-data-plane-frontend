@@ -237,7 +237,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
 
   // Export the selected rows, or the whole loaded page when nothing is selected.
   const [showExportModal, setShowExportModal] = useState(false);
-  const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate Email', 'Score'];
+  const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate ID', 'Candidate Email', 'Score'];
   const exportActivities = () =>
     selectedKeys.size > 0
       ? activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)))
@@ -255,6 +255,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
       activity.config_title ?? '',
       activity.jd_title ?? '',
       activity.candidate_name ?? '',
+      activity.candidate_cid ?? '',
       activity.candidate_email ?? '',
       activity.score !== null && activity.score !== undefined ? Number(activity.score.toFixed(1)) : '',
     ]);
@@ -658,6 +659,9 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                             {activity.jd_title && (
                               <div><span className="text-gray-500">JD Title:</span> <span className="text-gray-900">{activity.jd_title}</span></div>
                             )}
+                            {activity.candidate_cid && (
+                              <div><span className="text-gray-500">Candidate ID:</span> <span className="text-gray-900 font-mono">{activity.candidate_cid}</span></div>
+                            )}
                             {activity.candidate_email && (
                               <div><span className="text-gray-500">Candidate Email:</span> <span className="text-gray-900">{activity.candidate_email}</span></div>
                             )}
@@ -774,6 +778,12 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                             <div>
                               <span className="text-gray-500">JD Title:</span>
                               <span className="ml-2 text-gray-900">{activity.jd_title}</span>
+                            </div>
+                          )}
+                          {activity.candidate_cid && (
+                            <div>
+                              <span className="text-gray-500">Candidate ID:</span>
+                              <span className="ml-2 text-gray-900 font-mono">{activity.candidate_cid}</span>
                             </div>
                           )}
                           {activity.candidate_email && (

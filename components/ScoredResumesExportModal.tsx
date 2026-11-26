@@ -26,6 +26,7 @@ const EXPORT_COLUMN_PREFERENCES_KEY = 'scoredResumesExportColumns';
    picks are remembered under EXPORT_COLUMN_PREFERENCES_KEY. */
 const EXPORT_COLUMN_OPTIONS = [
   { id: 'candidateName', label: 'Candidate Name', enabled: true },
+  { id: 'cid', label: 'CID', enabled: true },
   { id: 'email', label: 'Email', enabled: true },
   { id: 'jdId', label: 'JD ID', enabled: true },
   { id: 'jobTitle', label: 'Job Title', enabled: true },
@@ -119,6 +120,8 @@ export default function ScoredResumesExportModal({
     switch (columnId) {
       case 'candidateName':
         return resume.candidateName || '';
+      case 'cid':
+        return resume.candidateCid || '';
       case 'jdId':
         return rowJobCode(resume);
       case 'jobTitle':
