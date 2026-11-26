@@ -131,8 +131,7 @@ export default function NotificationCenter({
               ) : (
                 <div className="divide-y divide-border">
                   {notifications.map((notification) => (
-                    <div {...clickableProps}
-                      key={notification.id}
+                    <div key={notification.id} {...clickableProps}
                       className={`px-4 py-3 hover:bg-accent/40 transition-colors cursor-pointer ${
                         !notification.read ? 'bg-accent/20' : ''
                       }`}

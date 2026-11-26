@@ -185,20 +185,11 @@ export default function InviteFilterBar({
     onClearExtras?.();
   };
 
-  /* Tailwind needs whole class names, so the one-row lg template is picked
-     per extra-dropdown count rather than built up. */
-  /* Three or more extras: search takes its own full-width row and the seven
-     controls share the row below — one row would squeeze the search box to
-     nothing inside a dialog. */
-  const searchOwnRow = extraSelects.length >= 3;
-  // Status + the extras + two dates + Clear, one column each.
-  const lgColumns = searchOwnRow
-    ? (extraSelects.length >= 4 ? 'lg:grid-cols-8' : 'lg:grid-cols-7')
-    : extraSelects.length === 2
-    ? 'lg:grid-cols-[minmax(0,1fr)_150px_130px_130px_140px_140px_auto]'
-    : extraSelects.length === 1
-      ? 'lg:grid-cols-[minmax(0,1fr)_160px_140px_150px_150px_auto]'
-      : 'lg:grid-cols-[minmax(0,1fr)_170px_160px_160px_auto]';
+  /* The fluid ("magnetic") row, as the list toolbars (list-toolbar.tsx, FLUID): the
+     search grows first and shrinks to 11rem; the dropdowns, dates and Clear keep
+     about their width beside it and, once wrapped, stretch to fill their line. */
+  const fluidSearch = 'relative flex-[999_1_11rem] min-w-[min(100%,11rem)]';
+  const fluidField = 'flex-[1_1_8.5rem] min-w-[8rem]';
   const selectClass = 'w-full sm:w-full min-w-0 data-[size=default]:h-[38px] sm:data-[size=default]:h-[38px] py-0 sm:py-0 px-3 sm:pl-3 sm:pr-3 rounded-lg sm:rounded-lg dark:text-slate-100';
 
   if (moreFilters) {
@@ -222,7 +213,7 @@ export default function InviteFilterBar({
        text. From lg: a fixed width on the one line. */
     const onLineClass = compact
       ? `${selectClass.replace(/h-\[38px\]/g, 'h-9')} max-sm:data-[size=default]:!h-8 max-sm:text-[0.8125rem] max-lg:basis-[calc(50%-0.25rem)] sm:max-lg:basis-[calc(33.333%-0.34rem)] max-lg:grow lg:!w-[7.25rem] lg:min-w-[5.25rem]`
-      : `${selectClass} max-sm:basis-[calc(50%-0.25rem)] max-sm:grow sm:!w-32`;
+      : `${selectClass} ${fluidField}`;
     const hasDates = !!(filters.dateFrom || filters.dateTo);
     /* The Filters button's badge: Status, each extra dropdown and the dates. */
     const phoneFilterCount = (filters.status !== 'all' ? 1 : 0)
@@ -238,7 +229,7 @@ export default function InviteFilterBar({
                own, under the search line. */
             <div className="flex items-center gap-2 shrink-0 max-sm:order-last max-sm:basis-full">{beforeSearch}</div>
           ) : beforeSearch}
-          <div className={`relative flex-1 ${compact ? 'min-w-[8rem] max-sm:min-w-0' : 'min-w-[9rem] max-sm:basis-full'}`}>
+          <div className={compact ? 'relative flex-1 min-w-[8rem] max-sm:min-w-0' : fluidSearch}>
             <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -318,7 +309,7 @@ export default function InviteFilterBar({
               </PopoverContent>
             </Popover>
           ) : (
-          <div className="flex items-center gap-2 shrink-0 max-sm:basis-full max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <div className="flex items-center gap-2 flex-[1_1_auto] max-sm:basis-full max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
             <span className="tf-body-secondary whitespace-nowrap">Invited</span>
             <DateField
               value={filters.dateFrom}
@@ -347,8 +338,11 @@ export default function InviteFilterBar({
           )}
           </div>
         </div>
-        {activeFilterChips.length > 0 && (
-          <FilterChips className="mt-3" chips={activeFilterChips} />
+        {/* Active filter tags only where the controls are out of sight: compact, below lg,
+            the dropdowns and dates sit in the closed Filters panel. Elsewhere each control
+            shows its own value, so the tags only repeated it. */}
+        {compact && activeFilterChips.length > 0 && (
+          <FilterChips className="mt-3 lg:hidden" chips={activeFilterChips} />
         )}
       </div>
     );
@@ -356,12 +350,10 @@ export default function InviteFilterBar({
 
   return (
     <div className="px-2.5 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40">
-      {/* Two columns on phones, one row of four from md, the sized single row
-          from lg. The old grid-cols-1 fallback held until xl, so a 1100px
-          laptop got four stacked filter rows inside the dialog and ate the
-          height the invite table needs. */}
-      <div className={`grid grid-cols-2 md:grid-cols-4 ${lgColumns} gap-2 sm:gap-3`}>
-        <div className={`relative col-span-2 md:col-span-4 ${searchOwnRow ? 'lg:col-span-full' : 'lg:col-span-1'}`}>
+      {/* Fluid row (see fluidSearch): it fits whatever width the bar gets — beside a
+          details page's nav rail as well as across a full window. */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className={fluidSearch}>
           <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -389,7 +381,7 @@ export default function InviteFilterBar({
           onChange={(v) => onChange({ ...filters, status: v })}
           ariaLabel="Status"
           options={statusOptions.map((option) => ({ value: option.value, label: option.label }))}
-          className={`col-span-2 md:col-span-1 ${selectClass}`}
+          className={`${fluidField} ${selectClass}`}
         />
 
         {extraSelects.map((select) => (
@@ -402,14 +394,14 @@ export default function InviteFilterBar({
               { value: '', label: select.anyLabel },
               ...select.options.map((option) => ({ value: option.value, label: option.label })),
             ]}
-            className={selectClass}
+            className={`${fluidField} ${selectClass}`}
           />
         ))}
 
         <DateField
           value={filters.dateFrom}
           onChange={(v) => onChange({ ...filters, dateFrom: v })}
-          className="min-w-0 max-xs:col-span-2 h-9 px-2 sm:px-3 text-sm"
+          className={`${fluidField} h-9 px-2 sm:px-3 text-sm`}
           aria-label="Invite date from"
         />
 
@@ -417,7 +409,7 @@ export default function InviteFilterBar({
           value={filters.dateTo}
           min={filters.dateFrom || undefined}
           onChange={(v) => onChange({ ...filters, dateTo: v })}
-          className="min-w-0 max-xs:col-span-2 h-9 px-2 sm:px-3 text-sm"
+          className={`${fluidField} h-9 px-2 sm:px-3 text-sm`}
           aria-label="Invite date to"
         />
 
@@ -425,14 +417,11 @@ export default function InviteFilterBar({
           type="button"
           onClick={handleClear}
           disabled={!hasActiveFilters}
-          className="tf-btn tf-btn-secondary col-span-2 md:col-span-1 h-9 px-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors gap-0"
+          className="tf-btn tf-btn-secondary flex-[1_1_auto] h-9 px-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors gap-0"
         >
           Clear Filters
         </button>
       </div>
-      {activeFilterChips.length > 0 && (
-        <FilterChips className="mt-3" chips={activeFilterChips} />
-      )}
     </div>
   );
 }

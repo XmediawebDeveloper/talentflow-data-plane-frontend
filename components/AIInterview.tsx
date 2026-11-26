@@ -1,13 +1,13 @@
 'use client';
 
-import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, RefreshCw, Layers, Radar } from 'lucide-react';
+import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, Layers, Radar } from 'lucide-react';
 import { ListBulkActions, useListSortSlot, MasterListLayout } from '@/components/ui/list-toolbar-slot';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listSnapshot';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { collapseAIInterviewLineages } from '@/lib/utils/aiInterviewJobOrder';
 import { rememberAIInterviewPagerOrder, type AIInterviewPagerList } from '@/lib/utils/aiInterviewPagerList';
-import { useState, useEffect, useRef, useCallback, useMemo, type ComponentType } from 'react';
+import { Fragment, useState, useEffect, useRef, useCallback, useMemo, type ComponentType } from 'react';
 import { useBackgroundWorkRefresh } from '@/lib/backgroundWorkEvents';
 import { createPortal } from 'react-dom';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
@@ -19,6 +19,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoader';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { DateField } from '@/components/ui/date-field';
 import Dropdown from '@/components/ui/filter-select'; // aliased: ColumnFilterFields' FilterSelect is also imported
 import { usePlanFeature } from '@/lib/hooks/usePlanFeature';
@@ -86,7 +87,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
-import QuotaBadge from '@/components/ui/quota-badge';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState } from '@/components/ui/units';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import AssessmentVersionHistoryPanel, {
   ASSESSMENT_VOCABULARY,
@@ -111,6 +112,10 @@ import { FolderIconIllustration, IconTileIllustration, IllustratedEmptyState } f
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 
 /* The version panel's 3-dot menu trigger — the 32px bordered square matched to
    the Assessment page's `QUICK_ACTION_BASE` in Assessments.tsx, and to the
@@ -163,7 +168,7 @@ const ROUND_SHORT_LABELS: Record<string, string> = {
   nice_to_have_skills: 'NHS',
 };
 
-type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'audit' | 'consent' | 'settings';
+type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'consent' | 'settings';
 /* Phones: these leave the underlined tab strip for the status menu on the search line. */
 const PHONE_STATUS_TABS: TabKey[] = ['published', 'draft', 'completed', 'archived'];
 type OverviewCardKey = 'jobs' | 'interviews' | 'active' | 'draft' | 'interviewed';
@@ -180,6 +185,8 @@ const FULL_LIST_TABS: string[] = ['completed'];
    lost its pill — both land on Total Jobs instead of a stranded view. */
 const restorableTab = (tab: unknown): TabKey | null => {
   if (typeof tab !== 'string' || tab === 'consent') return null;
+  // Activity Logs is a Settings sub-tab now (it was its own page tab).
+  if (tab === 'audit') return 'settings';
   return (tab === 'completed' ? 'all' : tab) as TabKey;
 };
 const CONFIG_PAGE_SIZE = 10;
@@ -277,6 +284,17 @@ export default function AIInterview() {
   }, []);
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
+  /* The list below the toolbar. A tab pill keeps it at least as tall as the
+     part of the screen it fills right now, so a shorter tab (or its loading
+     state) can't shrink the page and pull the scroll - and the toolbar - up:
+     only the table changes. The stat cards' jump to the list clears it. */
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const holdListHeight = (hold: boolean) => {
+    const el = listBodyRef.current;
+    if (!el) return;
+    const visible = Math.round(window.innerHeight - el.getBoundingClientRect().top);
+    el.style.minHeight = hold && visible > 0 ? `${visible}px` : '';
+  };
   const consumedListViewRedirectRef = useRef(false);
   const handledQuickActionRef = useRef<string | null>(null);
   const [activeOverviewCard, setActiveOverviewCard] = useState<OverviewCardKey | null>(null);
@@ -284,14 +302,17 @@ export default function AIInterview() {
   // Configs" stats card to scope the list to only configs that have actually
   // had invitations shared.
   const [invitedOnly, setInvitedOnly] = useState(false);
-  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey }) => {
+  /* `scroll: false` for the tab pills: they sit right above the list, so a
+     tab switches the table in place; the stat cards still jump down to it. */
+  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey; scroll?: boolean }) => {
     setActiveTab(tab);
     setInvitedOnly(!!opts?.invitedOnly);
     setActiveOverviewCard(opts?.cardKey ?? null);
     setConfigListPage(1);
     setProcessingPage(1);
     setPageView('list');
-    setListScrollRequest((request) => request + 1);
+    holdListHeight(opts?.scroll === false);
+    if (opts?.scroll !== false) setListScrollRequest((request) => request + 1);
   };
 
   /* The card that matches the open tab is the selected one — read from the
@@ -510,6 +531,9 @@ export default function AIInterview() {
      are applied when two overlap (tab open, poll, refresh after an action). */
   const inviteStatusSeqRef = useRef(0);
   const [isLoadingInviteStatus, setIsLoadingInviteStatus] = useState(false);
+  /* False until the first read settles (or a snapshot stands in), so opening
+     the tab draws the skeleton rather than "No invitations sent yet". */
+  const [inviteStatusSettled, setInviteStatusSettled] = useState(() => !!inviteStatusSnapshot);
   const [inviteStatusError, setInviteStatusError] = useState<string | null>(null);
   const [inviteStatusFilters, setInviteStatusFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
   /* The tab's per-column filters — kept beside InviteFilterState (shared
@@ -530,6 +554,9 @@ export default function AIInterview() {
   const [showStatusExportModal, setShowStatusExportModal] = useState(false);
   const [statusExportFormat, setStatusExportFormat] = useState<'csv' | 'xls'>('csv');
   const [downloadingStatusPdfs, setDownloadingStatusPdfs] = useState<{ done: number; total: number } | null>(null);
+  /* Invitation Status' Download PDF Reports asks first (the Resume Database
+     ZIP's confirm); the progress runs in a toast. */
+  const [confirmStatusPdfsOpen, setConfirmStatusPdfsOpen] = useState(false);
 
   // 3-dot menu
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -610,7 +637,7 @@ export default function AIInterview() {
 
   // Quota — AIU units from the shared QuotaContext (same fetch as the header;
   // Assessments uses the same hook for AS units).
-  const { availableUnits, totalUnits, isUnlimited } = useModuleQuota('AIU');
+  const { availableUnits, totalUnits, isUnlimited, isActivePlan: isAiuPlanActive } = useModuleQuota('AIU');
 
   // Settings form
   const [settingsDuration, setSettingsDuration] = useState(30);
@@ -618,7 +645,7 @@ export default function AIInterview() {
   const [settingsAutoRecord, setSettingsAutoRecord] = useState(true);
   const [settingsReminders, setSettingsReminders] = useState(true);
   const [settingsSentiment, setSettingsSentiment] = useState(true);
-  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'proctoring'>('general');
+  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'proctoring' | 'activity'>('general');
 
   // Proctoring
   const [proctoringEnabled, setProctoringEnabled] = useState(false);
@@ -667,6 +694,10 @@ export default function AIInterview() {
      portal needs the node to already be mounted to target it, and a ref alone
      doesn't re-render this component when it first attaches. */
   const [toolbarSlotEl, setToolbarSlotEl] = useState<HTMLDivElement | null>(null);
+  /* The pill row's Select all slot (as on Assessments): the tab on screen —
+     All Interviews / Active / Draft / Archived / Results / Invitation Status —
+     draws its own Select all there. */
+  const [selectAllSlotEl, setSelectAllSlotEl] = useState<HTMLDivElement | null>(null);
   const sortSlotEl = useListSortSlot(toolbarSlotEl);
   // Beside Refresh in the pill row: the All Interviews table portals its
   // Clear Sort button here.
@@ -674,34 +705,11 @@ export default function AIInterview() {
   /* The line under the tab pills: each tab's Actions (N) + Clear portal into
      it while rows are ticked. */
 
-  /* Refresh button in the tab-pills row. Bumped on every click; the three
+  /* Bumped after a change that needs a refetch; the three
      tabs that manage their own data (AllInterviewsTable, AIInterviewCandidateResults,
      AIInterviewAuditTrail) each watch it via their own `refreshSignal` prop,
-     while the tabs this component itself owns are refetched directly below. */
+     while the tabs this component itself owns refetch their own lists. */
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [isRefreshingTab, setIsRefreshingTab] = useState(false);
-  const handleRefreshCurrentTab = async () => {
-    if (isRefreshingTab) return;
-    setIsRefreshingTab(true);
-    try {
-      if (isConfigListTab) {
-        invalidateInviteCounts();
-        await Promise.all([loadData(), loadArchivedConfigs()]);
-      } else if (activeTab === 'processing') {
-        await loadProcessingSessions();
-      } else if (activeTab === 'invitation-status') {
-        await loadAllInviteStatuses();
-      } else if (activeTab === 'settings') {
-        await loadSettings();
-        if (settingsSubTab === 'proctoring') await loadProctoringSettings();
-      }
-      // All Interviews / Candidate Results / Activity Logs own their own
-      // data — this is their cue to refetch.
-      setRefreshSignal((n) => n + 1);
-    } finally {
-      setIsRefreshingTab(false);
-    }
-  };
 
   // Load configs and stats
   /* Every live config, pages of CONFIG_FETCH_PAGE_SIZE. Through the shared
@@ -1102,7 +1110,10 @@ export default function AIInterview() {
     } finally {
       /* Cleared by the latest run, silent or not: a poll that superseded a
          visible load must still end that load's spinner. */
-      if (!isStale()) setIsLoadingInviteStatus(false);
+      if (!isStale()) {
+        setIsLoadingInviteStatus(false);
+        setInviteStatusSettled(true);
+      }
     }
   }, []);
 
@@ -1305,7 +1316,9 @@ export default function AIInterview() {
       if (s.inviteStatusColumnFilters && typeof s.inviteStatusColumnFilters === 'object') setInviteStatusColumnFilters({ ...EMPTY_INVITE_COLUMN_FILTERS, ...s.inviteStatusColumnFilters });
       if (typeof s.inviteStatusItemsPerPage === 'number') setInviteStatusItemsPerPage(s.inviteStatusItemsPerPage);
       if (typeof s.inviteStatusPage === 'number') setInviteStatusPage(s.inviteStatusPage);
-      if (s.settingsSubTab === 'general' || s.settingsSubTab === 'proctoring') setSettingsSubTab(s.settingsSubTab);
+      if (s.settingsSubTab === 'general' || s.settingsSubTab === 'proctoring' || s.settingsSubTab === 'activity') setSettingsSubTab(s.settingsSubTab);
+      // Left on the old Activity Logs tab: its Settings sub-tab.
+      if ((s.activeTab as string) === 'audit') setSettingsSubTab('activity');
     },
   );
 
@@ -1317,7 +1330,7 @@ export default function AIInterview() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [listScrollRequest, pageView, activeTab, invitedOnly]);
+  }, [listScrollRequest, pageView]);
 
   useEffect(() => {
     if (consumedListViewRedirectRef.current || typeof window === 'undefined') return;
@@ -1345,6 +1358,8 @@ export default function AIInterview() {
 
   useEffect(() => {
     if (activeTab === 'settings') {
+      // loadSettings sets state only after its await.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadSettings();
       if (settingsSubTab === 'proctoring') loadProctoringSettings();
     }
@@ -1430,6 +1445,32 @@ export default function AIInterview() {
     const config = configId ? [...configs, ...archivedConfigs].find((c) => c.id === configId) : null;
     return isJdDisabled(config?.jd_status);
   };
+  /* Invitation Status "Select all" — every invitation matching the current
+     search / filters, across pages: read page by page with the tab's own
+     query (a Disabled / Archived job's rows can't be ticked, as in the table).
+     The rows are cached, since Actions and Export read the ticked rows. */
+  const [selectingAllStatusInvites, setSelectingAllStatusInvites] = useState(false);
+  const selectAllMatchingStatusInvites = async () => {
+    if (selectingAllStatusInvites) return;
+    setSelectingAllStatusInvites(true);
+    try {
+      const ids: string[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await aiInterviewService.listAllInvitationsPage({ ...inviteStatusQueryRef.current, page, page_size: 100 });
+        const rows = res.items ?? [];
+        for (const row of rows) {
+          inviteStatusRowCacheRef.current.set(row.id, row);
+          if (!isInviteJdDisabled(row)) ids.push(row.id);
+        }
+        if (rows.length < 100 || page >= (res.total_pages || 1)) break;
+      }
+      setSelectedStatusInviteIds(new Set(ids));
+    } catch (err) {
+      showErrorToast(err, "Couldn't select every invitation");
+    } finally {
+      setSelectingAllStatusInvites(false);
+    }
+  };
   const blockIfInviteJdDisabled = (inv: { jd_status?: string; _config_id?: string; config_id?: string } | null | undefined) => {
     if (!isInviteJdDisabled(inv)) return false;
     toast.error(JD_DISABLED_ACTION_MESSAGE);
@@ -1498,6 +1539,11 @@ export default function AIInterview() {
     if (!bulkConfirm || bulkRunning) return;
     const { kind, eligible, skipped, resolve } = bulkConfirm;
     setBulkRunning(true);
+    // Close the confirm right away; the count runs in one toast (as for ZIP).
+    setBulkConfirm(null);
+    const ing = kind === 'archive' ? 'Archiving' : kind === 'unarchive' ? 'Unarchiving' : 'Deleting';
+    const label = `${ing} ${eligible.length} AI interview${eligible.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(eligible.length > 1 ? `${label} 0/${eligible.length}` : label);
     const call = kind === 'archive'
       ? (id: string) => aiInterviewService.archive(id)
       : kind === 'unarchive'
@@ -1517,6 +1563,7 @@ export default function AIInterview() {
             console.error(`[AIInterview] bulk ${kind} failed for ${config.id}:`, error);
             failed += 1;
           }
+          if (eligible.length > 1) toast.loading(`${label} ${done + failed}/${eligible.length}`, { id: toastId });
         }
       }),
     );
@@ -1532,10 +1579,9 @@ export default function AIInterview() {
       skippedCount ? `${skippedCount} skipped` : null,
       failed ? `${failed} failed` : null,
     ].filter(Boolean).join(' · ');
-    if (failed) toast.error(summary);
-    else toast.success(summary);
+    if (failed) toast.error(summary, { id: toastId });
+    else toast.success(summary, { id: toastId });
     setBulkRunning(false);
-    setBulkConfirm(null);
     // The table clears its ticks only when something went through — if every
     // item failed, the selection stays so the user can retry.
     resolve(done > 0);
@@ -2952,19 +2998,28 @@ export default function AIInterview() {
      the rows go straight to downloadSessionReports — the same zip, progress
      and toasts as the Candidate Results tab's item. */
   const handleStatusBulkPdfs = async (rows: any[]) => {
-    if (!canDownloadAIReports) return;
+    setConfirmStatusPdfsOpen(false);
+    if (!canDownloadAIReports || downloadingStatusPdfs) return;
     setDownloadingStatusPdfs({ done: 0, total: 0 });
+    const TOAST = { id: 'ai-invite-pdfs' } as const;
+    const KEEP = 'You can keep working — the download starts when ready.';
+    toast.loading('Preparing PDF reports…', { ...TOAST, description: KEEP });
     try {
       const zipName = `AI_Interview_Invitation_Reports_${new Date().toISOString().slice(0, 10)}.zip`;
       const { downloaded, skipped, failed } = await downloadSessionReports(
-        rows, zipName, (done, total) => setDownloadingStatusPdfs({ done, total }),
+        rows, zipName, (done, total) => {
+          setDownloadingStatusPdfs({ done, total });
+          if (total > 1) toast.loading(`Preparing PDF reports… ${done}/${total}`, { ...TOAST, description: KEEP });
+        },
       );
       if (downloaded === 0 && failed === 0) {
-        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.');
+        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.', { ...TOAST, description: undefined });
       } else if (failed > 0) {
-        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`);
+        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`, { ...TOAST, description: undefined });
       } else if (skipped > 0) {
-        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`);
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`, { ...TOAST, description: undefined });
+      } else {
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}`, { ...TOAST, description: undefined });
       }
       // Download went through — clear the ticks (hides the Actions bar). Kept
       // when nothing downloaded or some reports failed, so the user can retry.
@@ -2972,8 +3027,8 @@ export default function AIInterview() {
     } catch (err) {
       console.error('[AIInterview] Invitation Status bulk PDF download failed:', err);
       showErrorToast(err, "Couldn't download the reports", isForbiddenError(err)
-        ? { description: AI_REPORT_DOWNLOAD_DENIED }
-        : { retry: () => { void handleStatusBulkPdfs(rows); } });
+        ? { id: 'ai-invite-pdfs', description: AI_REPORT_DOWNLOAD_DENIED }
+        : { id: 'ai-invite-pdfs', retry: () => { void handleStatusBulkPdfs(rows); } });
     } finally {
       setDownloadingStatusPdfs(null);
     }
@@ -3063,16 +3118,16 @@ export default function AIInterview() {
     <>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-card-soft @container/ai-row p-3 sm:p-4">
-                  <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
-                    <div className="flex items-center gap-2.5 min-w-0 @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
+                  <div className="flex flex-col gap-3 @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
                       <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
                       <Skeleton className="h-4 w-16 rounded-md shrink-0" />
                       <Skeleton className="h-4 w-40" />
                     </div>
-                    <div className="flex-shrink-0 @4xl/ai-row:w-[104px]">
+                    <div className="flex-shrink-0 @6xl/ai-row:w-[104px]">
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </div>
-                    <div className="tf-grid-stats @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
+                    <div className="tf-grid-stats @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
                       {Array.from({ length: 4 }).map((_, j) => (
                         <div key={j} className="space-y-1.5">
                           <Skeleton className="h-3 w-16" />
@@ -3171,7 +3226,7 @@ export default function AIInterview() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
           <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey)}>
+          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey, { scroll: false })}>
             {statusOptions.map((o) => (
               <DropdownMenuRadioItem key={o.key} value={o.key}>
                 <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
@@ -3213,14 +3268,17 @@ export default function AIInterview() {
           <div className="max-sm:grid max-sm:grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap xl:flex-nowrap">
             {/* AI Interview Quota Card */}
             {totalUnits > 0 && (
-              <QuotaBadge
-                label="AI Interview Quota"
-                availableUnits={availableUnits}
-                totalUnits={totalUnits}
-                isUnlimited={isUnlimited}
+              <UnitsBadge
+                module="AI Interview"
+                available={availableUnits}
+                total={totalUnits}
+                unlimited={isUnlimited}
+                className={UNITS_BADGE_AS_BUTTON}
               />
             )}
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => {
                 if (!canAccessHRQuestionBank) return;
                 // Tells the question bank which module to name in its breadcrumb.
@@ -3228,17 +3286,13 @@ export default function AIInterview() {
                 router.push('/recruitment/hr-question-bank');
               }}
               aria-disabled={!canAccessHRQuestionBank}
-              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : ''}
-              className={`inline-flex items-center justify-center gap-1.5 h-10 min-w-0 border px-3 sm:px-4 rounded-lg transition-all duration-200 text-sm font-medium shadow-sm ${
-                canAccessHRQuestionBank
-                  ? 'border-brand-blue/30 bg-white dark:bg-slate-900 text-brand-blue hover:bg-brand-blue/5'
-                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-60'
-              }`}
+              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : undefined}
+              icon={<ClipboardList className="w-4 h-4" />}
+              className={`min-w-0 px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <ClipboardList className="w-3.5 h-3.5 flex-shrink-0" />
               <span className="truncate sm:hidden">Question Bank</span>
               <span className="hidden sm:inline">HR Question Bank</span>
-            </button>
+            </Button>
             <Button
               variant="secondary"
               size="md"
@@ -3247,12 +3301,9 @@ export default function AIInterview() {
                 openInterviewInvite();
               }}
               aria-disabled={!canShareAIInterviews}
-              className={`max-sm:px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-              // Inline so it beats the secondary variant's border-[var(--border)];
-              // matches the HR Question Bank button's border-brand-blue/30.
-              style={{ borderColor: 'color-mix(in srgb, var(--brand-blue) 30%, transparent)' }}
+              className={`px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canShareAIInterviews ? 'You do not have permission to invite candidates' : ''}
-              icon={<Send className="w-3.5 h-3.5" />}
+              icon={<Send className="w-4 h-4" />}
             >
               Send Invite
             </Button>
@@ -3265,15 +3316,40 @@ export default function AIInterview() {
               }}
               aria-disabled={!canCreateAIInterviews}
               /* No quota badge (3 items): Create takes the full second row on phones. */
-              className={`max-sm:px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+              className={`max-lg:hidden px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
-              icon={<Plus className="w-3.5 h-3.5" />}
+              icon={<Plus className="w-4 h-4" />}
             >
               <span className="sm:hidden">Create Interview</span>
               <span className="hidden sm:inline">Create AI Interview</span>
             </Button>
+            <MobileActionBar>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  if (!canCreateAIInterviews) return;
+                  router.push('/recruitment/ai-interviews/jd-selection');
+                }}
+                aria-disabled={!canCreateAIInterviews}
+                className={`${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+                title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                Create AI Interview
+              </Button>
+            </MobileActionBar>
           </div>
         </div>
+
+        {/* AI Interview units, in the shared units system: a reminder once 90%
+            or more are used, a warning (what is paused) when none are left. */}
+        {isAiuPlanActive && !isUnlimited && totalUnits > 0 && availableUnits !== null && unitState(availableUnits, totalUnits) === 'low' && (
+          <UnitsNotice kind="low" module="AI Interview" available={availableUnits} total={totalUnits} className="mb-4 sm:mb-6" />
+        )}
+        {isAiuPlanActive && !isUnlimited && totalUnits > 0 && availableUnits !== null && availableUnits <= 0 && (
+          <UnitsNotice kind="out" module="AI Interview" paused="Sending AI interview invites" className="mb-4 sm:mb-6" />
+        )}
 
         {/* Stats Cards — clicking a card drills into the list with the matching tab applied */}
         {(() => {
@@ -3539,6 +3615,26 @@ export default function AIInterview() {
             Descriptions page's status-pill row (no "Show:" label). */}
         <div className="tf-jobs-contents flex items-start justify-between gap-2 flex-wrap">
         <div className="tf-jobs-contents flex items-center gap-1.5 flex-wrap w-full">
+          {/* Select all, before the pills (as on Assessments). The tab on screen
+              draws its own into this slot; Configured Jobs — and Activity Logs /
+              Settings, which have no rows — show it greyed out. `tf-jobs-select`:
+              phones put it on the Sort · Refresh line (globals.css). */}
+          {/* The greyed Select All is always the slot's first child and hides once
+              the tab's own one is portalled in after it, so the slot never
+              empties while a tab loads and the pills beside it don't jump. */}
+          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex [&:has(>:nth-child(2))>:first-child]:hidden">
+            {(
+              <ToolbarSelectAll
+                disabled
+                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : (['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) ? 'Loading…' : 'Nothing to select here'}
+                selectedCount={0}
+                allSelected={false}
+                pageCount={0}
+                onSelectPage={() => {}}
+                onClear={() => {}}
+              />
+            )}
+          </div>
           {/* `contents` from sm (the row as before). Phones (--line): an underlined
               strip of the VIEW tabs across the card's top; Active / Draft /
               Archived move into the status menu on the search line below. */}
@@ -3560,7 +3656,7 @@ export default function AIInterview() {
             return (
               <button
                 key={tab.key}
-                onClick={() => openListView(tab.key as TabKey)}
+                onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
@@ -3598,7 +3694,7 @@ export default function AIInterview() {
               return (
                 <button
                   key={tab.key}
-                  onClick={() => openListView(tab.key as TabKey)}
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -3622,25 +3718,29 @@ export default function AIInterview() {
           </div>
           <div className="max-md:contents flex items-center gap-1.5 flex-wrap md:ml-1 md:border-l-2 md:border-gray-400 dark:md:border-slate-500 md:pl-2">
             {([
-              { key: 'audit', label: 'Activity Logs' },
               { key: 'settings', label: 'Settings' },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
-                <button
+                /* Icon-only, as on Assessments. IconButton (no wrapper element), so on
+                   phones the tab strip's `> div > button` styles still reach it. */
+                <IconButton
+                  bare
                   key={tab.key}
-                  onClick={() => openListView(tab.key as TabKey)}
+                  label={tab.label}
+                  tooltipPosition="bottom"
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`px-2.5 h-9 inline-flex items-center rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                  className={`w-9 h-9 !px-0 inline-flex items-center justify-center rounded-lg transition-all ${
                     isActive
                       ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
-                </button>
+                  <Settings className="w-4 h-4" aria-hidden />
+                </IconButton>
               );
             })}
           </div>
@@ -3696,25 +3796,6 @@ export default function AIInterview() {
             );
           })()}
 
-          {/* Refresh — right corner of the pill row. Refetches whichever tab
-              is on screen: the config-list/processing/invitation-status/
-              settings tabs this component owns directly, plus a bump of
-              `refreshSignal` for the three that manage their own data.
-              Hidden on Settings — a form, not a list. */}
-          {activeTab !== 'settings' && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleRefreshCurrentTab}
-            disabled={isRefreshingTab}
-            title="Refresh"
-            aria-label="Refresh"
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshingTab ? 'animate-spin' : ''}`} />}
-            className="tf-jobs-refresh flex-shrink-0 !h-9 sm:ml-auto"
-          >
-            <span className="hidden max-sm:inline 2xl:inline">{isRefreshingTab ? 'Refreshing...' : 'Refresh'}</span>
-          </Button>
-          )}
           </div>
           </div>
         </div>
@@ -3730,14 +3811,14 @@ export default function AIInterview() {
             card.
             No min-height: the list is as tall as its rows, like Job Openings,
             so a short list doesn't leave a screen of empty space below. */}
-        <div className={activeTab === 'settings'
+        <div ref={listBodyRef} className={activeTab === 'settings'
           ? 'tf-card-soft'
           : '[&>div]:p-0'}>
           {/* All Interviews — flat, one row per interview config/version,
               the same shape as the Assessments page's "All Assessments"
               table, as opposed to the Total Jobs tab's one-card-per-job
               (collapsed lineage) list below. */}
-          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
+          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
 
           {/* Active/Draft/Archived, Ungrouped — the same flat table as All
               Interviews, locked to this tab's own status so no other status's
@@ -3746,6 +3827,7 @@ export default function AIInterview() {
             <AllInterviewsTable
               key={activeTab}
               toolbarSlot={toolbarSlotEl}
+              selectAllSlot={selectAllSlotEl}
               sortActionSlot={sortActionSlotEl}
               defaultSort={sortBy === 'oldest' ? 'oldest' : 'newest'}
               seedConfigs={tableSeedConfigs}
@@ -3765,7 +3847,7 @@ export default function AIInterview() {
           {/* Config List (for config-listing tabs) */}
           {isConfigListTab && !showUngroupedList && (
             <div className="p-3 sm:p-6">
-              {isRefreshingTab || (serverTotalJobs && totalJobsWaiting) ? (
+              {serverTotalJobs && totalJobsWaiting ? (
                 <div
                   aria-busy="true"
                   aria-label="Refreshing jobs"
@@ -3809,7 +3891,7 @@ export default function AIInterview() {
                 <>
                 {/* List: one full-width card per job. Card: the same cards in a
                     grid — each reflows by its own width (@container/ai-row). */}
-                <div className={listDisplayMode === 'grid' ? 'tf-grid-3 items-start' : 'space-y-3'}>
+                <div className={listDisplayMode === 'grid' ? 'tf-grid-3 grid-flow-row-dense items-start' : 'space-y-3'}>
                   {paginatedConfigs.map((config) => {
                     const normalizedStatus = normalizeConfigStatus(config.status);
                     const statusPillStyles: Record<string, string> = {
@@ -3884,179 +3966,17 @@ export default function AIInterview() {
                           ? 'Publish the interview to view results'
                           : 'Share the interview to view results';
 
-                    return (
-                      <div key={config.id}
-                        {...clickableProps}
-                        /* One row = one JOB, as on the Assessments Job List:
-                           clicking it opens the job's version history in place,
-                           the same thing View Versions does. The interviews
-                           themselves, with their own actions, are listed inside. */
-                        onClick={() => hasVersionHistory && toggleVersions()}
-                        className={`@container/ai-row relative p-3 sm:p-4 ${
-                          /* The open version history is a wide table — give it the whole row. */
-                          listDisplayMode === 'grid' && openVersionsFor === config.id ? 'col-span-full' : ''
-                        } bg-white dark:bg-slate-900 rounded-xl border border-gray-300 dark:border-slate-700 ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all duration-150 ${
-                          hasVersionHistory
-                            ? 'cursor-pointer hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 hover:-translate-y-0.5'
-                            : 'cursor-default'
-                        }`}
-                      >
-                        <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
-                          {/* Header — identity left, status pill top-right on the
-                              same line (phones / tablets). From @4xl the wrapper
-                              is `contents`, so both fall back into the desktop
-                              row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @4xl/ai-row:contents">
-                          {/* Identity — icon, Job ID, title. As on the Job Openings
-                              card (JobOpeningSummary): ID + name keep one line and
-                              truncate, and the job badge wraps under them on a phone
-                              rather than squeezing the name; one line again from @4xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @4xl/ai-row:flex-none @4xl/ai-row:flex-nowrap @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
-                            <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
-                              <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
-                                <Briefcase className="h-4 w-4 text-brand-blue" />
-                              </div>
-                              {config.jd_short_id && (
-                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
-                              )}
-                              <h3
-                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
-                                className="tf-row-name break-words lg:truncate min-w-0"
-                                title={config.jd_title || config.position || 'Untitled'}
-                              >
-                                {config.jd_title || config.position || 'Untitled'}
-                              </h3>
-                            </div>
-                            {(() => {
-                              const lockBadge = jobLockBadgeForCard(config);
-                              return lockBadge ? <AIInterviewJobStatusBadge kind={lockBadge} /> : null;
-                            })()}
-                          </div>
-
-                          {/* Status of the job's representative interview —
-                              boxed to a fixed width so the metric columns line up. */}
-                          {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className="flex-shrink-0 mt-1.5 @4xl/ai-row:mt-0 @4xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @4xl/ai-row:justify-start gap-1">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${statusPill}`}>
-                              <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
-                              {statusPillLabel}
-                            </span>
-                            {/* Live, with saved edits waiting for Publish. */}
-                            {hasUnpublishedChanges(config) && <UnpublishedChangesChip />}
-                          </div>
-                          </div>
-
-                          {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
-                              tiles. From @4xl: four columns in one divided row. */}
-                          <div className="grid grid-cols-2 gap-2 @4xl/ai-row:grid-cols-4 @4xl/ai-row:gap-0 @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
-                            {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
-                              <div
-                                key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @4xl/ai-row:rounded-none @4xl/ai-row:!bg-transparent @4xl/ai-row:ring-0 @4xl/ai-row:py-0 @4xl/ai-row:border-l @4xl/ai-row:border-gray-100 dark:@4xl/ai-row:border-slate-700/60 @4xl/ai-row:first:border-l-0 @4xl/ai-row:first:pl-0"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
-                                  <span className="tf-row-title">{value}</span>
-                                </div>
-                                <p className="tf-micro-hint truncate mt-0.5">{label}</p>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Actions — View Versions, Track, Result. Phones /
-                              tablets: a full-width footer row under a hairline,
-                              each button an equal share (*:flex-1) with its label.
-                              From @4xl: right-aligned, natural widths. */}
-                          <div
-                            className="flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @4xl/ai-row:w-auto @4xl/ai-row:pt-0 @4xl/ai-row:border-t-0 @4xl/ai-row:*:flex-none @4xl/ai-row:ml-auto"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {hasVersionHistory && (
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); toggleVersions(); }}
-                                aria-expanded={openVersionsFor === config.id}
-                                title={openVersionsFor === config.id ? 'Hide version history' : 'View version history'}
-                                /* The Job Descriptions list's View Versions
-                                   (JobsListing.tsx): solid brand blue while
-                                   closed, the version table's brand-sky tint
-                                   while open, label shown at every width.
-                                   h-8 keeps it level with Track / Result. */
-                                className={`h-8 px-3 inline-flex items-center gap-1 whitespace-nowrap border rounded-lg text-xs font-medium transition-all duration-200 ${
-                                  openVersionsFor === config.id
-                                    ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
-                                    : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
-                                }`}
-                              >
-                                {openVersionsFor === config.id ? 'Hide Versions' : 'View Versions'}
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                    openVersionsFor === config.id ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
-                            )}
-
-                            {hasVersionHistory && (
-                              <button
-                                type="button"
-                                disabled={jobInvitations === 0}
-                                aria-disabled={!canTrack}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!canTrack || !trackTarget) return;
-                                  // Every interview of this job, so the popup totals match this row.
-                                  const lineage = [...configs, ...archivedConfigs].filter(
-                                    (c) => configLineageKeyOf(c) === configLineageKeyOf(config));
-                                  void handleViewInvitations(trackTarget, true, lineage.map((c) => ({
-                                    config: c,
-                                    jobVersion: c.jd_version ?? 1,
-                                    interviewVersion: interviewVersionOrdinal(c, [...configs, ...archivedConfigs]),
-                                  })));
-                                }}
-                                className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
-                                  canTrack
-                                    ? 'bg-white dark:bg-slate-900 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/5'
-                                    : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
-                                }`}
-                                aria-label={trackReason}
-                                title={trackReason}
-                              >
-                                <Radar className="w-3.5 h-3.5" />
-                                <span>Track</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              disabled={!hasCompleted}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!hasCompleted) return;
-                                // Every interview version of this job, as Track lists them.
-                                router.push(`/recruitment/ai-interviews/${config.id}/results?scope=job`);
-                              }}
-                              className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
-                                hasCompleted
-                                  ? 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
-                                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
-                              }`}
-                              aria-label={resultReason}
-                              title={resultReason}
-                            >
-                              <BarChart2 className="w-3.5 h-3.5" />
-                              <span>Result</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {openVersionsFor === config.id && config.jd_id && (
+                    /* The job's version history (View Versions) — inline in the
+                       list, a full-width strip after the card in the grid. */
+                    const versionsPanel = (
                           /* No divider of its own: the panel draws the one
                              line above its heading, as on the JD list. */
                           <div onClick={(e) => e.stopPropagation()}>
                             <AssessmentVersionHistoryPanel
                               /* Drawn as the Job Descriptions list's version table. */
                               jdStyle
+                              /* Grid view: job versions and interviews as cards. */
+                              displayMode={listDisplayMode}
                               /* Same rule the Assessments Job List panel uses:
                                  a Draft is not yet a version of the job, and
                                  the row's count beside Layers reads `active`
@@ -4179,8 +4099,197 @@ export default function AIInterview() {
                               onRowClick={openInterviewFromList}
                             />
                           </div>
-                        )}
+                    );
+                    return (
+                      <Fragment key={config.id}>
+                      <div key={config.id}
+                        {...clickableProps}
+                        /* One row = one JOB, as on the Assessments Job List:
+                           clicking it opens the job's version history in place,
+                           the same thing View Versions does. The interviews
+                           themselves, with their own actions, are listed inside. */
+                        onClick={() => hasVersionHistory && toggleVersions()}
+                        className={`@container/ai-row relative p-3 sm:p-4 ${
+                          /* Grid: an open card keeps its size (blue edge); its version history is the strip after it. */
+                          listDisplayMode === 'grid' && openVersionsFor === config.id ? '!border-brand-blue/40' : ''
+                        } bg-white dark:bg-slate-900 rounded-xl border border-gray-300 dark:border-slate-700 ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all duration-150 ${
+                          hasVersionHistory
+                            ? 'cursor-pointer hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 hover:-translate-y-0.5'
+                            : 'cursor-default'
+                        }`}
+                      >
+                        {/* Three layouts by card width: below @3xl a stacked card
+                            (phones / tablets); @3xl–@6xl two compact lines —
+                            header + actions, then the stats (laptops, zoomed-in
+                            browsers); from @6xl one line. */}
+                        <div className="flex flex-col gap-3 @3xl/ai-row:grid @3xl/ai-row:grid-cols-[minmax(0,1fr)_auto] @3xl/ai-row:items-center @3xl/ai-row:gap-x-4 @6xl/ai-row:flex @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
+                          {/* Header — identity left, status pill top-right on the
+                              same line (phones / tablets). From @6xl the wrapper
+                              is `contents`, so both fall back into the desktop
+                              row as separate columns, unchanged. */}
+                          <div className="flex items-start justify-between gap-2 @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents">
+                          {/* Identity — icon, Job ID, title. As on the Job Openings
+                              card (JobOpeningSummary): ID + name keep one line and
+                              truncate, and the job badge wraps under them on a phone
+                              rather than squeezing the name; one line again from @6xl. */}
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
+                            <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
+                              {/* Grid: no icon tile, and the Job ID moves to the right with the
+                                  status (name first) — the Resume Scoring / AI Talent Match grid card. */}
+                              <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${listDisplayMode === 'grid' ? 'hidden' : ''}`}>
+                                <Briefcase className="h-4 w-4 text-brand-blue" />
+                              </div>
+                              {config.jd_short_id && listDisplayMode !== 'grid' && (
+                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                              )}
+                              <h3
+                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
+                                className={`tf-row-name break-words min-w-0 ${listDisplayMode === 'grid' ? 'font-semibold' : 'lg:truncate'}`}
+                                title={config.jd_title || config.position || 'Untitled'}
+                              >
+                                {config.jd_title || config.position || 'Untitled'}
+                              </h3>
+                            </div>
+                            {(() => {
+                              const lockBadge = jobLockBadgeForCard(config);
+                              return lockBadge ? <AIInterviewJobStatusBadge kind={lockBadge} /> : null;
+                            })()}
+                          </div>
+
+                          {/* Status of the job's representative interview —
+                              boxed to a fixed width so the metric columns line up. */}
+                          {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
+                          <div className={`flex-shrink-0 @3xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                            {listDisplayMode === 'grid' && config.jd_short_id && (
+                              <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                            )}
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ring-1 ${statusPill}`}>
+                              <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
+                              {statusPillLabel}
+                            </span>
+                            {/* Live, with saved edits waiting for Publish. */}
+                            {hasUnpublishedChanges(config) && <UnpublishedChangesChip />}
+                          </div>
+                          </div>
+
+                          {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
+                              tiles. From @3xl: four columns in one divided row
+                              (the second line of the compact layout, then part
+                              of the single line from @6xl). */}
+                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
+                            {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
+                              <div
+                                key={key}
+                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
+                                  <span className="tf-row-title">{value}</span>
+                                </div>
+                                <p className="tf-micro-hint truncate mt-0.5">{label}</p>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Actions — View Versions, Track, Result. Phones /
+                              tablets: a full-width footer row under a hairline,
+                              each button an equal share (*:flex-1) with its label.
+                              From @3xl: natural widths, beside the header
+                              (compact layout); right-aligned from @6xl. */}
+                          <div
+                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {hasVersionHistory && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); toggleVersions(); }}
+                                aria-expanded={openVersionsFor === config.id}
+                                title={openVersionsFor === config.id ? 'Hide version history' : 'View version history'}
+                                /* The Job Descriptions list's View Versions
+                                   (JobsListing.tsx): solid brand blue while
+                                   closed, the version table's brand-sky tint
+                                   while open, label shown at every width.
+                                   h-8 keeps it level with Track / Result. */
+                                className={`h-8 px-3 inline-flex items-center gap-1 whitespace-nowrap border rounded-lg text-xs font-medium transition-all duration-200 ${
+                                  openVersionsFor === config.id
+                                    ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
+                                    : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
+                                }`}
+                              >
+                                {openVersionsFor === config.id ? 'Hide Versions' : 'View Versions'}
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                    openVersionsFor === config.id ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            )}
+
+                            {hasVersionHistory && (
+                              <button
+                                type="button"
+                                disabled={jobInvitations === 0}
+                                aria-disabled={!canTrack}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!canTrack || !trackTarget) return;
+                                  // Every interview of this job, so the popup totals match this row.
+                                  const lineage = [...configs, ...archivedConfigs].filter(
+                                    (c) => configLineageKeyOf(c) === configLineageKeyOf(config));
+                                  void handleViewInvitations(trackTarget, true, lineage.map((c) => ({
+                                    config: c,
+                                    jobVersion: c.jd_version ?? 1,
+                                    interviewVersion: interviewVersionOrdinal(c, [...configs, ...archivedConfigs]),
+                                  })));
+                                }}
+                                className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
+                                  canTrack
+                                    ? 'bg-white dark:bg-slate-900 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/5'
+                                    : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
+                                }`}
+                                aria-label={trackReason}
+                                title={trackReason}
+                              >
+                                <Radar className="w-3.5 h-3.5" />
+                                <span>Track</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={!hasCompleted}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!hasCompleted) return;
+                                // Every interview version of this job, as Track lists them.
+                                router.push(`/recruitment/ai-interviews/${config.id}/results?scope=job`);
+                              }}
+                              className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
+                                hasCompleted
+                                  ? 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
+                                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-500 cursor-not-allowed'
+                              }`}
+                              aria-label={resultReason}
+                              title={resultReason}
+                            >
+                              <BarChart2 className="w-3.5 h-3.5" />
+                              <span>Result</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {listDisplayMode !== 'grid' && openVersionsFor === config.id && config.jd_id && versionsPanel}
                       </div>
+                      {/* Grid: the card keeps its size; the version history is a full-width
+                          strip after it (the grid's dense flow keeps the rest of
+                          that row's cards beside the card). */}
+                      {listDisplayMode === 'grid' && openVersionsFor === config.id && config.jd_id && (
+                        <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900 [&>*:first-child]:!mt-0 [&>*:first-child]:!pt-0 [&>*:first-child]:!border-t-0">
+                          {versionsPanel}
+                        </div>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -4257,7 +4366,7 @@ export default function AIInterview() {
               interview, the same table the per-interview results view shows. */}
           {activeTab === 'candidate-results' && (
             <div className="p-3 sm:p-6">
-              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
             </div>
           )}
 
@@ -4275,7 +4384,7 @@ export default function AIInterview() {
                  building it only once the rows had loaded left that slot empty —
                  the search bar vanished on every load and Refresh, then popped
                  back in. */
-              const inviteStatusStateBody = isLoadingInviteStatus ? (
+              const inviteStatusStateBody = isLoadingInviteStatus || !inviteStatusSettled ? (
                 /* Skeleton — the Assessments page's Invitation Status tab
                    skeleton, shaped to this tab: seven status segments plus the
                    completion-rate meter, the filter bar, then the invite
@@ -4439,6 +4548,8 @@ export default function AIInterview() {
                 const statusBulkItems: {
                   key: string; label: string; Icon: ComponentType<{ className?: string }>; iconClass: string;
                   reason: string; run: () => void; destructive?: boolean;
+                  /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ. */
+                  info?: string | null;
                 }[] = [
                   {
                     key: 'export', label: 'Export', Icon: FileDown, iconClass: 'text-menu-icon-download',
@@ -4452,6 +4563,9 @@ export default function AIInterview() {
                       : statusResendableSelectedRows.length === 0
                         ? 'None of the selected invitations can be resent — only expired links that were never started'
                         : '',
+                    info: canInviteAIInterviews
+                      ? bulkSkipInfo({ eligible: statusResendableSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Only expired links that were never started can be resent' })
+                      : null,
                     run: () => setStatusBulkResendOpen(true),
                   },
                   {
@@ -4461,13 +4575,14 @@ export default function AIInterview() {
                       : revocableSelectedRows.length === 0
                         ? 'None of the selected invitations can be revoked — only Invited links that have not expired'
                         : '',
+                    info: canInviteAIInterviews
+                      ? bulkSkipInfo({ eligible: revocableSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Only Invited links that have not expired can be revoked' })
+                      : null,
                     run: () => setStatusBulkRevokeOpen(true),
                   },
                   {
                     key: 'pdf',
-                    label: downloadingStatusPdfs
-                      ? (downloadingStatusPdfs.total > 1 ? `Preparing ${downloadingStatusPdfs.done}/${downloadingStatusPdfs.total}…` : 'Preparing…')
-                      : bulkCountLabel('Download PDF Reports', reportSelectedRows.length),
+                    label: bulkCountLabel('Download PDF Reports', reportSelectedRows.length),
                     Icon: Download, iconClass: 'text-menu-icon-download',
                     reason: !canDownloadAIReports
                       ? AI_REPORT_DOWNLOAD_DENIED
@@ -4476,7 +4591,10 @@ export default function AIInterview() {
                       : reportSelectedRows.length === 0
                         ? 'No evaluation report yet for the selected candidates — available once an interview is completed and evaluated'
                         : '',
-                    run: () => void handleStatusBulkPdfs(reportSelectedRows),
+                    info: canDownloadAIReports
+                      ? bulkSkipInfo({ eligible: reportSelectedRows.length, total: selectedStatusRows.length, noun: 'invitations', reason: 'Reports are available once an interview is completed and evaluated' })
+                      : null,
+                    run: () => setConfirmStatusPdfsOpen(true),
                   },
                 ];
                 const statusBulkActions = selectedStatusRows.length > 0 ? (
@@ -4492,7 +4610,7 @@ export default function AIInterview() {
                             <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                             <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                           </span>
-                          {isBulkRevoking || isStatusBulkResending || downloadingStatusPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                          {isBulkRevoking || isStatusBulkResending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                           Actions ({selectedStatusRows.length})
                           <ChevronDown className="w-4 h-4" />
                         </button>
@@ -4501,14 +4619,14 @@ export default function AIInterview() {
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                           {selectedStatusRows.length.toLocaleString()} selected
                         </div>
-                        {statusBulkItems.map(({ key, label, Icon, iconClass, reason, run, destructive }) => (
+                        {statusBulkItems.map(({ key, label, Icon, iconClass, reason, info, run, destructive }) => (
                           /* A blocked item stays listed, greyed, with its reason
                              on hover: aria-disabled rather than Radix `disabled`,
                              whose pointer-events:none would swallow the title. */
                           <DropdownMenuItem
                             key={key}
                             aria-disabled={reason ? true : undefined}
-                            title={reason || undefined}
+                            title={info ? undefined : reason || undefined}
                             onSelect={(e) => { if (reason) { e.preventDefault(); return; } run(); }}
                             className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${
                               reason ? 'text-gray-400 cursor-not-allowed opacity-60' : destructive ? 'cursor-pointer text-destructive' : 'cursor-pointer'
@@ -4516,6 +4634,7 @@ export default function AIInterview() {
                           >
                             <Icon className={`w-4 h-4 ${reason ? 'text-muted-foreground dark:text-gray-300' : iconClass}`} />
                             <span>{label}</span>
+                            {info && <BulkItemInfo reason={info} />}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
@@ -4654,6 +4773,22 @@ export default function AIInterview() {
                    sat below the pills. */
                 const inviteStatusToolbar = (
                   <>
+                    {/* Select all in the pill row — this page, or every matching invitation. */}
+                    {selectAllSlotEl && createPortal(
+                      <ToolbarSelectAll
+                        selectedCount={selectedStatusInviteIds.size}
+                        allSelected={inviteStatusTotal > 0 && selectedStatusInviteIds.size >= inviteStatusTotal}
+                        pageCount={pageIds.length}
+                        pageSelected={allPageSelected}
+                        onSelectPage={() => { if (!allPageSelected) toggleSelectAllOnPage(); }}
+                        onDeselectPage={() => { if (allPageSelected) toggleSelectAllOnPage(); }}
+                        totalCount={inviteStatusTotal}
+                        onSelectAll={() => { void selectAllMatchingStatusInvites(); }}
+                        onClear={() => setSelectedStatusInviteIds(new Set())}
+                        itemLabel="invitations"
+                      />,
+                      selectAllSlotEl,
+                    )}
                     <ListToolbar
                       searchValue={inviteStatusFilters.search}
                       onSearchChange={(value) => updateInviteStatusFilters({ search: value })}
@@ -4846,6 +4981,18 @@ export default function AIInterview() {
 
                     {toolbarSlotEl ? createPortal(inviteStatusToolbar, toolbarSlotEl) : inviteStatusToolbar}
 
+                    <DownloadConfirmDialog
+                      open={confirmStatusPdfsOpen}
+                      title="Download PDF Reports"
+                      subtitle="Invitations selected"
+                      count={reportSelectedRows.length}
+                      countLabel={reportSelectedRows.length === 1 ? 'candidate with a report' : 'candidates with a report'}
+                      description="Each evaluated candidate's PDF report is downloaded — several come together in a ZIP file."
+                      question="Do you want to download the PDF reports for the selected invitations?"
+                      onCancel={() => setConfirmStatusPdfsOpen(false)}
+                      onConfirm={() => { void handleStatusBulkPdfs(reportSelectedRows); }}
+                    />
+
                     <div className="mt-4">
                       <AIInterviewInviteTable
                         invitations={pageItems}
@@ -4940,13 +5087,6 @@ export default function AIInterview() {
             </div>
           )}
 
-          {/* Activity Logs Tab */}
-          {activeTab === 'audit' && (
-            <div className="p-3 sm:p-6">
-              <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
-            </div>
-          )}
-
           {/* Consent Logs Tab */}
           {activeTab === 'consent' && (
             <div className="p-3 sm:p-6">
@@ -4958,16 +5098,18 @@ export default function AIInterview() {
           {activeTab === 'settings' && (
             <div className="p-3 sm:p-6">
               {/* Settings Sub-tabs */}
-              <div role="tablist" aria-label="Settings sections" className="flex gap-3 sm:gap-4 mb-4 sm:mb-6 border-b border-gray-100 dark:border-slate-700/60">
+              <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-3 sm:gap-4 mb-4 sm:mb-6 border-b border-gray-100 dark:border-slate-700/60">
                 {[
                   { key: 'general', label: 'General' },
                   // Proctoring settings are a staging-only testing menu — hidden in
                   // production, where proctoring runs on enforced defaults.
                   ...(IS_PRODUCTION_ENV ? [] : [{ key: 'proctoring', label: 'Proctoring' }]),
+                  // Activity Logs — moved in here from its own page tab.
+                  { key: 'activity', label: 'Activity Logs' },
                 ].map(sub => (
                   <button
                     key={sub.key}
-                    onClick={() => setSettingsSubTab(sub.key as 'general' | 'proctoring')}
+                    onClick={() => setSettingsSubTab(sub.key as 'general' | 'proctoring' | 'activity')}
                     role="tab"
                     aria-selected={settingsSubTab === sub.key}
                     className={`tf-tab-line ${
@@ -4979,7 +5121,13 @@ export default function AIInterview() {
                     {sub.label}
                   </button>
                 ))}
+                <SlidingTabIndicator activeKey={settingsSubTab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
               </div>
+
+              {/* Activity Logs */}
+              {settingsSubTab === 'activity' && (
+                <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+              )}
 
               {/* General Settings */}
               {settingsSubTab === 'general' && (
@@ -5156,11 +5304,11 @@ export default function AIInterview() {
                                 />
                               </div>
                               <div>
-                                <label className="block tf-meta mb-1">Recording retention</label>
+                                <label className="block tf-meta mb-1">Recording availability</label>
                                 <div className="w-full px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-gray-50 dark:bg-slate-800">
-                                  Viewable {proctoringSettings.view_days} days · Deleted after {proctoringSettings.retention_days} days
+                                  As per your plan&apos;s recording availability period
                                 </div>
-                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Set by the platform; applies to all recordings.</p>
+                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Recordings can be viewed until the recording availability period ends, then they are deleted.</p>
                               </div>
                             </div>
 
@@ -5362,7 +5510,7 @@ export default function AIInterview() {
         const actionLabel = kind === 'archive' ? `Archive ${n}` : kind === 'unarchive' ? `Unarchive ${n}` : `Delete ${n}`;
         const BulkIcon = kind === 'archive' ? Archive : kind === 'unarchive' ? ArchiveRestore : Trash2;
         return (
-          <AppModal
+          <AppModal mobileSheet
             open
             size="sm"
             icon={<BulkIcon />}
@@ -5498,8 +5646,8 @@ export default function AIInterview() {
             ? NAME_FORMAT_ERROR
             : null;
         return (
-        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto flex flex-col">
+        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-lg tracking-tight">Edit Invitation</h3>
               <IconButton label="Close" variant="secondary" size="sm" onClick={() => { if (!savingEditInvite) setEditInviteTarget(null); }} className="">

@@ -114,6 +114,8 @@ export default function AIInterviewVersionHistoryModal({
   const [allConfigs, setAllConfigs] = useState<AIInterviewResponse[]>([]);
   const [stats, setStats] = useState<Record<string, VersionStats>>({});
   const [loading, setLoading] = useState(false);
+  // False until the first load settles, so opening the dialog never flashes the "none created" line.
+  const [loaded, setLoaded] = useState(false);
   const [versionFilter, setVersionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [creatorFilter, setCreatorFilter] = useState('');
@@ -155,6 +157,7 @@ export default function AIInterviewVersionHistoryModal({
       showErrorToast(err, "Couldn't load the interview version history", { id: 'ai-interview-versions-load', retry: () => { void load(); } });
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [jobId]);
 
@@ -229,12 +232,12 @@ export default function AIInterviewVersionHistoryModal({
   return (
     <>
       <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50" onClick={onClose} />
-      <ModalA11y innerDialog onClose={() => onClose()}><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
+      <ModalA11y innerDialog onClose={() => onClose()}><div className="fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 pointer-events-none">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="aiiv-history-title"
-          className="pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
+          className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
@@ -344,7 +347,7 @@ export default function AIInterviewVersionHistoryModal({
               </div>
             </div>
 
-            {loading && versions.length === 0 ? (
+            {(loading || !loaded) && versions.length === 0 ? (
               <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No AI interview has been created for this job yet.</div>
@@ -389,8 +392,7 @@ export default function AIInterviewVersionHistoryModal({
                         const pill = pillFor(c.status);
                         const num = (n: number | undefined) => (st ? n : <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground dark:text-gray-300 mx-auto" />);
                         return (
-                          <tr {...clickableRowProps}
-                            key={c.id}
+                          <tr key={c.id} {...clickableRowProps}
                             onClick={() => setSelectedId(c.id)}
                             aria-selected={isSel}
                             className={`h-[53px] cursor-pointer transition-colors ${isSel

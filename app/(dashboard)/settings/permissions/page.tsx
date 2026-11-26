@@ -365,7 +365,7 @@ export default function PermissionsPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="tf-row-title truncate">{role.name}</p>
+                    <p className="tf-row-title min-w-0 break-words">{role.name}</p>
                     {(role.is_system || role.code === 'recruiter') && (
                       <span className="tf-badge bg-brand-blue/5 text-brand-blue ring-1 ring-brand-blue/15 sm:px-2 flex-shrink-0">System</span>
                     )}
@@ -380,8 +380,10 @@ export default function PermissionsPage() {
             </div>
           </div>
 
-          {/* Permissions Grid */}
-          <div className="lg:col-span-2 tf-card-soft p-3 sm:p-4 lg:p-6">
+          {/* Permissions Grid — md+: pinned in view (self-start + sticky) while
+              the long roles list scrolls, instead of ending ~600px down and
+              leaving a tall empty column beside the roles. */}
+          <div className="lg:col-span-2 tf-card-soft p-3 sm:p-4 lg:p-6 md:sticky md:top-4 md:self-start">
             {selectedRole ? (
               <>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 sm:mb-6">

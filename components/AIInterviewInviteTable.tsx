@@ -12,7 +12,7 @@ import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, isInterviewConfigArchived, INTERVIEW_ARCHIVED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
-import type { TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
+import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { JobVersionStatusPill, jobLockKindOf } from '@/components/jobs/JobLockNotice';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
@@ -28,13 +28,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import { IconButton } from '@/components/ui/icon-button';
@@ -212,11 +205,11 @@ type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string
  *  silently collapsed a row's history down to just its latest state. The
  *  fallback inside buildFullTimeline still covers rows from before this
  *  field existed. */
-/** Compact view caps at the 4 most recent events, still read oldest-first
+/** Compact view caps at the 2 most recent events (every table's Timeline), still read oldest-first
  *  (ascending, matching the full history) — older ones drop off the table
  *  cell but stay reachable via "View full history", which reads the uncapped
  *  trail separately. */
-const COMPACT_TIMELINE_LIMIT = 4;
+const COMPACT_TIMELINE_LIMIT = 2;
 
 /** A candidate who reloads or reconnects lands on the system check again, and
  *  every consent click (rules_acknowledged, final_accept) is logged as
@@ -258,9 +251,8 @@ export const InviteTimelineLines = ({ inv, duration, limit }: { inv: any; durati
   );
 };
 
-/** "View full history" only earns its place once something is actually
- *  hidden from the compact cell by the 4-event cap —
- *  otherwise the link would open a modal identical to what's on screen. */
+/** "View full history" shows only when the trail has more than the two events
+ *  the Timeline cell already shows. */
 export const hasMoreTimelineHistory = (inv: any, limit?: number): boolean =>
   collapseRepeatedSystemChecks(buildFullTimeline(inv, inv.timeline || [])).length > timelineEvents(inv, limit).length;
 
@@ -820,9 +812,9 @@ export default function AIInterviewInviteTable({
   const selectable = !!onToggleSelect;
   /* Row height: tighter when the table grows to its rows (autoHeight). */
   const cellY = autoHeight ? 'py-2' : 'py-3';
-  /* autoHeight (the paged trackers): the latest two timeline events in the
-     cell; the rest are one click away in View full history. */
-  const timelineLimit = autoHeight ? 2 : undefined;
+  /* The latest two timeline events in the cell, in every view; the rest are
+     one click away in View full history. */
+  const timelineLimit = 2;
   /* Track-look cards: the popup's two latest events everywhere, so View full
      history shows on the same rows it does in the popup. */
   const cardTimelineLimit = cardLook ? 2 : timelineLimit;
@@ -837,7 +829,7 @@ export default function AIInterviewInviteTable({
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* A row's own job version Disabled or Archived locks it too (job-wide
@@ -848,25 +840,10 @@ export default function AIInterviewInviteTable({
   /* Full action-log modal — fetched on demand per row, never eagerly for the
      whole page, so opening the tracker doesn't fire one audit-trail request
      per visible invitation. */
+  /* "View full history": the shared Invitation History popup (the same one
+     the Results tabs open), which loads the trail itself. */
   const [timelineTarget, setTimelineTarget] = useState<any | null>(null);
-  const [timelineEntries, setTimelineEntries] = useState<TimelineEntry[] | null>(null);
-  const [timelineLoading, setTimelineLoading] = useState(false);
-  const [timelineError, setTimelineError] = useState<string | null>(null);
-
-  const openTimeline = async (inv: any) => {
-    setTimelineTarget(inv);
-    setTimelineEntries(null);
-    setTimelineError(null);
-    setTimelineLoading(true);
-    try {
-      const logs = await aiInterviewService.getSessionTimeline(inv.id);
-      setTimelineEntries(collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)));
-    } catch (err: any) {
-      setTimelineError(err?.message || 'Failed to load history');
-    } finally {
-      setTimelineLoading(false);
-    }
-  };
+  const openTimeline = (inv: any) => setTimelineTarget(inv);
 
   /* Built once per row and rendered twice — as menu items on desktop, as compact
      buttons on the mobile card — so the two can't drift apart. */
@@ -971,7 +948,7 @@ export default function AIInterviewInviteTable({
   /* A row's ⋮ menu — the desktop table's Actions cell, and the Track popups'
      cards (top-right corner). */
   const actionsMenu = (actions: RowAction[]) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
           className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
@@ -1479,6 +1456,7 @@ export default function AIInterviewInviteTable({
                       ) : (
                         <span className="text-gray-400 dark:text-slate-500">—</span>
                       )}
+                      {/* Desktop table: the full trail, once there is more than the two lines above. */}
                       {hasMoreTimelineHistory(inv, timelineLimit) && (
                         <button
                           type="button"
@@ -1638,47 +1616,18 @@ export default function AIInterviewInviteTable({
       </>
       )}
 
-      {/* Full action-log modal — every send, resend, revoke, edit and
-          candidate-lifecycle milestone as its own row, oldest first. */}
-      <Dialog open={!!timelineTarget} onOpenChange={(open) => { if (!open) setTimelineTarget(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Invitation History</DialogTitle>
-            {/* Name, then the email — the Assessments history pop-up's header. */}
-            <DialogDescription className="break-words">
-              {capitalizedCase(timelineTarget?.candidate_name) || timelineTarget?.candidate_email || 'Candidate'}
-              {timelineTarget?.candidate_name && timelineTarget?.candidate_email && (
-                <span className="text-gray-500 dark:text-slate-400"> · {timelineTarget.candidate_email}</span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="overflow-y-auto max-h-[60vh] -mx-1 px-1">
-            {timelineLoading ? (
-              <div className="flex items-center justify-center py-10">
-                <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
-              </div>
-            ) : timelineError ? (
-              <p className="text-sm text-destructive py-6 text-center">{timelineError}</p>
-            ) : timelineEntries && timelineEntries.length > 0 ? (
-              <ol className="space-y-3">
-                {timelineEntries.map((entry, i) => (
-                  <li key={i} className="flex items-start gap-3">
-                    <span className={`mt-0.5 flex-shrink-0 rounded-full p-1.5 bg-gray-100 dark:bg-slate-800 ${entry.tone}`}>
-                      <entry.Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="tf-row-name">{entry.label}</p>
-                      <p className="tf-meta">{formatIST(entry.at)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="tf-body-muted py-6 text-center">No history recorded yet.</p>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Full action-log popup — every send, resend, revoke, edit and
+          candidate-lifecycle milestone as its own card, oldest first. */}
+      {timelineTarget && (
+        <TimelineHistoryDialog
+          key={timelineTarget.id}
+          candidateName={capitalizedCase(timelineTarget.candidate_name) || null}
+          candidateEmail={timelineTarget.candidate_email}
+          load={() => loadInterviewHistory(timelineTarget)}
+          onClose={() => setTimelineTarget(null)}
+          subject="Interview"
+        />
+      )}
       {resumePreview.modal}
     </>
   );

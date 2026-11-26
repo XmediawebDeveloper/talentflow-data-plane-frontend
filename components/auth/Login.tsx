@@ -14,7 +14,12 @@ import { mapApiUserToUser } from '@/components/providers/AuthProvider';
 import { encodeParam, encodePlanId } from '@/lib/utils/planEncoder';
 import { detectSubdomain } from '@/lib/utils/subdomain';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { AUTH_THEME_CSS } from './authTheme';
+import {
+  AUTH_CONTROLS_RESPONSIVE,
+  AUTH_PAGE_PADDING_RESPONSIVE,
+  AUTH_ROOT_RESPONSIVE,
+  AUTH_THEME_CSS,
+} from './authTheme';
 import AuthBrandPanel from './AuthBrandPanel';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
@@ -371,18 +376,20 @@ export default function Login({ onBackToPublic }: LoginProps) {
   );
 
   return (
-    <div className="tf-auth tf-auth--login tf-auth--split">
+    <div className={`tf-auth tf-auth--login tf-auth--split ${AUTH_ROOT_RESPONSIVE} ${AUTH_PAGE_PADDING_RESPONSIVE} ${AUTH_CONTROLS_RESPONSIVE}`}>
       <style>{AUTH_THEME_CSS}</style>
 
-      <div className="tf-auth-shell">
+      <div className="tf-auth-shell max-auth-1120:![gap:34px] max-auth-1120:![grid-template-columns:minmax(0,1fr)_minmax(420px,540px)] max-lg:!block max-lg:![max-width:560px]">
         {/* Left column — shared brand panel (logo, headline, AI illustration).
             Reduced but still present on mobile. */}
+        {/* On a workspace (tenant) address the home and contact pages redirect
+            back here, so the logo is not a "Back to home" link there. */}
         <AuthBrandPanel
-          onBackToPublic={onBackToPublic}
+          onBackToPublic={subdomain ? undefined : onBackToPublic}
           label="TalentFlow sign in overview"
           eyebrow="AI-Powered Recruitment."
           headline={<>
-            Smarter Hiring.<br />
+            Smarter Hiring.{' '}<br />
             Better Outcomes.
           </>}
           lede={<>
@@ -392,21 +399,21 @@ export default function Login({ onBackToPublic }: LoginProps) {
         />
 
         {/* Right column — the form */}
-        <div className="tf-auth-main">
-          <div className="tf-auth-card">
+        <div className="tf-auth-main max-lg:![max-width:560px] max-lg:![margin:0_auto] max-lg:![justify-self:auto]">
+          <div className="tf-auth-card max-auth-560:![padding:20px_16px] max-auth-560:![border-radius:18px] max-auth-420:![padding:22px_16px]">
             {/* Back Button */}
             {/* Compact lockup — only rendered visibly on narrow viewports */}
-            <div className="tf-auth-lockup tf-auth-lockup--card">
-              {onBackToPublic ? (
+            <div className="tf-auth-lockup tf-auth-lockup--card max-lg:!justify-center max-lg:![margin-bottom:12px]">
+              {onBackToPublic && !subdomain ? (
                 <button type="button" onClick={onBackToPublic} className="tf-auth-logo-link" aria-label="Back to home">
                   {brandLogo}
                 </button>
               ) : brandLogo}
             </div>
 
-            <div className="tf-login-card-top">
-              <div className="tf-login-workspace">
-                <span className="tf-login-workspace-icon">
+            <div className="tf-login-card-top max-auth-560:!items-start max-auth-560:![gap:12px] max-auth-560:![margin-bottom:28px] max-auth-420:!flex-col">
+              <div className="tf-login-workspace max-auth-560:![font-size:13px] max-auth-560:![gap:10px]">
+                <span className="tf-login-workspace-icon max-auth-560:![width:34px] max-auth-560:![height:34px]">
                   <Building2 style={{ width: 18, height: 18 }} />
                 </span>
                 <span>
@@ -441,8 +448,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                 </div>
 
                 {error && (
-                  <div className="tf-auth-alert tf-auth-alert--danger">
-                    <AlertCircle style={{ width: 17, height: 17 }} />
+                  <div className="tf-auth-alert tf-auth-alert--danger" role="alert">
+                    <AlertCircle style={{ width: 17, height: 17 }} aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -495,9 +502,10 @@ export default function Login({ onBackToPublic }: LoginProps) {
                 <h2 className="tf-auth-title">Welcome back</h2>
                 <p className="tf-auth-subtitle">Sign in to access your recruitment dashboard and manage your hiring journey.</p>
 
+                {/* Announced as soon as it appears; both fields point at it. */}
                 {error && (
-                  <div className="tf-auth-alert tf-auth-alert--danger">
-                    <AlertCircle style={{ width: 17, height: 17 }} />
+                  <div id="tf-login-error" className="tf-auth-alert tf-auth-alert--danger" role="alert">
+                    <AlertCircle style={{ width: 17, height: 17 }} aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -532,6 +540,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="Enter your email"
                         required
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? 'tf-login-error' : undefined}
                         className="tf-auth-input"
                       />
                     </div>
@@ -556,6 +566,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
                         required
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? 'tf-login-error' : undefined}
                         className="tf-auth-input tf-auth-input--reveal"
                       />
                       <IconButton bare label={showPassword ? 'Hide password' : 'Show password'}
@@ -637,12 +649,16 @@ export default function Login({ onBackToPublic }: LoginProps) {
           {!show2FA && (
             <div className="tf-auth-footer tf-auth-footer--outside">
               Don&apos;t have an account?{' '}
-              {/* No prefetch: on a tenant subdomain /contact is a marketing page the
-                  proxy bounces to /login, so prefetching it from here only cost a
-                  ~0.8 s request on every login visit. */}
-              <Link href="/contact" prefetch={false} className="tf-auth-link">
-                Contact your administrator
-              </Link>
+              {/* On a tenant subdomain /contact is a marketing page the proxy
+                  bounces back to /login, so there it is plain guidance, not a
+                  link. No prefetch on the main site (it cost ~0.8 s per visit). */}
+              {subdomain ? (
+                <strong>Ask your workspace administrator to invite you.</strong>
+              ) : (
+                <Link href="/contact" prefetch={false} className="tf-auth-link">
+                  Contact your administrator
+                </Link>
+              )}
             </div>
           )}
 

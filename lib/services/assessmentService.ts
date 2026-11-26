@@ -472,6 +472,12 @@ export interface ProctoringStats {
 }
 
 export interface DetailedResultResponse {
+  /** Set when a question could not be loaded: no Pass / Fail, review first. */
+  review_reason?: string | null;
+  review_rounds?: string[];
+  review_question_ids?: string[];
+  /** Closed by the time limit rather than by the candidate pressing Submit. */
+  auto_submitted?: boolean;
   id: string;
   assessment_id: string;
   candidate_display_id?: string;  // Human-readable candidate ID like CID-001

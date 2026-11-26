@@ -13,3 +13,9 @@ export const CARD =
 /** Icon tile used at the top of cards. */
 export const ICON_TILE =
   "grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mkt-accent/10 text-mkt-accent sm:h-10 sm:w-10";
+
+/** Phones (<640px): a list becomes a sideways swipe row that bleeds into the
+ *  gutter, the next card peeking in as the hint. sm+ keeps the list's grid. */
+export const PHONE_RAIL =
+  "max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto max-sm:scroll-px-4 max-sm:px-4 max-sm:pb-3 max-sm:pt-1 tf-hide-native-scrollbar";
+export const PHONE_RAIL_ITEM = "max-sm:w-[78%] max-sm:shrink-0 max-sm:snap-start";

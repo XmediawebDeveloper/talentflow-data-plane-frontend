@@ -34,12 +34,13 @@ import { useAuth } from '@/lib/hooks/useAuth';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 const PAGE_SIZE = 8;
 
+// `short`: the phone label, so all five fit one row of the segmented tab bar.
 const TYPE_FILTERS = [
-  { value: '', label: 'All' },
-  { value: 'AIU', label: 'AI Interviews' },
-  { value: 'AS', label: 'Assessments' },
-  { value: 'RS', label: 'Resume Scoring' },
-  { value: 'RU', label: 'Resume Storage' },
+  { value: '', label: 'All', short: 'All' },
+  { value: 'AIU', label: 'AI Interviews', short: 'Interviews' },
+  { value: 'AS', label: 'Assessments', short: 'Assessments' },
+  { value: 'RS', label: 'Resume Scoring', short: 'Scoring' },
+  { value: 'RU', label: 'Resume Storage', short: 'Storage' },
 ];
 
 const DESCRIPTION_EXAMPLES: Record<string, string> = {
@@ -141,7 +142,9 @@ export default function FileDisputeModal({
   const [records, setRecords] = useState<DisputeRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // True until the first list request settles (and again once closed), so opening
+  // shows the skeleton rather than "Nothing to dispute here yet".
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<DisputeRecord | null>(null);
@@ -237,7 +240,7 @@ export default function FileDisputeModal({
   }, [load, disputeStateByRecord]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setLoading(true); return; }
     setStep(1);
     setSelected(null);
     setTargetNote(null);
@@ -408,7 +411,8 @@ export default function FileDisputeModal({
     <>
       <p className="mb-3 tf-body-secondary">Pick the interview, assessment, scoring or resume upload you were charged for and want reviewed.</p>
 
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Show">
+      {/* Phones: the app's segmented tab bar (globals.css) — one connected row, no gaps. */}
+      <div className="mb-4 flex flex-wrap gap-2 max-md:flex-nowrap" role="tablist" aria-label="Show">
         {TYPE_FILTERS.map(f => (
           <button
             key={f.value || 'all'}
@@ -416,13 +420,14 @@ export default function FileDisputeModal({
             role="tab"
             aria-selected={typeFilter === f.value}
             onClick={() => changeType(f.value)}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors ${
+            className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors max-md:!px-2 ${
               typeFilter === f.value
                 ? 'bg-brand-blue text-white ring-brand-blue'
                 : 'bg-white text-gray-600 ring-gray-200 hover:text-brand-blue hover:ring-brand-blue/30 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
             }`}
           >
-            {f.label}
+            <span className="md:hidden">{f.short}</span>
+            <span className="max-md:hidden">{f.label}</span>
           </button>
         ))}
       </div>
@@ -672,6 +677,8 @@ export default function FileDisputeModal({
       onCancel={close}
       size="md"
       mobileSheet
+      /* Step 1 loads its list in (skeleton, then cards): hold the sheet's height. */
+      sheetFullHeight={step === 1}
       icon={<Shield className="h-5 w-5" />}
       title="File a Unit Dispute"
       subtitle={step === 1 ? 'Step 1 of 2 · Choose what to dispute' : step === 2 ? 'Step 2 of 2 · Tell us what went wrong' : 'Sent for review'}

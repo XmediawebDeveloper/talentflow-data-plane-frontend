@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Info, Loader2 } from 'lucide-react';
 import { assessmentService } from '@/lib/services/assessmentService';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
+import { UnitsBadge, unitState } from '@/components/ui/units';
 import type { InviteKind } from './inviteVersions';
 
 export type InviteQuotaStats = { total_quota: number; consumed: number; pending: number; available: number };
@@ -11,12 +12,20 @@ export type InviteQuotaStats = { total_quota: number; consumed: number; pending:
 /** Unlimited plans report a very large quota. */
 export const isUnlimitedQuota = (s: InviteQuotaStats | null) => !!s && s.total_quota >= 999999;
 
+/* The units system's colours per state (components/ui/units.tsx). */
+const LOOK = {
+  ok: { shell: 'border-brand-blue/20 bg-brand-blue/5', pill: 'bg-brand-blue/5 text-brand-blue ring-brand-blue/20', bar: 'bg-brand-blue' },
+  low: { shell: 'border-amber-200 bg-amber-50', pill: 'bg-amber-50 text-amber-800 ring-amber-200', bar: 'bg-amber-500' },
+  out: { shell: 'border-red-200 bg-red-50', pill: 'bg-red-50 text-red-700 ring-red-200', bar: 'bg-red-500' },
+};
+
 /**
- * The invite popup's units, in its header (AS units for assessments, AIU for
- * AI interviews): available of total, a thin bar (used, then held by open
- * invitations) and how much is free; under it the total, what attended
- * candidates consumed and what pending invitations hold (phones: the first
- * line only). Read once per opening, and again whenever `refreshKey`
+ * The invite popup's units, in its header (Assessment units for assessments,
+ * AI Interview units for AI interviews), in the units system's words and
+ * colours: "{available} of {total} left", a thin bar (used, then held by open
+ * invitations in grey) and a state chip (% left / Running low / No units
+ * left); under it the total, what attended candidates used and what pending
+ * invitations hold. Read once per opening, and again whenever `refreshKey`
  * changes (a Copy Link used a unit). `onStats` hands the numbers to the
  * popup so Send is held back when they run short. `action` (the popup's
  * Add-ons) sits beside the figures, on every limited plan.
@@ -29,7 +38,7 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
 }) {
   const [stats, setStats] = useState<InviteQuotaStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const noun = kind === 'interview' ? 'AI interview' : 'Assessment';
+  const noun = kind === 'interview' ? 'AI Interview' : 'Assessment';
 
   useEffect(() => {
     let cancelled = false;
@@ -43,18 +52,22 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
   }, [kind, refreshKey]);
 
   const shell = 'flex flex-col gap-1 min-w-0 w-full sm:w-auto sm:max-w-[32.5rem] sm:flex-1 rounded-lg border px-3 py-2';
+  const title = <span className="min-w-0 truncate text-2xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap">{noun} units</span>;
   if (loading) {
     return (
-      <div className={`${shell} border-info-line bg-info-subtle text-xs font-medium text-info-strong`}>
-        <span className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />Checking units…</span>
+      <div className={`${shell} ${LOOK.ok.shell} text-xs font-medium text-gray-600 dark:text-slate-300`}>
+        <span role="status" className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />Checking units…</span>
       </div>
     );
   }
   if (!stats) return null;
   if (isUnlimitedQuota(stats)) {
     return (
-      <div className={`${shell} border-info-line bg-info-subtle`}>
-        <span className="tf-caption font-semibold text-info-strong">{noun} units · Unlimited</span>
+      <div className={`${shell} border-green-200 bg-green-50`}>
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          {title}
+          <UnitsBadge module={noun} available={null} total={0} unlimited />
+        </div>
       </div>
     );
   }
@@ -62,44 +75,47 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
   const { total_quota, consumed, pending, available } = stats;
   /* A reply without the figures: show no bar rather than crash the popup. */
   if ([total_quota, consumed, pending, available].some((n) => typeof n !== 'number')) return null;
-  const out = available <= 0;
-  const low = !out && available <= 3;
+  const st = unitState(available, total_quota);
+  const look = LOOK[st === 'unlimited' ? 'ok' : st];
   const pct = (n: number) => (total_quota > 0 ? Math.min(100, (n / total_quota) * 100) : 0);
-  const free = Math.max(0, Math.round(pct(available)));
-  const used = Math.round(pct(consumed + pending));
+  const pctLeft = Math.max(0, Math.round(pct(available)));
+  const chip = st === 'out'
+    ? (available < 0 ? `No units left · ${(-available).toLocaleString()} over` : 'No units left')
+    : st === 'low' ? 'Running low' : `${pctLeft}% left`;
 
   return (
-    <div className={`${shell} ${out ? 'border-destructive-line bg-destructive-subtle' : low ? 'border-warning-line bg-warning-subtle' : 'border-info-line bg-info-subtle'}`}>
+    <div className={`${shell} ${look.shell}`}>
       {/* The figures, and Add-ons beside them on the same line — never a row of its own. */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex flex-col gap-1 min-w-0 flex-1">
-          {/* Units, available / total, the bar and % free — one line. */}
-          <div className="flex flex-nowrap items-center gap-x-3 min-w-0">
-            <span className="min-w-0 truncate text-2xs font-bold uppercase tracking-wider text-info-strong whitespace-nowrap">{noun} units</span>
-            <span className={`shrink-0 text-sm tabular-nums font-semibold whitespace-nowrap ${out ? 'text-destructive' : low ? 'text-warning-strong' : 'text-foreground'}`}>
-              {available.toLocaleString()}
-              <span className="font-medium text-foreground"> / {total_quota.toLocaleString()} available</span>
+          {/* Units, {n} of {total} left, the bar and the state chip — one line from sm.
+              Phones, two lines: Units · state chip, then {n} of {total} left · the bar. */}
+          <div className="flex flex-nowrap items-center gap-x-3 min-w-0 max-sm:flex-wrap max-sm:gap-y-1">
+            {title}
+            <span className="shrink-0 text-sm tabular-nums font-semibold whitespace-nowrap text-gray-900 dark:text-slate-50 max-sm:order-4">
+              {Math.max(available, 0).toLocaleString()}
+              <span className="font-medium text-gray-500"> of {total_quota.toLocaleString()} left</span>
             </span>
-            <div className="flex h-1.5 flex-1 min-w-8 overflow-hidden rounded-full bg-card" role="img" aria-label={`${used}% of units used`}>
-              <div className={`h-full ${out ? 'bg-destructive' : low ? 'bg-brand-orange' : 'bg-brand-blue'}`} style={{ width: `${pct(consumed)}%` }} />
-              <div className="h-full bg-brand-cyan/70" style={{ width: `${pct(pending)}%` }} />
+            <div className="flex h-1.5 flex-1 min-w-8 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700 max-sm:order-5" role="img" aria-label={`${pctLeft}% of ${noun} units left`}>
+              <div className={`h-full ${look.bar}`} style={{ width: `${pct(consumed)}%` }} />
+              <div className="h-full bg-gray-400" style={{ width: `${pct(pending)}%` }} />
             </div>
             <span
-              title={out ? `Sending is paused until ${noun} units are added.` : undefined}
-              className={`shrink-0 inline-flex items-center px-1.5 py-px rounded-full text-2xs font-semibold border whitespace-nowrap ${
-                out ? 'border-destructive-line bg-card text-destructive' : low ? 'border-warning-line bg-card text-warning-strong' : 'border-success-line bg-success-subtle text-success-strong'
-              }`}
+              title={st === 'out' ? `No ${noun} units left — sending is paused until units are added.` : undefined}
+              className={`tf-badge shrink-0 ring-1 !text-2xs font-semibold ${look.pill} max-sm:order-2 max-sm:ml-auto`}
             >
-              {out ? 'No units left' : `${free}% free`}
+              {chip}
             </span>
+            {/* Phones: ends line 1 (title · chip). */}
+            <span aria-hidden="true" className="hidden max-sm:order-3 max-sm:block max-sm:h-0 max-sm:basis-full" />
           </div>
           {/* The totals, then what pending invitations hold — a line each. */}
           <p className="flex flex-col gap-y-0.5 tf-micro-hint leading-4 font-medium text-foreground tabular-nums">
-            <span>Total {total_quota.toLocaleString()} · Attended (consumed) {consumed.toLocaleString()} · Pending invitations (held) {pending.toLocaleString()}</span>
+            <span>Total {total_quota.toLocaleString()} · {consumed.toLocaleString()} used (attended) · {pending.toLocaleString()} held (pending invitations)</span>
             {pending > 0 && (
               <span className="inline-flex items-start gap-1">
                 <Info className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
-                {pending.toLocaleString()} {pending === 1 ? 'unit' : 'units'} held by active invitations, freed when an invite expires or you revoke it.
+                {pending.toLocaleString()} held by pending invitations — freed when an invite expires or is revoked.
               </span>
             )}
           </p>

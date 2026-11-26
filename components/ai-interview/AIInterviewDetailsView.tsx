@@ -56,6 +56,7 @@ import UnpublishedChangesChip, { hasUnpublishedChanges } from './UnpublishedChan
 import ArchiveAIInterviewModal from './ArchiveAIInterviewModal';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 /* The Version History tab's eye opens a version's configuration in the same
    read-only dialog used elsewhere. Loaded lazily: that dialog renders this
@@ -1877,7 +1878,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
           {/* Phones / tablets (globals.css, `.tf-detail-nav`): the Job Details page's
               underlined tab strip, scrolling sideways. From lg the vertical rail. */}
           <nav className="tf-detail-nav p-2 sm:p-3" aria-label="Interview details sections">
-            <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            <div className="relative flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
               {([
                 { key: 'overview', label: 'Interview Details', icon: FileText },
                 { key: 'invites', label: 'Invitation Status', icon: Mail },
@@ -1918,6 +1919,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                   </button>
                 </div>
               )}
+              <SlidingTabIndicator activeKey={activeTab} />
             </div>
           </nav>
         </div>
@@ -1925,7 +1927,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
         {/* Content — `min-w-0` so a wide table inside a tab scrolls in its own
             box instead of stretching the grid column and pushing the nav off
             the page. */}
-        <div className="min-w-0 overflow-x-auto scroll-mt-24 py-4 sm:py-6 space-y-4 sm:space-y-6">
+        <div className="@container min-w-0 overflow-x-auto scroll-mt-24 py-4 sm:py-6 space-y-4 sm:space-y-6">
 
           {/* JD staleness banner — shows when the linked JD was edited after
               this interview config was created. Computed by the single-config
@@ -2596,8 +2598,8 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
 
       {/* Confirmation Dialog */}
       {confirmAction && (
-        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-blue/30 backdrop-blur-sm p-4 sm:p-6">
-          <div className="bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] w-full max-w-[95vw] sm:max-w-md p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-blue/30 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] w-full max-w-[95vw] sm:max-w-md p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <h3 className="tf-section-title mb-2 tracking-tight">{confirmAction.title}</h3>
             <p className="tf-body-secondary mb-6">{confirmAction.message}</p>
             <div className="flex items-center justify-end gap-3">

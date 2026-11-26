@@ -66,6 +66,7 @@ import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_L
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
@@ -200,6 +201,7 @@ interface CandidateResult {
   percentage: number;
   tech_score?: number;  // Technical round score percentage
   coding_score?: number; // Coding round score percentage
+  review_rounds?: string[]; // Rounds with a question that never loaded
   hr_score?: number; // HR round score percentage
   status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending';
   scoring_status?: string;  // "pending", "processing", "completed", "error"
@@ -376,7 +378,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   const [selectedFormat, setSelectedFormat] = useState<'csv' | 'excel'>('excel');
@@ -1188,6 +1190,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               tech_score,
               coding_score,
               hr_score,
+              review_rounds: scoringDone ? item.review_rounds ?? [] : [],
               status,
               scoring_status: scoringStatus,
               sent_at: item.sent_at || undefined,
@@ -1426,8 +1429,20 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     }
   };
 
-  // AS-26: Handle bulk PDF download as ZIP
+  /* AS-26: bulk PDF download as ZIP. Asked first (the Resume Database ZIP's
+     confirm); Continue closes it and the progress runs in a toast, not in
+     the button / Actions menu. */
+  const [confirmBulkPdfOpen, setConfirmBulkPdfOpen] = useState(false);
+  const openBulkPdfConfirm = () => {
+    if (downloadingBulkPDF || selectedRows.length === 0) return;
+    if (!candidateResults.some(c => selectedRows.includes(c.id) && canDownloadResultPdf(c))) {
+      toast.error('Select at least one fully scored result to download PDFs.');
+      return;
+    }
+    setConfirmBulkPdfOpen(true);
+  };
   const handleDownloadBulkPDFs = async () => {
+    setConfirmBulkPdfOpen(false);
     if (downloadingBulkPDF || selectedRows.length === 0) return;
 
     const eligibleCandidates = candidateResults.filter(c => selectedRows.includes(c.id) && canDownloadResultPdf(c));
@@ -1435,12 +1450,13 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       toast.error('Select at least one fully scored result to download PDFs.');
       return;
     }
-
-    if (eligibleCandidates.length !== selectedRows.length) {
-      toast.info(`${selectedRows.length - eligibleCandidates.length} result(s) were skipped because scoring is not completed yet.`);
-    }
+    const skipped = selectedRows.length - eligibleCandidates.length;
 
     setDownloadingBulkPDF(true);
+    toast.loading(`Preparing ${eligibleCandidates.length} PDF report${eligibleCandidates.length === 1 ? '' : 's'}…`, {
+      id: 'bulk-pdfs',
+      description: 'You can keep working — the ZIP downloads when ready.',
+    });
     try {
       /* The endpoint takes result ids belonging to ONE assessment, and a
          selection can span the job's versions — so the rows are grouped by the
@@ -1473,11 +1489,16 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
       }
+      toast.success(
+        `Downloaded ${eligibleCandidates.length} PDF report${eligibleCandidates.length === 1 ? '' : 's'}`
+        + (skipped > 0 ? `. ${skipped} result${skipped === 1 ? ' was' : 's were'} skipped — scoring is not completed yet.` : '.'),
+        { id: 'bulk-pdfs', description: undefined },
+      );
       // Download done — clear the selection (hides the bulk bar); no reload.
       setSelectedRows([]);
     } catch (error) {
       console.error('Failed to download bulk PDFs:', error);
-      showErrorToast(error, "Couldn't download the PDF reports", { retry: handleDownloadBulkPDFs });
+      showErrorToast(error, "Couldn't download the PDF reports", { id: 'bulk-pdfs', retry: handleDownloadBulkPDFs });
     } finally {
       setDownloadingBulkPDF(false);
     }
@@ -1595,6 +1616,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
      Pass / Fail is the card's own, against `passingThreshold`. */
   const getMobileOverallScore = (candidate: CandidateResult) => {
     if (candidate.status !== 'Completed' || candidate.scoring_status !== 'completed') return null;
+    if (candidate.review_rounds?.length) return null;
     return candidate.percentage;
   };
 
@@ -1605,7 +1627,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const recordCardVariant = useMobileRecordCardVariant();
 
   const renderRowMenu = (candidate: CandidateResult) => (
-      <DropdownMenu>
+      <DropdownMenu mobileSheet>
         <DropdownMenuTrigger asChild>
           <IconButton bare label={`Actions for ${candidate.name || 'candidate'}`} tooltip="Actions"
             type="button"
@@ -2073,19 +2095,14 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               {selectedRows.length > 0 && (
                 <Button
                   variant="primary"
-                  onClick={canBatchDownload ? handleDownloadBulkPDFs : undefined}
-                  disabled={downloadingBulkPDF}
+                  onClick={canBatchDownload ? openBulkPdfConfirm : undefined}
                   aria-disabled={!canBatchDownload}
                   title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                   className={`whitespace-nowrap ${!canBatchDownload ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  icon={downloadingBulkPDF ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Download className="w-4 h-4" />
-                  )}
+                  icon={<Download className="w-4 h-4" />}
                 >
-                  <span className="hidden sm:inline">{downloadingBulkPDF ? 'Downloading...' : `Download PDFs (${selectedRows.length})`}</span>
-                  <span className="sm:hidden">{downloadingBulkPDF ? '...' : `PDFs (${selectedRows.length})`}</span>
+                  <span className="hidden sm:inline">{`Download PDFs (${selectedRows.length})`}</span>
+                  <span className="sm:hidden">{`PDFs (${selectedRows.length})`}</span>
                 </Button>
               )}
               <Button
@@ -2483,6 +2500,22 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 searchPlaceholder="Search result..."
                 ariaLabel="Filter by result"
               />
+              {/* Details page's Results tab, below lg: the status pills give way to this. */}
+              {embedded && (
+                <SearchableSelect
+                  className="w-full sm:w-44 lg:hidden"
+                  value={statusFilter === 'all' ? '' : statusFilter}
+                  onChange={(v) => {
+                    setStatusFilter((v || 'all') as typeof statusFilter);
+                    setCurrentPage(1);
+                  }}
+                  options={[{ value: 'In Progress', label: 'In Progress' }, { value: 'Completed', label: 'Completed' }, { value: 'Terminated', label: 'Terminated' }]}
+                  allLabel="All Candidates"
+                  placeholder="All Candidates"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Filter by status"
+                />
+              )}
               </div>
             )}
             trailing={portaled ? <ListViewToggle value={displayMode} onChange={setDisplayMode} className="h-9 [&>button]:p-2 [&_svg]:w-4 [&_svg]:h-4" /> : undefined}
@@ -2551,8 +2584,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                       <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                     </span>
-                    {downloadingBulkPDF ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                    Actions ({selectedRows.length})
+                                        Actions ({selectedRows.length})
                     <ChevronDown className="w-4 h-4" />
                   </button>
                 </DropdownMenuTrigger>
@@ -2579,12 +2611,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                     title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                     onSelect={(e) => {
                       if (!canBatchDownload) { e.preventDefault(); return; }
-                      handleDownloadBulkPDFs();
+                      openBulkPdfConfirm();
                     }}
                   >
                     <Download className={`w-4 h-4 ${canBatchDownload ? 'text-menu-icon-download' : 'text-gray-300'}`} />
                     <span className={MENU_ITEM_SCALE_CLASS}>
-                      {downloadingBulkPDF ? 'Downloading...' : 'Download PDF Reports'}
+                      Download PDF Reports
                     </span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2661,8 +2693,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                         <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                       </span>
-                      {downloadingBulkPDF ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      Actions ({selectedRows.length})
+                                            Actions ({selectedRows.length})
                       <ChevronDown className="w-4 h-4" />
                     </button>
                   </DropdownMenuTrigger>
@@ -2677,12 +2708,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={!canBatchDownload ? 'You do not have permission to download PDF reports' : undefined}
                       onSelect={(e) => {
                         if (!canBatchDownload) { e.preventDefault(); return; }
-                        handleDownloadBulkPDFs();
+                        openBulkPdfConfirm();
                       }}
                     >
                       <Download className={`w-4 h-4 ${canBatchDownload ? 'text-menu-icon-download' : 'text-gray-300'}`} />
                       <span className={MENU_ITEM_SCALE_CLASS}>
-                        {downloadingBulkPDF ? 'Downloading...' : 'Download PDF Reports'}
+                        Download PDF Reports
                       </span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2702,7 +2733,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               )}
               {/* Status pills — as the Job Openings page's All Jobs /
                   Published / Draft … Same state the dropdown drove. */}
-              <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Candidate status">
+              <div className={`tf-jobs-status-tabs contents ${embedded ? 'max-lg:!hidden' : ''}`} role="tablist" aria-label="Candidate status" data-status-dropdown={embedded || undefined}>
               {([
                 ['all', 'All Candidates'],
                 ['In Progress', 'In Progress'],
@@ -2843,8 +2874,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                      score columns. */
                   scores={[
                     { label: 'Overall Score', value: getMobileOverallScore(candidate) },
-                    ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech Score', value: candidate.tech_score }] : []),
-                    ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding Score', value: candidate.coding_score }] : []),
+                    ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech Score', value: candidate.tech_score, needsReview: candidate.review_rounds?.includes('technical') }] : []),
+                    ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding Score', value: candidate.coding_score, needsReview: candidate.review_rounds?.includes('coding') }] : []),
                   ]}
                   passMark={passingThreshold}
                   inviteSource={<InviteSourceValue inv={{ invite_source: candidate.inviteSource }} iconClassName="w-3 h-3" />}
@@ -2879,11 +2910,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 const isSelected = selectedRows.includes(candidate.id);
                 /* Phone cards show the per-round scores only (no Overall). */
                 const rounds = [
-                  ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech', value: candidate.tech_score }] : []),
-                  ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding', value: candidate.coding_score }] : []),
+                  ...(assessmentDetails?.technical_enabled ? [{ label: 'Tech', value: candidate.tech_score, needsReview: candidate.review_rounds?.includes('technical') }] : []),
+                  ...(assessmentDetails?.coding_enabled ? [{ label: 'Coding', value: candidate.coding_score, needsReview: candidate.review_rounds?.includes('coding') }] : []),
                 ];
                 if (recordCardVariant === 'jd') {
-                  const shownRounds = rounds.filter(({ value }) => value !== undefined);
+                  const shownRounds = rounds.filter(({ value, needsReview }) => value !== undefined || needsReview);
                   return (
                     <MobileRecordCard
                       key={candidate.id}
@@ -2921,12 +2952,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       ]}
                       footer={shownRounds.length > 0 ? (
                         <>
-                          {shownRounds.map(({ label, value }) => (
+                          {shownRounds.map(({ label, value, needsReview }) => (
                             <MobileStatChip
                               key={label}
-                              tone={typeof value !== 'number' ? 'neutral' : value >= passingThreshold ? 'success' : 'danger'}
+                              tone={needsReview || typeof value !== 'number' ? 'neutral' : value >= passingThreshold ? 'success' : 'danger'}
                             >
-                              {label}: {typeof value === 'number' ? `${value}% - ${value >= passingThreshold ? 'Pass' : 'Fail'}` : '—'}
+                              {label}: {needsReview ? 'Needs review' : typeof value === 'number' ? `${value}% - ${value >= passingThreshold ? 'Pass' : 'Fail'}` : '—'}
                             </MobileStatChip>
                           ))}
                         </>
@@ -2935,8 +2966,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   );
                 }
                 return (
-                  <div {...clickableProps}
-                    key={candidate.id}
+                  <div key={candidate.id} {...clickableProps}
                     onClick={() => viewCandidateDetails(candidate)}
                     className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md ${
                       isSelected ? 'border-brand-blue/30 bg-blue-50/60 dark:bg-slate-800/50' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
@@ -2965,10 +2995,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           <p className="tf-meta [overflow-wrap:anywhere]">{candidate.email}</p>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                          {rounds.map(({ label, value }) => (
+                          {rounds.map(({ label, value, needsReview }) => (
                             <span key={label} className="text-gray-500">
                               {label}{' '}
-                              {typeof value === 'number'
+                              {needsReview
+                                ? <span className="font-semibold text-warning-strong">Needs review</span>
+                                : typeof value === 'number'
                                 ? <span className={`font-semibold ${value >= passingThreshold ? 'text-success' : 'text-destructive'}`}>{value}%</span>
                                 : <span className="text-gray-500">&mdash;</span>}
                             </span>
@@ -3265,7 +3297,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                                 though it failed the 70% threshold. Now color
                                 matches the Pass/Fail outcome consistently. */}
                             <span className={`${SCORE_CELL_TEXT} ${candidate.tech_score !== undefined ? (candidate.tech_score >= passingThreshold ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                              {candidate.tech_score !== undefined ? `${candidate.tech_score}%` : '-'}
+                              {candidate.tech_score !== undefined ? `${candidate.tech_score}%` : candidate.review_rounds?.includes('technical') ? <span className="text-xs font-medium text-warning-strong">Needs review</span> : '-'}
                             </span>
                             {candidate.tech_score !== undefined && (
                               <span className={`text-xs font-medium ${candidate.tech_score >= passingThreshold ? 'text-success' : 'text-destructive'}`}>
@@ -3279,7 +3311,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <td className={`${cellPad} text-right`}>
                           <div className="flex items-center justify-end gap-1.5">
                             <span className={`${SCORE_CELL_TEXT} ${candidate.coding_score !== undefined ? (candidate.coding_score >= passingThreshold ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                              {candidate.coding_score !== undefined ? `${candidate.coding_score}%` : '-'}
+                              {candidate.coding_score !== undefined ? `${candidate.coding_score}%` : candidate.review_rounds?.includes('coding') ? <span className="text-xs font-medium text-warning-strong">Needs review</span> : '-'}
                             </span>
                             {candidate.coding_score !== undefined && (
                               <span className={`text-xs font-medium ${candidate.coding_score >= passingThreshold ? 'text-success' : 'text-destructive'}`}>
@@ -3406,6 +3438,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           candidateEmail={historyFor.email}
           load={() => loadInvitationHistory(historyFor.timelineSource, historyFor.assessmentId, historyFor.invitation_id || historyFor.id)}
           onClose={() => setHistoryFor(null)}
+          subject="Assessment"
         />
       )}
 
@@ -3424,6 +3457,18 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           })))}
         />
       )}
+
+      <DownloadConfirmDialog
+        open={confirmBulkPdfOpen}
+        title="Download PDF Reports"
+        subtitle="Assessment results selected"
+        count={selectedRows.length}
+        countLabel={selectedRows.length === 1 ? 'result selected' : 'results selected'}
+        description="Each fully scored result's PDF report is packed in a ZIP file — one per job version."
+        question="Do you want to download the PDF reports for the selected results?"
+        onCancel={() => setConfirmBulkPdfOpen(false)}
+        onConfirm={() => { void handleDownloadBulkPDFs(); }}
+      />
 
       {/* Export — the Score Resume tab's popup: format, then the columns to
           include (starting from Customize Columns), then Cancel / Export.

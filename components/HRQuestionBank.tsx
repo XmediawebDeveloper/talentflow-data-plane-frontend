@@ -1,12 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit2, Trash2, ChevronDown, ChevronUp, Tag, Filter, X, Save, AlertCircle, MessageSquare, FileText, CheckCircle2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, ChevronDown, ChevronUp, Tag, Filter, X, Save, AlertCircle, MessageSquare, FileText, CheckCircle2, Upload, Download } from 'lucide-react';
 import api from '@/lib/services/api';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
 import { toast } from '@/components/ui/enhanced-toast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import ListPagination from '@/components/ListPagination';
+import ListToolbar from '@/components/ui/list-toolbar';
+import ListToolbarCard from '@/components/ui/list-toolbar-card';
+import ExportFormatModal from '@/components/ExportFormatModal';
+import HRQuestionImportDialog, { ANSWER_TYPE_LABEL } from '@/components/hr-question-bank/HRQuestionImportDialog';
+import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import { formatISTDate } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -196,6 +202,8 @@ export default function HRQuestionBank() {
   // Stat-card filter: click a card to show only that answer type.
   const [answerTypeFilter, setAnswerTypeFilter] = useState<'all' | 'text' | 'yes_no'>('all');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState(EMPTY_QUESTION);
   const [saving, setSaving] = useState(false);
@@ -280,6 +288,24 @@ export default function HRQuestionBank() {
     } finally {
       setLoading(false);
     }
+  };
+
+  /* Export: every question in the bank (not just the current filter), grouped by answer
+     type — Text Answer first, then Yes / No — and A–Z within each. */
+  const EXPORT_HEADERS = ['#', 'Question', 'Answer Type', 'Added On'];
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const sorted = [...questions].sort((a, b) =>
+      (a.answer_type === b.answer_type ? 0 : a.answer_type === 'yes_no' ? 1 : -1)
+      || a.question_text.localeCompare(b.question_text));
+    const all = sorted.map((q, i) => [i + 1, q.question_text, ANSWER_TYPE_LABEL[q.answer_type === 'yes_no' ? 'yes_no' : 'text'], q.created_at ? formatISTDate(q.created_at) : '']);
+    const keep = EXPORT_HEADERS.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter(i => i >= 0);
+    await exportRows(
+      format,
+      keep.map(i => EXPORT_HEADERS[i]),
+      all.map(r => keep.map(i => r[i])),
+      `hr-question-bank-${new Date().toISOString().slice(0, 10)}`,
+      { sheetName: 'HR Questions' },
+    );
   };
 
   const handleSave = async () => {
@@ -432,26 +458,54 @@ export default function HRQuestionBank() {
               { label: 'HR Question Bank' },
             ]}
           />
-          <div className="space-y-4 sm:space-y-6">
+          <div className="space-y-3 sm:space-y-5">
       {!canViewHRQuestionBank ? (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center tf-body-muted shadow-sm">
           You do not have permission to view the HR Question Bank.
         </div>
       ) : (
         <>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10 shrink-0">
+      {/* Header. Phones: a grid — icon · title · Add Question on one line,
+          the description under them — so the button keeps its own width
+          beside the heading. From sm the original row. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:flex sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="contents sm:flex sm:items-start sm:gap-3">
+          <div className="flex h-9 w-9 max-sm:h-8 max-sm:w-8 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
-          <div>
-            <h2 className="tf-section-title sm:text-xl tracking-tight">HR Question Bank</h2>
-            <p className="tf-body-muted mt-0.5">
+          <div className="contents sm:block">
+            <h2 className="tf-section-title sm:text-lg max-sm:text-base tracking-tight">HR Question Bank</h2>
+            <p className="tf-body-muted mt-0.5 col-start-2 col-span-2 max-sm:mt-0 max-sm:text-xs">
               Manage reusable HR questions for AI Assessments and AI Interviews. The same questions can be used across both.
             </p>
           </div>
         </div>
+        {/* Import · Export · Add Question (phones: Import / Export as icons). */}
+        <div className="col-start-3 row-start-1 flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          onClick={() => { if (canCreateHRQuestionBank) setShowImport(true); }}
+          aria-disabled={!canCreateHRQuestionBank}
+          aria-label="Import questions"
+          title={canCreateHRQuestionBank ? 'Import questions from a CSV or Excel sheet' : 'You do not have permission to add questions'}
+          className={`flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors max-sm:px-2 max-sm:py-1.5 ${
+            canCreateHRQuestionBank ? 'hover:border-brand-blue/30 hover:bg-brand-blue/5 hover:text-brand-blue' : 'cursor-not-allowed opacity-60'
+          }`}
+        >
+          <Upload className="h-4 w-4" />
+          <span className="max-sm:hidden">Import</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowExport(true)}
+          disabled={questions.length === 0}
+          aria-label="Export questions"
+          title="Export every question, grouped by answer type"
+          className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:border-brand-blue/30 hover:bg-brand-blue/5 hover:text-brand-blue disabled:cursor-not-allowed disabled:opacity-50 max-sm:px-2 max-sm:py-1.5"
+        >
+          <Download className="h-4 w-4" />
+          <span className="max-sm:hidden">Export</span>
+        </button>
         <button
           onClick={() => {
             if (!canCreateHRQuestionBank) return;
@@ -459,7 +513,7 @@ export default function HRQuestionBank() {
           }}
           aria-disabled={!canCreateHRQuestionBank}
           title={!canCreateHRQuestionBank ? 'You do not have permission to add questions' : ''}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium shrink-0 transition-all ${
+          className={`flex items-center gap-1.5 px-3 py-2 max-sm:px-2.5 max-sm:py-1.5 max-sm:text-xs rounded-lg text-sm font-medium shrink-0 whitespace-nowrap transition-all ${
             canCreateHRQuestionBank
               ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-60'
@@ -468,42 +522,101 @@ export default function HRQuestionBank() {
           <Plus className="w-4 h-4" />
           Add Question
         </button>
+        </div>
       </div>
 
+      <HRQuestionImportDialog
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        existingQuestions={questions.filter(q => !q.id.startsWith('default-')).map(q => q.question_text)}
+        onImported={() => { void loadQuestions(); }}
+      />
+      <ExportFormatModal
+        open={showExport}
+        onClose={() => setShowExport(false)}
+        title="Export HR Questions"
+        recordCount={questions.length}
+        columns={EXPORT_HEADERS}
+        columnPrefsKey="hrQuestionBankExportColumns"
+        defaultFormat="xlsx"
+        onExport={handleExport}
+      />
+
       {/* Info */}
-      <div className="flex items-start gap-3 p-4 rounded-xl border border-brand-cyan/30 bg-gradient-to-r from-brand-cyan/5 to-brand-blue/5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-cyan to-brand-blue text-white shadow-sm shrink-0">
-          <AlertCircle className="w-4 h-4" />
+      <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-3.5 rounded-xl border border-brand-cyan/30 bg-gradient-to-r from-brand-cyan/5 to-brand-blue/5">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-cyan/10 text-brand-blue ring-1 ring-brand-cyan/25 shrink-0">
+          <AlertCircle className="w-3.5 h-3.5" />
         </div>
-        <p className="tf-meta leading-relaxed pt-1">
+        <p className="tf-meta leading-relaxed pt-0.5 max-sm:text-xs">
           <span className="font-semibold text-gray-900">Note:</span> HR questions are <strong className="text-gray-900">informational only</strong> — not scored in AI Assessments or AI Interviews. Responses are shared with the recruiter for review.
         </p>
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search questions..."
-          className="tf-input pl-9 pr-3 shadow-sm"
-        />
-      </div>
+      {/* Search + answer-type pills on one line — the Job Openings toolbar card (shared).
+          The search fills the line and the pills keep their own width after it; phones: the search
+          on its own line, the three pills in equal thirds under it. */}
+      <ListToolbarCard>
+        <ListToolbar
+          className="mb-0"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchDebounceMs={0}
+          searchPlaceholder="Search questions..."
+          searchClassName="max-sm:basis-full"
+          controlsFollowSearch
+        >
+          <div role="group" aria-label="Filter by answer type" className="flex items-center gap-2 sm:!flex-none max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:gap-1.5">
+          {([
+            { id: 'all', label: 'All Questions', short: 'All', count: questions.length },
+            { id: 'text', label: 'Text Answer', short: 'Text', count: questions.filter(q => q.answer_type !== 'yes_no').length },
+            { id: 'yes_no', label: 'Yes / No', short: 'Yes / No', count: questions.filter(q => q.answer_type === 'yes_no').length },
+          ] as const).map(pill => {
+            const active = answerTypeFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setAnswerTypeFilter(pill.id)}
+                aria-pressed={active}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-all max-sm:min-w-0 max-sm:px-1.5 max-sm:text-xs ${
+                  active
+                    ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
+                    : 'bg-brand-blue/5 text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue'
+                }`}
+              >
+                <span className="truncate sm:hidden">{pill.short}</span>
+                <span className="max-sm:hidden">{pill.label}</span>
+                <span className={`min-w-[1.25rem] px-1.5 rounded-full text-2xs font-semibold leading-5 text-center ${
+                  active ? 'bg-white/20 text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200'
+                }`}>
+                  {pill.count}
+                </span>
+              </button>
+            );
+          })}
+          </div>
+        </ListToolbar>
+      </ListToolbarCard>
 
       {/* Add / Edit popup - a dialog over the list rather than a card pushed
           in above it, so the list never jumps and editing a question far down
           the page does not open the form somewhere else. The shell is the
-          Assessment flow's own "Add New Question" popup (AssessmentCreation). */}
+          Assessment flow's own "Add New Question" popup (AssessmentCreation).
+          `!m-0`: the parent's space-y gave this fixed backdrop a bottom
+          margin, which left an uncovered 14–24px strip of page below it. */}
       {showAddForm && (editingId ? canUpdateHRQuestionBank : canCreateHRQuestionBank) && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 !m-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 max-sm:items-end max-sm:p-0 max-sm:items-end max-sm:p-0"
           role="dialog"
           aria-modal="true"
           aria-labelledby="hr-question-form-title"
         >
-        <div className="w-full max-w-[95vw] sm:max-w-2xl rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
+        {/* Phones: docked to the bottom like the app's other popups — full width, rounded
+            top, a grab bar, up to 92% of the screen, sliding up. */}
+        <div className="w-full max-w-[95vw] sm:max-w-2xl rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-300 max-sm:ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none">
+          <div className="flex shrink-0 justify-center pt-2 sm:hidden" aria-hidden="true">
+            <span className="h-1.5 w-10 rounded-full bg-gray-300" />
+          </div>
           <div className="flex-shrink-0 flex items-center justify-between gap-3 border-b border-gray-100 px-4 sm:px-6 py-3 sm:py-4">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -581,41 +694,6 @@ export default function HRQuestionBank() {
         </div></ModalA11y>
       )}
 
-      {/* Answer-type filter - one row of pills, the Resume Scoring "Show:"
-          pills (ResumeScoringPage), each with its count. These replaced three
-          stat cards that filtered the list too but read as plain figures, so
-          few people found the filter in them. */}
-      <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filter by answer type">
-        <span className="tf-body-secondary">Show:</span>
-        {([
-          { id: 'all', label: 'All Questions', count: questions.length },
-          { id: 'text', label: 'Text Answer', count: questions.filter(q => q.answer_type !== 'yes_no').length },
-          { id: 'yes_no', label: 'Yes / No', count: questions.filter(q => q.answer_type === 'yes_no').length },
-        ] as const).map(pill => {
-          const active = answerTypeFilter === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setAnswerTypeFilter(pill.id)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-all ${
-                active
-                  ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
-                  : 'bg-brand-blue/5 text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue'
-              }`}
-            >
-              {pill.label}
-              <span className={`min-w-[1.25rem] px-1.5 rounded-full text-2xs font-semibold leading-5 text-center ${
-                active ? 'bg-white/20 text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200'
-              }`}>
-                {pill.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Question List */}
       {loading ? (
         /* Neutral skeleton matching the question-list item layout: icon +
@@ -661,27 +739,30 @@ export default function HRQuestionBank() {
               className="tf-panel overflow-hidden hover:border-brand-blue/40 hover:shadow-md hover:shadow-brand-blue/5 transition-all"
             >
               {/* Question Header */}
-              <div className="flex items-start gap-3 p-4">
-                <div className={`flex h-9 w-9 items-center justify-center rounded-lg shrink-0 mt-0.5 shadow-sm ring-1 ring-white/10 ${
+              <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
+                <div className={`flex h-8 w-8 max-sm:h-7 max-sm:w-7 items-center justify-center rounded-lg shrink-0 mt-0.5 ring-1 ${
                   question.answer_type === 'yes_no'
-                    ? 'bg-brand-orange text-white shadow-brand-orange/20'
-                    : 'bg-gradient-to-br from-brand-cyan to-brand-blue text-white shadow-brand-cyan/20'
+                    ? 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/25'
+                    : 'bg-brand-blue/10 text-brand-blue ring-brand-blue/15'
                 }`}>
                   {question.answer_type === 'yes_no' ? <CheckCircle2 className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="tf-row-name leading-relaxed">{question.question_text}</p>
-                  <div className="flex flex-wrap items-center gap-2 mt-2">
-                    <span className={`px-2 py-0.5 rounded-lg sm:rounded-full text-xs font-medium ring-1 ${
-                      question.answer_type === 'yes_no'
-                        ? 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/20'
-                        : 'bg-brand-cyan/10 text-brand-blue ring-brand-cyan/20'
-                    }`}>
-                      {question.answer_type === 'yes_no' ? 'Yes / No / Need to Explain More' : 'Text Answer'}
-                    </span>
-                  </div>
+                  <p className="tf-row-name leading-relaxed max-sm:text-sm max-sm:leading-snug break-words">{question.question_text}</p>
+                  {/* The answer-type tag only on All — a Text / Yes / No tab already says it. */}
+                  {answerTypeFilter === 'all' && (
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5 sm:mt-2">
+                      <span className={`px-2 py-0.5 rounded-lg sm:rounded-full text-xs max-sm:text-2xs font-medium ring-1 ${
+                        question.answer_type === 'yes_no'
+                          ? 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/20'
+                          : 'bg-brand-cyan/10 text-brand-blue ring-brand-cyan/20'
+                      }`}>
+                        {question.answer_type === 'yes_no' ? 'Yes / No / Need to Explain More' : 'Text Answer'}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 [&_button]:max-sm:p-1.5">
                   <IconButton bare label="Edit question" tooltip={!canUpdateHRQuestionBank ? 'You do not have permission to edit questions' : 'Edit question'}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -734,13 +815,13 @@ export default function HRQuestionBank() {
           the page dimming slowly after the click). */}
       {deleteTarget && (
         <ModalA11y closeOnEscape={false}><div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6"
+          className="fixed inset-0 !m-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 max-sm:items-end max-sm:p-0"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="hr-question-delete-title"
           aria-describedby="hr-question-delete-desc"
         >
-          <div className="w-full max-w-[95vw] sm:max-w-md rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 flex flex-col overflow-hidden">
+          <div className="w-full max-w-[95vw] sm:max-w-md rounded-xl border border-gray-100 bg-white ring-1 ring-black/[0.02] shadow-2xl shadow-brand-blue/10 flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="flex-shrink-0 flex items-center justify-between gap-3 border-b border-gray-100 px-4 sm:px-6 py-3 sm:py-4">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 ring-1 ring-red-100 flex-shrink-0">
@@ -750,9 +831,6 @@ export default function HRQuestionBank() {
                   Delete Question
                 </h3>
               </div>
-              <IconButton label="Close" variant="secondary" size="sm" type="button" onClick={() => setDeleteTarget(null)} className="flex-shrink-0">
-                <X className="w-5 h-5" />
-              </IconButton>
             </div>
 
             <div id="hr-question-delete-desc" className="px-4 sm:px-6 py-4 space-y-2">
@@ -762,7 +840,11 @@ export default function HRQuestionBank() {
               </p>
             </div>
 
+            {/* Cancel + Delete together, bottom-right (Cancel replaced the header's ✕). */}
             <div className="flex-shrink-0 flex flex-wrap justify-end gap-2 sm:gap-3 border-t border-gray-100 bg-slate-50 px-4 sm:px-6 py-3">
+              <Button variant="secondary" type="button" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </Button>
               <Button
                 variant="destructive"
                 type="button"

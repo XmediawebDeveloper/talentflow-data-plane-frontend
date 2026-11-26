@@ -5,6 +5,8 @@ import { ListBulkActions } from '@/components/ui/list-toolbar-slot';
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import Dropdown from '@/components/ui/filter-select'; // aliased: ColumnFilterFields' FilterSelect is also imported
 import { createPortal } from 'react-dom';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import { useListSearch } from '@/lib/hooks/useListSearch';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import ResultRowActions, { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } from './ResultRowActions';
@@ -15,7 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
   ChevronLeft, ChevronRight, Users, CheckCircle, XCircle,
-  FileDown, FileText, FileSpreadsheet, Download, X, ChevronDown, Loader2,
+  FileDown, FileText, FileSpreadsheet, Download, X, ChevronDown,
   Square, CheckSquare, Mail, Briefcase,
 } from 'lucide-react';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
@@ -25,7 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { downloadSessionReports } from './evaluation-dashboard/downloadSessionReport';
+import { downloadSessionReports, canTryReport } from './evaluation-dashboard/downloadSessionReport';
 import { toast } from 'sonner';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -45,7 +47,8 @@ import {
   getProctoringRisk,
   formatDuration,
 } from './AIInterviewResults';
-import { InviteSourceValue, inviteSourceLabel, displayInviteScore, inviteResult, InviteTimelineLines } from '@/components/AIInterviewInviteTable';
+import { InviteSourceValue, inviteSourceLabel, displayInviteScore, inviteResult, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory } from '@/components/AIInterviewInviteTable';
+import { TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import {
@@ -56,6 +59,7 @@ import {
 } from './ColumnFilterFields';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 
 /** One filter per filterable column; '' means any. */
 const EMPTY_CANDIDATE_FILTERS = {
@@ -171,9 +175,12 @@ export interface AIInterviewCandidateResultsProps {
    */
   displayMode?: ListDisplayMode;
   onDisplayModeChange?: (mode: ListDisplayMode) => void;
+  /** The host's pill-row slot: this table's Select all (this page, or every
+   *  matching row) is drawn there, before the tab pills. */
+  selectAllSlot?: HTMLElement | null;
 }
 
-export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange }: AIInterviewCandidateResultsProps = {}) {
+export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange, selectAllSlot }: AIInterviewCandidateResultsProps = {}) {
   const router = useRouter();
   // Export is RBAC-gated (`ai_interview:export`, enforced server-side by the
   // audit endpoint too) — greyed with the reason when missing, never hidden.
@@ -182,6 +189,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  // "View full history": the row whose whole timeline is open.
+  const [historyFor, setHistoryFor] = useState<CandidateSessionRow | null>(null);
   const [localDisplayMode, setLocalDisplayMode] = useState<ListDisplayMode>('list');
   const hostOwnsView = hostDisplayMode !== undefined && !!onDisplayModeChange;
   const displayMode: ListDisplayMode = (hostOwnsView && hostDisplayMode) || localDisplayMode;
@@ -463,27 +472,38 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
      standalone DownloadPdfsButton. */
   const [downloadingPdfs, setDownloadingPdfs] = useState<{ done: number; total: number } | null>(null);
   const canDownloadReports = useCanDownloadAIReports();
+  /* Asked first (the Resume Database ZIP's confirm); Continue closes it and
+     the progress runs in a toast, not in the Actions button. */
+  const [confirmPdfsOpen, setConfirmPdfsOpen] = useState(false);
   const handleDownloadSelectedPdfs = async () => {
-    if (!canDownloadReports) return;
+    setConfirmPdfsOpen(false);
+    if (!canDownloadReports || downloadingPdfs) return;
     setDownloadingPdfs({ done: 0, total: 0 });
+    const TOAST = { id: 'ai-candidate-pdfs' } as const;
+    toast.loading('Preparing PDF reports…', { ...TOAST, description: 'You can keep working — the download starts when ready.' });
     try {
       const zipName = `AI_Interview_Candidate_Reports_${new Date().toISOString().slice(0, 10)}.zip`;
       const { downloaded, skipped, failed } = await downloadSessionReports(
-        selectedRows, zipName, (done, total) => setDownloadingPdfs({ done, total }),
+        selectedRows, zipName, (done, total) => {
+          setDownloadingPdfs({ done, total });
+          if (total > 1) toast.loading(`Preparing PDF reports… ${done}/${total}`, { ...TOAST, description: 'You can keep working — the download starts when ready.' });
+        },
       );
       if (downloaded === 0 && failed === 0) {
-        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.');
+        toast.warning('No evaluated candidates to download — reports are available once an interview is evaluated.', { ...TOAST, description: undefined });
       } else if (failed > 0) {
-        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`);
+        toast.error(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}; ${failed} could not be generated.`, { ...TOAST, description: undefined });
       } else if (skipped > 0) {
-        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`);
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}. ${skipped} candidate${skipped === 1 ? ' has' : 's have'} no report yet.`, { ...TOAST, description: undefined });
+      } else {
+        toast.success(`Downloaded ${downloaded} report${downloaded === 1 ? '' : 's'}`, { ...TOAST, description: undefined });
       }
       // Download went through — clear the ticks (hides the Actions bar). Kept
       // when nothing downloaded or some reports failed, so the user can retry.
       if (downloaded > 0 && failed === 0) setSelectedKeys(new Set());
     } catch (err) {
       console.error('[AIInterviewCandidateResults] Bulk PDF download failed:', err);
-      toast.error(isForbiddenError(err) ? AI_REPORT_DOWNLOAD_DENIED : 'Could not download the reports. Please try again.');
+      toast.error(isForbiddenError(err) ? AI_REPORT_DOWNLOAD_DENIED : 'Could not download the reports. Please try again.', { id: 'ai-candidate-pdfs', description: undefined });
     } finally {
       setDownloadingPdfs(null);
     }
@@ -561,6 +581,11 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         // keystrokes straight through.
         searchDebounceMs={0}
         searchPlaceholder="Search by name, email, CID, or interview..."
+        /* In the AI Interviews page's toolbar slot (which adds its own gap) the
+           row drops ListToolbar's mb-3, as the other tabs' toolbars do — else
+           this tab's toolbar is 12px taller and the tab row jumps on switching.
+           The open filter panel keeps its own top margin. */
+        className={toolbarSlot ? '[&_.tf-tb-row]:mb-0' : undefined}
         // Many controls beside the search — lay out by the toolbar's own width.
         fitToContainer
         onToggleFilters={() => setShowFilters((open) => !open)}
@@ -640,7 +665,6 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                     <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
                   </span>
-                  {downloadingPdfs ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Actions ({selectedRows.length})
                   <ChevronDown className="w-4 h-4" />
                 </button>
@@ -679,15 +703,25 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                   title={canDownloadReports ? undefined : AI_REPORT_DOWNLOAD_DENIED}
                   onSelect={(e) => {
                     if (!canDownloadReports) { e.preventDefault(); return; }
-                    void handleDownloadSelectedPdfs();
+                    setConfirmPdfsOpen(true);
                   }}
                 >
                   <Download className={`w-4 h-4 ${canDownloadReports ? 'text-menu-icon-download' : 'text-gray-300'}`} />
-                  <span>
-                    {downloadingPdfs
-                      ? (downloadingPdfs.total > 1 ? `Preparing ${downloadingPdfs.done}/${downloadingPdfs.total}…` : 'Preparing…')
-                      : 'Download PDF Reports'}
-                  </span>
+                  {(() => {
+                    /* How many ticked candidates have a report, and why the rest
+                       are skipped — the Job Openings ⓘ. */
+                    const n = selectedRows.filter(canTryReport).length;
+                    const total = selectedRows.length;
+                    const info = canDownloadReports
+                      ? bulkSkipInfo({ eligible: n, total, noun: 'candidates', reason: 'Reports are available once an interview is completed and evaluated' })
+                      : null;
+                    return (
+                      <>
+                        <span>Download PDF Reports ({n === total ? n : `${n} of ${total}`})</span>
+                        {info && <BulkItemInfo reason={info} />}
+                      </>
+                    );
+                  })()}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -718,7 +752,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     stateBody = displayMode === 'grid' ? <CardGridSkeleton count={8} className="xl:grid-cols-4" /> : (
       <div>
         {/* Table mirror — same columns/order as the real candidate results table */}
-        <div className="tf-card-soft overflow-hidden">
+        <div className="tf-card overflow-hidden">
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full text-sm">
               <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700">
@@ -812,6 +846,22 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   return (
     <div>
       {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+      {/* Select all in the host's pill row — this page, or every matching result. */}
+      {selectAllSlot && createPortal(
+        <ToolbarSelectAll
+          selectedCount={selectedKeys.size}
+          allSelected={total > 0 && selectedKeys.size >= total}
+          pageCount={pageRows.length}
+          pageSelected={allOnPageSelected}
+          onSelectPage={() => { if (!allOnPageSelected) toggleAllOnPage(); }}
+          onDeselectPage={() => { if (allOnPageSelected) toggleAllOnPage(); }}
+          totalCount={total}
+          onSelectAll={() => { if (!selectingAll) void selectAllMatching(); }}
+          onClear={() => setSelectedKeys(new Set())}
+          itemLabel="results"
+        />,
+        selectAllSlot,
+      )}
 
       <div className="tf-card-soft overflow-hidden">
         {pageRows.length === 0 ? (
@@ -1032,6 +1082,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                             {/* The Track Invites timeline (Invited, System Check,
                                 Started, Completed) plus this table's Duration. */}
                             <InviteTimelineLines inv={row} duration={formatDuration(row)} />
+                            {hasMoreTimelineHistory(row) && <ViewHistoryButton onClick={() => setHistoryFor(row)} />}
                           </>
                         ),
                       },
@@ -1152,8 +1203,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                     };
                     const key = rowKey(row);
                     return (
-                      <tr {...clickableRowProps}
-                        key={key}
+                      <tr key={key} {...clickableRowProps}
                         /* Clicking anywhere on the row acts as View; the checkbox,
                            links and action buttons keep their own behaviour.
                            Clicks inside a portal (menu / download dialog) bubble
@@ -1267,6 +1317,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                   >
                     <div className="text-xs text-gray-600 dark:text-slate-400">
                       <InviteTimelineLines inv={row} duration={formatDuration(row)} />
+                      {hasMoreTimelineHistory(row) && <ViewHistoryButton onClick={() => setHistoryFor(row)} />}
                     </div>
                   </MobileRecordCard>
                 );
@@ -1334,6 +1385,18 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         )}
       </div>
 
+    <DownloadConfirmDialog
+      open={confirmPdfsOpen}
+      title="Download PDF Reports"
+      subtitle="AI interview results selected"
+      count={selectedRows.length}
+      countLabel={selectedRows.length === 1 ? 'candidate selected' : 'candidates selected'}
+      description="Each evaluated candidate's PDF report is downloaded — several come together in a ZIP file."
+      question="Do you want to download the PDF reports for the selected candidates?"
+      onCancel={() => setConfirmPdfsOpen(false)}
+      onConfirm={() => { void handleDownloadSelectedPdfs(); }}
+    />
+
     {/* Export — the Score Resume tab's popup: format, then the columns to
         include (all ticked to start), then Cancel / Export. */}
     {showExportModal && (
@@ -1350,6 +1413,14 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         initialColumnIds={exportColumns.map((c) => c.id)}
         onExport={handleExport}
         onClose={() => setShowExportModal(false)}
+      />
+    )}
+    {historyFor && (
+      <TimelineHistoryDialog
+        candidateName={capitalizedCase(historyFor.candidate_name) || null}
+        candidateEmail={historyFor.candidate_email}
+        load={() => loadInterviewHistory(historyFor)}
+        onClose={() => setHistoryFor(null)}
       />
     )}
     </div>

@@ -514,7 +514,11 @@ export default function JobOpeningsPage() {
     const { status, done, verb } = BULK_STATUS[action];
     const updatedIds: string[] = [];
     let failed = 0;
-    for (const job of targets) {
+    // One toast carries the count while the jobs update, then the result.
+    const ing = { archive: 'Archiving', disable: 'Disabling', reenable: 'Re-enabling', unarchive: 'Unarchiving' } as const;
+    const label = `${ing[action]} ${targets.length} job${targets.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(targets.length > 1 ? `${label} 0/${targets.length}` : label);
+    for (const [i, job] of targets.entries()) {
       try {
         await jdService.updateStatus(job.id, status);
         updatedIds.push(job.id);
@@ -522,6 +526,7 @@ export default function JobOpeningsPage() {
       } catch {
         failed++;
       }
+      if (targets.length > 1) toast.loading(`${label} ${i + 1}/${targets.length}`, { id: toastId });
     }
     if (updatedIds.length > 0) {
       const updated = new Set(updatedIds);
@@ -531,11 +536,11 @@ export default function JobOpeningsPage() {
       const singleVerb = { archive: 'archived', disable: 'disabled', reenable: 're-enabled', unarchive: 'unarchived and published' } as const;
       toast.success(onlyUpdated
         ? formatJobActionMessage(onlyUpdated, singleVerb[action])
-        : `${updatedIds.length} jobs ${done}`);
+        : `${updatedIds.length} jobs ${done}`, { id: toastId });
     } else if (updatedIds.length > 0) {
-      toast.warning(`${updatedIds.length} ${done} · ${failed} failed`);
+      toast.warning(`${updatedIds.length} ${done} · ${failed} failed`, { id: toastId });
     } else {
-      showErrorToast(null, `Couldn't ${verb} ${failed === 1 ? 'the job' : `${failed} jobs`}`);
+      showErrorToast(null, `Couldn't ${verb} ${failed === 1 ? 'the job' : `${failed} jobs`}`, { id: toastId });
     }
   };
 
@@ -758,7 +763,9 @@ export default function JobOpeningsPage() {
 
       {/* Delete Warning Dialog - shown when JD is in use */}
       <AlertDialog open={deleteWarningDialog.open} onOpenChange={(open) => setDeleteWarningDialog(prev => ({ ...prev, open }))}>
-        <AlertDialogContent hideClose className="max-w-xl max-h-[90dvh] overflow-y-auto">
+        {/* max-w keeps the 12px phone gutter: a plain max-w-xl replaced the
+            dialog's own screen-minus-gutter cap and ran it edge to edge. */}
+        <AlertDialogContent hideClose className="max-w-[min(36rem,calc(100%-1.5rem))] max-h-[90dvh] overflow-y-auto">
           <AlertDialogHeader>
             <div className="flex items-start gap-4">
               <div className="flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-red-100 ring-4 ring-red-50 flex items-center justify-center">

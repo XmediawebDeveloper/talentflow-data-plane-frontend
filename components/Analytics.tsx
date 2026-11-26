@@ -235,8 +235,10 @@ export default function Analytics() {
 
       {/* Charts Section */}
       <div className="tf-grid-2 mb-8">
-        {/* My Applications Over Time */}
-        <div className="tf-card-soft p-6">
+        {/* My Applications Over Time — a column, so the chart (flex-1 below)
+            takes the height the row gives this card beside the taller Hiring
+            Funnel, instead of leaving ~430px blank under the total. */}
+        <div className="tf-card-soft p-6 flex flex-col">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Applications Over Time</h3>
@@ -248,10 +250,12 @@ export default function Analytics() {
           </div>
           
           {/* Mock Line Chart with trend */}
-          <div className="h-64 flex items-end justify-between gap-1 sm:gap-2">
+          <div className="min-h-64 flex-1 flex items-end justify-between gap-1 sm:gap-2">
             {[12, 18, 15, 24, 28, 32, 29, 35, 42, 38, 45, 48].map((value, idx) => (
-              <div key={idx} className="flex-1 min-w-0 flex flex-col items-center gap-2">
-                <div className="relative w-full flex items-end justify-center" style={{ height: '100%' }}>
+              /* h-full + flex-1 bar area: the column had no height, so the
+                 bars' % heights resolved to 0 and the chart drew empty. */
+              <div key={idx} className="flex-1 min-w-0 h-full flex flex-col items-center gap-2">
+                <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
                   <div 
                     className="w-full bg-gradient-to-t from-gray-800 to-gray-800 rounded-t-lg hover:from-gray-700 hover:to-gray-900 transition-all cursor-pointer group relative"
                     style={{ height: `${(value / 48) * 100}%` }}
@@ -466,7 +470,7 @@ export default function Analytics() {
                 <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
                   <div 
                     className={`h-full ${metric.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `${metric.percentage}%` }}
+                    style={{ width: `max(${metric.percentage}%, 2.75rem)` }}
                   >
                     {metric.percentage}%
                   </div>
@@ -548,7 +552,7 @@ export default function Analytics() {
                 <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
                   <div 
                     className={`h-full ${source.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `${source.percentage}%` }}
+                    style={{ width: `max(${source.percentage}%, 2.75rem)` }}
                   >
                     {source.percentage}%
                   </div>
@@ -586,7 +590,7 @@ export default function Analytics() {
                 <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
                   <div 
                     className={`h-full ${stage.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `${stage.percentage * 3}%` }}
+                    style={{ width: `max(min(${stage.percentage * 3}%, 100%), 2.75rem)` }}
                   >
                     {stage.percentage}%
                   </div>

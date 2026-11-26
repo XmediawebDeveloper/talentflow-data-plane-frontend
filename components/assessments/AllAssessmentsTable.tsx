@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
+import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 import {
   X, ClipboardList, MoreVertical, Eye, Pencil, AlertTriangle, RefreshCw,
   Archive, ArchiveRestore, BarChart, Trash2,
@@ -289,8 +292,10 @@ const COLUMNS: ColumnDef[] = [
   { key: 'status', label: 'Status' },
   { key: 'invitations', label: 'Invitations Sent', align: 'center' },
   { key: 'completed', label: 'Completed', align: 'center' },
-  /* Created On + Created By in one column: date, with who underneath. */
-  { key: 'createdAt', label: 'Created' },
+  /* Created On + Created By in one column: date, with who underneath.
+     From xl: at 1024 it sat entirely past the card edge (the table scrolled
+     sideways and Completed slid under the pinned Actions column). */
+  { key: 'createdAt', label: 'Created', hideBelow: 'xl' },
 ];
 
 const HIDE_CLASS: Record<string, string> = {
@@ -365,6 +370,9 @@ interface AllAssessmentsTableProps {
    *  read what its row menus need (the versions of THESE jobs) instead of
    *  downloading every assessment. */
   onVisibleRowsChange?: (rows: AssessmentResponse[]) => void;
+  /** The host's pill-row slot: this table's Select all (this page's rows)
+   *  is drawn there, before the tab pills. */
+  selectAllSlot?: HTMLElement | null;
 }
 
 const fixedStatusLabel = (status?: FixedAssessmentStatus) =>
@@ -406,7 +414,7 @@ export async function prefetchAssessmentRows(fixedStatus?: FixedAssessmentStatus
   writeListSnapshot(`assessments:rows:${fixedStatus ?? 'all'}`, rows);
 }
 
-export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange }: AllAssessmentsTableProps = {}) {
+export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, selectAllSlot }: AllAssessmentsTableProps = {}) {
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
@@ -672,6 +680,30 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       else pageRows.forEach((row) => next.add(row.id));
       return next;
     });
+  /* Select all — every assessment matching the search / filters, across
+     pages: the ids from /assessments/ids (same filters), and the rows not
+     shown yet read by id, since Actions and Export work from the rows. */
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAllMatching = async () => {
+    if (selectingAll) return;
+    setSelectingAll(true);
+    try {
+      const ids = await assessmentService.listIds(listFilters);
+      const missing = ids.filter((id) => !knownRowsRef.current.has(id));
+      for (let i = 0; i < missing.length; i += 100) {
+        const chunk = missing.slice(i, i + 100);
+        const res = await assessmentService.listPage({
+          status: listFilters.status, page: 1, page_size: chunk.length, ids: chunk.join(','), include: ASSESSMENT_PAGE_INCLUDE,
+        });
+        for (const a of res.items || []) knownRowsRef.current.set(a.id, toRow(a));
+      }
+      setSelectedIds(new Set(ids));
+    } catch (err) {
+      showErrorToast(err, "Couldn't select every assessment");
+    } finally {
+      setSelectingAll(false);
+    }
+  };
   const selectedRows = useMemo(
     () => [...selectedIds].map((id) => knownRowsRef.current.get(id)).filter((row): row is AssessmentRow => !!row),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -903,6 +935,10 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         : verb === 'unarchive' ? assessmentService.unarchive(row.id)
           : assessmentService.delete(row.id);
     setBulkRunning(true);
+    // Close the confirm right away; the count runs in one toast (as for ZIP).
+    setBulkVerb(null);
+    const label = `${BULK_COPY[verb].ing} ${eligible.length} assessment${eligible.length === 1 ? '' : 's'}…`;
+    const toastId = toast.loading(eligible.length > 1 ? `${label} 0/${eligible.length}` : label);
     let done = 0;
     let failed = 0;
     const failedIds = new Set<string>();
@@ -918,18 +954,18 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           failed += 1;
           failedIds.add(row.id);
         }
+        if (eligible.length > 1) toast.loading(`${label} ${done + failed}/${eligible.length}`, { id: toastId });
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
     setBulkRunning(false);
-    setBulkVerb(null);
     /* Any success clears the selection (hiding the Actions menu); rows that
        failed stay ticked for a retry. All failed → selection kept as is. */
     if (done > 0) setSelectedIds(failedIds);
     const parts = [`${done} ${BULK_COPY[verb].past}`];
     if (skippedCount) parts.push(`${skippedCount} skipped`);
     if (failed) parts.push(`${failed} failed`);
-    (failed ? toast.error : done ? toast.success : toast.warning)(parts.join(' · '));
+    (failed ? toast.error : done ? toast.success : toast.warning)(parts.join(' · '), { id: toastId });
     refreshRows();
     onMutated?.();
   };
@@ -1052,12 +1088,15 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
             /* RBAC rule: nothing hidden — with no eligible row the item stays,
                greyed, its reason on hover, and the click does nothing. */
             const reason = n === 0 ? [...skipped.keys()].join(' · ') : undefined;
+            /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ.
+               Permission-locked: the hover text alone, as there. */
+            const info = canDeleteAssessment ? bulkSkipInfo({ eligible: n, total, noun: 'assessments', reason: skipped }) : null;
             const Icon = verb === 'archive' ? Archive : verb === 'unarchive' ? ArchiveRestore : Trash2;
             return (
               <DropdownMenuItem
                 key={verb}
                 aria-disabled={n === 0 || bulkRunning || undefined}
-                title={reason}
+                title={info ? undefined : reason}
                 onSelect={(e) => {
                   if (n === 0 || bulkRunning) { e.preventDefault(); return; }
                   setBulkVerb(verb);
@@ -1068,6 +1107,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               >
                 <Icon className={`w-4 h-4 ${n === 0 ? 'text-muted-foreground dark:text-gray-300' : verb === 'delete' ? 'text-destructive' : 'text-menu-icon-archive'}`} />
                 <span>{BULK_COPY[verb].label} ({n === total ? n : `${n} of ${total}`})</span>
+                {info && <BulkItemInfo reason={info} />}
               </DropdownMenuItem>
             );
           })}
@@ -1349,7 +1389,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
      table's scroll containers instead of being clipped by them. Shared by the
      table's Actions cell and the card's corner. */
   const actionsCell = (row: AssessmentRow) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.title}`} tooltip="Actions"
           type="button"
@@ -1385,6 +1425,22 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
 
   return (
     <div className={embedded ? 'w-full' : 'tf-page'}>
+      {/* Select all — this page's rows — in the host's pill row. */}
+      {selectAllSlot && createPortal(
+        <ToolbarSelectAll
+          selectedCount={selectedIds.size}
+          allSelected={totalMatching > 0 && selectedIds.size >= totalMatching}
+          pageCount={pageRows.length}
+          pageSelected={allOnPageSelected}
+          onSelectPage={() => { if (!allOnPageSelected) toggleAllOnPage(); }}
+          onDeselectPage={() => { if (allOnPageSelected) toggleAllOnPage(); }}
+          totalCount={totalMatching}
+          onSelectAll={() => { void selectAllMatching(); }}
+          onClear={() => setSelectedIds(new Set())}
+          itemLabel="assessments"
+        />,
+        selectAllSlot,
+      )}
       <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-[1400px]'}>
         <div className={embedded ? 'w-full' : 'tf-page-sheet'}>
           {!embedded && (
@@ -1798,7 +1854,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                           {/* Fixed width on the span (a table cell's own
                               max-width is ignored): same column width on every
                               row, longer names end in "…", full name on hover. */}
-                          <div className="flex items-center gap-1.5 w-[10rem] sm:w-[12rem]">
+                          <div className="flex items-center gap-1.5 w-[10rem] sm:w-[12rem] lg:w-[10rem] xl:w-[12rem]">
                             <span
                               className="block min-w-0 truncate font-medium text-gray-900 dark:text-slate-50"
                               title={row.jobName}
@@ -1843,7 +1899,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                         </td>
 
                         {/* 7. Created — date and time, with who created it underneath. */}
-                        <td className="tf-td">
+                        <td className={`tf-td ${HIDE_CLASS.xl}`}>
                           <div className="flex flex-col gap-1 min-w-0">
                             <span className="text-gray-600 dark:text-slate-400 tabular-nums">
                               {formatISTStamp(row.createdAt)}
@@ -1959,6 +2015,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         const copy = BULK_COPY[bulkVerb];
         return (
           <AppModal
+            mobileSheet
             open
             size="sm"
             onCancel={() => { if (!bulkRunning) setBulkVerb(null); }}

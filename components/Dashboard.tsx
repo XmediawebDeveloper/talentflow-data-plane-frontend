@@ -666,8 +666,7 @@ export default function Dashboard({
             ) : (
               <div className="space-y-4">
                 {publishedJDs.map((jd) => (
-                  <div {...clickableProps}
-                    key={jd.id}
+                  <div key={jd.id} {...clickableProps}
                     className="tf-panel p-5 hover:border-gray-300 hover:shadow-md transition-all cursor-pointer"
                     onClick={() => onViewJobDetails?.(jd)}
                   >

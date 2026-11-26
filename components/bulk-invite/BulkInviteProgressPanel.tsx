@@ -6,9 +6,11 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import { UNIT_LABELS } from '@/lib/constants/unitColors';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppModal from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
 import {
@@ -110,6 +112,8 @@ export default function BulkInviteProgressPanel({
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [loadingRows, setLoadingRows] = useState(false);
+  // False until the first rows read settles: skeleton rows, not "No candidates", on open.
+  const [rowsLoaded, setRowsLoaded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   /* Ticked failed / skipped / cancelled rows for "Send again to selected". */
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -211,7 +215,10 @@ export default function BulkInviteProgressPanel({
       } catch {
         /* a poll tick will retry; the last rows stay up */
       } finally {
-        if (!cancelled) setLoadingRows(false);
+        if (!cancelled) {
+          setLoadingRows(false);
+          setRowsLoaded(true);
+        }
       }
     }, search ? 300 : 0);
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
@@ -450,8 +457,9 @@ export default function BulkInviteProgressPanel({
         )}
       </div>
 
-      {/* Status pills — always the same six; click to filter. */}
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Results">
+      {/* Status pills — always the same six; click to filter. Phones: kept out of the
+          global phone tab bar (globals.css [role=tablist]) — the same small wrapping pills. */}
+      <div className="flex flex-wrap items-center gap-2 max-md:!flex max-md:!flex-wrap max-md:!gap-1.5 max-md:!p-0 max-md:!bg-transparent max-md:!shadow-none max-md:!overflow-visible" role="tablist" aria-label="Results">
         {pills.map(({ key, label, n, icon, tone, hint }) => (
           <button
             key={key}
@@ -460,15 +468,16 @@ export default function BulkInviteProgressPanel({
             aria-selected={tab === key}
             onClick={() => switchTab(key)}
             title={hint}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 max-md:!flex-none max-md:!h-7 max-md:!gap-1 max-md:!rounded-full max-md:!border max-md:!px-2.5 max-md:!text-xs max-md:!font-normal ${
               tab === key
-                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05]'
-                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm'
+                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05] max-md:!border-brand-blue/40 max-md:!bg-brand-blue/[0.05]'
+                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm max-md:!border-gray-200 max-md:!bg-white dark:max-md:!border-slate-700 dark:max-md:!bg-slate-900'
             }`}
           >
             <span className={`flex-shrink-0 ${tone}`}>{icon}</span>
             <span className="text-gray-600 dark:text-slate-400">{label}:</span>
-            <span className="font-bold tabular-nums text-gray-900 dark:text-slate-50">{n}</span>
+            {/* [font-variant-numeric] not .tabular-nums: the global phone tab rule boxes a tab's .tabular-nums child. */}
+            <span className="font-bold [font-variant-numeric:tabular-nums] text-gray-900 dark:text-slate-50">{n}</span>
           </button>
         ))}
       </div>
@@ -593,7 +602,17 @@ export default function BulkInviteProgressPanel({
             <span className="text-right">Actions</span>
           </li>
         )}
-        {rows.length === 0 && !loadingRows && (
+        {rows.length === 0 && (loadingRows || !rowsLoaded) && Array.from({ length: 4 }).map((_, i) => (
+          <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-40 max-w-full" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+            </div>
+            <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
+          </li>
+        ))}
+        {rows.length === 0 && !loadingRows && rowsLoaded && (
           <li className="px-3 py-6 text-center tf-body-muted">
             {tab === 'all' ? 'No candidates in this send.' : `No ${tab === 'remaining' ? 'queued' : tab} candidates${search ? ' match' : ''}.`}
           </li>
@@ -784,8 +803,9 @@ export default function BulkInviteProgressPanel({
         const available = units.availableUnits;
         const known = !units.isUnlimited && available !== null && available >= 0;
         const short = known && n > available!;
+        const unitsModule = isInterviewSend ? 'AI Interview' : 'Assessment';
         return (
-          <AppModal
+          <AppModal mobileSheet
             open={!!confirmSendAgain}
             onCancel={() => { if (actions.busy !== `retry:${job.job_id}`) setConfirmSendAgain(null); }}
             cancelLabel="Not now"
@@ -809,15 +829,20 @@ export default function BulkInviteProgressPanel({
             <p className="tf-body-secondary">
               Failed candidates are tried once more; skipped and cancelled ones are sent now. Candidates already sent are never sent twice.
             </p>
-            <div className={`mt-4 rounded-lg px-3 py-2.5 ring-1 ${short ? 'bg-destructive-subtle ring-destructive-line' : 'bg-brand-blue/5 ring-brand-blue/15'}`}>
-              <p className="tf-body flex items-center gap-2">
-                <Coins className="w-4 h-4 text-brand-blue" />
-                Uses up to <b>{n}</b> {isInterviewSend ? 'AI Interview' : 'AI Assessment'} unit{n === 1 ? '' : 's'}
-                {units.isUnlimited ? ' · unlimited plan' : known ? ` · ${available} available` : ''}
-              </p>
-              <p className={`tf-meta mt-0.5 ${short ? '!text-destructive' : ''}`}>
-                {short ? `Not enough units — you need ${n - available!} more. Add units from Subscription.` : 'Units are used only for invitations that are sent.'}
-              </p>
+            <div className="mt-4 space-y-2">
+              {units.isUnlimited || available !== null ? (
+                <UnitsCost module={unitsModule} uses={n} available={available ?? 0} unlimited={units.isUnlimited} />
+              ) : (
+                <p className="tf-body flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-brand-blue" aria-hidden="true" />
+                  Uses {n} {unitsModule} unit{n === 1 ? '' : 's'}
+                </p>
+              )}
+              {short ? (
+                <UnitsNotice kind="short" module={unitsModule} available={available!} need={n} />
+              ) : (
+                <p className="tf-meta">Units are used only for invitations that are sent.</p>
+              )}
             </div>
           </AppModal>
         );
@@ -825,7 +850,7 @@ export default function BulkInviteProgressPanel({
 
       {actions.cancelDialog}
 
-      <AppModal
+      <AppModal mobileSheet
         open={!!editRow}
         onCancel={() => { if (!savingEdit) setEditRow(null); }}
         size="sm"

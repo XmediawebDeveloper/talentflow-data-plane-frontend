@@ -385,8 +385,11 @@ export default function FolderTree({
   useEffect(() => {
     const list = folderListRef.current;
     if (!list) return;
-    const VISIBLE_FOLDER_ROWS = 6;
     const measure = () => {
+      /* Three inside a popup (the "Select Applicants to Score" dialog), where
+         six rows plus System Folders left the resume list ~110px — about one
+         card — on a phone. */
+      const VISIBLE_FOLDER_ROWS = list.closest('.fixed') ? 3 : 6;
       const rows = list.querySelectorAll<HTMLElement>('[data-folder-row]');
       if (window.innerWidth >= 768 || rows.length <= VISIBLE_FOLDER_ROWS) {
         list.style.removeProperty('max-height');

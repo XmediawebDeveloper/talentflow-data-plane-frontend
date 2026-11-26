@@ -11,6 +11,7 @@ import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { FROM_RESUME_DATABASE } from '@/lib/utils/resumeActivityTrail';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 export interface ScoringStartRequest {
   job: { id: string; title: string; jobCode?: string; version?: number };
@@ -110,8 +111,8 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
   );
 
   return (
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-hidden flex flex-col">
+    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* Header: what is being scored, against which job version */}
         <div className="flex-shrink-0 flex items-start gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
           <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -180,14 +181,17 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
               )}
 
               {/* Units: what this takes, against what is left. */}
-              <div className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm ${notEnoughUnits ? 'bg-red-50 text-red-800 ring-1 ring-red-200' : 'bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 ring-1 ring-gray-200 dark:ring-slate-700'}`}>
-                <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  Uses <b className="font-semibold">{plural(check.toScore.length, 'Resume Scoring unit')}</b>
-                  {check.unitsLeft !== null && <> · {check.unitsLeft.toLocaleString()} left</>}
-                  {notEnoughUnits && <span className="block mt-0.5">Not enough units. Select fewer resumes, or add units.</span>}
-                </span>
-              </div>
+              {check.unitsLeft !== null ? (
+                <UnitsCost module="Resume Scoring" uses={check.toScore.length} available={check.unitsLeft} />
+              ) : (
+                <p className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 ring-1 ring-gray-200 dark:ring-slate-700">
+                  <Info className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden />
+                  <span>Uses <b className="font-semibold">{plural(check.toScore.length, 'Resume Scoring unit')}</b></span>
+                </p>
+              )}
+              {notEnoughUnits && check.unitsLeft !== null && (
+                <UnitsNotice kind="short" module="Resume Scoring" available={check.unitsLeft} need={check.toScore.length} />
+              )}
 
               {check.toScore.length === 0 && (
                 <p className="tf-body-muted">

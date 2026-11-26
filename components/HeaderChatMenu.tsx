@@ -12,6 +12,8 @@ import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { Skeleton } from '@/components/ui/skeleton';
+import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
 
 /**
  * The header's chat icon.
@@ -54,6 +56,7 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [open, setOpen] = useState(false);
+  const { mounted, closing } = useMenuPresence(open);
   const [loading, setLoading] = useState(false);
   const [conversations, setConversations] = useState<Channel[]>([]);
   const [replyingId, setReplyingId] = useState<string | null>(null);
@@ -155,8 +158,9 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
 
   return (
     <div ref={rootRef} className="relative">
-      {/* Same hover / focus tooltip as the Notifications bell beside it. */}
-      <Tooltip content="Chat" position="bottom">
+      {/* Same hover / focus tooltip as the Notifications bell beside it —
+          muted while the box is open, where it sat over "Open Chat". */}
+      <Tooltip content={open ? '' : 'Chat'} position="bottom">
       <button
         type="button"
         onClick={toggle}
@@ -184,14 +188,15 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
       </button>
       </Tooltip>
 
-      {open && (
+      {mounted && (
         <div
           id={panelId}
           role="dialog"
+          inert={closing}
           aria-label="Unread messages"
           className="absolute right-0 top-full z-50 pt-2 max-sm:fixed max-sm:inset-x-3 max-sm:top-14"
         >
-          <div className="w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg shadow-slate-900/10 animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top-right max-sm:origin-top dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40 max-sm:w-full">
+          <div className={`w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg shadow-slate-900/10 ${closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top-right max-sm:origin-top dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40 max-sm:w-full`}>
             {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-slate-800">
               <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
@@ -214,9 +219,25 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
             {/* Body */}
             <div className="max-h-[min(24rem,calc(100dvh-9rem))] overflow-y-auto overscroll-contain">
               {loading && conversations.length === 0 ? (
-                <div className="flex items-center justify-center gap-2 px-3 py-6 text-xs text-gray-500 dark:text-slate-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading messages…
-                </div>
+                /* Row skeletons in the list's shape: avatar, name + time,
+                   last-message line + unread pill. */
+                <ul className="divide-y divide-gray-100 dark:divide-slate-800" role="status" aria-label="Loading messages">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <li key={i} className="flex items-start gap-2.5 px-3 py-2.5">
+                      <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                      <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Skeleton className={`h-3.5 ${i % 2 ? 'w-24' : 'w-32'}`} />
+                          <Skeleton className="h-2.5 w-10" />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Skeleton className="h-3 w-3/4" />
+                          <Skeleton className="h-3.5 w-5 rounded-full" />
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               ) : conversations.length === 0 ? (
                 <div className="px-3 py-6 text-center">
                   <CheckCheck className="mx-auto h-5 w-5 text-success" />

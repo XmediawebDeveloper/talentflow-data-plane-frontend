@@ -4,7 +4,7 @@ import ResumeAnalysis from './ResumeAnalysis';
 import SkillsList from '@/components/ui/SkillsList';
 import { Button } from '@/components/ui/button';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { FilterChipsHover, type FilterChip } from '@/components/ui/filter-chips';
+import { FilterChipsHover, type FilterChip } from '@/components/ui/filter-chips';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -290,10 +290,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
               </Button>
             </FilterChipsHover>
           </div>
-          {/* Phones / tablets: no hover and no panel here, so the tags stay under the row. */}
-          {activeFilterChips.length > 0 && (
-            <FilterChips className="mt-3 lg:hidden" chips={activeFilterChips} />
-          )}
         </div>
       </div>
 
@@ -306,8 +302,7 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
           const MatchIcon = matchConfig.icon;
 
           return (
-            <div {...clickableProps}
-              key={applicant.id}
+            <div key={applicant.id} {...clickableProps}
               onClick={() => setSelectedApplicant(applicant)}
               className="tf-card-soft hover:shadow-lg hover:border-gray-300 transition-all overflow-hidden cursor-pointer group"
             >

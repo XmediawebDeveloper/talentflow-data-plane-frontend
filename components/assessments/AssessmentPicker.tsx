@@ -457,8 +457,7 @@ export default function AssessmentPicker({
                     const pick = () => toggle(a);
                     const lockReason = lockReasonOf(a);
                     return (
-                      <tr {...clickableRowProps}
-                        key={a.id}
+                      <tr key={a.id} {...clickableRowProps}
                         onClick={pick}
                         aria-selected={isSelected}
                         aria-disabled={lockReason ? true : undefined}
@@ -672,8 +671,7 @@ export default function AssessmentPicker({
               if (opening) jdLineage.ensureLoaded(jdId, jdId);
             };
             return (
-              <div {...clickableProps}
-                key={jobKey}
+              <div key={jobKey} {...clickableProps}
                 /* Clicking the card opens its versions. */
                 onClick={toggleExpanded}
                 aria-disabled={lockReason ? true : undefined}

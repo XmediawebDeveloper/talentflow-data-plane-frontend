@@ -88,6 +88,8 @@ interface ApiPlan {
   included_seats: number;
   features: PlanFeature[];
   quotas?: PlanQuotas;
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 const getBillingPeriodLabel = (period: string): string => {
@@ -124,6 +126,9 @@ interface DisplayPlan {
   // Separate quotas for monthly and annual - from API directly
   monthlyQuotas?: PlanQuotas;
   annualQuotas?: PlanQuotas;
+  // Recording retention (days) per billing period; 0 = module not on the plan
+  monthlyRetention?: { ai: number; as: number };
+  annualRetention?: { ai: number; as: number };
   // Discount percentage from API
   discountPercentage?: number;
   isCurrent: boolean;
@@ -1237,6 +1242,8 @@ function CurrentPlanContent() {
             // Store separate quotas for monthly and annual from API
             monthlyQuotas: monthly?.quotas,
             annualQuotas: annual?.quotas,
+            monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
+            annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
             // Discount percentage from API
             discountPercentage: (groupedPlan as any).discount_percentage ?? (annual as any)?.discount_percentage,
             isCurrent,
@@ -2500,28 +2507,39 @@ function CurrentPlanContent() {
               return true;
             });
             if (nonQuotaFeatures.length === 0) return null;
+            const includedFeatures = nonQuotaFeatures.filter(f => f.is_enabled);
+            const excludedFeatures = nonQuotaFeatures.filter(f => !f.is_enabled);
+            const featureChip = (f: (typeof nonQuotaFeatures)[number]) => (
+              <span
+                key={f.feature_key}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
+                  f.is_enabled
+                    ? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-100'
+                    : 'bg-gray-50 text-gray-400 dark:bg-slate-800/50 dark:text-slate-500'
+                }`}
+              >
+                {f.is_enabled ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-brand-teal" strokeWidth={3} />
+                ) : (
+                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
+                )}
+                {f.feature_name}
+              </span>
+            );
             return (
-              <div className="border-t border-gray-100 pt-4 dark:border-slate-700/60">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="mr-1 tf-eyebrow">Plan Features:</h3>
-                  {nonQuotaFeatures.map(f => (
-                    <span
-                      key={f.feature_key}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
-                        f.is_enabled
-                          ? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-100'
-                          : 'bg-gray-50 text-gray-400 dark:bg-slate-800/50 dark:text-slate-500'
-                      }`}
-                    >
-                      {f.is_enabled ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-brand-teal" strokeWidth={3} />
-                      ) : (
-                        <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
-                      )}
-                      {f.feature_name}
-                    </span>
-                  ))}
-                </div>
+              <div className="space-y-2 border-t border-gray-100 pt-4 dark:border-slate-700/60">
+                {includedFeatures.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="mr-1 tf-eyebrow">Plan Features:</h3>
+                    {includedFeatures.map(featureChip)}
+                  </div>
+                )}
+                {excludedFeatures.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="mr-1 tf-eyebrow">Not included:</h3>
+                    {excludedFeatures.map(featureChip)}
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -2912,7 +2930,8 @@ function CurrentPlanContent() {
               </div>
 
               {/* Billing Period Toggle - No common discount, each plan shows its own */}
-              <div role="group" aria-label="Toggle billing period" className="relative inline-flex shrink-0 items-center self-start rounded-xl bg-gray-100 p-1 dark:bg-slate-800 md:self-auto">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 self-start md:self-auto">
+              <div role="group" aria-label="Toggle billing period" className="relative inline-flex shrink-0 items-center rounded-xl bg-gray-100 p-1 dark:bg-slate-800">
                 {/* Sliding pill — moves under the selected option */}
                 <span
                   aria-hidden="true"
@@ -2941,6 +2960,16 @@ function CurrentPlanContent() {
                     </button>
                   );
                 })}
+              </div>
+              {/* Biggest yearly saving among the plans — the same "Save N%" each card shows. */}
+              {(() => {
+                const maxYearlySave = Math.max(0, ...plans
+                  .filter(p => p.monthlyPrice && p.annualPrice && p.monthlyPrice * 12 > p.annualPrice)
+                  .map(p => Math.round(p.discountPercentage || 0)));
+                return maxYearlySave > 0 ? (
+                  <span className="whitespace-nowrap text-xs font-bold text-brand-teal">Save up to {maxYearlySave}% yearly</span>
+                ) : null;
+              })()}
               </div>
             </div>
             {/* Plans grouped into one boxed section per tier */}
@@ -3122,6 +3151,19 @@ function CurrentPlanContent() {
                               </div>
                             );
                           })}
+                          {(() => {
+                            // Same fallback as the quota rows: a plan without the selected period shows the period it has
+                            const ret = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
+                            return [
+                              { label: 'AI Interview Recording Availability', days: ret?.ai ?? 0 },
+                              { label: 'Assessment Recording Availability', days: ret?.as ?? 0 },
+                            ].filter(r => r.days > 0).map(r => (
+                              <div key={r.label} className="flex items-center justify-between gap-2">
+                                <span className="text-gray-500 dark:text-slate-400">{r.label}</span>
+                                <span className="font-semibold text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                              </div>
+                            ));
+                          })()}
                         </div>
                       );
                     })()}
@@ -3836,8 +3878,8 @@ function CurrentPlanContent() {
           selectedQueuedUpgrade.billing_interval || (isYearly ? 'ANNUAL' : 'MONTHLY'),
         ) === -1;
         return (
-        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-y-auto">
+        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             {/* Modal Header */}
             <div className="p-6 border-b border-gray-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
