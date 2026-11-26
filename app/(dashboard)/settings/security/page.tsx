@@ -1,8 +1,8 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Lock, Shield, Smartphone, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Sparkles, Info } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { Lock, Shield, Smartphone, Tablet, Monitor, Copy, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info } from 'lucide-react';
+import { useState, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
 import { useRouter } from 'next/navigation';
 import { userSettingsApi, sessionsApi, Session, UserSettings } from '@/lib/services/settingsService';
@@ -15,8 +15,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import AppModal from '@/components/ui/app-modal';
+import { MiniPagination } from '@/components/ui/mini-pagination';
 
 // Neutral-gray skeleton that mirrors the Security page: password form card,
 // 2FA card, session-timeout card and active-sessions list.
@@ -29,11 +30,10 @@ function SecuritySkeleton() {
           <Skeleton className="h-4 w-64 mb-4 md:mb-6" />
 
           {/* Hero */}
-          <section className="mb-4 sm:mb-6 rounded-2xl border border-gray-100 bg-gray-50 p-4 sm:p-6">
+          <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
               <div className="flex-1 space-y-2">
-                <Skeleton className="h-5 w-28 rounded-full" />
                 <Skeleton className="h-6 w-48" />
                 <Skeleton className="h-4 w-full max-w-md" />
               </div>
@@ -41,7 +41,7 @@ function SecuritySkeleton() {
           </section>
 
           {/* Password card */}
-          <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
+          <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <Skeleton className="h-5 w-24 mb-4" />
             <div className="space-y-4">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -55,7 +55,7 @@ function SecuritySkeleton() {
           </div>
 
           {/* Two-Factor Authentication card */}
-          <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
+          <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
@@ -69,7 +69,7 @@ function SecuritySkeleton() {
           </div>
 
           {/* Session Timeout card */}
-          <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
+          <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center gap-3 mb-4">
               <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
               <div className="space-y-2">
@@ -81,7 +81,7 @@ function SecuritySkeleton() {
           </div>
 
           {/* Active Sessions card */}
-          <div className="tf-panel p-4 sm:p-6">
+          <div className="tf-card-soft p-4 sm:p-6">
             <Skeleton className="h-5 w-36 mb-4" />
             <div className="space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -122,6 +122,14 @@ const getPasswordStrength = (password: string) => {
   return { strength, checks };
 };
 
+const SESSIONS_PER_PAGE = 5;
+
+// Session row icon from the device text (e.g. "Chrome on iPhone").
+function DeviceIcon({ info, className }: { info?: string; className?: string }) {
+  const Icon = /ipad|tablet/i.test(info || '') ? Tablet : /iphone|android|mobile/i.test(info || '') ? Smartphone : Monitor;
+  return <Icon className={className} aria-hidden="true" />;
+}
+
 export default function SecurityPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
@@ -142,7 +150,6 @@ export default function SecurityPage() {
     confirmPassword: '',
   });
   const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [passwordChanged, setPasswordChanged] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -153,6 +160,15 @@ export default function SecurityPage() {
     [passwordForm.newPassword]
   );
   const passwordsMatch = passwordForm.newPassword && passwordForm.confirmPassword && passwordForm.newPassword === passwordForm.confirmPassword;
+  const [secretCopied, setSecretCopied] = useState(false);
+
+  // Enter in any password field = Change Password (same rules as the button).
+  const submitPasswordOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!canManage || isChangingPassword || (passwordForm.newPassword && passwordStrength < 3)) return;
+    handleChangePassword();
+  };
 
   // 2FA state
   const [is2FALoading, setIs2FALoading] = useState(false);
@@ -173,6 +189,12 @@ export default function SecurityPage() {
   // Session revoke state
   const [isRevokingSession, setIsRevokingSession] = useState(false);
   const [showRevokeAllDialog, setShowRevokeAllDialog] = useState(false);
+  const [confirmRevokeSession, setConfirmRevokeSession] = useState<Session | null>(null);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const sessionsTotalPages = Math.max(1, Math.ceil(sessions.length / SESSIONS_PER_PAGE));
+  const sessionsFrom = (Math.min(sessionsPage, sessionsTotalPages) - 1) * SESSIONS_PER_PAGE;
+  const pagedSessions = sessions.slice(sessionsFrom, sessionsFrom + SESSIONS_PER_PAGE);
 
   // Load data on mount
   useEffect(() => {
@@ -330,13 +352,17 @@ export default function SecurityPage() {
   };
 
   const handleRevokeSession = async (sessionId: string) => {
+    setRevokingSessionId(sessionId);
     try {
       await sessionsApi.revoke(sessionId);
-      setSessions(sessions.filter(s => s.id !== sessionId));
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      setConfirmRevokeSession(null);
       toast.success('Session revoked');
     } catch (error) {
       console.error('Error revoking session:', error);
       showErrorToast(error, "Couldn't revoke session");
+    } finally {
+      setRevokingSessionId(null);
     }
   };
 
@@ -385,21 +411,14 @@ export default function SecurityPage() {
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Security Settings' }]} />
 
         {/* SaaS Hero Header */}
-        <section className="relative mb-4 sm:mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-4 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
+        <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/12 ring-1 ring-white/15 backdrop-blur-sm">
-              <Lock className="h-6 w-6 text-white" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+              <Lock className="h-5 w-5 text-brand-blue" />
             </div>
             <div>
-              <div className="tf-badge mb-2 gap-1.5 bg-white/10 text-2xs text-white/90 ring-1 ring-white/15 backdrop-blur-sm">
-                <Sparkles className="h-3 w-3 text-brand-orange" />
-                Account protection
-              </div>
               <h1 className="tf-page-title">Security Settings</h1>
-              <p className="mt-2 max-w-2xl text-sm text-white/80">Manage password, two-factor auth, sessions, and trust controls.</p>
+              <p className="mt-2 max-w-2xl tf-body-secondary">Manage password, two-factor auth, sessions, and trust controls.</p>
             </div>
           </div>
         </section>
@@ -409,9 +428,10 @@ export default function SecurityPage() {
           <h2 className="tf-section-title mb-4">Password</h2>
           <div className="space-y-3 sm:space-y-4">
             <div>
-              <label className="block tf-label mb-1">Current Password</label>
+              <label htmlFor="security-current-password" className="block tf-label mb-1">Current Password</label>
               <div className="relative">
                 <input
+                  id="security-current-password"
                   type={showCurrentPassword ? 'text' : 'password'}
                   value={passwordForm.currentPassword}
                   onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
@@ -420,6 +440,7 @@ export default function SecurityPage() {
                   data-form-type="other"
                   data-lpignore="true"
                   data-1p-ignore="true"
+                  onKeyDown={submitPasswordOnEnter}
                   className="tf-input pr-9 sm:pr-10"
                 />
                 <IconButton bare label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
@@ -432,9 +453,10 @@ export default function SecurityPage() {
               </div>
             </div>
             <div>
-              <label className="block tf-label mb-1">New Password</label>
+              <label htmlFor="security-new-password" className="block tf-label mb-1">New Password</label>
               <div className="relative">
                 <input
+                  id="security-new-password"
                   type={showNewPassword ? 'text' : 'password'}
                   value={passwordForm.newPassword}
                   onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
@@ -443,14 +465,15 @@ export default function SecurityPage() {
                   data-form-type="other"
                   data-lpignore="true"
                   data-1p-ignore="true"
-                  className={`w-full px-3 h-9 pr-9 sm:pr-10 border rounded-lg focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue focus:outline-none transition-colors text-black text-sm ${
+                  onKeyDown={submitPasswordOnEnter}
+                  className={`tf-input pr-9 sm:pr-10 ${
                     passwordForm.newPassword
                       ? passwordStrength === 5
                         ? 'border-success'
                         : passwordStrength >= 3
                         ? 'border-warning'
                         : 'border-destructive'
-                      : 'border-gray-300 dark:border-slate-700'
+                      : ''
                   }`}
                 />
                 <IconButton bare label={showNewPassword ? 'Hide new password' : 'Show new password'}
@@ -463,9 +486,10 @@ export default function SecurityPage() {
               </div>
             </div>
             <div>
-              <label className="block tf-label mb-1">Confirm New Password</label>
+              <label htmlFor="security-confirm-password" className="block tf-label mb-1">Confirm New Password</label>
               <div className="relative">
                 <input
+                  id="security-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   value={passwordForm.confirmPassword}
                   onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
@@ -474,12 +498,13 @@ export default function SecurityPage() {
                   data-form-type="other"
                   data-lpignore="true"
                   data-1p-ignore="true"
-                  className={`w-full px-3 h-9 pr-9 sm:pr-10 border rounded-lg focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue focus:outline-none transition-colors text-black text-sm ${
+                  onKeyDown={submitPasswordOnEnter}
+                  className={`tf-input pr-9 sm:pr-10 ${
                     passwordForm.confirmPassword
                       ? passwordsMatch
                         ? 'border-success'
                         : 'border-destructive'
-                      : 'border-gray-300 dark:border-slate-700'
+                      : ''
                   }`}
                 />
                 <IconButton bare label={showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'}
@@ -495,7 +520,8 @@ export default function SecurityPage() {
             {/* Password Requirements - Live Validation */}
             {(passwordForm.newPassword || passwordForm.confirmPassword) && (
               <div className="p-2.5 sm:p-3 md:p-4 bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-lg">
-                <p className="tf-row-title mb-2 sm:mb-3">Password Requirements:</p>
+                <p className="tf-row-title">Password Requirements:</p>
+                <p className="tf-meta mb-2 sm:mb-3">At least 8 characters and matching passwords, plus 2 of: uppercase, lowercase, number, special character.</p>
                 <div className="tf-grid-2">
                   {[
                     { label: 'At least 8 characters', check: passwordChecks.length },
@@ -518,7 +544,7 @@ export default function SecurityPage() {
                   <div className="flex justify-between items-center mb-1">
                     <span className="tf-meta">Password Strength</span>
                     <span className={`text-xs font-semibold ${
-                      passwordStrength <= 2 ? 'text-destructive' : passwordStrength <= 3 ? 'text-warning' : passwordStrength <= 4 ? 'text-blue-500' : 'text-success'
+                      passwordStrength <= 2 ? 'text-destructive' : passwordStrength <= 3 ? 'text-warning' : passwordStrength <= 4 ? 'text-brand-blue' : 'text-success'
                     }`}>
                       {passwordStrength === 0 ? 'Too Weak' : passwordStrength <= 2 ? 'Weak' : passwordStrength <= 3 ? 'Fair' : passwordStrength <= 4 ? 'Good' : 'Strong'}
                     </span>
@@ -526,7 +552,7 @@ export default function SecurityPage() {
                   <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        passwordStrength <= 2 ? 'bg-destructive' : passwordStrength <= 3 ? 'bg-warning' : passwordStrength <= 4 ? 'bg-blue-500' : 'bg-success'
+                        passwordStrength <= 2 ? 'bg-destructive' : passwordStrength <= 3 ? 'bg-warning' : passwordStrength <= 4 ? 'bg-brand-blue' : 'bg-success'
                       }`}
                       style={{ width: `${(passwordStrength / 5) * 100}%` }}
                     />
@@ -547,12 +573,10 @@ export default function SecurityPage() {
             >
               {isChangingPassword ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : passwordChanged ? (
-                <Check className="w-4 h-4" />
               ) : (
                 <Save className="w-4 h-4" />
               )}
-              {passwordChanged ? 'Password Updated!' : isChangingPassword ? 'Changing...' : 'Change Password'}
+              {isChangingPassword ? 'Changing...' : 'Change Password'}
             </Button>
           </div>
         </div>
@@ -631,12 +655,17 @@ export default function SecurityPage() {
                 }}
                 disabled={is2FALoading || !canManage}
                 title={!canManage ? 'You do not have permission to manage security settings' : ''}
-                className={`relative w-12 h-6 rounded-full transition-colors ${
+                type="button"
+                role="switch"
+                aria-checked={!!settings.two_factor_enabled}
+                aria-label="Two-factor authentication"
+                className={`relative w-12 h-6 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
                   settings.two_factor_enabled ? 'bg-success' : 'bg-gray-300'
                 } ${(is2FALoading || !canManage) ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <div
-                  className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform ${
+                  aria-hidden="true"
+                  className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform motion-reduce:transition-none ${
                     settings.two_factor_enabled ? 'translate-x-6' : 'translate-x-0.5'
                   }`}
                 />
@@ -689,9 +718,30 @@ export default function SecurityPage() {
                   <p className="tf-body-secondary mb-2">
                     Or manually enter this secret key:
                   </p>
-                  <code className="block p-2 sm:p-3 bg-gray-800 text-green-400 rounded-lg font-mono text-sm break-all">
-                    {twoFASecret}
-                  </code>
+                  <div className="flex items-stretch gap-2">
+                    <code className="min-w-0 flex-1 p-2 sm:p-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-lg font-mono text-sm break-all">
+                      {twoFASecret}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(twoFASecret);
+                          setSecretCopied(true);
+                          toast.success('Secret key copied');
+                          setTimeout(() => setSecretCopied(false), 2000);
+                        } catch {
+                          toast.error('Couldn\'t copy — select the key and copy it manually');
+                        }
+                      }}
+                      icon={secretCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      className="h-auto shrink-0"
+                    >
+                      {secretCopied ? 'Copied' : 'Copy'}
+                    </Button>
+                  </div>
                 </div>
 
                 <div>
@@ -703,7 +753,11 @@ export default function SecurityPage() {
                     value={verificationCode}
                     onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="000000"
-                    className="w-full px-3 h-9 border border-gray-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue focus:outline-none text-center text-lg sm:text-xl md:text-2xl tracking-widest text-black"
+                    aria-label="6-digit code to enable two-factor authentication"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !is2FALoading && verificationCode.length === 6) handleVerify2FA(); }}
+                    className="tf-input h-11 sm:h-12 text-center !text-lg sm:!text-xl tracking-widest"
                     maxLength={6}
                   />
                 </div>
@@ -757,12 +811,28 @@ export default function SecurityPage() {
                     value={disable2FACode}
                     onChange={(e) => setDisable2FACode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="000000"
-                    className="w-full px-3 h-9 border border-gray-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-destructive-line focus:outline-none text-center text-lg sm:text-xl md:text-2xl tracking-widest text-black"
+                    aria-label="6-digit code to disable two-factor authentication"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !is2FALoading && disable2FACode.length === 6) confirmDisable2FA(); }}
+                    className="tf-input h-11 sm:h-12 text-center !text-lg sm:!text-xl tracking-widest focus:!ring-destructive-line focus:!border-destructive-line"
                     maxLength={6}
                   />
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setShowDisable2FADialog(false);
+                      setDisable2FACode('');
+                    }}
+                    disabled={is2FALoading}
+                    className="flex-1 text-sm"
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     variant="destructive"
                     onClick={confirmDisable2FA}
@@ -1029,7 +1099,7 @@ export default function SecurityPage() {
                 aria-disabled={!canManage}
                 title={!canManage ? 'You do not have permission to manage security settings' : ''}
                 className={`text-sm self-start sm:self-auto ${
-                  canManage ? 'text-destructive hover:text-destructive' : 'text-gray-400 cursor-not-allowed opacity-60'
+                  canManage ? 'text-destructive hover:text-destructive' : 'text-gray-500 cursor-not-allowed'
                 }`}
               >
                 Revoke All Other Sessions
@@ -1041,20 +1111,21 @@ export default function SecurityPage() {
             <p className="tf-body-muted text-center py-6 sm:py-8">No active sessions found</p>
           ) : (
             <div className="space-y-2 sm:space-y-3 md:space-y-4">
-              {sessions.map((session) => (
+              {pagedSessions.map((session) => (
                 <div
                   key={session.id}
                   className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 sm:p-3 md:p-4 bg-gray-50 dark:bg-slate-800/50 rounded-lg gap-2 sm:gap-3 md:gap-4 overflow-hidden"
                 >
                   <div className="flex items-start sm:items-center gap-2 sm:gap-3 md:gap-4 min-w-0">
                     <div className="w-10 h-10 bg-gray-200 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <Shield className="w-5 h-5 text-gray-600 dark:text-slate-400" />
+                      <DeviceIcon info={session.device_info} className="w-5 h-5 text-gray-600 dark:text-slate-400" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="tf-row-name truncate">{session.device_info || 'Unknown Device'}</p>
                       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 md:gap-2 tf-body-muted">
                         <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                        <span className="truncate max-w-[100px] sm:max-w-none">{session.location || 'Unknown Location'}</span>
+                        {/* Wraps (the row already wraps) instead of a 100px cap that cut "Unknown Loca…". */}
+                        <span className="min-w-0 break-words">{session.location || 'Unknown Location'}</span>
                         {session.ip_address && (
                           <span className="text-gray-500 dark:text-slate-500 truncate">({session.ip_address})</span>
                         )}
@@ -1071,16 +1142,17 @@ export default function SecurityPage() {
                     ) : (
                       <button
                         onClick={() => {
-                          if (!canManage) return;
-                          handleRevokeSession(session.id);
+                          if (!canManage || revokingSessionId) return;
+                          setConfirmRevokeSession(session);
                         }}
+                        disabled={revokingSessionId === session.id}
                         aria-disabled={!canManage}
                         title={!canManage ? 'You do not have permission to manage security settings' : ''}
                         className={`text-sm whitespace-nowrap ${
-                          canManage ? 'text-destructive hover:text-destructive' : 'text-gray-400 cursor-not-allowed opacity-60'
+                          canManage ? 'text-destructive hover:text-destructive' : 'text-gray-500 cursor-not-allowed'
                         }`}
                       >
-                        Revoke
+                        {revokingSessionId === session.id ? 'Revoking…' : 'Revoke'}
                       </button>
                     )}
                   </div>
@@ -1088,56 +1160,65 @@ export default function SecurityPage() {
               ))}
             </div>
           )}
+          {sessions.length > SESSIONS_PER_PAGE && (
+            <div className="mt-3 sm:mt-4 flex items-center justify-between gap-3">
+              <span className="tf-meta">
+                {sessionsFrom + 1}–{sessionsFrom + pagedSessions.length} of {sessions.length}
+              </span>
+              <MiniPagination
+                page={sessionsPage}
+                totalPages={sessionsTotalPages}
+                onPageChange={setSessionsPage}
+                aria-label="Active sessions pages"
+              />
+            </div>
+          )}
 
         </div>
 
+        {/* Revoke one session — confirm first */}
+        <AppModal
+          open={!!confirmRevokeSession}
+          onCancel={() => { if (!revokingSessionId) setConfirmRevokeSession(null); }}
+          cancelDisabled={!!revokingSessionId}
+          size="sm"
+          tone="warning"
+          icon={<AlertTriangle />}
+          title="Revoke this session?"
+          subtitle={confirmRevokeSession?.device_info || 'Unknown Device'}
+          actions={[{
+            label: 'Revoke',
+            variant: 'destructive',
+            loading: !!revokingSessionId,
+            onClick: () => { if (confirmRevokeSession) handleRevokeSession(confirmRevokeSession.id); },
+          }]}
+        >
+          <p className="tf-body-secondary">
+            This removes the session from the list. A device that is already signed in can keep working until its current sign-in expires — up to 8 hours.
+          </p>
+        </AppModal>
+
         {/* Revoke All Other Sessions Popup Modal */}
-        {showRevokeAllDialog && (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
-            {/* Backdrop */}
-            <div
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-              onClick={() => setShowRevokeAllDialog(false)}
-            />
-
-            {/* Modal */}
-            <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 animate-in fade-in zoom-in duration-200">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="tf-section-title">Revoke All Other Sessions</h3>
-                <IconButton bare label="Close"
-                  onClick={() => setShowRevokeAllDialog(false)}
-                  className="p-1 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full transition-colors flex-shrink-0">
-                  <X className="w-5 h-5 text-gray-500 dark:text-slate-500" />
-                </IconButton>
-              </div>
-
-              <div className="space-y-2.5 sm:space-y-3 md:space-y-4">
-                <div className="flex items-start gap-2 p-2.5 sm:p-3 md:p-4 bg-warning-subtle border border-warning-line rounded-lg">
-                  <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-warning-strong">
-                    This will sign you out from all other devices and browsers. Only your current session will remain active.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-1 sm:pt-2">
-                  <Button
-                    variant="destructive"
-                    onClick={confirmRevokeAllOtherSessions}
-                    disabled={isRevokingSession}
-                    className="flex-1 font-medium text-sm"
-                  >
-                    {isRevokingSession ? (
-                      <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />
-                    ) : (
-                      <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    )}
-                    Revoke All
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div></ModalA11y>
-        )}
+        <AppModal
+          open={showRevokeAllDialog}
+          onCancel={() => { if (!isRevokingSession) setShowRevokeAllDialog(false); }}
+          cancelDisabled={isRevokingSession}
+          size="sm"
+          tone="warning"
+          icon={<AlertTriangle />}
+          title="Revoke All Other Sessions"
+          actions={[{
+            label: 'Revoke All',
+            variant: 'destructive',
+            loading: isRevokingSession,
+            icon: <Shield className="w-4 h-4" />,
+            onClick: confirmRevokeAllOtherSessions,
+          }]}
+        >
+          <p className="tf-body-secondary">
+            This will sign you out from all other devices and browsers. Only your current session will remain active.
+          </p>
+        </AppModal>
       </div>
       </div>
     </main>

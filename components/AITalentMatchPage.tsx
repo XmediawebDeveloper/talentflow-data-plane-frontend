@@ -2,9 +2,9 @@
 
 import Image from 'next/image';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
-import JobIdBadge, { JOB_HEADLINE_ROW, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
+import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { Button } from '@/components/ui/button';
-import { ArrowUpDown, Sparkles, BarChart3, Search, SlidersHorizontal, Briefcase, ChevronDown, ChevronRight, Mail, Phone, MapPin, CheckCircle, Star, User, Users, FileText, Send, TrendingUp, Calendar, History, Eye, ArrowLeft, X, DollarSign, CheckCircle2, AlertCircle, AlertTriangle, PlayCircle, Paperclip, ClipboardList, XCircle, Loader2, Info, RefreshCw, PieChart, MoreVertical, Video, FileDown, CheckSquare, MinusSquare, Square, MinusCircle, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
+import { ArrowUpDown, Sparkles, BarChart3, Search, SlidersHorizontal, Briefcase, ChevronDown, ChevronRight, Mail, Phone, MapPin, CheckCircle, Star, User, Users, FileText, Send, TrendingUp, Calendar, History, Eye, ArrowLeft, X, DollarSign, CheckCircle2, AlertCircle, PlayCircle, Paperclip, ClipboardList, XCircle, Loader2, Info, RefreshCw, PieChart, MoreVertical, Video, FileDown, CheckSquare, MinusSquare, Square, MinusCircle, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { exportData, type ExportColumn } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -94,6 +94,7 @@ import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsNotice } from '@/components/ui/units';
 
 /* Shared row for both candidate tables' ⋮ Actions menu (Preview Resume /
    Score Resume / Invite Assessment / Invite AI Interview). */
@@ -947,10 +948,12 @@ export default function AITalentMatchPage({
   const [jobCandSortByJob, setJobCandSortByJob] = useState<Record<string, JobCandSort>>({});
   // Per candidate row: how its inner matched-jobs table is sorted (newest match first by default).
   const [candJobSortByRow, setCandJobSortByRow] = useState<Record<string, CandJobSort>>({});
+  /* One job's candidates open at a time (list and grid) — opening another
+       closes the one that was open. Expand still opens every job. */
   const toggleJobExpanded = (key: string) =>
     setExpandedJobKeys(prev => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
+      if (next.has(key)) next.delete(key); else return new Set([key]);
       return next;
     });
   const clearPartialJob = (key: string) =>
@@ -1065,7 +1068,7 @@ export default function AITalentMatchPage({
   const toggleCandidateGroupExpanded = (key: string) => {
     setExpandedCandidateGroups(prev => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
+      if (next.has(key)) next.delete(key); else return new Set([key]);
       return next;
     });
   };
@@ -1869,7 +1872,7 @@ export default function AITalentMatchPage({
     if (!expandedScoreKeys.has(key)) void ensureScoreDetails(jdId, jobTitle);
     setExpandedScoreKeys(prev => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
+      if (next.has(key)) next.delete(key); else return new Set([key]);
       return next;
     });
   };
@@ -1951,10 +1954,7 @@ export default function AITalentMatchPage({
       return byId ? (
         <p className="tf-body-muted">Score details aren't available for this candidate.</p>
       ) : (
-        <div className="flex items-center gap-2 tf-body-muted">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading score...
-        </div>
+        <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-20', 'w-16']} rows={1} />
       );
     }
     const rows = Object.values(byId)
@@ -3070,9 +3070,11 @@ export default function AITalentMatchPage({
                   <button type="button" onClick={close} className="text-brand-blue hover:underline">Back to AI Talent Match</button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 tf-body-muted">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading scorecard...
+                /* The scorecard's shape: header card, tab strip, first section. */
+                <div role="status" aria-label="Loading scorecard" className="space-y-4">
+                  <Skeleton className="h-28 w-full rounded-xl motion-reduce:animate-none" />
+                  <Skeleton className="h-9 w-80 max-w-full rounded-lg motion-reduce:animate-none" />
+                  <Skeleton className="h-48 w-full rounded-xl motion-reduce:animate-none" />
                 </div>
               )}
             </div>
@@ -3689,14 +3691,20 @@ export default function AITalentMatchPage({
               type="button"
               onClick={(e) => e.stopPropagation()}
               title="Show all job titles"
-              className="block text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
+              className="block max-w-full text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
             >
-              {titles.slice(0, 2).map(title => (
-                <span key={title} className="block tf-body">{title}</span>
-              ))}
-              {hidden > 0 && (
-                <span className="tf-badge mt-1 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
-                  +{hidden} more
+              {/* Two lines: the first title, then the second with "+N more"
+                  beside it (not on a third line). A long title truncates;
+                  the full list is in the popover. */}
+              {titles[0] && <span className="block truncate tf-body" title={titles[0]}>{titles[0]}</span>}
+              {(titles[1] || hidden > 0) && (
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {titles[1] && <span className="min-w-0 truncate tf-body" title={titles[1]}>{titles[1]}</span>}
+                  {hidden > 0 && (
+                    <span className="tf-badge shrink-0 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
+                      +{hidden} more
+                    </span>
+                  )}
                 </span>
               )}
             </button>
@@ -3976,8 +3984,10 @@ export default function AITalentMatchPage({
     /* Phones (globals.css, `.tf-jobs-toolbar`): the rating pills become the Job
        Openings list's underlined status tabs and View by its full-width
        segmented row — as Resume Scoring. From sm unchanged. */
+    /* lg: `contents`, so the pills and View by flow on Select All's line
+       instead of wrapping as one block and leaving Select All alone. */
     const viewPills = (
-      <div className="tf-jobs-contents flex items-center gap-2 flex-wrap">
+      <div className="tf-jobs-contents flex items-center gap-2 flex-wrap lg:contents">
         <div role="group" aria-label="Filter by match rating" className="tf-jobs-status-tabs flex items-center gap-2 flex-wrap">
           {ratingFilters.map(f => {
             const active = candidateRatingBand === f.id;
@@ -4005,7 +4015,7 @@ export default function AITalentMatchPage({
           })}
         </div>
 
-        <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
+        <span aria-hidden className="hidden sm:block lg:max-2xl:hidden h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
 
         <div className="tf-jobs-method flex w-full sm:w-auto items-center gap-2">
           <span className="tf-label whitespace-nowrap">View by</span>
@@ -4111,6 +4121,10 @@ export default function AITalentMatchPage({
           const statLoading = (
             <span className="inline-block h-6 w-8 bg-gray-100 dark:bg-slate-800 rounded animate-pulse align-middle" aria-label="Loading" />
           );
+          // The "N candidates" chip's placeholder, so the cards don't grow when it arrives.
+          const chipLoading = (
+            <span aria-hidden className="mt-1.5 block h-5 w-24 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
+          );
           const pickBand = (band: RatingBand) => {
             setCandidateRatingBand(prev => (prev === band ? null : band));
             setHistoryCurrentPage(1);
@@ -4149,7 +4163,7 @@ export default function AITalentMatchPage({
               + '. Click to view by job.'}
             onClick={() => openHistoryListView()}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4165,7 +4179,7 @@ export default function AITalentMatchPage({
                 + ' (one candidate matched to 3 jobs counts as 3). Click to view by candidate.'}
             onClick={() => { void openCandidatesView(); }}
           >
-            {cardPeopleReady && <StatChip count={cardPeople} unit="candidate" />}
+            {cardPeopleReady ? <StatChip count={cardPeople} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4181,7 +4195,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('exact')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('exact')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('exact')} unit="candidate" /> : chipLoading}
           </StatsCard>
           <StatsCard
             tone="neutral"
@@ -4197,7 +4211,7 @@ export default function AITalentMatchPage({
                 + '. Click to show only these; click again to clear.'}
             onClick={() => pickBand('partial')}
           >
-            {rowsLoaded && <StatChip count={peopleInBand('partial')} unit="candidate" />}
+            {rowsLoaded ? <StatChip count={peopleInBand('partial')} unit="candidate" /> : chipLoading}
           </StatsCard>
         </StatsCardGrid>
         </div>
@@ -4421,12 +4435,12 @@ export default function AITalentMatchPage({
                         })
                       }
                       aria-pressed={allOpen}
-                      title={allOpen ? 'Collapse all' : 'Expand all'}
+                      title={allOpen ? 'Collapse' : 'Expand'}
                       /* Phones: an icon square beside Sort, like the Job Openings list's Refresh. */
                       className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
                     >
                       {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                      <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                      <span className="max-sm:sr-only">{allOpen ? 'Collapse' : 'Expand'}</span>
                     </button>
                   );
                 })()}
@@ -4464,7 +4478,7 @@ export default function AITalentMatchPage({
               <>
                 {/* No tf-table-shell height cap here: the page itself scrolls,
                     and each opened candidate's job list scrolls in its own box. */}
-                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} rounded-xl border border-gray-100 dark:border-slate-700/60 overflow-hidden`}>
+                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} tf-card overflow-hidden`}>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[900px]">
                       <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
@@ -4578,7 +4592,10 @@ export default function AITalentMatchPage({
                                     );
                                   })() : <span className="inline-block h-6 w-14 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse" aria-label="Loading" />}
                                 </td>
-                                <td className="tf-td align-top">
+                                {/* Wider Job Titles (24%, at least 15rem): the
+                                    two titles read on their own lines without
+                                    the candidate column taking the room. */}
+                                <td className="tf-td align-top w-[24%] min-w-[15rem]">
                                   {renderJobTitlesCell(row)}
                                 </td>
                                 <td className="tf-td align-top whitespace-nowrap">
@@ -4597,20 +4614,25 @@ export default function AITalentMatchPage({
                                     >
                                       <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                     </IconButton>
-                                    <IconButton bare label="View Resume"
-                                      type="button"
-                                      onClick={() => openCandidateResume(row, sortedCandidateRows)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Eye className="w-4 h-4" />
-                                    </IconButton>
-                                    <IconButton bare label="Attachments"
-                                      type="button"
-                                      onClick={() => handleAttachmentsClick(row.best)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Paperclip className="w-4 h-4" />
-                                    </IconButton>
+                                    {/* View Resume and Attachments in the ⋮ menu — the
+                                        same menu as this candidate's card. */}
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                          <MoreVertical className="w-4 h-4" />
+                                        </IconButton>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
+                                          <Eye className="w-4 h-4 text-menu-icon-view" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
+                                          <Paperclip className="w-4 h-4 text-menu-icon-download" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>Attachments</span>
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   </div>
                                 </td>
                               </tr>
@@ -4721,20 +4743,8 @@ export default function AITalentMatchPage({
                                                   </span>
                                                 </td>
                                                 <td className="tf-td tf-sticky-col" onClick={(e) => e.stopPropagation()}>
+                                                  {/* ▾ first, then ⋮ — the outer row's order. */}
                                                   <div className="inline-flex items-center gap-1.5">
-                                                  <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                      <IconButton bare label="Actions"
-                                                        type="button"
-                                                        className={ROW_ACTION_BUTTON_CLASS}
-                                                      >
-                                                        <MoreVertical className="w-4 h-4" />
-                                                      </IconButton>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
-                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
-                                                    </DropdownMenuContent>
-                                                  </DropdownMenu>
                                                   {jobScoreId ? (
                                                     <IconButton bare label={jobSummaryOpen ? 'Hide score' : 'Show score'}
                                                       type="button"
@@ -4749,6 +4759,19 @@ export default function AITalentMatchPage({
                                                       <ChevronDown className="w-4 h-4" />
                                                     </span>
                                                   )}
+                                                  <DropdownMenu mobileSheet>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <IconButton bare label="Actions"
+                                                        type="button"
+                                                        className={ROW_ACTION_BUTTON_CLASS}
+                                                      >
+                                                        <MoreVertical className="w-4 h-4" />
+                                                      </IconButton>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
                                                   </div>
                                                 </td>
                                               </tr>
@@ -4790,7 +4813,7 @@ export default function AITalentMatchPage({
 
                 {/* Cards — the phone layout, and the Grid view at every width
                     (an opened card spans the full row). */}
-                <div className={matchDisplayMode === 'grid' ? 'tf-grid-3 items-start' : 'tf-record-list lg:hidden'}>
+                <div className={matchDisplayMode === 'grid' ? 'tf-grid-3 grid-flow-row-dense items-start' : 'tf-record-list lg:hidden'}>
                   {paginatedCandidateRows.map((row) => {
                     const isExpanded = expandedCandidateGroups.has(row.key);
                     const distinctTitles = Array.from(new Set(row.jobs.map(j => j.jobTitle).filter(Boolean))) as string[];
@@ -4840,7 +4863,7 @@ export default function AITalentMatchPage({
                           </IconButton>
                           );
                           const actionsMenu = (
-                          <DropdownMenu>
+                          <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
                               <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
                                 <MoreVertical className="w-4 h-4" />
@@ -4873,8 +4896,7 @@ export default function AITalentMatchPage({
                                 const jobScoreId = scoreIdFor(job.jobId, job.resumeId);
                                 const ticked = gridTickedJobIds.includes(job.historyId);
                                 return (
-                                  <div {...clickableProps}
-                                    key={job.historyId}
+                                  <div key={job.historyId} {...clickableProps}
                                     onClick={() => (jobScoreId ? openScoreDetail(job.jobId, job.jobTitle, jobScoreId, candScoreNav) : openCandidateMatch(job.historyId))}
                                     title={jobScoreId ? 'View Scorecard' : 'Open Match'}
                                     className={`rounded-lg border p-3 cursor-pointer transition-colors ${
@@ -4932,7 +4954,7 @@ export default function AITalentMatchPage({
                                       {/* Stops clicks here, as the list's Actions cell does — the
                                           menu's portal clicks still bubble through React. */}
                                       <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                                        <DropdownMenu>
+                                        <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
                                             <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
                                               <MoreVertical className="w-4 h-4" />
@@ -5003,13 +5025,13 @@ export default function AITalentMatchPage({
                       );
                     }
                     return (
-                      <div {...clickableProps}
-                        key={row.key}
+                      <Fragment key={row.key}>
+                      <div key={row.key} {...clickableProps}
                         onClick={() => toggleCandidateGroupExpanded(row.key)}
                         aria-expanded={isExpanded}
                         className={`relative group rounded-xl border bg-white dark:bg-slate-900 p-3 shadow-sm cursor-pointer min-w-0 ${
                           selectedCandKeys.has(row.key) ? 'border-brand-blue/40 !bg-brand-blue/[0.04]' : 'border-gray-200 dark:border-slate-700'
-                        } ${matchDisplayMode === 'grid' && isExpanded ? 'md:col-span-2 xl:col-span-3' : ''} ${gridCardSelectedClass(selectedCandKeys.has(row.key))}`}
+                        } ${isExpanded ? '!border-brand-blue/40' : ''} ${gridCardSelectedClass(selectedCandKeys.has(row.key))}`}
                       >
                         {/* Grid card: the shared round select seal in place of
                             the list's square toggle. */}
@@ -5065,12 +5087,16 @@ export default function AITalentMatchPage({
                           {actionsMenu}
                         </div>
 
-                        {/* The candidate's matched jobs, opened in place — the grid
-                            counterpart of the list's inner table: one card per job,
-                            each with its tick and its own ⋮ (Preview, Score /
-                            View Scorecard, invites). */}
-                        {expandedJobs}
                       </div>
+                      {/* Grid: the card keeps its size; its matched jobs are a
+                          full-width strip after it (dense flow keeps the rest of
+                          that row's cards beside it). */}
+                      {expandedJobs && (
+                        <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900 [&>*:first-child]:!mt-0 [&>*:first-child]:!pt-0 [&>*:first-child]:!border-t-0">
+                          {expandedJobs}
+                        </div>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -5530,7 +5556,7 @@ export default function AITalentMatchPage({
               </>
             ) : (
               <>
-                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto rounded-xl border border-gray-100 dark:border-slate-700/60 tf-table-shell">
+                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto tf-card tf-table-shell">
                   <table className="w-full min-w-[1600px] table-auto">
                     <thead className="sticky top-0 z-10">
                       <tr>
@@ -5568,8 +5594,7 @@ export default function AITalentMatchPage({
                     </thead>
                     <tbody>
                       {paginatedAllResumeRows.map(({ key, row, job }, index) => (
-                        <tr {...clickableRowProps}
-                          key={key}
+                        <tr key={key} {...clickableRowProps}
                           onClick={() => openCandidateResume(row, sortedAllResumeRows.map(entry => entry.row))}
                           className={`border-b border-gray-100 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer ${
                             index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50/50 dark:bg-slate-800/30'
@@ -5714,7 +5739,7 @@ export default function AITalentMatchPage({
                             )}
                           </td>
                           <td className="tf-td whitespace-nowrap tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   type="button"
@@ -6100,12 +6125,12 @@ export default function AITalentMatchPage({
                     });
                   }}
                   aria-pressed={allOpen}
-                  title={allOpen ? 'Collapse all' : 'Expand all'}
+                  title={allOpen ? 'Collapse' : 'Expand'}
                   /* Phones: an icon square beside Sort, like the Job Openings list's Refresh. */
                   className={`tf-jobs-refresh ${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
                 >
                   {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                  <span className="max-sm:sr-only">{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                  <span className="max-sm:sr-only">{allOpen ? 'Collapse' : 'Expand'}</span>
                 </button>
               );
             })()}
@@ -6213,7 +6238,7 @@ export default function AITalentMatchPage({
               /* One ⋮ menu per job row — View Details and Match History (which
                  used to sit beside the job title), as on Resume Scoring. */
               const renderJobActionsMenu = (sizeClass: string) => (
-                <DropdownMenu>
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
                       variant="secondary"
@@ -6259,7 +6284,8 @@ export default function AITalentMatchPage({
               };
               /* ⋮ (Preview / Score or View Scorecard / Invite) and ▾ (the score,
                  inline) — the row's Actions cell and the card's footer. */
-              const renderCandActions = (c: (typeof pagedCandidates)[number]) => {
+              // `inCard`: the phone record card — no invisible ▾ spacer, so rating · status · ⋮ fill the row.
+              const renderCandActions = (c: (typeof pagedCandidates)[number], inCard = false) => {
                 const { inviteRow, scoreId, scored, summaryOpen, jobScoreNav } = candRowInfo(c);
                 // An existing team member's resume: every action is disabled
                 // except View Scorecard, same as Resume Database.
@@ -6268,7 +6294,22 @@ export default function AITalentMatchPage({
                 const archivedLocked = !!c.isArchived;
                 return (
                 <div className="inline-flex items-center gap-1.5">
-                <DropdownMenu>
+                {/* ▾ — the score, inline (scored candidates only). */}
+                {scored ? (
+                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
+                    type="button"
+                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
+                    aria-expanded={summaryOpen}
+                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
+                  >
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
+                  </IconButton>
+                ) : inCard ? null : (
+                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
+                    <ChevronDown className="w-4 h-4" />
+                  </span>
+                )}
+                <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
                       type="button"
@@ -6320,21 +6361,6 @@ export default function AITalentMatchPage({
                     {renderRowInviteItems(inviteRow, 'job', item.jobTitle)}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {/* ▾ — the score, inline (scored candidates only). */}
-                {scored ? (
-                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
-                    type="button"
-                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
-                    aria-expanded={summaryOpen}
-                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
-                  >
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
-                  </IconButton>
-                ) : (
-                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
-                    <ChevronDown className="w-4 h-4" />
-                  </span>
-                )}
                 </div>
                 );
               };
@@ -6344,10 +6370,7 @@ export default function AITalentMatchPage({
                   className="mt-3 pt-3 pl-3 sm:pl-6 border-t border-gray-100 dark:border-slate-700/60 cursor-default"
                 >
                   {!loaded ? (
-                    <div className="flex items-center gap-2 py-3 tf-body-muted">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Loading candidates...
-                    </div>
+                    <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-28', 'w-16']} rows={3} />
                   ) : panelCandidates.length === 0 ? (
                     <p className="py-3 tf-body-muted">
                       {candidateRatingBand ? 'No candidates in this rating for this job.' : 'No candidates matched for this job.'}
@@ -6356,9 +6379,8 @@ export default function AITalentMatchPage({
                     <>
                       {(() => {
                         /* Candidate cards — one per candidate (the table row's
-                           content). Shown in Grid mode, and ALWAYS below xl: the
-                           list table needs horizontal scrolling that cramps on
-                           phones/tablets, so the table only renders at xl+. */
+                           content). Shown in Grid mode; in List mode phones get
+                           the record cards and tablets / laptops (md+) the table. */
                         const candCards = (
                         <div className="space-y-2">
                           <button
@@ -6377,16 +6399,16 @@ export default function AITalentMatchPage({
                               : <Square className="w-4 h-4 text-gray-500" />}
                             Select all
                           </button>
-                          <div className="tf-grid-3 items-start">
+                          <div className="tf-grid-3 grid-flow-row-dense items-start">
                             {pagedCandidates.map(c => {
                               const { ticked, scoreId, scored, summaryOpen, jobScoreNav } = candRowInfo(c);
                               return (
-                                <div {...clickableProps}
-                                  key={c.id}
+                                <Fragment key={c.id}>
+                                <div key={c.id} {...clickableProps}
                                   onClick={() => { if (scoreId) toggleScoreSummary(item.jobId, item.jobTitle, scoreId); }}
                                   title={scored ? (summaryOpen ? 'Hide score' : 'Show score') : undefined}
                                   className={`relative group rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${scored ? 'cursor-pointer' : ''} ${
-                                    summaryOpen ? 'md:col-span-2 xl:col-span-3' : ''
+                                    '' /* opened: keeps its size; the score is the strip after it */
                                   } ${ticked || summaryOpen ? 'border-brand-blue/40 bg-brand-blue/[0.04]' : 'border-gray-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 hover:border-brand-blue/30'} ${gridCardSelectedClass(ticked)}`}
                                 >
                                   <GridCardSelect
@@ -6448,12 +6470,15 @@ export default function AITalentMatchPage({
                                     )}
                                     {renderCandActions(c)}
                                   </div>
-                                  {summaryOpen && (
-                                    <div className="pt-3 border-t border-gray-100 dark:border-slate-700/60 cursor-default" onClick={(e) => e.stopPropagation()}>
-                                      {renderScoreSummary(item.jobId, item.jobTitle, scoreId!, jobScoreNav)}
-                                    </div>
-                                  )}
                                 </div>
+                                {/* Opened: the score as a full-width strip after the card
+                                    (dense flow keeps the row's other cards beside it). */}
+                                {summaryOpen && (
+                                  <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 cursor-default dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
+                                    {renderScoreSummary(item.jobId, item.jobTitle, scoreId!, jobScoreNav)}
+                                  </div>
+                                )}
+                                </Fragment>
                               );
                             })}
                           </div>
@@ -6534,7 +6559,7 @@ export default function AITalentMatchPage({
                                       )}
                                     </>
                                   }
-                                  actions={renderCandActions(c)}
+                                  actions={renderCandActions(c, true)}
                                 >
                                   {summaryOpen && (
                                     <div className="mt-3 pt-3 border-t border-gray-100 dark:border-slate-700/60 cursor-default" onClick={(e) => e.stopPropagation()}>
@@ -6670,8 +6695,9 @@ export default function AITalentMatchPage({
                         );
                         return (
                           <>
-                            <div className="xl:hidden">{jobListDisplayMode === 'grid' ? candCards : candRecordCards}</div>
-                            <div className="hidden xl:block">{jobListDisplayMode === 'grid' ? candCards : candTable}</div>
+                            {/* Phones: record cards. Tablets / laptops / desktops: the desktop table. */}
+                            <div className="md:hidden">{jobListDisplayMode === 'grid' ? candCards : candRecordCards}</div>
+                            <div className="hidden md:block">{jobListDisplayMode === 'grid' ? candCards : candTable}</div>
                           </>
                         );
                       })()}
@@ -6831,6 +6857,10 @@ export default function AITalentMatchPage({
                         </span>
                       )}
                       {jobStatusPill}
+                      {/* ⋮ (View Details · Match History) — the card's top-right corner. */}
+                      <span className="tf-record-actions tf-jdv-actions !ml-auto" onClick={(e) => e.stopPropagation()}>
+                        {renderJobActionsMenu('h-7 w-7')}
+                      </span>
                     </>
                   }
                   fields={[
@@ -6869,17 +6899,17 @@ export default function AITalentMatchPage({
                       </>
                     )
                   }
-                  actions={
+                  /* View Candidates — full width under the rating tiles; the
+                     candidates open below it, as Resume Scoring's View by Job card. */
+                  expanded={(hasMatches || inlineCandidatesPanel || versionsPanel) ? (
                     <>
-                      {/* View Details and Match History — the row's ⋮ menu, as on desktop. */}
-                      {renderJobActionsMenu('h-7 w-7')}
                       {hasMatches && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
                           aria-expanded={isJobExpanded}
                           title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
-                          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                          className={`flex w-full h-8 items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors ${
                             isJobExpanded
                               ? 'bg-gray-200 text-gray-900 border-gray-300 dark:bg-slate-700 dark:text-slate-50 dark:border-slate-600'
                               : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100 hover:text-gray-900 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
@@ -6898,29 +6928,30 @@ export default function AITalentMatchPage({
                             toggleAIMatchVersionHistory(historyKey, item.jobId, item.id);
                           }}
                           aria-expanded={expandedHistoryJobId === item.id}
-                          className="tf-btn tf-btn-primary h-7 px-2 text-xs bg-brand-blue hover:bg-brand-blue-2 shadow-none"
+                          className="tf-btn tf-btn-primary mt-2 w-full h-8 px-2 text-xs bg-brand-blue hover:bg-brand-blue-2 shadow-none"
                         >
                           {expandedHistoryJobId === item.id ? 'Hide Versions' : 'View Versions'}
                         </button>
                       )}
+                      {inlineCandidatesPanel}
+                      {versionsPanel}
                     </>
-                  }
-                  /* Candidates open at the bottom, under the rating tiles and the
-                     buttons — as Resume Scoring's View by Job card — instead of
-                     between the details and the tiles. */
-                  expanded={inlineCandidatesPanel || versionsPanel ? <>{inlineCandidatesPanel}{versionsPanel}</> : undefined}
+                  ) : undefined}
                 />
               );
               return { key: item.id, mobileCard, card: (
-                <div {...clickableProps}
-                  key={item.id}
+                /* Grid: the card keeps its size when opened; its candidates (and
+                   version history) are a full-width strip after it, and the grid's
+                   dense flow keeps the rest of that row's cards beside it. */
+                <Fragment key={item.id}>
+                <div key={item.id} {...clickableProps}
                   /* No lift on hover: the card grows when opened inline, and
                      a translating card under the pointer reads as jumpy. */
                   className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all duration-150 ${hasMatches ? 'cursor-pointer' : ''} ${
                     isJobExpanded || isSelected || isPartlySelected ? 'border-brand-blue/40 dark:border-brand-blue/40' : 'border-gray-300 dark:border-slate-700/60'
                   } ${isSelected ? '!bg-brand-blue/[0.06] dark:!bg-brand-blue/15' : ''} ${
                     jobListDisplayMode === 'grid' ? 'flex flex-col min-w-0' : ''
-                  } ${jobListDisplayMode === 'grid' && isJobExpanded ? 'md:col-span-2 xl:col-span-3' : ''} relative group ${gridCardSelectedClass(isSelected)}`}
+                  } relative group ${gridCardSelectedClass(isSelected)}`}
                   // The row opens its candidates in place; the job title (and
                   // the View Details button) still open the job's match results.
                   onClick={() => { if (hasMatches) toggleRow(); }}
@@ -6938,23 +6969,25 @@ export default function AITalentMatchPage({
                       partial={isPartlySelected}
                     />
                   )}
-                  <div className={`flex flex-col items-start gap-3 ${jobListDisplayMode === 'grid' && !isJobExpanded ? 'flex-1' : 'sm:flex-row'}`}>
-                    <div className="flex-1 min-w-0 w-full">
-                      <div className="flex flex-wrap items-center gap-2 mb-2 pl-7">
-                        {/* Select seal (above) + Job ID + Job Name: one nowrap
-                            line at every width — see JOB_HEADLINE_ROW. */}
-                        <div className={JOB_HEADLINE_ROW}>
+                  {/* Grid card — the Resume Scoring grid card's layout: the name
+                      first (in full, wrapping) with the JD ID / version / status
+                      chips at the right of that line; the meta line; the three
+                      rating tiles; and a footer of ⋮ + a full-width View
+                      Candidates pinned to the bottom, so every card in a row
+                      lines up. */}
+                  <div className="flex flex-1 flex-col gap-3 min-w-0">
+                    <div className="flex items-start gap-2 pl-7">
+                      <h3 {...clickableProps}
+                        className="flex-1 min-w-0 break-words text-sm sm:text-base font-semibold text-gray-900 dark:text-slate-50 cursor-pointer hover:text-brand-blue transition-colors"
+                        title={item.jobTitle}
+                        onClick={(e) => { e.stopPropagation(); openResults(); }}
+                      >
+                        {item.jobTitle}
+                      </h3>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                         {jobData?.jobId && (
-                          <JobIdBadge className={`h-7 leading-6 ${JOB_ID_BADGE_FIT}`} title={jobData.jobId}>{jobData.jobId}</JobIdBadge>
+                          <JobIdBadge className={JOB_ID_BADGE_FIT} title={jobData.jobId}>{jobData.jobId}</JobIdBadge>
                         )}
-                        <h3 {...clickableProps}
-                          className="text-sm sm:text-base font-medium text-gray-900 dark:text-slate-50 truncate min-w-0 cursor-pointer hover:text-brand-blue transition-colors"
-                          title={item.jobTitle}
-                          onClick={(e) => { e.stopPropagation(); openResults(); }}
-                        >
-                          {item.jobTitle}
-                        </h3>
-                        </div>
                         {jobData?.currentVersion && (
                           <span className="inline-flex h-7 items-center px-2 py-0.5 rounded-full tf-meta bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 gap-1.5 flex-shrink-0">
                             <div className="w-1.5 h-1.5 rounded-full bg-gray-500 dark:bg-slate-500"></div>
@@ -6964,136 +6997,121 @@ export default function AITalentMatchPage({
                         {/* Status — only when it isn't the norm here
                             (Published / Republished), as on Resume Scoring. */}
                         {jobStatusPill}
-                        {/* Match History moved into the row's ⋮ menu. */}
                       </div>
+                    </div>
 
-                      {/* "By: name  Matched: date" — Resume Scoring's meta
-                          line. The JD's own details are left to the Job
-                          Descriptions page. */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 tf-body-secondary mb-2">
-                        <span className="flex items-center gap-1">
-                          <span className="font-medium text-gray-700 dark:text-slate-300">By:</span>
-                          <span className="font-normal text-gray-500 dark:text-slate-400">{item.matchedByName || 'System'}</span>
+                    {/* "By: name  Matched: date  Scored: x of y" — Resume
+                        Scoring's meta line. */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 tf-body-secondary">
+                      <span className="flex items-center gap-1">
+                        <span className="font-medium text-gray-700 dark:text-slate-300">By:</span>
+                        <span className="font-normal text-gray-500 dark:text-slate-400">{item.matchedByName || 'System'}</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="font-medium text-gray-700 dark:text-slate-300">Matched:</span>
+                        <span className="font-normal text-gray-500 dark:text-slate-400">
+                          {formatISTDate(item.matchedAt.toISOString())}, {formatISTTime(item.matchedAt.toISOString())}
                         </span>
-                        <span className="flex items-center gap-1">
-                          <span className="font-medium text-gray-700 dark:text-slate-300">Matched:</span>
-                          <span className="font-normal text-gray-500 dark:text-slate-400">
-                            {formatISTDate(item.matchedAt.toISOString())}, {formatISTTime(item.matchedAt.toISOString())}
+                      </span>
+                      {/* How many of this run's matched candidates have been
+                          scored against this job in Resume Scoring. */}
+                      {hasMatches && summaryReady && (() => {
+                        const { scored: scoredCount, total: scoredOf } = scoredCountOf(item);
+                        return (
+                          <span
+                            className="flex items-center gap-1"
+                            title="Matched candidates already scored against this job in Resume Scoring"
+                          >
+                            <span className="font-medium text-gray-700 dark:text-slate-300">Scored:</span>
+                            <span className="font-normal text-gray-500 dark:text-slate-400">{scoredCount} of {scoredOf}</span>
                           </span>
+                        );
+                      })()}
+                      {/* A run that found nobody still counts as a matched
+                          job — it just says so. */}
+                      {!hasMatches && (
+                        <span className="flex items-center gap-1.5 px-2 py-0.5 bg-warning-subtle text-warning ring-1 ring-warning-line rounded-lg">
+                          <AlertCircle className="w-4 h-4" />
+                          No candidates matched
                         </span>
-                        {/* How many of this run's matched candidates have been
-                            scored against this job in Resume Scoring. (Not the
-                            JD's "applicants", which counts every resume ever
-                            scored for the JD, matched by this run or not.) */}
-                        {hasMatches && summaryReady && (() => {
-                          const { scored: scoredCount, total: scoredOf } = scoredCountOf(item);
+                      )}
+                    </div>
+
+                    {/* Rating 10 / 9 – 7 / Below 7 as three equal tiles — count
+                        first. Under a rating pill the others are muted. Until
+                        the candidates load, the run's own total. */}
+                    {hasMatches && (!summaryReady ? (
+                      <span className="flex items-center justify-center gap-1.5 rounded-lg border border-info-line px-2 py-1.5 text-xs bg-info-subtle text-info-strong">
+                        <FileText className="w-4 h-4" />
+                        {item.totalMatches} Matched
+                      </span>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        {([
+                          { id: 'exact' as const, label: 'Rating 10', count: tally.exact, cls: 'bg-success-subtle text-success-strong border-success/20' },
+                          { id: 'partial' as const, label: 'Rating 9 – 7', count: tally.partial, cls: 'bg-warning-subtle text-warning-strong border-warning/20' },
+                          { id: 'no_match' as const, label: 'Below 7', count: tally.no_match, cls: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50' },
+                        ]).map(({ id, label, count, cls }) => {
+                          const muted = !!candidateRatingBand && id !== candidateRatingBand;
                           return (
-                            /* Same label / value look as "By:" and "Matched:" beside it. */
                             <span
-                              className="flex items-center gap-1"
-                              title="Matched candidates already scored against this job in Resume Scoring"
+                              key={id}
+                              title={`${count} ${label}`}
+                              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs whitespace-nowrap transition-opacity ${
+                                muted ? 'bg-gray-50 text-gray-400 border-gray-200 opacity-60 dark:bg-slate-800/50 dark:text-slate-500 dark:border-slate-700' : cls
+                              }`}
                             >
-                              <span className="font-medium text-gray-700 dark:text-slate-300">Scored:</span>
-                              <span className="font-normal text-gray-500 dark:text-slate-400">{scoredCount} of {scoredOf}</span>
+                              <span className="font-semibold tabular-nums">{count}</span>
+                              {label}
                             </span>
                           );
-                        })()}
-                        {/* A run that found nobody still counts as a matched
-                            job — it just says so. */}
-                        {!hasMatches && (
-                          <span className="flex items-center gap-1.5 px-2 py-0.5 bg-warning-subtle text-warning ring-1 ring-warning-line rounded-lg">
-                            <AlertCircle className="w-4 h-4" />
-                            No candidates matched
-                          </span>
-                        )}
+                        })}
                       </div>
-                    </div>
+                    ))}
 
-                    {/* Below sm: rating stack + actions stack vertically (full
-                        width) so the justify-end row can't overflow the card's
-                        left edge on a phone; sm+ keeps the side-by-side layout.
-                        In grid cards the outer row stays column (see above), so
-                        this block must self-align right or it hugs the left edge
-                        next to the title instead of sitting in the card's corner. */}
-                    <div className={`flex flex-col sm:flex-row sm:items-start sm:justify-end gap-3 sm:gap-6 flex-shrink-0 w-full sm:w-auto ${
-                      jobListDisplayMode === 'grid' && !isJobExpanded ? 'sm:self-end' : ''
-                    }`}>
-                      {/* Rating 10 / 9 – 7 / Below 7, one below another — the
-                          Job Descriptions cards' Applicants / Assessed /
-                          Interviewed stack, in the rating colours. Under a
-                          rating pill the others are muted. Until the
-                          candidates load, the run's own total. */}
+                    {/* Footer — View Candidates filling the row, ⋮ at its right
+                        end, pinned to the card's bottom. */}
+                    <div className="mt-auto flex items-center gap-2 pt-1">
+                      <div className="order-last flex-shrink-0">{renderJobActionsMenu('h-9 w-9')}</div>
                       {hasMatches && (
-                        <div className="flex flex-col items-stretch gap-1.5 flex-shrink-0">
-                          {!summaryReady ? (
-                            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs bg-info-subtle text-info-strong whitespace-nowrap">
-                              <FileText className="w-4 h-4" />
-                              {item.totalMatches} Matched
-                            </span>
-                          ) : ([
-                            { id: 'exact' as const, label: 'Rating 10', count: tally.exact, Icon: CheckCircle2, cls: 'bg-success-subtle text-success-strong' },
-                            { id: 'partial' as const, label: 'Rating 9 – 7', count: tally.partial, Icon: MinusCircle, cls: 'bg-warning-subtle text-warning-strong' },
-                            { id: 'no_match' as const, label: 'Below 7', count: tally.no_match, Icon: XCircle, cls: 'bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300' },
-                          ]).map(({ id, label, count, Icon, cls }) => {
-                            const muted = !!candidateRatingBand && id !== candidateRatingBand;
-                            return (
-                              <span
-                                key={id}
-                                className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs whitespace-nowrap transition-opacity ${
-                                  muted ? 'bg-gray-50 text-gray-400 opacity-60 dark:bg-slate-800/50 dark:text-slate-500' : cls
-                                }`}
-                              >
-                                <Icon className="w-4 h-4" />
-                                <span className="tabular-nums">{count}</span> {label}
-                              </span>
-                            );
-                          })}
-                        </div>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); toggleRow(); }}
+                          aria-expanded={isJobExpanded}
+                          title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
+                          className={`h-9 flex-1 min-w-0 px-3 rounded-lg transition-all text-sm font-medium flex items-center gap-1.5 justify-center whitespace-nowrap border ${
+                            isJobExpanded
+                              ? 'bg-gray-200 text-gray-900 border-gray-300 dark:bg-slate-700 dark:text-slate-50 dark:border-slate-600'
+                              : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200 hover:text-gray-900 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {isJobExpanded ? 'Hide Candidates' : 'View Candidates'}
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
+                        </button>
                       )}
-                      <div className="flex flex-col items-stretch gap-2">
-                        <div className="flex items-center gap-1.5 self-end">
-                          {renderJobActionsMenu('h-9 w-9')}
-                        </div>
-                        {hasMatches && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); toggleRow(); }}
-                            aria-expanded={isJobExpanded}
-                            title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
-                            className={`h-9 px-3 rounded-lg transition-all text-sm font-medium flex items-center gap-1.5 justify-center whitespace-nowrap border w-full ${
-                              isJobExpanded
-                                ? 'bg-gray-200 text-gray-900 border-gray-300 dark:bg-slate-700 dark:text-slate-50 dark:border-slate-600'
-                                : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200 hover:text-gray-900 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            {isJobExpanded ? 'Hide Candidates' : 'View Candidates'}
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
-                          </button>
-                        )}
-                        {/* Version history — switched OFF (SHOW_VERSIONS_PANEL);
-                            the History icon above covers every run. */}
-                        {SHOW_VERSIONS_PANEL && (matchSessionCounts[historyKey] || 0) > 1 && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleAIMatchVersionHistory(historyKey, item.jobId, item.id);
-                            }}
-                            aria-expanded={expandedHistoryJobId === item.id}
-                            className="tf-btn tf-btn-primary h-9 px-3 text-sm flex gap-1.5 w-full bg-brand-blue hover:bg-brand-blue-2 whitespace-normal shadow-none"
-                          >
-                            {expandedHistoryJobId === item.id ? 'Hide Versions' : 'View Versions'}
-                          </button>
-                        )}
-                      </div>
+                      {/* Version history — switched OFF (SHOW_VERSIONS_PANEL);
+                          the History icon above covers every run. */}
+                      {SHOW_VERSIONS_PANEL && (matchSessionCounts[historyKey] || 0) > 1 && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleAIMatchVersionHistory(historyKey, item.jobId, item.id);
+                          }}
+                          aria-expanded={expandedHistoryJobId === item.id}
+                          className="tf-btn tf-btn-primary h-9 flex-1 px-3 text-sm flex gap-1.5 bg-brand-blue hover:bg-brand-blue-2 whitespace-normal shadow-none"
+                        >
+                          {expandedHistoryJobId === item.id ? 'Hide Versions' : 'View Versions'}
+                        </button>
+                      )}
                     </div>
                   </div>
-                  {inlineCandidatesPanel}
-
-                  {/* Version History — inline, below the row (not a popup): every
-                      match run across this job's whole lineage (every republished
-                      version), expanding in place the same way the Job Openings
-                      list expands its own version history. */}
-                  {versionsPanel}
                 </div>
+                {(inlineCandidatesPanel || versionsPanel) && (
+                  <div className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 dark:bg-slate-900 [&>*:first-child]:!mt-0 [&>*:first-child]:!pt-0 [&>*:first-child]:!border-t-0">
+                    {inlineCandidatesPanel}
+                    {versionsPanel}
+                  </div>
+                )}
+                </Fragment>
               ), row: (
                 /* List mode (xl+) — User-Management-uniform table row + an
                    expandable full-width row holding this job's candidates. */
@@ -7180,10 +7198,15 @@ export default function AITalentMatchPage({
                     <td className="tf-td tf-sticky-col">
                       {/* Expand first, then the ⋮ menu — same order as Resume Scoring. */}
                       <div className="flex items-center justify-center gap-1">
-                        {hasMatches && (
+                        {hasMatches ? (
                           <IconButton label={isJobExpanded ? 'Hide candidates' : 'View candidates'} tooltip={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"} variant="secondary" size="sm" onClick={(e) => { e.stopPropagation(); toggleRow(); }} className="h-8 w-8">
                             <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
                           </IconButton>
+                        ) : (
+                          /* No candidates to expand: an empty slot the chevron's
+                             size, so the ⋮ stays in the last place, in line with
+                             every other row's. */
+                          <span className="h-8 w-8 flex-shrink-0" aria-hidden="true" />
                         )}
                         {renderJobActionsMenu('h-8 w-8')}
                       </div>
@@ -7206,7 +7229,7 @@ export default function AITalentMatchPage({
             </div>
             <div className="hidden xl:block">
               {jobListDisplayMode === 'grid' ? (
-                <div className="grid grid-cols-2 2xl:grid-cols-3 gap-3 items-stretch">
+                <div className="grid grid-flow-row-dense grid-cols-2 2xl:grid-cols-3 gap-3 items-stretch">
                   {rowNodes.map(n => n.card)}
                 </div>
               ) : (
@@ -7435,8 +7458,8 @@ export default function AITalentMatchPage({
         );
 
         return (
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-6xl h-[85dvh] flex flex-col tf-round-edges">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 max-sm:items-end max-sm:p-0">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[96vw] xl:max-w-6xl h-[85dvh] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
               <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-slate-700/60 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -8510,7 +8533,7 @@ export default function AITalentMatchPage({
                           aria-disabled={!canRunScoring || undefined}
                           // A Disabled / Archived JD can't be scored against — same as Resume Scoring.
                           disabled={canRunScoring && (unitsShort || !!jobLock)}
-                          title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Insufficient units for this selection' : undefined}
+                          title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
                           onSelect={(e) => {
                             if (!canRunScoring || jobLock) { e.preventDefault(); return; }
                             // Clear the ticks once the batch has started.
@@ -8578,12 +8601,7 @@ export default function AITalentMatchPage({
             </ListToolbar>
 
             {selectedCandidates.length > 0 && availableUnits !== null && selectedCandidates.length > availableUnits && (
-              <div className="basis-full order-last flex items-center gap-1.5 px-3 py-1.5 bg-brand-orange/10 border border-brand-orange/30 ring-1 ring-brand-orange/15 rounded-lg">
-                <AlertTriangle className="w-4 h-4 text-brand-orange-deep flex-shrink-0" />
-                <span className="text-xs text-brand-orange-deep font-medium">
-                  Insufficient units! You have {availableUnits} RS unit{availableUnits !== 1 ? 's' : ''} but selected {selectedCandidates.length}. Remove {selectedCandidates.length - availableUnits} resume{selectedCandidates.length - availableUnits > 1 ? 's' : ''}.
-                </span>
-              </div>
+              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={selectedCandidates.length} className="basis-full order-last" />
             )}
           </div>
           )}
@@ -8630,7 +8648,7 @@ export default function AITalentMatchPage({
           ) : (
           /* Below lg the panel chrome is dropped so the cards sit straight on the page,
              as on the JD details AI Talent Match tab (no card inside a card). */
-          <div className="tf-card-soft overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
+          <div className="tf-card overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
             {/* Bounded viewport so only the rows scroll — pagination below stays put. */}
             <div className={`${resultsDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} max-h-[calc(100dvh-20rem)] overflow-auto tf-table-shell`}>
             <table className="w-full" style={{ minWidth: 260 + visibleResultColumnCount * 110 }}>
@@ -8723,8 +8741,7 @@ export default function AITalentMatchPage({
               </thead>
               <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-700">
                 {paginatedCandidates.map((candidate, index) => (
-                  <tr {...clickableRowProps}
-                    key={candidate.id}
+                  <tr key={candidate.id} {...clickableRowProps}
                     data-row-selected={selectedCandidates.includes(candidate.id)}
                     className={`hover:bg-brand-blue/[0.03] transition-colors cursor-pointer ${
                       selectedCandidates.includes(candidate.id) ? 'bg-brand-blue/5' : ''
@@ -8872,7 +8889,7 @@ export default function AITalentMatchPage({
                     </td>
                     )}
                     <td className="tf-td text-right tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
+                      <DropdownMenu mobileSheet>
                         <DropdownMenuTrigger asChild>
                           <IconButton bare label="Actions"
                             type="button"
@@ -8967,8 +8984,7 @@ export default function AITalentMatchPage({
                   router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                 };
                 return (
-                  <div {...clickableProps}
-                    key={candidate.id}
+                  <div key={candidate.id} {...clickableProps}
                     onClick={openResume}
                     className={`group relative flex flex-col min-h-[340px] rounded-xl border p-5 shadow-sm transition-all cursor-pointer hover:shadow-md hover:-translate-y-0.5 ${
                       isSelected

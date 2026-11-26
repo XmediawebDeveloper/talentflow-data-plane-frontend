@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Brain } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import JobIdBadge from '@/components/jobs/JobIdBadge';
+import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import AIInterviewConfig from './AIInterviewConfig';
 import AIInterviewClusters from './AIInterviewClusters';
 import AIInterviewPreview from './AIInterviewPreview';
@@ -33,11 +33,14 @@ export default function AIInterviewWizardDialog({
   startHref,
   jdCode,
   jdTitle,
+  jobVersion,
   onClose,
 }: {
   startHref: string;
   jdCode?: string;
   jdTitle?: string;
+  /** The job version this interview belongs to, for the header. */
+  jobVersion?: number | null;
   onClose: () => void;
 }) {
   /* The steps visited, so a step's Back returns to the one before. */
@@ -75,8 +78,8 @@ export default function AIInterviewWizardDialog({
   const handleCancel = () => (cancelHandlerRef.current ?? onCloseRef.current)();
 
   return (
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl lg:max-w-6xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col">
+    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl lg:max-w-6xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* The house dialog header, as on the Assessment Configure popup. */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-start sm:items-center justify-between gap-3 flex-shrink-0">
           <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3">
@@ -87,9 +90,14 @@ export default function AIInterviewWizardDialog({
               <h2 className="tf-section-title sm:text-xl tracking-tight min-w-0 truncate">
                 Configure AI Interview
               </h2>
-              <p className="tf-body-secondary min-w-0 flex items-center gap-1.5 flex-wrap">
-                {jdCode && <JobIdBadge className="flex-shrink-0">{jdCode}</JobIdBadge>}
-                <span className="min-w-0 break-words">{jdTitle || 'this job'}</span>
+              {/* The job as JD ID · role · job version — the Assessment
+                  Configure popup's line. Wraps, so the version is never cut. */}
+              <p className="tf-body-secondary min-w-0 break-words">
+                {jdCode || jdTitle || jobVersion != null ? (
+                  <AssessmentJobBinding jobId={jdCode} role={jdTitle} version={jobVersion} />
+                ) : (
+                  'this job'
+                )}
               </p>
             </div>
           </div>

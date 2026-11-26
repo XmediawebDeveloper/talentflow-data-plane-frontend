@@ -597,6 +597,23 @@ export function MultiLanguageCodeEditor({
         question.question_id
       );
 
+      if (result.system_error) {
+        // Platform failure (session/auth/rate-limit/server), not the candidate's program:
+        // show it locally but never persist it as the answer's output (recruiters see that).
+        setExecutionOutput({
+          success: false,
+          error: `${result.error || 'Code execution is temporarily unavailable'} Your code is saved; please try Run again.`,
+        });
+        onAnswerChange({
+          ...answer,
+          question_id: question.question_id,
+          code_submission: code,
+          code_input: inputToUse,
+          language: selectedLanguage,
+        });
+        return;
+      }
+
       const nextExecutionOutput = {
         success: result.success,
         output: result.output,

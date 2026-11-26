@@ -179,8 +179,18 @@ export type Measure = 'actions' | 'units';
 
 // ─── Unit stat cards ──────────────────────────────────────────────────────────
 
-/** Grid for the five unit cards — the same on Team Usage and Analytics. */
-export const UNIT_STAT_GRID = 'tf-grid-stats-5';
+/** Grid for the unit / team stat cards (Team Usage, Analytics, the Teams tab). No
+ *  half-empty rows below lg:
+ *    phones   2 columns; an odd last card spans the row
+ *    tablets  6-col track — 3 cards a row; with 5 cards the last two share a row
+ *             (half each), with 4 cards two a row
+ *    lg+      one row of five (as before). */
+export const UNIT_STAT_GRID =
+  'grid grid-cols-2 gap-3 sm:grid-cols-6 sm:gap-4 lg:grid-cols-5 ' +
+  'max-sm:[&>:last-child:nth-child(odd)]:col-span-2 ' +
+  'sm:max-lg:[&>*]:col-span-2 ' +
+  'sm:max-lg:[&:has(>:nth-child(5):last-child)>:nth-child(n+4)]:col-span-3 ' +
+  'sm:max-lg:[&:has(>:nth-child(4):last-child)>*]:col-span-3';
 
 /**
  * One unit total (Resume Units … Total Units). Team Usage and Analytics both use
@@ -208,7 +218,9 @@ export function UnitStatCard({ label, value, icon: Icon, strong = false, loading
         <Icon className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate tf-meta">{label}</span>
+        {/* Wraps instead of "…": two cards a row on a phone cut "Team
+            Members" / "Teams Without Lead" to "Team Memb…". */}
+        <span className="block break-words tf-meta">{label}</span>
         {loading
           ? <span className="mt-1 block h-5 w-10 animate-pulse rounded bg-gray-100 dark:bg-slate-800" />
           : <span className="block tf-section-title max-sm:text-base leading-tight tracking-tight tabular-nums">{value}</span>}
@@ -244,7 +256,7 @@ export function RangePresets({ activeId, onPick, presets = RANGE_PRESETS, classN
   className?: string;
 }) {
   return (
-    <div className={`flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 ${className}`} role="group" aria-label="Date range presets">
+    <div className={`flex gap-1.5 overflow-x-auto tf-hide-native-scrollbar sm:flex-wrap sm:overflow-visible ${className}`} role="group" aria-label="Date range presets">
       {presets.map((preset) => {
         const active = activeId === preset.id;
         return (

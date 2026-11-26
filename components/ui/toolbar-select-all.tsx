@@ -32,6 +32,8 @@ export default function ToolbarSelectAll({
   onSelectAll,
   onClear,
   itemLabel = 'candidates',
+  disabled = false,
+  disabledReason,
 }: {
   /** How many rows are currently selected (drives the label + icon). */
   selectedCount: number;
@@ -51,6 +53,9 @@ export default function ToolbarSelectAll({
   onClear: () => void;
   /** What the rows are, for the "select all" item ("Select all candidates (N)"). */
   itemLabel?: string;
+  /** Shown greyed and does nothing (a view with no rows to tick); `disabledReason` is its hover text. */
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const pageChecked = pageSelected && pageCount > 0 && !!onDeselectPage;
@@ -60,9 +65,11 @@ export default function ToolbarSelectAll({
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!disabled) setOpen((o) => !o); }}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-disabled={disabled || undefined}
+        title={disabled ? disabledReason : undefined}
         aria-pressed={selectedCount > 0}
         /* tf-jobs-selectall + data-active: the Job Openings list's phone look inside a
            `.tf-jobs-toolbar` (globals.css); elsewhere inert. */
@@ -70,7 +77,7 @@ export default function ToolbarSelectAll({
         /* sm:h-9 so this pill matches the 36px toolbar band (search, the filter
            pill, More Filters) from sm up. Phones keep tabPill's own 28px — the
            Job Openings toolbar's Select All, which the mobile rows follow. */
-        className={`tf-tb-selectall tf-jobs-selectall ${tabPill(selectedCount > 0)} sm:h-9`}
+        className={`tf-tb-selectall tf-jobs-selectall ${tabPill(selectedCount > 0)} sm:h-9${disabled ? ' opacity-50 cursor-not-allowed' : ''}`}
       >
         {allSelected && selectedCount > 0 ? (
           <CheckSquare className="w-3.5 h-3.5" />
@@ -82,7 +89,7 @@ export default function ToolbarSelectAll({
         <span>{selectedCount > 0 ? `${selectedCount} Selected` : 'Select All'}</span>
         <ChevronDown className="tf-tb-selectall-chevron w-4 h-4" />
       </button>
-      {open && (
+      {open && !disabled && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute top-full left-0 mt-2 w-60 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 rounded-lg shadow-lg border border-gray-200 dark:border-slate-700 py-2 z-50">

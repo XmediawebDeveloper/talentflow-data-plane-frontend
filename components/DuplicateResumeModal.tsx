@@ -1,7 +1,7 @@
 'use client';
 
-import { FileText, Trash2, RefreshCw, GitBranch, AlertTriangle, Eye, Calendar, Check, Ban, ShieldX, Info, Loader2, User, Mail, Folder, UserPlus } from 'lucide-react';
-import { useState, useEffect, useMemo, ComponentType } from 'react';
+import { Eye, ShieldX, Info } from 'lucide-react';
+import { useState, useEffect, useMemo, ComponentType, type ReactNode } from 'react';
 import { resumeService } from '@/lib/services';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
@@ -9,6 +9,7 @@ import { extractLocalResumeText } from '@/lib/utils/localResumeText';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import VersionCompareModal, { type CompareVersion } from './VersionCompareModal';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import ResumeUpdatePanel, { type ResumeUpdateAction, type ResumeUpdateItem, type ResumeUpdateResolution } from '@/components/resumes/ResumeUpdatePanel';
 
 // Maximum number of versions allowed per resume
 const MAX_VERSIONS_PER_RESUME = 5;
@@ -27,7 +28,13 @@ export interface ExistingResume {
 }
 
 export interface DuplicateFile {
-  file: File;
+  /** The refused file, when it is in hand (a single upload). An Upload
+   *  History row has none — its file is held on the server — and passes
+   *  `fileName` / `uploadedAt` instead; its preview and compare are then off. */
+  file?: File;
+  fileName?: string;
+  /** When the held upload was made (the batch date); default: now. */
+  uploadedAt?: string;
   existingResume: ExistingResume;
   contentDifferences: string[];
   isDuplicate: boolean; // true = exact duplicate, false = version (has changes)
@@ -64,9 +71,9 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   // Only show modal for versions with changes (exact duplicates are auto-rejected)
   const hasOnlyExactDuplicates = versionsWithChanges.length === 0;
 
-  const [currentVersionIndex] = useState(0);
-  const [resolutions, setResolutions] = useState<Map<number, 'discard' | 'overwrite' | 'version'>>(new Map());
-  const [selectedAction, setSelectedAction] = useState<'discard' | 'overwrite' | 'version' | null>(null);
+  /* The action every version-changed file follows (the panel's cards; a file
+     can be given its own on its row when there are several). */
+  const [selectedAction, setSelectedAction] = useState<ResumeUpdateAction | null>(null);
   /* The side-by-side document diff — same popup the resume detail page's
      version history opens, so "what actually changed" reads identically
      whether it's two versions of one resume or a new upload against the one
@@ -92,6 +99,11 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   /* Who uploaded the resume already on file. The duplicate response doesn't
      carry it, so it is read from the resume record once the dialog opens. */
   const [existingUploaders, setExistingUploaders] = useState<Record<string, string>>({});
+  const [uploadersLoaded, setUploadersLoaded] = useState(false);
+  /* A placeholder until the lookup lands, not a "-" that then becomes a name. */
+  const uploaderValue = (resumeId: string): ReactNode => (uploadersLoaded
+    ? existingUploaders[resumeId] || '-'
+    : <span role="status" aria-label="Loading" className="inline-block h-4 w-24 rounded bg-gray-200/80 dark:bg-slate-700/50 animate-pulse motion-reduce:animate-none align-middle" />);
 
   useEffect(() => {
     const allDuplicates = [...exactDuplicates, ...versionsWithChanges];
@@ -106,6 +118,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     ).then(pairs => {
       if (cancelled) return;
       setExistingUploaders(prev => ({ ...prev, ...Object.fromEntries(pairs.filter(([, name]) => name)) }));
+      setUploadersLoaded(true);
     });
 
     return () => {
@@ -150,6 +163,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
      failure (a scanned PDF, an unreadable .doc): VersionCompareModal already
      renders that as "no content to compare" rather than erroring the dialog. */
   const openComparison = async (dup: DuplicateFile) => {
+    if (!dup.file) return; // Held on the server (Upload History): nothing to read.
     setLoadingCompare(true);
     try {
       const [existingText, newText] = await Promise.all([
@@ -225,23 +239,9 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     />
   ) : null;
 
-  // Auto-resolve exact duplicates as 'discard' on mount
-  useEffect(() => {
-    if (exactDuplicates.length > 0) {
-      const autoResolutions = new Map(resolutions);
-      exactDuplicates.forEach(({ originalIndex }) => {
-        autoResolutions.set(originalIndex, 'discard');
-      });
-      setResolutions(autoResolutions);
-    }
-  }, [exactDuplicates]);
-
   /* The blocked-upload message stays until it is dismissed. It used to close
      itself after three seconds, which took the reason away mid-read — and this
      is the only place the rejected file and the record it matched are named. */
-
-  const currentVersion = versionsWithChanges[currentVersionIndex];
-  const currentDuplicate = currentVersion?.file;
 
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 Bytes';
@@ -250,45 +250,55 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return (bytes / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i];
   };
+  /* The new side, whether the file is in hand or held on the server. */
+  const newFileName = (d: DuplicateFile) => d.file?.name ?? d.fileName ?? '-';
+  const newFileSize = (d: DuplicateFile) => (d.file ? formatFileSize(d.file.size) : '-');
+  const newUploadedAt = (d: DuplicateFile) => (d.uploadedAt ? formatIST(d.uploadedAt) : uploadAttemptedAt);
+  const HELD_FILE_REASON = 'The uploaded file is held on the server until you choose an action, so it cannot be previewed here';
 
-  // Check if version limit is reached for the current resume
-  const isVersionLimitReached = useMemo(() => {
-    if (!currentDuplicate?.existingResume) return false;
-    const versionCount = currentDuplicate.existingResume.version_count || currentDuplicate.existingResume.version || 1;
-    return versionCount >= MAX_VERSIONS_PER_RESUME;
-  }, [currentDuplicate]);
+  /* A candidate already at the most versions allowed can't take another. */
+  const atVersionLimit = (d: DuplicateFile) =>
+    (d.existingResume.version_count || d.existingResume.version || 1) >= MAX_VERSIONS_PER_RESUME;
 
-  const handleSelectAction = (action: 'discard' | 'overwrite' | 'version') => {
-    if (!currentVersion) return;
-    // Prevent selecting 'version' if limit is reached
-    if (action === 'version' && isVersionLimitReached) return;
-    setSelectedAction(action);
-    const newResolutions = new Map(resolutions);
-    newResolutions.set(currentVersion.originalIndex, action);
-    setResolutions(newResolutions);
-  };
+  /* Each version-changed file as a panel item, keyed by its index in
+     `duplicates` so Confirm can hand the parent the same fileIndex it always got. */
+  const panelItems: ResumeUpdateItem[] = versionsWithChanges.map(({ file: d, originalIndex }) => {
+    const existing = d.existingResume;
+    const existingLocation = existing.folder_path || existing.folder_name || 'root';
+    return {
+      key: String(originalIndex),
+      candidateName: existing.candidate_name,
+      email: existing.email,
+      versionLimitReached: atVersionLimit(d),
+      existing: {
+        fileName: existing.file_name,
+        fileSize: existing.file_size ? formatFileSize(existing.file_size) : undefined,
+        uploadDate: existing.upload_date ? formatISTDate(existing.upload_date) : undefined,
+        uploadedBy: uploaderValue(existing.id),
+        location: existingLocation,
+        version: existing.version,
+      },
+      incoming: {
+        fileName: newFileName(d),
+        fileSize: newFileSize(d),
+        uploadDate: newUploadedAt(d),
+        uploadedBy: currentUserName,
+        location: targetFolderPath || existingLocation,
+      },
+    };
+  });
+  const dupOf = (item: ResumeUpdateItem) => duplicates[Number(item.key)];
 
-  const handleConfirm = () => {
-    // Save current selection if not already saved
-    if (currentVersion && selectedAction && !resolutions.has(currentVersion.originalIndex)) {
-      resolutions.set(currentVersion.originalIndex, selectedAction);
-    }
-
-    // Build resolution array (exact duplicates are already auto-discarded)
-    const resolutionArray = Array.from(resolutions.entries()).map(([fileIndex, action]) => ({
-      fileIndex,
-      action
-    }));
-
+  /* Every file's action — each version-changed file's own (or the overall),
+     plus 'discard' for the exact duplicates, which are always blocked. */
+  const handlePanelConfirm = (picked: ResumeUpdateResolution[]) => {
+    const resolutionArray = [
+      ...exactDuplicates.map(({ originalIndex }) => ({ fileIndex: originalIndex, action: 'discard' as const })),
+      ...picked.map((r) => ({ fileIndex: Number(r.key), action: r.action })),
+    ];
     setIsSubmitting(true);
     onResolve(resolutionArray);
   };
-
-  // Check if all versions with changes have been resolved (exact duplicates are auto-resolved)
-  const allVersionsResolved = versionsWithChanges.every(({ originalIndex }) =>
-    resolutions.has(originalIndex) ||
-    (currentVersion && originalIndex === currentVersion.originalIndex && selectedAction)
-  );
 
   /* One labelled row inside a resume panel: label, colon, value on a single
      line, with the label at a fixed width so the colons and values line up
@@ -302,7 +312,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   }: {
     icon?: ComponentType<{ className?: string }>;
     label: string;
-    value: string;
+    value: ReactNode;
   }) => (
     <div className="flex items-start gap-2 py-2.5 text-sm">
       {Icon && <Icon className="w-4 h-4 text-gray-500 flex-shrink-0 mt-0.5" />}
@@ -324,8 +334,8 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
 
     return (
       <>
-      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] flex flex-col">
+      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
           {/* Header */}
           <div className="flex items-start justify-between gap-4 p-4 sm:p-6 flex-shrink-0">
             <div className="flex items-start gap-3 sm:gap-4 min-w-0">
@@ -371,7 +381,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
                         <DetailRow label="Location" value={existingLocation} />
                         <div className="border-t border-gray-100 my-1" />
                         <DetailRow label="Upload Date" value={existing.upload_date ? formatIST(existing.upload_date) : '-'} />
-                        <DetailRow label="Upload By" value={existingUploaders[existing.id] || '-'} />
+                        <DetailRow label="Upload By" value={uploaderValue(existing.id)} />
                         <div className="border-t border-gray-100 my-1" />
                         <DetailRow
                           label="File Name"
@@ -399,14 +409,16 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
                         <DetailRow label="Email" value={existing.email} />
                         <DetailRow label="Location" value={uploadLocation} />
                         <div className="border-t border-gray-100 my-1" />
-                        <DetailRow label="Upload Date" value={uploadAttemptedAt} />
+                        <DetailRow label="Upload Date" value={newUploadedAt(file)} />
                         <DetailRow label="Upload By" value={currentUserName} />
                         <div className="border-t border-gray-100 my-1" />
-                        <DetailRow label="File Name" value={`${file.file.name} (${formatFileSize(file.file.size)})`} />
+                        <DetailRow label="File Name" value={file.file ? `${newFileName(file)} (${newFileSize(file)})` : newFileName(file)} />
                       </div>
                       <button
-                        onClick={() => handlePreviewNew(file.file, existing.candidate_name)}
-                        className="flex items-center justify-center gap-2 px-5 py-3 bg-brand-blue/5 hover:bg-brand-blue/10 text-brand-blue font-medium text-sm transition-colors cursor-pointer"
+                        onClick={() => { const held = file.file; if (held) handlePreviewNew(held, existing.candidate_name); }}
+                        aria-disabled={!file.file || undefined}
+                        title={file.file ? undefined : HELD_FILE_REASON}
+                        className={`flex items-center justify-center gap-2 px-5 py-3 bg-brand-blue/5 text-brand-blue font-medium text-sm transition-colors ${file.file ? 'hover:bg-brand-blue/10 cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
                       >
                         <Eye className="w-4 h-4" />
                         View Resume
@@ -446,334 +458,31 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     );
   }
 
-  // Don't render if no versions to show
-  if (!currentDuplicate) {
-    return null;
-  }
+  if (panelItems.length === 0) return null;
 
   return (
     <>
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col tf-round-edges">
-        {/* Header */}
-        <div className="flex items-start justify-between p-4 sm:p-6 border-b border-gray-200 bg-gradient-to-r from-amber-50 to-orange-50">
-          <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
-              <AlertTriangle className="w-6 h-6 text-amber-600" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="tf-section-title sm:text-xl mb-1">
-                Resume Update Detected
-              </h2>
-              <p className="tf-body-secondary">
-                This candidate already exists in the system. Choose how to handle this update.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* File Counter */}
-        <div className="px-4 sm:px-6 py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <span className="tf-label">
-              Resume {currentVersionIndex + 1} of {versionsWithChanges.length}
-            </span>
-            {exactDuplicates.length > 0 && (
-              <span className="tf-badge bg-red-100 text-red-700">
-                {exactDuplicates.length} duplicate{exactDuplicates.length > 1 ? 's' : ''} auto-blocked
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="tf-badge bg-amber-100 text-amber-700">
-              Content Changes Detected
-            </span>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
-          {/* Candidate Info */}
-          <div className="mb-6 p-4 bg-gray-50 dark:bg-slate-800/50 rounded-xl border border-gray-200 dark:border-slate-700">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-sm font-medium">
-                {currentDuplicate.existingResume.candidate_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-900 dark:text-slate-50">{currentDuplicate.existingResume.candidate_name}</h3>
-                <p className="tf-body-muted">{currentDuplicate.existingResume.email}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Opens the two resumes side by side, as documents — same diff
-              popup the resume detail page's version history uses — rather
-              than a table of metadata fields, which a candidate's actual
-              content never showed up in. */}
-          <div className="mb-6 flex justify-end">
-            <button
-              onClick={() => openComparison(currentDuplicate)}
-              disabled={loadingCompare}
-              className="px-4 py-2 text-sm font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {loadingCompare ? <Loader2 className="w-4 h-4 animate-spin" /> : <GitBranch className="w-4 h-4" />}
-              Compare Resumes
-            </button>
-          </div>
-
-          {/* Comparison Cards — every row is bound to live data (existing
-              resume record, the file being uploaded, the signed-in user, and
-              the target folder). */}
-          {(() => {
-            const existing = currentDuplicate.existingResume;
-            const existingLocation = existing.folder_path || existing.folder_name || 'root';
-            const uploadLocation = targetFolderPath || existingLocation;
-
-            return (
-              <div className="tf-grid-split mb-6">
-                {/* Existing */}
-                <div className="rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden flex flex-col">
-                  <div className="px-5 py-3.5 bg-gray-50 dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-gray-700 dark:text-slate-300" />
-                    <h3 className="tf-section-title">Existing Resume</h3>
-                  </div>
-                  <div className="px-5 py-1 flex-1 divide-y divide-gray-100 dark:divide-slate-800">
-                    <DetailRow icon={User} label="Candidate" value={existing.candidate_name} />
-                    <DetailRow icon={Mail} label="Email" value={existing.email} />
-                    <DetailRow icon={Folder} label="Location" value={existingLocation} />
-                    <DetailRow icon={Calendar} label="Upload Date" value={formatISTDate(existing.upload_date)} />
-                    <DetailRow icon={UserPlus} label="Upload By" value={existingUploaders[existing.id] || '-'} />
-                    <DetailRow icon={FileText} label="File Name" value={existing.file_name} />
-                    <DetailRow icon={Info} label="File Size" value={formatFileSize(existing.file_size)} />
-                    {existing.version > 1 && (
-                      <DetailRow icon={GitBranch} label="Version" value={`v${existing.version}`} />
-                    )}
-                  </div>
-                  <button
-                    onClick={() => handlePreviewExisting(existing.id, existing.candidate_name, existing.file_name)}
-                    className="flex items-center justify-center gap-2 px-5 py-3 bg-blue-50 hover:bg-blue-100 text-brand-blue font-medium text-sm transition-colors cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                    Preview Existing
-                  </button>
-                </div>
-
-                {/* New */}
-                <div className="rounded-xl border border-brand-blue/30 overflow-hidden flex flex-col">
-                  <div className="px-5 py-3.5 bg-brand-blue/5 border-b border-brand-blue/20 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-brand-blue" />
-                    <h3 className="text-base font-semibold text-brand-blue">New Resume (Uploading)</h3>
-                  </div>
-                  <div className="px-5 py-1 flex-1 divide-y divide-gray-100 dark:divide-slate-800">
-                    <DetailRow icon={User} label="Candidate" value={existing.candidate_name} />
-                    <DetailRow icon={Mail} label="Email" value={existing.email} />
-                    <DetailRow icon={Folder} label="Location" value={uploadLocation} />
-                    <DetailRow icon={Calendar} label="Upload Date" value={uploadAttemptedAt} />
-                    <DetailRow icon={UserPlus} label="Upload By" value={currentUserName} />
-                    <DetailRow icon={FileText} label="File Name" value={currentDuplicate.file.name} />
-                    <DetailRow icon={Info} label="File Size" value={formatFileSize(currentDuplicate.file.size)} />
-                  </div>
-                  <button
-                    onClick={() => handlePreviewNew(currentDuplicate.file, existing.candidate_name)}
-                    className="flex items-center justify-center gap-2 px-5 py-3 bg-blue-50 hover:bg-blue-100 text-brand-blue font-medium text-sm transition-colors cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                    Preview New
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Content Differences */}
-          {currentDuplicate.contentDifferences.length > 0 && (
-            <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-              <h4 className="font-medium text-amber-900 mb-3 flex items-center gap-2">
-                <RefreshCw className="w-4 h-4" />
-                Content Differences Detected
-              </h4>
-              <ul className="space-y-1.5">
-                {currentDuplicate.contentDifferences.map((diff, index) => (
-                  <li key={index} className="text-sm text-amber-800 flex items-start gap-2">
-                    <span className="text-amber-500 mt-0.5">•</span>
-                    {diff}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Action Options */}
-          <div className="space-y-3">
-            <h4 className="font-medium text-gray-900 dark:text-slate-50 mb-3">Choose an action:</h4>
-
-            {/* Option 1: Discard */}
-            <button
-              onClick={() => handleSelectAction('discard')}
-              className={`w-full p-4 border-2 rounded-xl text-left transition-all ${
-                selectedAction === 'discard'
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 dark:border-slate-700 hover:border-gray-300'
-              }`}
-            >
-              <div className="flex items-start gap-4">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                  selectedAction === 'discard' ? 'bg-blue-500 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400'
-                }`}>
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h5 className="font-semibold text-gray-900 dark:text-slate-50">1. Discard New Resume</h5>
-                    {selectedAction === 'discard' && (
-                      <Check className="w-5 h-5 text-blue-500" />
-                    )}
-                  </div>
-                  <p className="tf-body-secondary mt-1">
-                    Keep existing resume unchanged. New resume will be deleted.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-4 tf-meta">
-                    <span>• Old resume: <span className="text-gray-700 dark:text-slate-300">Unchanged</span></span>
-                    <span>• New resume: <span className="text-red-600">Deleted</span></span>
-                    <span>• Storage: <span className="text-gray-700 dark:text-slate-300">No impact</span></span>
-                  </div>
-                </div>
-              </div>
-            </button>
-
-            {/* Option 2: Overwrite */}
-            <button
-              onClick={() => handleSelectAction('overwrite')}
-              className={`w-full p-4 border-2 rounded-xl text-left transition-all ${
-                selectedAction === 'overwrite'
-                  ? 'border-orange-500 bg-orange-50'
-                  : 'border-gray-200 dark:border-slate-700 hover:border-gray-300'
-              }`}
-            >
-              <div className="flex items-start gap-4">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                  selectedAction === 'overwrite' ? 'bg-orange-500 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400'
-                }`}>
-                  <RefreshCw className="w-5 h-5" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h5 className="font-semibold text-gray-900 dark:text-slate-50">2. Overwrite Existing Resume</h5>
-                    {selectedAction === 'overwrite' && (
-                      <Check className="w-5 h-5 text-orange-500" />
-                    )}
-                  </div>
-                  <p className="tf-body-secondary mt-1">
-                    Replace old resume with new one. Original will be permanently deleted.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-4 tf-meta">
-                    <span>• Old resume: <span className="text-red-600">Deleted</span></span>
-                    <span>• New resume: <span className="text-green-600">Saved</span></span>
-                    <span>• Consumes: <span className="text-orange-600">1 upload unit</span></span>
-                  </div>
-                </div>
-              </div>
-            </button>
-
-            {/* Option 3: Save as Version */}
-            <button
-              onClick={() => handleSelectAction('version')}
-              disabled={isVersionLimitReached}
-              className={`w-full p-4 border-2 rounded-xl text-left transition-all ${
-                isVersionLimitReached
-                  ? 'border-gray-300 dark:border-slate-700 bg-gray-100 dark:bg-slate-800 opacity-60 cursor-not-allowed'
-                  : selectedAction === 'version'
-                  ? 'border-green-500 bg-green-50'
-                  : 'border-gray-200 dark:border-slate-700 hover:border-gray-300'
-              }`}
-            >
-              <div className="flex items-start gap-4">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                  isVersionLimitReached
-                    ? 'bg-gray-300 text-gray-500 dark:text-slate-500'
-                    : selectedAction === 'version' ? 'bg-green-500 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400'
-                }`}>
-                  {isVersionLimitReached ? <Ban className="w-5 h-5" /> : <GitBranch className="w-5 h-5" />}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <h5 className={`font-semibold ${isVersionLimitReached ? 'text-gray-500 dark:text-slate-500' : 'text-gray-900 dark:text-slate-50'}`}>
-                        3. Save as New Version
-                      </h5>
-                      {!isVersionLimitReached && (
-                        <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">Recommended</span>
-                      )}
-                      {isVersionLimitReached && (
-                        <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded">Limit Reached</span>
-                      )}
-                    </div>
-                    {selectedAction === 'version' && !isVersionLimitReached && (
-                      <Check className="w-5 h-5 text-green-500" />
-                    )}
-                  </div>
-                  {isVersionLimitReached ? (
-                    <div className="mt-2">
-                      <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
-                        <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-sm text-red-900 font-medium">Version Limit Exceeded</p>
-                          <p className="text-xs text-red-700 mt-1">
-                            Maximum {MAX_VERSIONS_PER_RESUME} versions allowed per candidate.
-                            Current: {currentDuplicate.existingResume.version_count || currentDuplicate.existingResume.version || 1} versions.
-                            Please choose "Overwrite Existing Resume" or "Discard New Resume" instead.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="tf-body-secondary mt-1">
-                        Keep both resumes. New resume stored as a versioned update. Recommended for tracking changes.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-4 tf-meta">
-                        <span>• Old resume: <span className="text-green-600">Kept</span></span>
-                        <span>• New resume: <span className="text-green-600">Saved as v{currentDuplicate.existingResume.version + 1}</span></span>
-                        <span>• Consumes: <span className="text-orange-600">1 upload unit</span></span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </button>
-          </div>
-
-          {/* Note */}
-          <div className="mt-6 p-3 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700">
-            <p className="tf-meta">
-              <span className="font-medium">Note:</span> All actions are fully audit logged.
-              Overwriting or saving as a new version will consume 1 resume upload unit from your quota.
-            </p>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end p-4 sm:p-6 border-t border-gray-200 bg-gray-50">
-          {/* Actions */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <button
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="tf-btn tf-btn-secondary px-5 py-2.5 text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 hover:border-brand-blue/30 transition-colors whitespace-normal gap-0"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleConfirm}
-              disabled={!selectedAction || isSubmitting}
-              className="px-6 py-2.5 bg-gray-800 text-white rounded-lg hover:bg-gray-900 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors font-medium flex items-center justify-center gap-2"
-            >
-              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isSubmitting ? 'Processing...' : allVersionsResolved ? 'Confirm All' : 'Continue'}
-            </button>
-          </div>
-        </div>
-      </div>
+    <ModalA11y onClose={isSubmitting ? undefined : onClose}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6 max-sm:items-end max-sm:p-0 max-sm:[&>*:first-child]:!max-w-full max-sm:[&>*:first-child]:!max-h-[92dvh] max-sm:[&>*:first-child]:!rounded-b-none max-sm:[&>*:first-child]:!rounded-t-2xl max-sm:[&>*:first-child]:!mb-0">
+      {/* The one "Resume Update Detected" look, shared with Upload History's
+          bulk New version popup (BulkVersionResolutionModal). */}
+      <ResumeUpdatePanel
+        items={panelItems}
+        selectedAction={selectedAction}
+        onSelectAction={setSelectedAction}
+        onCancel={onClose}
+        onConfirm={handlePanelConfirm}
+        submitting={isSubmitting}
+        maxVersions={MAX_VERSIONS_PER_RESUME}
+        onPreviewExisting={(item) => { const d = dupOf(item); if (d) handlePreviewExisting(d.existingResume.id, d.existingResume.candidate_name, d.existingResume.file_name); }}
+        onPreviewNew={panelItems.every((item) => dupOf(item)?.file)
+          ? (item) => { const d = dupOf(item); if (d?.file) handlePreviewNew(d.file, d.existingResume.candidate_name); }
+          : undefined}
+        onCompare={panelItems.every((item) => dupOf(item)?.file)
+          ? (item) => { const d = dupOf(item); if (d) void openComparison(d); }
+          : undefined}
+        compareLoading={loadingCompare}
+        unavailableReason={HELD_FILE_REASON}
+      />
     </div></ModalA11y>
 
     {/* Inline Preview Modal */}

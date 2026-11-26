@@ -73,6 +73,8 @@ interface Round {
 interface AssessmentInterfaceProps {
   token: string;
   assessmentInfo: AssessmentInfo;
+  /** Attempt id from the loaded assessment data; used when assessmentInfo (fetched before prepare) has none. */
+  attemptId?: string;
   currentQuestion: CurrentQuestion;
   progress: {
     answered: number;
@@ -115,6 +117,7 @@ interface AssessmentInterfaceProps {
 export function AssessmentInterface({
   token,
   assessmentInfo,
+  attemptId: attemptIdProp,
   currentQuestion,
   progress,
   rounds,
@@ -2288,7 +2291,7 @@ export function AssessmentInterface({
                             onAnswerChange={setAnswer}
                             allowLanguageChange={false}
                             isLocked={isCurrentAnswerLocked}
-                            attemptId={assessmentInfo.attempt_id || ''}
+                            attemptId={assessmentInfo.attempt_id || attemptIdProp || ''}
                             copyPasteBlocking={copyPasteBlocking}
                           />
                         )}

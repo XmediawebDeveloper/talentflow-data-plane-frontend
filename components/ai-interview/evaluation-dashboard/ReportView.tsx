@@ -81,7 +81,7 @@ export function ReportView({ data }: { data: DashboardData }) {
 
       {/* 2. Skill-Level Breakdown */}
       {allSkills.length > 0 && (
-        <div className="tf-card-soft overflow-hidden">
+        <div className="tf-card overflow-hidden">
           <div className="p-4 sm:p-6 lg:p-8 border-b border-gray-200 dark:border-gray-700">
             <h2 className="text-lg sm:text-2xl font-bold mb-2">2. Skill-Level Breakdown</h2>
             <p className="tf-body-muted">Detailed assessment of each individual skill</p>

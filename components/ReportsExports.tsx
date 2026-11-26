@@ -372,8 +372,7 @@ export default function ReportsExports() {
                     const isSelected = selectedReports.includes(report.id);
 
                     return (
-                      <div {...clickableProps}
-                        key={report.id}
+                      <div key={report.id} {...clickableProps}
                         className={`p-6 hover:bg-gray-50 transition-colors cursor-pointer ${
                           isSelected ? 'bg-gray-50' : ''
                         }`}

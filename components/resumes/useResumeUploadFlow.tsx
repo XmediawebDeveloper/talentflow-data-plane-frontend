@@ -27,17 +27,20 @@ import { Tenant } from '@/lib/types/tenant';
 import { resumeService, folderService } from '@/lib/services/resumeService';
 import { Resume as ApiResume } from '@/lib/services/resumeService';
 import { toast } from 'sonner';
+import { unitsToast } from '@/components/ui/units';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { setUploadHistoryOpener } from '@/lib/backgroundTasks';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Dynamic import to avoid SSR issues with docx-preview dependency
 const DuplicateResumeModal = dynamic(() => import('@/components/DuplicateResumeModal'), {
   ssr: false,
-  loading: () => <div>Loading...</div>
+  // Nothing while the chunk loads: a bare "Loading..." line used to show in the page.
+  loading: () => null
 });
 
 const formatDateTimeIST = formatIST;
@@ -113,6 +116,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [uploadHistory, setUploadHistory] = useState<any[]>([]);
+  // The first upload-history fetch has settled: until then the modal shows a
+  // skeleton instead of "No upload history yet".
+  const [uploadHistoryLoaded, setUploadHistoryLoaded] = useState(false);
 
   // Duplicate detection state
   const [duplicateFiles, setDuplicateFiles] = useState<DuplicateFile[]>([]);
@@ -338,6 +344,67 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       }
     } catch (error) {
       console.error('Failed to fetch upload history:', error);
+    } finally {
+      setUploadHistoryLoaded(true);
+    }
+  };
+
+  /* Upload History's New version / Duplicate rows open the SAME popup a
+     single upload gets (DuplicateResumeModal): the resume on file beside the
+     new one, then Discard / Overwrite / Save as new version. The new file is
+     held on the server, so the popup gets its name and upload date (no local
+     File — its preview / compare are off). False: nothing to show it with (no
+     matched resume, or it could not be read) — the caller keeps its old popup. */
+  const [historyResolve, setHistoryResolve] = useState<{ itemId: string; dup: DuplicateFile } | null>(null);
+  const openHistoryResolution = async (
+    item: { id: string; fileName: string; resumeId?: string; uploadedAt?: string },
+    isDuplicate: boolean,
+  ): Promise<boolean> => {
+    if (!item.resumeId) return false;
+    try {
+      const r = await resumeService.get(item.resumeId);
+      setHistoryResolve({
+        itemId: item.id,
+        dup: {
+          fileName: item.fileName,
+          uploadedAt: item.uploadedAt,
+          isDuplicate,
+          contentDifferences: [],
+          existingResume: {
+            id: r.id,
+            candidate_name: r.candidate_name || 'Unknown',
+            email: r.email || r.candidate_email || '',
+            folder_name: r.folder_name,
+            upload_date: r.created_at || '',
+            file_size: r.file_size ?? 0,
+            file_name: r.file_name || '',
+            version: r.version ?? 1,
+            version_count: r.version_count,
+          },
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /* The popup's choice, applied to the held file (the batch item). */
+  const resolveHistoryItem = async (action: 'discard' | 'overwrite' | 'version') => {
+    if (!historyResolve) return;
+    const { itemId, dup } = historyResolve;
+    // An exact duplicate was already skipped on the server: Close just closes.
+    if (dup.isDuplicate) { setHistoryResolve(null); return; }
+    const toastId = toast.loading('Resolving the resume…');
+    try {
+      await resumeService.resolveDuplicate(itemId, action);
+      toast.success(action === 'discard' ? 'New resume discarded' : action === 'overwrite' ? 'Existing resume overwritten' : 'Saved as a new version', { id: toastId });
+      setSelectedVersionedItems((prev) => { const next = new Map(prev); next.delete(itemId); return next; });
+      fetchUploadHistory();
+      optsRef.current.onRefresh?.();
+    } catch (error) {
+      showErrorToast(error, "Couldn't resolve the resume", { id: toastId });
+    } finally {
+      setHistoryResolve(null);
     }
   };
 
@@ -369,11 +436,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     try {
       const res = await resumeService.retryBatchItems(batchId);
       const deducted = res?.units_deducted ?? 0;
-      toast.success(
-        deducted > 0
-          ? `Retrying items. ${deducted} unit(s) deducted for quota-exceeded files.`
-          : 'Retrying stuck items. No additional units deducted.'
-      );
+      if (deducted > 0) {
+        unitsToast.used(`Retrying items · ${deducted} Resume Storage unit${deducted === 1 ? '' : 's'} used`);
+      } else {
+        toast.success('Retrying stuck items. No units used.');
+      }
       // Refresh upload history so items show as "pending" and start polling for progress
       await refreshMyResumesBatches();
       startBatchPolling(batchId);
@@ -401,7 +468,13 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     try {
       const res = await resumeService.cancelBatch(batchId);
       const refunded = res?.refunded_units ?? pendingCount;
-      toast.success(`Cancelled ${res?.cancelled ?? pendingCount} file(s). ${refunded} unit(s) refunded.`);
+      const cancelled = res?.cancelled ?? pendingCount;
+      const cancelledText = `Cancelled ${cancelled} file${cancelled === 1 ? '' : 's'}`;
+      if (refunded > 0) {
+        unitsToast.refunded(`${cancelledText} · ${refunded} Resume Storage unit${refunded === 1 ? '' : 's'} refunded`);
+      } else {
+        toast.success(`${cancelledText}. No units refunded.`);
+      }
       // Refresh upload history to reflect the cancellation
       await refreshMyResumesBatches();
     } catch (err: any) {
@@ -417,11 +490,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     try {
       const res = await resumeService.retryItem(batchId, itemId);
       const deducted = res?.units_deducted ?? 0;
-      toast.success(
-        deducted > 0
-          ? 'Retrying file. 1 Resume Storage unit deducted.'
-          : 'Retrying file. No additional units deducted.'
-      );
+      if (deducted > 0) {
+        unitsToast.used('Retrying file · 1 Resume Storage unit used');
+      } else {
+        toast.success('Retrying file. No units used.');
+      }
       // Refresh upload history so the item shows as "pending/queued" and start polling for progress
       await refreshMyResumesBatches();
       startBatchPolling(batchId);
@@ -465,9 +538,14 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         });
       }
       if (ok > 0) {
-        toast.success(mode === 'retry'
-          ? `Retrying ${ok} file${ok === 1 ? '' : 's'}. ${units > 0 ? `${units} Resume Storage unit${units === 1 ? '' : 's'} deducted.` : 'No additional units deducted.'}`
-          : `Cancelled ${ok} file${ok === 1 ? '' : 's'}.${units > 0 ? ` ${units} unit${units === 1 ? '' : 's'} refunded.` : ''}`);
+        const filesText = `${mode === 'retry' ? 'Retrying' : 'Cancelled'} ${ok} file${ok === 1 ? '' : 's'}`;
+        const unitsText = `${units} Resume Storage unit${units === 1 ? '' : 's'}`;
+        if (units > 0) {
+          if (mode === 'retry') unitsToast.used(`${filesText} · ${unitsText} used`);
+          else unitsToast.refunded(`${filesText} · ${unitsText} refunded`);
+        } else {
+          toast.success(`${filesText}.${mode === 'retry' ? ' No units used.' : ''}`);
+        }
       }
       if (failed > 0) {
         toast.error(`${failed} file${failed === 1 ? '' : 's'} couldn't be ${mode === 'retry' ? 'retried' : 'cancelled'}. Try them again from their row.`);
@@ -493,11 +571,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     setCancellingItems(prev => new Set(prev).add(itemId));
     try {
       const res = await resumeService.cancelItem(batchId, itemId);
-      toast.success(
-        res?.refunded_units
-          ? `'${fileName}' cancelled. 1 unit refunded.`
-          : `'${fileName}' cancelled.`
-      );
+      if (res?.refunded_units) {
+        unitsToast.refunded(`'${fileName}' cancelled · 1 Resume Storage unit refunded`);
+      } else {
+        toast.success(`'${fileName}' cancelled.`);
+      }
       await refreshMyResumesBatches();
     } catch (err: any) {
       showErrorToast(err, "Couldn't cancel the file");
@@ -1147,12 +1225,14 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
            "− Minimize" top-right, Close in the footer bottom-right.
            z-50 (not AppModal's z-[60]) so the cancel confirmations, also
            z-50 and rendered after it, still open on top. */
-        <AppModal
+        <AppModal mobileSheet
           open
           onCancel={handleCloseUploadHistory}
           cancelLabel="Close"
           size="xl"
-          widthClassName="sm:max-w-4xl"
+          /* ~20% shorter than the default cap (100dvh less the margins): 75% of the
+             screen at most; the body scrolls inside. Extra box classes ride widthClassName. */
+          widthClassName="sm:max-w-4xl !max-h-[75dvh]"
           tone="plain"
           density="compact"
           zIndexClass="z-50"
@@ -1206,7 +1286,16 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                       type="button"
                       variant="primary"
                       size="sm"
-                      onClick={() => setIsBulkResolveModalOpen(true)}
+                      onClick={() => {
+                        /* One ticked: the single-upload popup, as a row click opens;
+                           several: the one-action-for-all popup. */
+                        const only = selectedVersionedItems.size === 1 ? [...selectedVersionedItems.values()][0] : null;
+                        if (!only) { setIsBulkResolveModalOpen(true); return; }
+                        const batch = uploadHistory.find((r) => (r.statuses ?? []).some((s: { id: string }) => s.id === only.id));
+                        void openHistoryResolution({ ...only, uploadedAt: batch?.date }, false).then((shown) => {
+                          if (!shown) setIsBulkResolveModalOpen(true);
+                        });
+                      }}
                       icon={<GitBranch className="w-3.5 h-3.5" />}
                       className="h-8 flex-1 text-xs sm:flex-none"
                     >
@@ -1566,13 +1655,28 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                               const canAct = file.id && !recordIsTemp && !String(file.id).startsWith('temp-')
                                 && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
                               return (
-                                <li {...clickableProps}
-                                  key={`${record.id}:${file.id || i}`}
+                                <li key={`${record.id}:${file.id || i}`} {...clickableProps}
                                   onClick={() => {
+                                    const historyItem = { id: file.id, fileName: file.fileName, resumeId: file.resumeId, uploadedAt: record.date };
                                     if (isVersioned) {
-                                      // Open resolution modal for this single versioned file
-                                      setSelectedVersionedItems(new Map([[file.id, toVersionItem(file)]]));
-                                      setIsBulkResolveModalOpen(true);
+                                      // The single-upload popup; the old one if it can't be filled.
+                                      void openHistoryResolution(historyItem, false).then((shown) => {
+                                        if (shown) return;
+                                        setSelectedVersionedItems(new Map([[file.id, toVersionItem(file)]]));
+                                        setIsBulkResolveModalOpen(true);
+                                      });
+                                    } else if (file.status === 'duplicate' || file.status === 'duplicated') {
+                                      void openHistoryResolution(historyItem, true).then((shown) => {
+                                        if (shown) return;
+                                        setSelectedHistoryItem({
+                                          id: file.id,
+                                          fileName: file.fileName,
+                                          status: file.status as UploadHistoryItem['status'],
+                                          errorMessage: file.errorMessage,
+                                          candidateName: file.candidateName,
+                                          resumeId: file.resumeId,
+                                        });
+                                      });
                                     } else if (isClickable) {
                                       setSelectedHistoryItem({
                                         id: file.id,
@@ -1635,7 +1739,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                         Updated
                                       </span>
                                     )}
-                                    <div className="tf-meta mt-0.5 truncate" title={st.reason}>{st.reason}</div>
+                                    <div className="tf-meta mt-0.5 break-words [overflow-wrap:anywhere]">{st.reason}</div>
                                   </div>
                                   {opts.showUpload && (
                                     <div className="min-w-0 tf-meta">
@@ -1743,7 +1847,24 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                       </div>
                       )}
 
-                      {showFullEmptyState ? (
+                      {showFullEmptyState && !uploadHistoryLoaded ? (
+                        /* First fetch still out: the status card and report rows' shape. */
+                        <div className="space-y-3" role="status" aria-label="Loading upload history">
+                          <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900 space-y-3">
+                            <div className="flex items-start gap-3">
+                              <Skeleton className="h-8 w-8 shrink-0 rounded-lg motion-reduce:animate-none" />
+                              <div className="flex-1 min-w-0 space-y-2">
+                                <Skeleton className="h-4 w-48 max-w-full motion-reduce:animate-none" />
+                                <Skeleton className="h-3 w-64 max-w-full motion-reduce:animate-none" />
+                              </div>
+                            </div>
+                            <Skeleton className="h-2 w-full rounded-full motion-reduce:animate-none" />
+                          </div>
+                          {[0, 1, 2].map((i) => (
+                            <Skeleton key={i} className="h-16 w-full rounded-xl motion-reduce:animate-none" />
+                          ))}
+                        </div>
+                      ) : showFullEmptyState ? (
                         <>
                           <UploadHistoryEmptyState
                             title={
@@ -1833,7 +1954,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                           {/* Status pills — click one to see only those files. Hover
                               (or focus) a pill to read what it means. */}
                           <div>
-                            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter files by status">
+                            {/* Phones: out of the global phone tab bar (globals.css [role=tablist]) — the
+                                same small wrapping pills as on desktop; empty ones (0) are left out. */}
+                            <div className="flex flex-wrap items-center gap-1.5 max-md:!flex max-md:!flex-wrap max-md:!gap-1.5 max-md:!p-0 max-md:!bg-transparent max-md:!shadow-none max-md:!overflow-visible" role="tablist" aria-label="Filter files by status">
                               {pills.map(({ key, n }) => {
                                 const info = key ? STATUS_INFO[key] : null;
                                 const Icon = info?.icon ?? Layers;
@@ -1851,16 +1974,18 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                       if (key !== null && !selected) setUploadHistoryView('table');
                                     }}
                                     title={info?.hint ?? 'Total — every file in these uploads.'}
-                                    className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors ${
+                                    className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors max-md:!flex-none max-md:!h-7 max-md:!gap-1 max-md:!rounded-full max-md:!border max-md:!px-2.5 max-md:!text-xs max-md:!font-normal ${
                                       selected
-                                        ? 'border-brand-blue/50 ring-1 ring-brand-blue/20 bg-brand-blue/[0.06]'
-                                        : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900'
-                                    } ${muted ? 'opacity-70' : ''}`}
+                                        ? 'border-brand-blue/50 ring-1 ring-brand-blue/20 bg-brand-blue/[0.06] max-md:!border-brand-blue/50 max-md:!bg-brand-blue/[0.06]'
+                                        : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900 max-md:!border-gray-200 max-md:!bg-white dark:max-md:!border-slate-700 dark:max-md:!bg-slate-900'
+                                    } ${muted ? 'opacity-70 max-md:!hidden' : ''}`}
                                   >
                                     <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${info?.tone ?? 'text-gray-500'} ${key === 'pending' && isRunningScope && n > 0 ? 'animate-pulse' : ''}`} />
                                     <span className="text-gray-600 dark:text-slate-400">{info?.label ?? 'Total'}:</span>
+                                    {/* [font-variant-numeric] not .tabular-nums: the global phone tab rule
+                                        boxes a tab's .tabular-nums child as a chip. */}
                                     <span
-                                      className="font-bold tabular-nums text-gray-900 dark:text-slate-50"
+                                      className="font-bold [font-variant-numeric:tabular-nums] text-gray-900 dark:text-slate-50"
                                       title={n > 99 ? `${n.toLocaleString('en-IN')} files` : undefined}
                                     >
                                       {n > 99 ? '99+' : n.toLocaleString('en-IN')}
@@ -2073,14 +2198,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                     className="rounded-xl border border-gray-200 bg-white pb-3.5 dark:border-slate-700 dark:bg-slate-900"
                                   >
                                     {/* Header: name + when, status on the right */}
-                                    <div className="flex items-start justify-between gap-3 px-3.5 pt-3.5">
-                                      <div className="flex items-start gap-3 min-w-0">
+                                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-3.5 pt-3.5">
+                                      <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
                                         <div className="w-8 h-8 bg-brand-blue/10 rounded-lg flex items-center justify-center flex-shrink-0">
                                           <FileText className="w-4 h-4 text-brand-blue" />
                                         </div>
                                         <div className="min-w-0">
                                           <span className="tf-row-title block truncate">{record.fileName}</span>
-                                          <span className="tf-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                          {/* Started / Finished: one line each on phones, side by side from sm. */}
+                                          <span className="tf-meta mt-0.5 flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
                                             {record.date && (
                                               <span className="inline-flex items-center gap-1">
                                                 <Calendar className="w-3 h-3 flex-shrink-0" />
@@ -2101,9 +2227,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                                   ? `${m}m ${s}s`
                                                   : `${s}s`;
                                               return (
-                                                <span className="inline-flex items-center gap-1">
-                                                  <CheckCircle className="w-3 h-3 flex-shrink-0 text-success" />
-                                                  Finished {formatDateTimeIST(record.completedAt)} · took <span className="font-medium text-gray-700 dark:text-slate-200">{duration}</span>
+                                                <span className="inline-flex items-start gap-1 sm:items-center">
+                                                  <CheckCircle className="mt-0.5 w-3 h-3 flex-shrink-0 text-success sm:mt-0" />
+                                                  {/* One text run, so it wraps as a sentence instead of splitting into columns. */}
+                                                  <span>Finished {formatDateTimeIST(record.completedAt)} · took <b className="font-medium text-gray-700 dark:text-slate-200">{duration}</b></span>
                                                 </span>
                                               );
                                             })()}
@@ -2309,6 +2436,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         <UploadHistoryDetailModal
           item={selectedHistoryItem}
           onClose={() => setSelectedHistoryItem(null)}
+        />
+      )}
+
+      {/* Upload History New version / Duplicate row: the single-upload popup. */}
+      {historyResolve && (
+        <DuplicateResumeModal
+          duplicates={[historyResolve.dup]}
+          onClose={() => setHistoryResolve(null)}
+          onResolve={(resolutions) => { void resolveHistoryItem(resolutions[0]?.action ?? 'discard'); }}
         />
       )}
 

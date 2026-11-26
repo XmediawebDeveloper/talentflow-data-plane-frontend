@@ -1,6 +1,6 @@
 'use client';
 
-import { X, Upload, File, Trash2, FolderPlus, FolderOpen, FolderInput, FolderRoot, Archive, ChevronRight, ChevronDown, AlertCircle, CheckCircle, XCircle, Shield, HardDrive, FileText, FileUser, Files, Database, Info, Lightbulb } from 'lucide-react';
+import { X, Upload, File, Trash2, FolderPlus, FolderOpen, FolderInput, FolderRoot, Archive, ChevronRight, ChevronDown, AlertCircle, CheckCircle, XCircle, Shield, HardDrive, FileText, FileUser, Files, Info, Lightbulb } from 'lucide-react';
 import FileFormatIcon from '@/components/ui/file-format-icon';
 import { createPortal } from 'react-dom';
 import ViewResumeButton from '@/components/ui/view-resume-button';
@@ -18,6 +18,7 @@ import ErrorModal from './ErrorModal';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { UnitsMeter } from '@/components/ui/units';
 
 // Default constants for fallback
 const DEFAULT_MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB
@@ -670,7 +671,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     if (!quotaCheck.hasQuota) {
       errors.push({
         fileName: '',
-        error: quotaCheck.error || `Insufficient Resume Storage (RU) units. You need ${selectedFiles.length} units but only have ${quotaCheck.remaining} remaining. Please upgrade your plan or purchase additional units.`,
+        error: quotaCheck.error || `Not enough Resume Storage units — needs ${selectedFiles.length} · ${quotaCheck.remaining} available. Select fewer files, or add units.`,
         type: 'limit'
       });
     }
@@ -775,42 +776,36 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     }
   };
 
-  /* Quota figures, normalised once.
-     `percentage` is a field of the quota object itself — the RU card had been
-     reading `subscription.percentage`, which does not exist. That returned
-     undefined, so every threshold test was false and the bar rendered
-     `width: NaN%` (i.e. empty) without anyone noticing, until formatting it
-     turned the same bug into a crash.
-     `limit` can arrive as a string, hence Number(); and the percentage is
-     recomputed from used/limit whenever the API omits it. */
+  /* Quota figures, normalised once. `limit` and `total_remaining` can arrive
+     as strings, hence Number(); `total_remaining` is the source of truth. */
   const toFiniteNumber = (value: unknown, fallback = 0) => {
     const numericValue = Number(value);
     return Number.isFinite(numericValue) ? numericValue : fallback;
   };
   // Plan limit + add-on units, so units added by an admin raise the total.
   const quotaLimit = getQuotaTotalLimit(quotaInfo) ?? 0;
-  const quotaUsed = toFiniteNumber(quotaInfo?.subscription?.used);
   const quotaRemaining = toFiniteNumber(quotaInfo?.total_remaining);
-  const quotaPercentageFromApi = Number(quotaInfo?.percentage);
-  const quotaPercent = Math.min(100, Math.max(0,
-    Number.isFinite(quotaPercentageFromApi)
-      ? quotaPercentageFromApi
-      : quotaLimit > 0 ? (quotaUsed / quotaLimit) * 100 : 0
-  ));
-  const quotaFreePercent = Math.max(0, 100 - quotaPercent);
+  const quotaAddOn = toFiniteNumber(quotaInfo?.addon?.total_purchased);
+  const rawQuotaLimit = quotaInfo?.subscription?.limit;
+  const quotaUnlimited = rawQuotaLimit === -1 || String(rawQuotaLimit).toLowerCase() === 'unlimited';
 
   return (
-    <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-800 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden relative">
+    <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      {/* Phones: docked to the bottom like the app's other popups (AppModal's mobileSheet) —
+          full width, rounded top, a grab bar, up to 92% of the screen, sliding up. */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-800 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden relative max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-300 max-sm:ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none">
+        <div className="flex shrink-0 justify-center pt-2 sm:hidden" aria-hidden="true">
+          <span className="h-1.5 w-10 rounded-full bg-gray-300 dark:bg-slate-600" />
+        </div>
         {/* Header: an icon tile carries the modal's identity, so the title can
             stay one line and the subtitle explain the job. */}
-        <div className="flex-shrink-0 flex items-start justify-between gap-3 p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800">
+        <div className="flex-shrink-0 flex items-start justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4 border-b border-gray-100 dark:border-slate-800">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex-shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
-              <FileUser className="w-5 h-5 sm:w-6 sm:h-6 text-brand-blue" />
+            <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+              <FileUser className="w-5 h-5 text-brand-blue" />
             </div>
             <div className="min-w-0">
-              <h2 className="tf-section-title sm:text-xl tracking-tight">Upload Resume</h2>
+              <h2 className="tf-section-title sm:text-lg tracking-tight">Upload Resume</h2>
               <p className="tf-body-muted mt-0.5">
                 Add candidate resumes to your library
               </p>
@@ -818,74 +813,38 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
-          {/* RU quota. Brand-tinted panel rather than raw blue-50/blue-200 so
-              it sits in the same palette as the rest of the app. */}
-          <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-xl bg-gradient-to-r from-brand-blue/[0.07] via-brand-cyan/[0.05] to-white dark:from-brand-blue/10 dark:via-brand-cyan/5 dark:to-slate-900 border border-brand-blue/15 ring-1 ring-black/[0.02]">
-            <div className="flex items-start gap-3">
-              <div className="flex-shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
-                <Database className="w-4 h-4 sm:w-5 sm:h-5 text-brand-blue" />
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
+          {/* RU quota — the shared units meter (state from unitState: running
+              low at 90% used, none left at 0). Loading / error keep their text. */}
+          <div className="mb-3 sm:mb-4">
+            {!quotaInfo ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3">
+                <span
+                  className="inline-flex items-center gap-1.5 tf-row-name"
+                  title="Each resume you store consumes one Resume Storage Unit from your plan."
+                >
+                  Resume Storage units (RU)
+                  <Info className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" aria-hidden />
+                </span>
+                <span className="tf-body-muted">{isCheckingQuota ? 'Checking...' : 'Unable to check quota'}</span>
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 tf-row-name"
-                    title="Each resume you store consumes one Resume Storage Unit from your plan."
-                  >
-                    Resume Storage Units (RU)
-                    <Info className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" />
-                  </span>
-                  {isCheckingQuota ? (
-                    <span className="tf-body-muted">Checking...</span>
-                  ) : quotaInfo ? (
-                    <span className="tf-label tabular-nums">
-                      {quotaRemaining.toLocaleString()} / {quotaLimit.toLocaleString()} available
-                    </span>
-                  ) : (
-                    <span className="tf-body-muted">Unable to check quota</span>
-                  )}
-                </div>
-                {quotaInfo && (
-                  <>
-                    {/* Track in the brand's own tint; the fill only leaves brand
-                        blue when the quota is genuinely worth worrying about. */}
-                    <div className="w-full bg-brand-blue/15 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          quotaPercent >= 90 ? 'bg-red-600' :
-                          quotaPercent >= 70 ? 'bg-brand-orange' :
-                          'bg-brand-blue'
-                        }`}
-                        style={{ width: `${quotaPercent}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-1.5">
-                      <span className="tf-meta tabular-nums">
-                        {quotaUsed.toLocaleString()} used ({quotaPercent.toFixed(1)}%)
-                      </span>
-                      {quotaInfo.status === 'EXCEEDED' ? (
-                        <span className="tf-badge text-red-700 bg-red-50 ring-1 ring-red-200">
-                          Quota exhausted
-                        </span>
-                      ) : (quotaInfo.status === 'APPROACHING' || quotaInfo.status === 'WARNING' || quotaInfo.status === 'CRITICAL') ? (
-                        <span className="tf-badge text-brand-orange-deep bg-brand-orange/10 ring-1 ring-brand-orange/20">
-                          Low quota
-                        </span>
-                      ) : (
-                        <span className="tf-badge text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200 tabular-nums">
-                          {quotaFreePercent.toFixed(0)}% free
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
+            ) : (
+              <div title="Each resume you store consumes one Resume Storage Unit from your plan.">
+                <UnitsMeter
+                  module="Resume Storage"
+                  code="RU"
+                  available={quotaRemaining}
+                  total={quotaLimit}
+                  addOn={quotaAddOn}
+                  unlimited={quotaUnlimited}
+                />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Mode switch. The selected side is filled with the brand tint and
               ringed, so it reads as chosen rather than merely hovered. */}
-          <div className="grid grid-cols-2 gap-3 mb-4 sm:mb-5">
+          <div className="grid grid-cols-2 gap-2 mb-3">
             {([
               { key: 'single' as const, label: 'Single Upload', Icon: Upload },
               { key: 'bulk' as const, label: 'Bulk Upload', Icon: Files },
@@ -898,7 +857,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   onClick={() => handleTabSwitch(key)}
                   disabled={isBlocked}
                   title={isBlocked ? `Clear selected files before switching to ${label}` : undefined}
-                  className={`px-3 py-2.5 rounded-xl border transition-all flex items-center justify-center gap-2 ${
+                  className={`px-3 py-2 rounded-lg border transition-all flex items-center justify-center gap-2 ${
                     isActive
                       ? 'border-brand-blue bg-brand-blue/[0.07] ring-1 ring-brand-blue/20 shadow-sm shadow-brand-blue/10'
                       : isBlocked
@@ -960,7 +919,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`h-full border-2 border-dashed rounded-xl p-4 sm:p-6 text-center cursor-pointer transition-colors ${
+            className={`h-full border-2 border-dashed rounded-xl p-3 sm:p-4 text-center cursor-pointer transition-colors ${
               isDragging
                 ? 'border-brand-cyan bg-brand-cyan/[0.07]'
                 : 'border-brand-blue/25 dark:border-slate-700 bg-gradient-to-b from-brand-blue/[0.03] via-brand-cyan/[0.03] to-white dark:from-slate-800/50 dark:via-slate-800/30 dark:to-slate-900 hover:border-brand-cyan/50 hover:from-brand-blue/[0.06] hover:via-brand-cyan/[0.05]'
@@ -972,16 +931,16 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               src="/upload-resume-illustration.png"
               alt=""
               aria-hidden="true"
-              className={`mx-auto mb-2.5 h-16 w-auto sm:h-20 transition-transform ${isDragging ? 'scale-105' : ''}`}
+              className={`mx-auto mb-2 h-12 w-auto sm:h-14 transition-transform ${isDragging ? 'scale-105' : ''}`}
             />
             <p className="tf-row-title">
               {activeTab === 'single' ? 'Drag & drop your resume here' : 'Drag & drop your resumes here'}
             </p>
-            <p className="tf-meta mt-1 mb-3">
+            <p className="tf-meta mt-0.5 mb-2">
               or <span className="text-brand-blue font-medium underline-offset-2 hover:underline">click to browse</span> from your device
             </p>
             {/* The accepted formats as chips — quicker to scan than a sentence. */}
-            <div className="mb-2.5 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5">
               {['PDF', 'DOCX', 'DOC'].map(format => (
                 <span
                   key={format}
@@ -1058,24 +1017,26 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   </IconButton>
                 </div>
               ))}
-              {/* Bulk: add more by click or by dropping onto this panel. */}
-              {activeTab === 'bulk' && (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-1.5 p-2 sm:p-2.5 rounded-lg border border-dashed border-brand-blue/30 text-sm text-brand-blue hover:bg-brand-blue/[0.04] hover:border-brand-cyan/50 transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Add more files
-                  <span className="hidden sm:inline tf-meta">or drop them here</span>
-                </button>
-              )}
             </div>
+            {/* Bulk: add more by click or by dropping onto this panel. Outside
+                the scrolling list, so it stays fixed at the panel's foot however
+                many files are picked. */}
+            {activeTab === 'bulk' && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex-shrink-0 mt-2 w-full flex items-center justify-center gap-1.5 p-2 sm:p-2.5 rounded-lg border border-dashed border-brand-blue/30 text-sm text-brand-blue hover:bg-brand-blue/[0.04] hover:border-brand-cyan/50 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Add more files
+                <span className="hidden sm:inline tf-meta">or drop them here</span>
+              </button>
+            )}
           </div>
           </div>
 
           {validationErrors.length > 0 && (
-            <div className="mt-4 sm:mt-6">
+            <div className="mt-3 sm:mt-4">
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <span className="text-sm text-red-700 flex items-center gap-1 sm:gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -1151,7 +1112,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
             </div>
           )}
 
-          <div className="mt-4 sm:mt-6">
+          <div className="mt-3 sm:mt-4">
             <label className="flex items-center gap-1.5 tf-row-name mb-2">
               Select Folder
               <span className="font-normal text-gray-500 dark:text-slate-400">(Optional)</span>
@@ -1163,10 +1124,12 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
             </label>
 
             {!showCreateFolder ? (
-              /* Select and Create side by side from sm up — the reference keeps
-                 both reachable without scrolling past one to find the other. */
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 sm:gap-3">
-                <div className="relative">
+              /* Select and Create side by side — the reference keeps both reachable without
+                 scrolling past one to find the other. Wraps instead of scrolling: the picker
+                 fills the line (a long name truncates), Create New Folder keeps its width
+                 beside it or drops below. */
+              <div className="flex flex-wrap gap-2 sm:gap-3">
+                <div className="relative min-w-0 flex-[999_1_14rem]">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1178,7 +1141,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                       setFolderPickerPosition(null);
                       setShowFolderPicker(true);
                     }}
-                    className="w-full flex items-center gap-2 px-3 sm:px-4 py-2.5 tf-panel focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue text-sm text-gray-900 dark:text-slate-100 transition-colors"
+                    className="w-full flex items-center gap-2 px-3 py-2 tf-panel focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue text-sm text-gray-900 dark:text-slate-100 transition-colors"
                   >
                     <FolderOpen className={`w-4 h-4 flex-shrink-0 ${selectedFolderIconColorClass}`} />
                     <span className="flex-1 min-w-0 truncate text-left">{selectedFolderLabel}</span>
@@ -1276,7 +1239,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                 </div>
                 <button
                   onClick={() => setShowCreateFolder(true)}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium border border-dashed border-brand-blue/40 text-brand-blue rounded-xl hover:border-brand-blue hover:bg-brand-blue/[0.06] transition-all whitespace-nowrap"
+                  className="flex flex-[1_1_auto] items-center justify-center gap-2 px-4 py-2 text-sm font-medium border border-dashed border-brand-blue/40 text-brand-blue rounded-lg hover:border-brand-blue hover:bg-brand-blue/[0.06] transition-all whitespace-nowrap"
                 >
                   <FolderPlus className="w-4 h-4" />
                   Create New Folder
@@ -1344,7 +1307,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
 
           {/* Closing note in the brand's amber, so it reads as guidance rather
               than a warning. */}
-          <div className="mt-4 sm:mt-5 flex items-start gap-2.5 rounded-xl bg-brand-orange/[0.08] border border-brand-orange/20 px-3 py-2.5">
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-brand-orange/[0.08] border border-brand-orange/20 px-3 py-2">
             <Lightbulb className="w-4 h-4 text-brand-orange flex-shrink-0 mt-0.5" />
             <p className="tf-body">
               <span className="font-semibold">Tip:</span> Organize resumes into folders to find the right candidates faster.
@@ -1370,18 +1333,18 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           </div>
         )}
 
-        <div className="flex-shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 p-4 sm:p-5 border-t border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex-shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 px-4 py-3 sm:px-5 border-t border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
           <button
             onClick={onClose}
             disabled={isUploading}
-            className="px-5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-brand-blue/30 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-brand-blue/30 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
           <button
             onClick={handleValidateAndUpload}
             disabled={isUploading || isCheckingQuota || (quotaInfo?.status === 'EXCEEDED') || selectedFiles.length === 0}
-            className={`px-5 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm font-medium ${
+            className={`px-4 py-2 rounded-lg transition-all flex items-center justify-center gap-2 text-sm font-medium ${
               selectedFiles.length === 0 && !isUploading && !isCheckingQuota
                 ? 'bg-gray-400 text-white hover:bg-gray-500 cursor-pointer'
                 : 'bg-brand-blue text-white hover:bg-brand-blue-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30'
@@ -1406,7 +1369,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                 Uploading...
               </>
             ) : quotaInfo?.status === 'EXCEEDED' ? (
-              'Quota Exhausted - Upgrade Plan'
+              'No Resume Storage units left'
             ) : selectedFiles.length === 0
               ? 'Select Files to Upload'
               : validationErrors.length > 0

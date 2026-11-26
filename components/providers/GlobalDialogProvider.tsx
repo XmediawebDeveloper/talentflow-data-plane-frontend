@@ -287,10 +287,10 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
             aria-modal="true"
             aria-labelledby="global-dialog-title"
             aria-describedby="global-dialog-desc"
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-6 pointer-events-none"
+            className="fixed inset-0 z-[9999] flex items-center justify-center max-sm:items-end max-sm:p-0 p-2 sm:p-6 pointer-events-none"
           >
             <div
-              className={`relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-full w-full max-h-[calc(100dvh-1rem)] overflow-y-auto pointer-events-auto animate-in zoom-in-95 fade-in duration-200 ${APP_MODAL_WIDTH.sm}`}
+              className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-full w-full max-h-[calc(100dvh-1rem)] overflow-y-auto pointer-events-auto animate-in zoom-in-95 fade-in duration-200 ${APP_MODAL_WIDTH.sm}`}
               onClick={(e) => e.stopPropagation()}
             >
               {/* No top-right X — the dialog is dismissed via the Cancel button
@@ -356,9 +356,10 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
                 )}
 
                 {/* Buttons — the standard popup footer (components/ui/app-modal.tsx):
-                    Cancel and the action share one size/width/text style; they
-                    stack full-width on phones. The action keeps its variant colour. */}
-                <div className={MODAL_FOOTER_ROW_CLASS}>
+                    Cancel and the action share one size/width/text style. On phones
+                    they sit side by side in two equal halves (Cancel left), not
+                    stacked. The action keeps its variant colour. */}
+                <div className={dialog.hideCancelButton ? MODAL_FOOTER_ROW_CLASS : 'grid grid-cols-2 gap-2 sm:ml-auto sm:w-fit sm:grid-cols-none sm:auto-cols-fr sm:grid-flow-col sm:gap-3'}>
                   {!dialog.hideCancelButton && (
                     <Button
                       type="button"
@@ -374,7 +375,7 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
                     ref={confirmBtnRef}
                     type="button"
                     onClick={() => handleClose(true)}
-                    className={`h-10 px-4 text-sm font-medium text-white rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 inline-flex items-center justify-center gap-2 whitespace-nowrap ${MODAL_FOOTER_BUTTON_CLASS} ${config.confirmBtn}`}
+                    className={`h-10 px-4 text-sm font-medium text-white rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 inline-flex items-center justify-center gap-2 whitespace-nowrap max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:whitespace-normal ${MODAL_FOOTER_BUTTON_CLASS} ${config.confirmBtn}`}
                   >
                     {dialog.variant === 'delete' && <Trash2 className="w-4 h-4" />}
                     {dialog.confirmText}

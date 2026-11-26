@@ -69,7 +69,7 @@ export default function BulkInviteResultsDialog({
     </span>
   );
   return (
-    <AppModal
+    <AppModal mobileSheet
       open
       onCancel={onClose}
       cancelLabel="Close"

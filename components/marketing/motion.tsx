@@ -44,8 +44,13 @@ export function Typewriter({
   delay = 0.2,
   loop = false,
   onDone,
+  highlight = [],
+  highlightClassName = "",
 }: {
   lines: string[];
+  /** Words (exact, punctuation included) drawn with `highlightClassName`. */
+  highlight?: string[];
+  highlightClassName?: string;
   as?: "h1" | "h2" | "p";
   className?: string;
   /** Seconds per character. */
@@ -156,7 +161,7 @@ export function Typewriter({
             {line.split(" ").map((word, wi, words) => (
               <span key={wi}>
                 {/* Words never break mid-way; spaces between them can wrap. */}
-                <span className="inline-block whitespace-nowrap">
+                <span className={`inline-block whitespace-nowrap ${highlight.includes(word) ? highlightClassName : ""}`}>
                   {word.split("").map((ch, ci) => (
                     <span key={ci} data-char data-pre className={PRE}>
                       {ch}

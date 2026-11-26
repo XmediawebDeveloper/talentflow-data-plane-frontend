@@ -99,7 +99,7 @@ export function useBulkInviteActions(onChange?: (job: BulkInviteJob) => void) {
   const pendingLeft = (confirmCancel ?? []).reduce((n, j) => n + j.remaining, 0);
 
   const cancelDialog = (
-    <AppModal
+    <AppModal mobileSheet
       open={!!confirmCancel}
       onCancel={() => { if (!busy) { setConfirmCancel(null); settleCancel(null); } }}
       cancelLabel="Keep sending"

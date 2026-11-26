@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Loader2, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import GlobalSearch from './GlobalSearch';
 // FIX-010: Import Tooltip for icon buttons
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import brandLogo from '@/assets/brand/talent-flow-logo-header.webp';
 import { useQuota } from '@/contexts/QuotaContext';
 import notificationService, { Notification } from '@/lib/services/notificationService';
@@ -29,6 +30,8 @@ import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
 import { getAccessToken } from '@/lib/services/api';
 import { IconButton } from '@/components/ui/icon-button';
+import { unitState } from '@/components/ui/units';
+import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
 
 /* Highest unread count the bell badge spells out. 1-9 show as themselves;
    anything from 10 up reads "9+" — the count keeps growing behind the scenes
@@ -117,6 +120,24 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   const [showPlanMenu, setShowPlanMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showQuickActions, setShowQuickActions] = useState(false);
+  const planMenu = useMenuPresence(showPlanMenu);
+  const notificationsMenu = useMenuPresence(showNotifications);
+  const userMenu = useMenuPresence(showUserMenu);
+  // Escape closes the Units, Notifications and Profile menus (Quick actions and
+  // Chat handle their own) and puts focus back on the button that opened them.
+  useEffect(() => {
+    if (!showPlanMenu && !showNotifications && !showUserMenu) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      setShowPlanMenu(false);
+      setShowNotifications(false);
+      setShowUserMenu(false);
+      opener?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showPlanMenu, showNotifications, showUserMenu]);
   const [tenantStatus, setTenantStatus] = useState<string | null>(null);
 
   // Notification state
@@ -128,6 +149,10 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
      switched over. */
   const [totalCount, setTotalCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  /* The tab whose list has come back at least once. Until it matches the
+     open tab the popup shows row skeletons — never "No notifications" for a
+     list that simply hasn't arrived yet (first open, or a tab switch). */
+  const [notificationsLoadedTab, setNotificationsLoadedTab] = useState<'all' | 'unread' | null>(null);
   const [activeNotificationTab, setActiveNotificationTab] = useState<'all' | 'unread'>('all');
   /* Height of exactly VISIBLE_NOTIFICATIONS rows, measured off the rendered
      list (see the layout effect). Undefined until measured, and whenever the
@@ -240,7 +265,10 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     } catch (error) {
       console.error('Error fetching notifications:', error);
     } finally {
-      if (!isStale()) setNotificationsLoading(false);
+      if (!isStale()) {
+        setNotificationsLoading(false);
+        setNotificationsLoadedTab(activeNotificationTab);
+      }
     }
   }, [user, activeNotificationTab]);
 
@@ -422,9 +450,9 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     if (!showNotifications) return;
 
     const measure = () => {
-      /* The list is swapped for a spinner on every refresh — and while the
-         popup is open that is every 10s. Holding the last height through it
-         keeps the popup from collapsing to spinner-height and springing back. */
+      /* A tab's first load shows skeleton rows (a refresh keeps the list).
+         Holding the last height through a load keeps the popup from
+         collapsing and springing back. */
       if (notificationsLoading) return;
 
       const list = notificationListRef.current;
@@ -735,6 +763,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   const planName = getPlanDisplayName();
   const usagePercentage = totalUnits.limit > 0 ? ((totalUnits.capacityUsed / totalUnits.limit) * 100) : 0;
+  /* Bar + percentage colour follow the shared units rule (components/ui/units.tsx):
+     amber from 90% used, red when no units are left. */
+  const unitsSt = unitState(totalUnits.remaining, totalUnits.limit);
+  const unitsBarClass = unitsSt === 'out' ? 'bg-red-500' : unitsSt === 'low' ? 'bg-amber-500' : 'bg-brand-blue dark:bg-blue-400';
+  const unitsTextClass = unitsSt === 'out' ? 'text-red-700' : unitsSt === 'low' ? 'text-amber-800' : 'text-slate-600 dark:text-slate-300';
   /* Shown beside a usage bar: whole percent, "<1%" for a sliver of use (so a
      little use never reads as 0%), capped at 100%. */
   /* Never "100%" while units are left (e.g. 3,013 of 3,023 is 99.7%, which
@@ -1004,9 +1037,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             <div className="w-6 h-6 rounded-lg border border-slate-200 bg-slate-100 flex items-center justify-center dark:border-slate-700 dark:bg-slate-800">
               <CreditCard className="w-3.5 h-3.5 text-slate-500" strokeWidth={2.15} />
             </div>
-            <span className="hidden sm:block text-2xs lg:text-xs font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px]">
-              {loadingQuota ? 'Loading...' : planName}
-            </span>
+            {loadingQuota ? (
+              <Skeleton className="hidden sm:block h-3 w-20" />
+            ) : (
+              <span className="hidden sm:block text-2xs lg:text-xs font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px]">
+                {planName}
+              </span>
+            )}
             <Lock className="w-3 h-3 text-slate-500" />
           </div>
         )}
@@ -1047,9 +1084,17 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               {/* Name + units hide on the smallest screens — the pill collapses
                   to icon + chevron so the header row still fits. */}
               <div className="hidden sm:flex flex-col min-w-0 text-left">
-                <span className="text-2xs lg:text-xs font-semibold text-slate-950 dark:text-slate-50 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px] leading-tight" title={loadingQuota ? 'Loading...' : planName}>
-                  {loadingQuota ? 'Loading...' : planName}
-                </span>
+                {loadingQuota ? (
+                  /* Plan name + "N units left", as bars until the quota lands. */
+                  <span className="flex flex-col gap-1 py-0.5" role="status" aria-label="Loading plan">
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-2.5 w-14" />
+                  </span>
+                ) : (
+                  <span className="text-2xs lg:text-xs font-semibold text-slate-950 dark:text-slate-50 truncate max-w-[90px] md:max-w-[130px] lg:max-w-[170px] leading-tight" title={planName}>
+                    {planName}
+                  </span>
+                )}
                 {!loadingQuota && !quotaError && !isPendingStatus && !isExpiredSubscription && (
                   <div className="flex items-center gap-1 leading-tight">
                     <span className="text-2xs lg:text-xs font-bold text-brand-blue tabular-nums">{totalUnits.remaining.toLocaleString()}</span>
@@ -1063,9 +1108,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 )}
               </div>
               {!loadingQuota && !quotaError && !isPendingStatus && !isExpiredSubscription && totalUnits.limit > 0 && (
-                /* Units used, as a bar and its percentage (same colour). */
+                /* Units used, as a bar and its percentage (same colour). From
+                   lg only: on tablets the header row overflowed (the plan
+                   dropdown shows the same figures). */
                 <div
-                  className="hidden sm:flex items-center gap-1"
+                  className="hidden lg:flex items-center gap-1"
                   title={`${percentLabel(usagePercentage, totalUnits.remaining)} of units used`}
                 >
                   <div
@@ -1077,18 +1124,12 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     className="w-10 lg:w-12 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden"
                   >
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        usagePercentage > 90 ? 'bg-destructive' :
-                        usagePercentage > 70 ? 'bg-brand-orange' : 'bg-brand-blue dark:bg-blue-400'
-                      }`}
+                      className={`h-full rounded-full transition-all ${unitsBarClass}`}
                       style={{ width: `${Math.min(usagePercentage, 100)}%` }}
                     />
                   </div>
                   <span
-                    className={`min-w-[2.1rem] text-right text-2xs font-semibold tabular-nums leading-none ${
-                      usagePercentage > 90 ? 'text-destructive dark:text-red-400' :
-                      usagePercentage > 70 ? 'text-brand-orange-deep dark:text-orange-300' : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                    className={`min-w-[2.1rem] text-right text-2xs font-semibold tabular-nums leading-none ${unitsTextClass}`}
                   >
                     {percentLabel(usagePercentage, totalUnits.remaining)}
                   </span>
@@ -1097,7 +1138,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               <ChevronDown className={`w-3 h-3 text-slate-500 transition-transform group-hover:text-slate-500 dark:text-slate-500 ${showPlanMenu ? 'rotate-180' : ''}`} />
             </button>
 
-            {showPlanMenu && !isExpiredSubscription && (
+            {planMenu.mounted && !isExpiredSubscription && (
               <>
                 {/* Header dropdowns all sit in one band: z-[60] backdrop,
                     z-[70] panel. <header> itself is static with no z-index, so
@@ -1107,13 +1148,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     straight over them. The band clears every in-page layer
                     (page dropdowns peak at z-50) and stays under the layout's
                     global modals, which start at z-[88]. */}
-                <div className="fixed inset-0 z-[80]" onClick={() => setShowPlanMenu(false)} />
+                {!planMenu.closing && <div className="fixed inset-0 z-[80]" onClick={() => setShowPlanMenu(false)} />}
                 {/* Compact panel (22rem). Phones and small tablets: centred under
                     the header (left-3 right-3 + mx-auto), since the pill sits
                     too far in from the edge to anchor a panel to it; md+:
                     anchored to the pill. Opens like Quick actions — scales up
                     from its corner with a fade (tailwindcss-animate). */}
-                <div className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top md:origin-top-right fixed left-3 right-3 mx-auto w-[min(22rem,calc(100vw-1.5rem))] top-[4.25rem] md:absolute md:left-auto md:right-0 md:mx-0 md:top-full md:mt-2 md:w-[22rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-gray-200 z-[85]">
+                <div inert={planMenu.closing} className={`${planMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top md:origin-top-right fixed left-3 right-3 mx-auto w-[min(22rem,calc(100vw-1.5rem))] top-[4.25rem] md:absolute md:left-auto md:right-0 md:mx-0 md:top-full md:mt-2 md:w-[22rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-gray-200 z-[85]`}>
                   {/* Plan header — name, cadence/renewal meta, Upgrade plan.
                       flex-wrap lets the button drop below the meta line on
                       narrow phones instead of crushing the plan name. */}
@@ -1131,7 +1172,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                             they always show in full; only a very long plan name
                             would end in "…". */}
                         <h3 className="flex min-w-0 items-baseline gap-1 text-[0.8125rem] font-bold text-gray-900">
-                          <span className="truncate">{planName}</span>
+                          {loadingQuota ? <Skeleton className="h-4 w-28" /> : <span className="truncate">{planName}</span>}
                           {planPeriodLabel && (
                             <span className="shrink-0 whitespace-nowrap text-2xs font-medium text-gray-500 dark:text-slate-400">({planPeriodLabel})</span>
                           )}
@@ -1192,18 +1233,12 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                             className="flex-1 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden"
                           >
                             <div
-                              className={`h-full rounded-full transition-all ${
-                                usagePercentage > 90 ? 'bg-destructive' :
-                                usagePercentage > 70 ? 'bg-brand-orange' : 'bg-brand-blue dark:bg-blue-400'
-                              }`}
+                              className={`h-full rounded-full transition-all ${unitsBarClass}`}
                               style={{ width: `${Math.min(usagePercentage, 100)}%` }}
                             />
                           </div>
                           <span
-                            className={`shrink-0 text-2xs font-semibold tabular-nums ${
-                              usagePercentage > 90 ? 'text-destructive dark:text-red-400' :
-                              usagePercentage > 70 ? 'text-brand-orange-deep dark:text-orange-300' : 'text-slate-600 dark:text-slate-300'
-                            }`}
+                            className={`shrink-0 text-2xs font-semibold tabular-nums ${unitsTextClass}`}
                           >
                             {percentLabel(usagePercentage, totalUnits.remaining)} used
                           </span>
@@ -1217,6 +1252,18 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     Unit Balance Breakdown
                   </div>
                   <div className="px-3 divide-y divide-gray-100">
+                    {loadingQuota && !quotaData?.quotas && (['RU', 'RS', 'AS', 'AIU'] as const).map(key => (
+                      /* Same row as below: tile, label + bar, used | left. */
+                      <div key={key} className="py-1.5 flex items-center gap-2" aria-hidden>
+                        <Skeleton className="w-6 h-6 rounded-md flex-shrink-0" />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <Skeleton className="h-3.5 w-28" />
+                          <Skeleton className="h-1 w-[88px] rounded-full" />
+                        </div>
+                        <Skeleton className="h-3 w-11" />
+                        <Skeleton className="h-3 w-12" />
+                      </div>
+                    ))}
                     {quotaData?.quotas && (['RU', 'RS', 'AS', 'AIU'] as const).map(key => {
                       const quota = quotaData.quotas![key];
                       if (!quota) return null;
@@ -1426,13 +1473,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             </button>
           </Tooltip>
 
-          {showNotifications && (
+          {notificationsMenu.mounted && (
             <>
-              <div
+              {!notificationsMenu.closing && <div
                 className="fixed inset-0 z-[80]"
                 onClick={() => setShowNotifications(false)}
-              ></div>
-              <div className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem] bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 overflow-hidden z-[85]">
+              ></div>}
+              <div inert={notificationsMenu.closing} className={`${notificationsMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem] bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 overflow-hidden z-[85]`}>
                 {/* Header: title + live dot + new count, "Mark all read" on the
                     right, then an All / Unread segmented toggle. */}
                 <div className="px-3.5 pt-3 pb-2.5 border-b border-gray-100 dark:border-slate-800">
@@ -1499,9 +1546,22 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   className="overflow-y-auto scroll-smooth overscroll-contain max-h-[60dvh] sm:max-h-96"
                   style={notificationListHeight ? { height: notificationListHeight } : undefined}
                 >
-                  {notificationsLoading ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+                  {notificationsLoadedTab !== activeNotificationTab ? (
+                    /* Row skeletons in the list's own shape: icon tile, title
+                       with its time, a message line. */
+                    <div className="p-1.5 space-y-0.5" role="status" aria-label="Loading notifications">
+                      {Array.from({ length: VISIBLE_NOTIFICATIONS }).map((_, i) => (
+                        <div key={i} className="flex gap-2.5 px-2.5 py-2">
+                          <Skeleton className="mt-0.5 h-8 w-8 shrink-0 rounded-lg" />
+                          <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                            <div className="flex items-center gap-2">
+                              <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/3' : 'w-1/2'}`} />
+                              <Skeleton className="ml-auto h-2.5 w-10 shrink-0" />
+                            </div>
+                            <Skeleton className="h-3 w-full" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : notifications.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-8 text-gray-500">
@@ -1599,19 +1659,23 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-0.5 2xs:px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
           >
             <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="md" />
-            <div className="hidden md:block text-left">
+            {/* Name + role from xl: on tablets and small laptops the header
+                row ran ~100px past the screen edge (name cut, and the page
+                column scrolled sideways when a menu took focus). The menu
+                itself shows the name. */}
+            <div className="hidden xl:block text-left">
               <div className="text-xs lg:text-sm text-gray-900 truncate max-w-[80px] lg:max-w-none">{user.name || user.email || 'User'}</div>
               <div className="tf-micro-hint lg:text-xs">{user.roleDisplay || prettyRole(user.role)}</div>
             </div>
             <ChevronDown className="hidden md:block w-3 h-3 lg:w-4 lg:h-4 text-gray-500" />
           </button>
 
-          {showUserMenu && (
+          {userMenu.mounted && (
             <>
-              <div
+              {!userMenu.closing && <div
                 className="fixed inset-0 z-[80]"
                 onClick={() => setShowUserMenu(false)}
-              ></div>
+              ></div>}
               {/* The panel bounds, the menu list scrolls — one bar, not two.
                   This carried `overflow-hidden` AND `overflow-y-auto`, so it
                   scrolled alongside the max-h menu list inside it and the
@@ -1620,7 +1684,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   their size so the menu list is the part that gives way on a
                   short viewport, keeping Sign Out reachable instead of clipped
                   by the overflow-hidden. */}
-              <div className="fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-200 ring-1 ring-black/[0.02] overflow-hidden z-[85] max-h-[calc(100dvh-80px)] flex flex-col">
+              <div inert={userMenu.closing} className={`${userMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-200 ring-1 ring-black/[0.02] overflow-hidden z-[85] max-h-[calc(100dvh-80px)] flex flex-col`}>
                 {/* Identity banner. The gradient and the two blurred discs are
                     the same treatment the page heroes use, so the dropdown
                     reads as part of the product rather than a stray panel. */}

@@ -13,7 +13,7 @@ import { loadFaceApiWithCpuBackend } from '@/lib/face-api-loader';
 import { FACE_API_MODEL_URLS, loadFaceApiNetWithFallback, assessCandidateFaceVisibility, type FaceRegion } from '@/lib/proctoring/faceDetection';
 // Side-effect import: global guard for face-api.js / TF.js WebGL backend crashes.
 import '@/lib/tfjs-rejection-guard';
-import { AUTH_THEME_CSS } from '@/components/auth/authTheme';
+import { AUTH_THEME_CSS, OTP_LOTTIE_RESPONSIVE, OTP_STAGE_RESPONSIVE } from '@/components/auth/authTheme';
 import SuccessAnimation from '@/components/ui/success-animation';
 import SubStepProgress from './SubStepProgress';
 import { candidateScrollBehavior, revealAfterPaint } from '@/lib/utils/candidateScroll';
@@ -890,7 +890,7 @@ export default function StepIdentity({
 
                   <div className="tf-auth-scope">
                     <style>{AUTH_THEME_CSS}</style>
-                    <div className={`tf-otp-stage tf-otp-stage--${otpPhase}`}>
+                    <div className={`tf-otp-stage tf-otp-stage--${otpPhase} ${OTP_STAGE_RESPONSIVE}`}>
                       <div className="tf-otp-rotor" onPaste={handleOtpPaste}>
                         {otpCode.map((digit, index) => (
                           <input
@@ -916,7 +916,7 @@ export default function StepIdentity({
                       >
                         {otpPhase === 'done' && (
                           <SuccessAnimation
-                            className="tf-otp-lottie"
+                            className={`tf-otp-lottie ${OTP_LOTTIE_RESPONSIVE}`}
                             fallback={<Check className="tf-otp-tick" style={{ width: 26, height: 26, opacity: 1, transform: 'none' }} />}
                           />
                         )}

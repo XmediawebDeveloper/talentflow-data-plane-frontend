@@ -277,6 +277,7 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
         <RoleAccessEditor codes={codes} onChange={setCodes} auto={autoAreas} onAutoChange={setAutoAreas} />
       </AppModal>
       <AppModal
+        mobileSheet
         open={confirmOpen}
         onCancel={() => { if (!saving) setConfirmOpen(false); }}
         cancelDisabled={saving}

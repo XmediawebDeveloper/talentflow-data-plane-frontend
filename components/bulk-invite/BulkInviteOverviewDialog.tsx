@@ -245,7 +245,12 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
             >
               {c.icon}
               <span className="text-gray-700 dark:text-slate-300">{c.label}:</span>
-              <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-100">{counts[c.key]}</span>
+              {rows === null && !error ? (
+                /* Counts not read yet: a placeholder, not a provisional 0. */
+                <span aria-hidden="true" className="inline-block h-4 w-5 rounded bg-gray-200/80 dark:bg-slate-700/50 animate-pulse motion-reduce:animate-none" />
+              ) : (
+                <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-100">{counts[c.key]}</span>
+              )}
             </button>
           ))}
         </div>

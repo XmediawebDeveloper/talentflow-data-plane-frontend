@@ -766,11 +766,18 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Zips and downloads the current selection — invoked from the ZIP download
   // confirmation modal's Continue button.
   const handleZipDownload = async () => {
-    if (selectedResumes.length === 0) return;
+    if (selectedResumes.length === 0 || isDownloadingSelection) return;
     const selected = selectedRows;
 
+    // Close the confirm right away; progress lives in the toast so the
+    // recruiter can keep working while the ZIP is built.
     setIsDownloadingSelection(true);
-    toast.loading(`Preparing ${selected.length} resumes for download...`, { id: 'db-download' });
+    setIsZipDownloadModalOpen(false);
+    const progress = (done: number) => toast.loading(`Preparing ${selected.length} resumes… ${done}/${selected.length}`, {
+      id: 'db-download',
+      description: 'You can keep working — the ZIP downloads when ready.',
+    });
+    progress(0);
     try {
       const { zipSync } = await import('fflate');
       const files: { [path: string]: Uint8Array } = {};
@@ -787,6 +794,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           console.error(`[TalentFlow] Failed to download ${fileName}:`, error);
           failed++;
         }
+        progress(i + 1);
       }
 
       if (Object.keys(files).length === 0) {
@@ -808,10 +816,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         failed > 0
           ? `Downloaded ${Object.keys(files).length} resumes — ${failed} could not be read`
           : `Downloaded ${Object.keys(files).length} resumes`,
-        { id: 'db-download' }
+        { id: 'db-download', description: undefined }
       );
       setSelectedResumes([]);
-      setIsZipDownloadModalOpen(false);
     } catch (error) {
       console.error('[TalentFlow] ZIP download failed:', error);
       showErrorToast(error, "Couldn't prepare the download", { id: 'db-download', retry: handleZipDownload });
@@ -1077,12 +1084,12 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       <div className="tf-page-sheet">
       {withHeader(
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-sm:justify-center max-sm:text-center">
           <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:bg-brand-blue/20 dark:ring-brand-blue/30 items-center justify-center shrink-0">
             <Search className="w-4 h-4 text-brand-blue" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1 max-sm:justify-center">
               <h1 className="tf-page-title">Shared Resume Database</h1>
               <span className="tf-badge bg-brand-blue/10 dark:bg-brand-blue/20 text-brand-blue ring-1 ring-brand-blue/20 dark:ring-brand-blue/30">
                 {/* The same rows the table lists (search applied). The
@@ -1123,7 +1130,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             overflow-hidden, which would clip the open filter panel. Offset by
             --crumb-h (set by the page) so it pins just below the sticky
             breadcrumb instead of under it. */}
-        <div className="sticky top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
+        <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
           <SearchFilterBarCompact
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
@@ -1402,8 +1409,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             onClick={() => !isDownloadingSelection && setIsZipDownloadModalOpen(false)}
           />
           {/* Modal */}
-          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200">
+          <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
               {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">

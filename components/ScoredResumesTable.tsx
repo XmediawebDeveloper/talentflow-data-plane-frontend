@@ -1261,7 +1261,7 @@ Best regards`);
     setExpandedGroupKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
+      else return new Set([key]);
       return next;
     });
   };
@@ -3026,12 +3026,12 @@ Best regards`);
                   })
                 }
                 aria-pressed={allOpen}
-                title={allOpen ? 'Collapse all' : 'Expand all'}
+                title={allOpen ? 'Collapse' : 'Expand'}
                 /* Phones (standalone): an icon square beside Sort, like the Job Openings list's Refresh. */
                 className={`${embedded ? '' : 'tf-jobs-refresh '}${TOOLBAR_BUTTON_CLASS} sm:ml-auto`}
               >
                 {allOpen ? <ChevronsDownUp className="w-4 h-4" /> : <ChevronsUpDown className="w-4 h-4" />}
-                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse all' : 'Expand all'}</span>
+                <span className={embedded ? undefined : 'max-sm:sr-only'}>{allOpen ? 'Collapse' : 'Expand'}</span>
               </button>
             );
           })()}
@@ -3083,7 +3083,7 @@ Best regards`);
               ) : undefined}
             />
           ) : (
-            <div className="tf-grid-4 p-4">
+            <div className="tf-grid-4 grid-flow-row-dense p-4">
               {gridRows.map(({ resume, groupKey, groupRows }) => {
                 // Grouped cards open in place and tick the whole candidate;
                 // flat cards keep their per-row click / tick.
@@ -3091,13 +3091,32 @@ Best regards`);
                 const cardSelected = groupRows
                   ? isGroupSelected(groupRows)
                   : selectedResumes.includes(resume.id);
+                /* The card's ⋮ — in the footer on grouped cards, at the right
+                   of the name on flat ones. */
+                const cardActionsMenu = (
+                  <DropdownMenu mobileSheet>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton bare label="Actions"
+                        className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                      >
+                        <MoreVertical className="w-4 h-4 text-gray-600" />
+                      </IconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                    >
+                      {renderRowMenuItems(resume, groupRows)}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
                 return (
-                <div {...clickableProps}
-                  key={groupKey || resume.id}
+                <Fragment key={groupKey || resume.id}>
+                <div key={groupKey || resume.id} {...clickableProps}
                   onClick={(e) => (groupKey ? toggleGroupExpanded(groupKey) : handleRowClick(resume.id, e))}
                   aria-expanded={groupKey ? cardExpanded : undefined}
                   className={`group relative text-left bg-white rounded-xl border border-gray-200 hover:shadow-md hover:border-[var(--border-dark)] transition-all p-4 flex flex-col gap-3 cursor-pointer ${
-                    cardExpanded ? 'sm:col-span-2 lg:col-span-3 xl:col-span-4 !border-brand-blue/40' : 'hover:-translate-y-0.5'
+                    cardExpanded ? '!border-brand-blue/40' : 'hover:-translate-y-0.5'
                   } ${gridCardSelectedClass(cardSelected)}`}
                 >
                   <GridCardSelect
@@ -3105,6 +3124,9 @@ Best regards`);
                     onToggle={() => (groupRows ? handleSelectGroup(groupRows) : handleSelectResume(resume.id))}
                     label={resume.candidateName || 'candidate'}
                     selectionActive={effectiveSelectedRows.length > 0}
+                    /* Centred on the name's first line: flat cards' name is a
+                       24px line (1.125rem down), grouped cards' a 20px one. */
+                    className={groupRows ? undefined : 'top-[1.125rem] left-4'}
                   />
                   {groupRows ? (() => {
                     /* View by Candidates: exactly what the list row shows —
@@ -3116,20 +3138,20 @@ Best regards`);
                         {/* pr-7 leaves room for the corner checkbox; pl-7 keeps the
                             top-left select seal (touch, hover, any selection) off the name. */}
                         <div className="min-w-0 pr-7 pl-7">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {onViewCandidate ? (
-                              <button
-                                onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
-                                className="block max-w-full truncate text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
-                              >
-                                {showName(resume.candidateName) || 'Candidate'}
-                              </button>
-                            ) : (
-                              <p className="tf-row-name truncate">{showName(resume.candidateName) || 'Candidate'}</p>
-                            )}
-                            {resume.isArchived && <ResumeArchivedBadge />}
-                          </div>
+                          {/* Name in full (wraps); Resume Archived on its own
+                              line under the email, not beside the name. */}
+                          {onViewCandidate ? (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
+                              className="block max-w-full break-words text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                            >
+                              {showName(resume.candidateName) || 'Candidate'}
+                            </button>
+                          ) : (
+                            <p className="tf-row-name break-words">{showName(resume.candidateName) || 'Candidate'}</p>
+                          )}
                           <p className="tf-meta truncate" title={resume.email || undefined}>{resume.email || '—'}</p>
+                          {resume.isArchived && <div className="mt-1.5"><ResumeArchivedBadge /></div>}
                         </div>
 
                         <div>
@@ -3159,13 +3181,19 @@ Best regards`);
                   {/* No initials avatar — there is no profile photo behind it.
                       pl-7 keeps the top-left select seal (touch, hover, any
                       selection) off the name. */}
+                  {/* Name + email, ⋮ at the right of the name (no footer row
+                      holding a lone ⋮). */}
                   <div className="flex items-start gap-2.5 pl-7">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <p className="font-medium text-gray-900 truncate">{showName(resume.candidateName) || 'Candidate'}</p>
-                        {resume.isArchived && <ResumeArchivedBadge />}
-                      </div>
-                      <p className="tf-meta truncate">{resume.email || '—'}</p>
+                      {/* The name in full (wraps, never cut to "ARUN…"); the
+                          Resume Archived tag gets its own line under the email
+                          instead of squeezing the name. */}
+                      <p className="font-semibold text-gray-900 break-words">{showName(resume.candidateName) || 'Candidate'}</p>
+                      <p className="tf-meta truncate" title={resume.email || undefined}>{resume.email || '—'}</p>
+                      {resume.isArchived && <div className="mt-1.5"><ResumeArchivedBadge /></div>}
+                    </div>
+                    <div className="shrink-0 -mt-1 -mr-1" onClick={(e) => e.stopPropagation()}>
+                      {cardActionsMenu}
                     </div>
                   </div>
 
@@ -3179,30 +3207,43 @@ Best regards`);
                     </p>
                   )}
 
-                  <div className="flex items-center justify-between gap-2">
-                    {resume.resumeDeleted ? (
+                  {/* Score bar: the result and the score on one tinted strip,
+                      tinted by the result (green / amber / red). */}
+                  {resume.resumeDeleted ? (
+                    <div>
                       <span className={RESUME_DELETED_BADGE_CLASS} title={RESUME_DELETED_ROW_MESSAGE}>{RESUME_DELETED_BADGE_LABEL}</span>
-                    ) : (
-                      <>
-                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs border ${matchBadgeClass(resume.matchStatus)}`}>
+                    </div>
+                  ) : (() => {
+                    const verdict = normalizeMatchResult(resume.matchStatus) ?? 'No Match';
+                    const tint = verdict === 'Exact Match'
+                      ? 'bg-success-subtle border-success/20'
+                      : verdict === 'Partial Match'
+                        ? 'bg-warning-subtle border-warning/20'
+                        : 'bg-red-50 border-red-100 dark:bg-red-950/30 dark:border-red-900/40';
+                    return (
+                      <div className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${tint}`}>
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs border bg-white/70 dark:bg-transparent ${matchBadgeClass(resume.matchStatus)}`}>
                           {resume.matchStatus}
                         </span>
-                        <span className={`text-sm font-semibold ${
-                          MATCH_SCORE_TEXT_CLASS[normalizeMatchResult(resume.matchStatus) ?? 'No Match']
-                        }`}>
+                        <span className={`text-lg font-semibold tabular-nums ${MATCH_SCORE_TEXT_CLASS[verdict]}`}>
                           {formatOverallScore(resume.overallRating10, resume.scorePercentage)}
                         </span>
-                      </>
-                    )}
-                  </div>
+                      </div>
+                    );
+                  })()}
                   {resume.resumeDeleted && (
                     <p className="text-2xs text-gray-500 dark:text-slate-400">{RESUME_DELETED_ROW_MESSAGE}</p>
                   )}
 
                   {/* Job / Resume version — the list's two version columns, so
                       a job showing every version (All) tells the cards apart. */}
+                  {/* Labelled details — Versions / Scored by / Scored on — one
+                      line each, labels in a column, under a hairline. */}
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t border-gray-100 pt-3 tf-meta dark:border-slate-700/60">
                   {!hiddenColumnIds?.includes('jobVersion') && (
-                    <div className="flex flex-wrap items-center gap-1.5 tf-meta">
+                    <>
+                      <dt className="text-gray-500">Versions</dt>
+                      <dd className="flex flex-wrap items-center gap-1.5 min-w-0">
                       {resume.jobVersion != null && (
                         <span className="inline-flex items-center gap-1">
                           Job
@@ -3216,8 +3257,24 @@ Best regards`);
                           onView={resume.resumeId && !resume.resumeDeleted ? () => setViewResumeCandidate(resume) : undefined}
                         />
                       </span>
-                    </div>
+                      </dd>
+                    </>
                   )}
+                  {!hiddenColumnIds?.includes('scoredDate') && (
+                    <>
+                      <dt className="text-gray-500">Scored by</dt>
+                      <dd className="min-w-0 truncate text-gray-700" title={resume.scoredBy || undefined}>{resume.scoredBy || '—'}</dd>
+                      <dt className="text-gray-500">Scored on</dt>
+                      <dd className="flex items-center gap-1.5 min-w-0">
+                        <Calendar className="w-3.5 h-3.5 shrink-0 text-gray-500" />
+                        <span className="truncate">
+                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
+                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
+                        </span>
+                      </dd>
+                    </>
+                  )}
+                  </dl>
 
                   {/* The rest of the list's columns, so the card carries what a
                       table row does: JD ID + Job Title (unless the global view's
@@ -3236,21 +3293,6 @@ Best regards`);
                       )}
                     </div>
                   )}
-                  {!hiddenColumnIds?.includes('scoredDate') && (
-                    <div className="space-y-0.5 tf-meta min-w-0">
-                      <p className="[overflow-wrap:anywhere]">
-                        <span className="text-gray-500">Scored by:</span>{' '}
-                        <span className="text-gray-700">{resume.scoredBy || '—'}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 shrink-0 text-gray-500" />
-                        <span>
-                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
-                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
-                        </span>
-                      </p>
-                    </div>
-                  )}
                   </>
                   )}
 
@@ -3258,49 +3300,37 @@ Best regards`);
                       card in a row lines up: Latest Updated on the left (the
                       list's column of that name), ⋮ on the right. No View
                       button — ⋮ › View Results does the same. */}
+                  {/* Grouped cards only (flat ones carry ⋮ by the name). */}
+                  {groupRows && (
                   <div
                     className="mt-auto pt-1 flex items-center gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {groupRows ? (
-                      <div className="flex-1 min-w-0 tf-meta">
-                        <div className="tf-micro-hint uppercase tracking-wide">Latest Updated</div>
-                        <div className="truncate">
-                          <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
-                          <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
-                        </div>
+                    <div className="flex-1 min-w-0 tf-meta">
+                      <div className="tf-micro-hint uppercase tracking-wide">Latest Updated</div>
+                      <div className="truncate">
+                        <span className="text-gray-700">{formatISTDate(resume.scoredDate)}</span>{' '}
+                        <span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span>
                       </div>
-                    ) : (
-                      <span className="flex-1" aria-hidden />
-                    )}
+                    </div>
                     {groupKey && renderExpandButton(groupKey, cardExpanded)}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconButton bare label="Actions"
-                          className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
-                        >
-                          <MoreVertical className="w-4 h-4 text-gray-600" />
-                        </IconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
-                      >
-                        {renderRowMenuItems(resume, groupRows)}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {cardActionsMenu}
                   </div>
+                  )}
 
-                  {/* The candidate's job history, opened in place — the grid
-                      counterpart of the list view's expanded rows. */}
+                </div>
+                  {/* Grid: the candidate's job history as a full-width strip after the
+                      card (the card keeps its size; the grid's dense flow keeps
+                      the rest of that row's cards beside it). */}
                   {cardExpanded && groupRows && (
                     <div
-                      className="tf-grid-3 mt-1 pt-3 border-t border-gray-100 cursor-default"
+                      className="col-span-full rounded-xl border border-brand-blue/30 bg-white p-3 sm:p-4 shadow-sm shadow-brand-blue/5 cursor-default dark:bg-slate-900"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <p className="tf-label mb-3">{resume.candidateName || 'Candidate'} <span className="font-normal text-gray-500">· scored jobs</span></p>
+                      <div className="tf-grid-3">
                       {groupRows.map((row) => (
-                        <div {...clickableProps}
-                          key={row.id}
+                        <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
                           onClick={(e) => handleRowClick(row.id, e)}
                           className={`rounded-lg border p-3 cursor-pointer transition-colors ${
@@ -3345,7 +3375,7 @@ Best regards`);
                                 item (even a disabled Invite) also hit the row's
                                 onClick and opened the scorecard. */}
                             <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   className="p-2 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all shrink-0"
@@ -3361,9 +3391,10 @@ Best regards`);
                           </div>
                         </div>
                       ))}
+                      </div>
                     </div>
                   )}
-                </div>
+                </Fragment>
                 );
               })}
             </div>
@@ -3508,7 +3539,7 @@ Best regards`);
                         <td className="tf-td text-left tf-sticky-col" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center gap-1.5">
                           {renderExpandButton(key, isExpanded)}
-                          <DropdownMenu>
+                          <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
                               <IconButton bare label="Actions"
                                 className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3547,8 +3578,7 @@ Best regards`);
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
                                   {rows.map((row) => (
-                                    <tr {...clickableRowProps}
-                                      key={row.id}
+                                    <tr key={row.id} {...clickableRowProps}
                                       /* A click anywhere on this job's row opens its
                                          results — the same page the candidate's name
                                          opens. Buttons / menus keep their own click
@@ -3576,7 +3606,7 @@ Best regards`);
                                       </td>
                                       {tableColumns.filter((col) => col.id !== 'candidateName').map((col) => renderResumeCell(col, row))}
                                       <td className="tf-td whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                        <DropdownMenu>
+                                        <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
                                             <IconButton bare label="Actions"
                                               className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3676,7 +3706,7 @@ Best regards`);
                     },
                   ]}
                   actions={
-                    <DropdownMenu>
+                    <DropdownMenu mobileSheet>
                       <DropdownMenuTrigger asChild>
                         <IconButton bare label="Actions"
                           className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -3696,8 +3726,7 @@ Best regards`);
                        Match (eye) and ⋮ side by side, all on one line. */
                     <div className="-mt-3 rounded-b-lg border border-t-0 border-brand-blue/40 divide-y divide-gray-200 dark:divide-slate-700 overflow-hidden">
                       {rows.map((row) => (
-                        <div {...clickableProps}
-                          key={row.id}
+                        <div key={row.id} {...clickableProps}
                           // Opens this job's results, like the list's expanded row.
                           onClick={(e) => handleRowClick(row.id, e)}
                           className="flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
@@ -3725,7 +3754,7 @@ Best regards`);
                                 <Eye className="w-4 h-4" />
                               </IconButton>
                             )}
-                            <DropdownMenu>
+                            <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-gray-100 border border-gray-200 hover:bg-gray-200 data-[state=open]:bg-gray-200 transition-colors dark:bg-slate-800 dark:border-slate-700"
@@ -3823,8 +3852,7 @@ Best regards`);
           <tbody>
             {paginatedResumes.map((resume, index) => {
               return (
-              <tr {...clickableRowProps}
-                key={resume.id}
+              <tr key={resume.id} {...clickableRowProps}
                 onClick={(e) => handleRowClick(resume.id, e)}
                 /* data-row-selected also tints the sticky checkbox / Actions
                    cells (globals.css), which carry their own background. */
@@ -3854,7 +3882,7 @@ Best regards`);
 
                 {/* Actions Column — Invite is the menu's first entry. */}
                 <td className="tf-td whitespace-nowrap tf-sticky-col" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
+                  <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
                         className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -4053,7 +4081,7 @@ Best regards`);
                 </Button>
               )}
 
-              <DropdownMenu>
+              <DropdownMenu mobileSheet>
                 <DropdownMenuTrigger asChild>
                   <IconButton bare label="Actions"
                     className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
@@ -4159,8 +4187,8 @@ Best regards`);
           open: the attachment with an eye to read it, then recipient, subject
           and message. */}
       {shareCandidate && (
-        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 sm:p-6">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="px-5 sm:px-7 pt-5 sm:pt-7 pb-5">
               <div className="flex items-start justify-between gap-3 mb-6">
                 <div className="flex items-center gap-3 min-w-0">
@@ -4349,8 +4377,8 @@ Best regards`);
       {/* The scorecard, read in place. z-[60] puts it over the share
           dialog, the same level the resume preview uses. */}
       {scorecardPreviewUrl && scorecardPreviewCandidate && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
+        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-gray-100 bg-gray-50 flex-shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="hidden sm:flex w-7 h-7 rounded-lg bg-brand-blue items-center justify-center shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 flex-shrink-0">
@@ -4499,9 +4527,9 @@ export function BulkActionConfirmModal({
   const chosen = rows.filter((r) => included[bucketOf(r)] && !info.locked?.[bucketOf(r)]);
 
   return (
-    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6" onClick={onCancel}>
+    <ModalA11y innerDialog><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0" onClick={onCancel}>
       <div
-        className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col"
+        className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

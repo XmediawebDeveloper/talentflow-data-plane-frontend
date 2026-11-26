@@ -20,13 +20,13 @@ const LOOP = "12s";
 
 const CSS = `
 .fqh-stage { --fqh-ink: var(--raw-08132e); --fqh-guide: var(--raw-rgba-8-19-46-0p08); --fqh-line: var(--raw-rgba-8-19-46-0p08); --fqh-cap-bg: var(--raw-ffffff);
-  position: relative; width: 100%; height: 420px; display: flex; align-items: center; justify-content: center; perspective: 1200px; }
+  position: relative; width: 100%; display: flex; align-items: center; justify-content: center; perspective: 1200px; }
 .dark .fqh-stage { --fqh-ink: var(--raw-e8eefc); --fqh-guide: var(--raw-rgba-255-255-255-0p08); --fqh-line: var(--raw-rgba-255-255-255-0p12); --fqh-cap-bg: var(--raw-0f1b38); }
 .fqh-stage.is-paused * { animation-play-state: paused !important; }
 
 .fqh-halo { position: absolute; inset: 10% 8%; border-radius: 50%; pointer-events: none; filter: blur(10px);
   background: radial-gradient(closest-side, var(--raw-rgba-7-156-196-0p13), transparent 70%), radial-gradient(closest-side, var(--raw-rgba-15-60-153-0p07), transparent 82%); }
-.fqh-shadow { position: absolute; left: 50%; bottom: 54px; width: 300px; height: 52px; margin-left: -150px; border-radius: 50%;
+.fqh-shadow { position: absolute; left: 50%; width: 300px; height: 52px; margin-left: -150px; border-radius: 50%;
   pointer-events: none; filter: blur(10px); background: radial-gradient(closest-side, var(--raw-rgba-8-19-46-0p16), transparent 74%); }
 .dark .fqh-shadow { background: radial-gradient(closest-side, var(--raw-rgba-0-0-0-0p45), transparent 74%); }
 
@@ -153,10 +153,7 @@ const CSS = `
   box-shadow: 0 12px 22px -16px var(--raw-rgba-8-31-92-0p5); font-size: 11.5px; font-weight: 700; color: var(--fqh-ink); }
 .fqh-caption i { width: 6px; height: 6px; border-radius: 50%; background: var(--raw-14a06a); }
 
-@media (max-width: 1279px) { .fqh-stage { height: 400px; } .fqh-scene { --fqh-scale: .92; } }
-@media (max-width: 1023px) { .fqh-stage { height: 360px; } .fqh-scene { --fqh-scale: .86; } }
-@media (max-width: 620px) { .fqh-stage { height: 250px; } .fqh-scene { --fqh-scale: .74; } .fqh-shadow { bottom: 18px; } }
-@media (max-width: 400px) { .fqh-stage { height: 230px; } .fqh-scene { --fqh-scale: .68; } }
+/* Sizes per breakpoint are Tailwind classes on the stage / shadow / scene (see the JSX). */
 
 @media (prefers-reduced-motion: reduce) {
   .fqh-stage *, .fqh-stage *::before { animation: none !important; }
@@ -218,15 +215,15 @@ export function FaqHeroStage() {
   return (
     <div
       ref={stageRef}
-      className="fqh-stage"
+      className="fqh-stage h-[420px] max-xl:h-[400px] max-lg:h-[360px] max-sm:h-[250px] max-xs:h-[230px]"
       role="img"
       aria-label="The letters F, A and Q come together, a question mark and magnifying glass appear, then a tick marks the question answered"
     >
       <style>{CSS}</style>
       <div className="fqh-halo" aria-hidden="true" />
-      <div className="fqh-shadow" aria-hidden="true" />
+      <div className="fqh-shadow bottom-[54px] max-sm:bottom-[18px]" aria-hidden="true" />
 
-      <div ref={sceneRef} className="fqh-scene" aria-hidden="true">
+      <div ref={sceneRef} className="fqh-scene max-xl:[--fqh-scale:.92] max-lg:[--fqh-scale:.86] max-sm:[--fqh-scale:.74] max-xs:[--fqh-scale:.68]" aria-hidden="true">
         <div className="fqh-word">
           <span className="fqh-glyph F" data-ch="F">
             <span className="fqh-shard s1">F</span>

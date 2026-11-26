@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Wand2, FileText, Copy, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
 import LeaveJDDialog from '@/components/jobs/LeaveJDDialog';
 import SuccessAnimation from '@/components/ui/success-animation';
@@ -3048,7 +3049,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [sourceJdId, setSourceJdId] = useState<string | null>(null);
 
   // FIX-003: State for loading JD in embedded mode
-  const [loadingJD, setLoadingJD] = useState(false);
+  // Starts true when the effect below will fetch, so the blank form never flashes first.
+  const [loadingJD, setLoadingJD] = useState(() => !!(editingJDId && isEmbedded));
   const [loadedJDData, setLoadedJDData] = useState<EditingJDData | null>(null);
 
   // FIX-003: Fetch JD when editingJDId is provided (embedded mode)
@@ -4571,11 +4573,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // and No is disabled; with both From and To the recruiter picks. The backend
   // stores and scores the same way (app/utils/overqualified.py), so a row saved
   // before this rule is scored as Yes too.
-  const experienceHasCeiling = (() => {
-    const { to } = parseExperienceYearsString(extractedData.experience);
+  // Factored out so a fresh extraction can compute this against the YEARS STRING IT
+  // JUST DERIVED, before that value is committed to extractedData - see the two
+  // extraction-apply call sites that set allowOverqualified.
+  const hasExperienceCeiling = (expStr?: string | null): boolean => {
+    const { to } = parseExperienceYearsString(expStr || '');
     const ceiling = Number((to ?? '').replace(/[^0-9.]/g, ''));
     return to !== '' && Number.isFinite(ceiling) && ceiling > 0;
-  })();
+  };
+  const experienceHasCeiling = hasExperienceCeiling(extractedData.experience);
 
   useEffect(() => {
     if (experienceHasCeiling) return;
@@ -5559,7 +5565,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           city: loc.state ? `${loc.city}, ${loc.state}` : (loc.city || ''),
           radius: loc.radius_km != null ? String(loc.radius_km) : '50'
         })) : (isEditMode ? prev.locations : []),
-        allowOverqualified: isEditMode ? prev.allowOverqualified : null,
+        // A fresh (non-edit) extraction used to always reset this to null, relying on
+        // the experienceHasCeiling effect to force it back to true for a no-ceiling
+        // JD - but that effect only reruns when experienceHasCeiling itself changes,
+        // so it never fired when a JD with no ceiling (e.g. a fresher role) was
+        // re-extracted while already having no ceiling, leaving the field stuck at
+        // null: Review showed "No" (via the old `!!value` coercion) while View JD,
+        // reading the backend's unset-means-True default, showed "Yes". Deciding the
+        // default HERE, from the years this very extraction just derived, means it is
+        // never left unset in the first place.
+        allowOverqualified: isEditMode
+          ? prev.allowOverqualified
+          : (hasExperienceCeiling(expValue || prev.experience) ? null : true),
         // Forced OFF: the 'Requires a hands-on coding assessment' control was removed
         // from JD creation, so nothing can clear a wrongly-extracted true. Leaving it
         // set would let jd_analyzer.validate_for_assessment() block assessment creation
@@ -6385,7 +6402,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // and every extracted JD saved with department = null. Same edit-mode fallback
         // as the fields around it, so a recruiter's own value is never overwritten.
         department: params.department || (isEditMode ? extractedData.department : ''),
-        allowOverqualified: isEditMode ? extractedData.allowOverqualified : null,
+        // See the AI-generation call site's comment above for why the default is
+        // decided here instead of left to the experienceHasCeiling effect.
+        allowOverqualified: isEditMode
+          ? extractedData.allowOverqualified
+          : (hasExperienceCeiling(experienceValue) ? null : true),
         employmentType: normalizeExtractedEmploymentType(params.job_type) || (isEditMode ? extractedData.employmentType : 'full_time'),
         workModel: (params.work_mode as 'onsite' | 'remote' | 'hybrid' | 'field_based') || (isEditMode ? extractedData.workModel : 'onsite'),
         // Pre-fill salary from AI extraction
@@ -9648,7 +9669,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
-                            <a href="/subscription" className="underline font-medium">Upgrade your plan</a> to create more jobs.
+                            <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
                         </div>
                       </div>
@@ -11982,9 +12003,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </div>
                   <div className={tile}>
                     <h4 className={fieldLabel}>Allow Overqualified Candidates</h4>
-                    <SummaryYesNo value={!!extractedData.allowOverqualified} />
+                    {/* Unset (null/undefined) must read as Yes here, matching the backend's
+                        convention everywhere else (DB default, JDResponse, effective_allow_
+                        overqualified()) - only an explicit false is "No". The old `!!value`
+                        coercion showed "No" for an unset value while View JD, reading the
+                        same unset value through the backend, showed "Yes". */}
+                    <SummaryYesNo value={extractedData.allowOverqualified !== false} />
                     <p className="tf-meta mt-1">
-                      {extractedData.allowOverqualified
+                      {extractedData.allowOverqualified !== false
                         ? 'Accepting candidates who exceed requirements'
                         : 'Only accepting candidates within requirements'}
                     </p>
@@ -12101,14 +12127,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 closes; the overlay and X close without downloading. */}
             {showDownloadFormatDialog && (
               <ModalA11y innerDialog><div
-                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
                 onClick={() => setShowDownloadFormatDialog(false)}
               >
                 <div
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="jd-download-format-title"
-                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden"
+                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">

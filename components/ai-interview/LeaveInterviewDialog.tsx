@@ -84,7 +84,7 @@ export default function LeaveInterviewDialog({
     : <>keep everything as it is now and leave. Continue later from AI Interviews → Draft; it reopens on {currentStepLabel}.</>;
 
   return (
-    <AppModal
+    <AppModal mobileSheet
       open={open}
       onCancel={onCancel}
       cancelDisabled={busy !== null}

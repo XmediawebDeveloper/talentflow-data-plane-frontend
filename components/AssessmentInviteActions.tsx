@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { formatIST, parseIST } from '@/lib/utils/dateUtils';
+import { parseIST } from '@/lib/utils/dateUtils';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 import { isValidCandidateName, NAME_FORMAT_ERROR } from '@/lib/utils/name';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -22,14 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
-import type { TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
@@ -189,6 +182,15 @@ const describeTimelineAction = (action: string): { label: string; Icon: LucideIc
   }
 };
 
+/** The audit actions describeTimelineAction has a real label for. */
+const KNOWN_TIMELINE_ACTIONS = new Set([
+  'assessment_invite', 'assessment_invite_resend', 'assessment_link_shared',
+  'assessment_invitation_revoke', 'assessment_invitation_edit',
+  'assessment_invitation_email_changed', 'assessment_start', 'assessment_exit',
+  'assessment_complete', 'assessment_invitation_expired', 'assessment_invite_failed',
+  'assessment_consent_accepted', 'assessment_email_bounced',
+]);
+
 /** Merges the invitation's embedded audit trail (`inv.timeline`, attached by
  *  the list endpoint) with a same-shaped fallback synthesized from the
  *  invitation's own plain columns — for rows from before this trail existed,
@@ -318,6 +320,13 @@ const buildFullTimeline = (
   // Started 10:00 -> Revoked 10:05 -> Started 10:10 must all still show.
   const seen = new Set<string>();
   const dedupedLogs = auditLogs.filter((log) => {
+    // Milestones only, as the AI Interview history: in-test audit rows
+    // (assessment_system_check, coding_language_selected, share_bar_verified,
+    // proctoring_violation...) have no entry in describeTimelineAction and
+    // would print as raw-key rows. Consent Accepted is the System Check
+    // itself, so it is dropped when that row exists.
+    if (!KNOWN_TIMELINE_ACTIONS.has(log.action)) return false;
+    if (log.action === 'assessment_consent_accepted' && inv.opened_at) return false;
     if (!log.created_at) return true;
     const key = `${log.action}|${eventMs(log.created_at)}`;
     if (seen.has(key)) return false;
@@ -406,8 +415,8 @@ const buildFullTimeline = (
  *  first so the latest update is always the bottom line — and the bottom
  *  status line is what `latestTimelineStatus` puts in the Status column.
  *  Older events drop off the cell, not the trail: "View full history" opens
- *  every one of them. */
-const COMPACT_TIMELINE_LIMIT = 4;
+ *  every one of them. Two lines in every table's Timeline. */
+const COMPACT_TIMELINE_LIMIT = 2;
 /* The invite email reads "Invited" here too (it used to be renamed "Email
    Shared"), as the AI Interview timeline and View History say (2026-11-11). */
 export const timelineEvents = (inv: any, limit: number = COMPACT_TIMELINE_LIMIT): TimelineEntry[] =>
@@ -468,9 +477,8 @@ const describeEntry = (entry: TimelineEntry): string | undefined => {
 };
 
 
-/** "View full history" only earns its place once something is actually
- *  hidden by the cap above — at 4 events or fewer the cell already shows
- *  everything, so the link would open a modal identical to what's on screen. */
+/** "View full history" shows only when the trail has more than the two events
+ *  the Timeline cell already shows. */
 export const hasMoreTimelineHistory = (inv: any, limit: number = COMPACT_TIMELINE_LIMIT): boolean =>
   buildFullTimeline(inv, inv.timeline || []).length > limit;
 
@@ -619,7 +627,7 @@ export function InvitationActionsMenu({ actions, extraItems, className }: {
 }) {
   if (actions.length === 0 && !extraItems) return <span className="tf-hint">—</span>;
   return (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
           className="h-8 w-8 shrink-0 inline-flex items-center justify-center text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded-md transition-colors"
@@ -747,8 +755,8 @@ export function EditInvitationModal({ target, onClose, getAssessmentId, onSaved 
   };
 
   return (
-    <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
+    <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         <div className="shrink-0 px-4 sm:px-6 pt-4 sm:pt-6 pb-3 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between gap-2">
           <h3 className="min-w-0 truncate tf-section-title sm:text-lg tracking-tight">Edit Invitation</h3>
           <IconButton label="Close"
@@ -860,99 +868,17 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
   onClose: () => void;
   getAssessmentId: (inv: any) => string;
 }) {
-  const [entries, setEntries] = useState<TimelineEntry[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!target) return;
-    setEntries(null);
-    setError(null);
-    setLoading(true);
-    assessmentService.getInvitationTimeline(getAssessmentId(target), target.id)
-      .then((logs) => {
-        // Newest first out of the merge; reversed for reading in order.
-        setEntries(buildFullTimeline(target, [...(target.timeline || []), ...logs]).reverse());
-      })
-      .catch((err: any) => setError(err?.message || 'Failed to load history'))
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.id]);
-
-  // The current status: the last status entry in time order — the same entry
-  // `latestTimelineStatus` picks for the Status column and tabs.
-  let currentIndex = -1;
-  if (entries) {
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (isStatusEntry(entries[i])) { currentIndex = i; break; }
-    }
-  }
-
-
+  // The shared Invitation History popup (the one the Results tabs open), fed
+  // by loadInvitationHistory — the same trail, merge and status marking.
+  if (!target) return null;
   return (
-    <Dialog open={!!target} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-lg p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle>Invitation History</DialogTitle>
-          {/* Name, then the email once — two candidates can share a name, and
-              the email tells them apart. The AI Interview history's header. */}
-          <DialogDescription className="break-words">
-            {capitalizedCase(target?.candidate_name) || target?.candidate_email || 'Candidate'}
-            {target?.candidate_name && target?.candidate_email && (
-              <span className="text-gray-500 dark:text-slate-500 break-all"> · {target.candidate_email}</span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {/* flex-1 min-h-0: the list takes whatever height the dialog has
-            left under its header and scrolls inside it. A fixed cap alone let
-            header + list outgrow the dialog's own max height on short
-            screens, and the dialog's overflow-hidden then cut the last card
-            off. py-1 keeps the current card's ring clear of the scroll edge. */}
-        <div className="flex-1 min-h-0 overflow-y-auto max-h-[70dvh] -mx-1 px-1 py-1">
-          {loading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
-            </div>
-          ) : error ? (
-            <p className="text-sm text-destructive py-6 text-center">{error}</p>
-          ) : entries && entries.length > 0 ? (
-            <ol className="space-y-2 sm:space-y-3">
-              {entries.map((entry, i) => {
-                const isCurrent = i === currentIndex;
-                return (
-                  <li
-                    key={`${entry.label}-${entry.at}-${i}`}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    className={`flex items-start gap-3 rounded-lg px-2 py-1.5 ${
-                      isCurrent ? 'bg-brand-blue/5 ring-1 ring-brand-blue/20' : ''
-                    }`}
-                  >
-                    <span className={`mt-0.5 flex-shrink-0 rounded-full p-1.5 bg-gray-100 dark:bg-slate-800 ${entry.tone}`}>
-                      <entry.Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="tf-meta">{formatIST(entry.at)}</p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="tf-row-name">{entry.label}</p>
-                        {isCurrent && (
-                          <span className="tf-badge text-2xs bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20">
-                            Current status
-                          </span>
-                        )}
-                      </div>
-                      {describeEntry(entry) && (
-                        <p className="tf-meta break-words">{describeEntry(entry)}</p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="tf-body-muted py-6 text-center">No history recorded yet.</p>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <TimelineHistoryDialog
+      key={target.id}
+      candidateName={capitalizedCase(target.candidate_name) || null}
+      candidateEmail={target.candidate_email}
+      load={() => loadInvitationHistory(target, getAssessmentId(target), target.id)}
+      onClose={onClose}
+      subject="Assessment"
+    />
   );
 }

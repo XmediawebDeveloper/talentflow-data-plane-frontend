@@ -161,6 +161,7 @@ export function usePermissionChangeDialog() {
 
   const dialog = (
     <AppModal
+      mobileSheet
       open={!!opts}
       onCancel={() => close(null)}
       // Long lists get the wider popup so tiles sit two per row.

@@ -2,7 +2,7 @@
 
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
 import { CREATE_SEND_BUTTON_CLASS } from '@/lib/constants/createSendActions';
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useId } from 'react';
+import { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   clearInviteHandoff, readInviteHandoff, RESUME_INVITE_PARAM, type InviteHandoffKind,
@@ -16,7 +16,7 @@ import {
   Languages, Star, Edit2, Trash2, Send, Building2, GraduationCap, Code,
   ChevronRight, ExternalLink, Globe, FileText, Clock, History,
   User, File, HardDrive, Loader2, Share2, Copy, Check, ChevronDown, ChevronUp,
-  AlignLeft, Hash, X, Eye, UserPlus, Sparkles, Database, Paperclip, ClipboardList, Video, Archive, UserX
+  AlignLeft, Hash, X, Eye, Sparkles, Paperclip, ClipboardList, Video, Archive, UserX, RefreshCw
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -203,12 +203,12 @@ function FullResumeContent({ text }: { text: string }) {
   );
 }
 import { Resume, Job } from '@/lib/types/types';
-import { resumeService, Resume as ApiResume } from '@/lib/services/resumeService';
+import { resumeService, Resume as ApiResume, folderService, isArchivedFolder, archiveResumeToArchivedFolder, unarchiveResumesToPreviousFolder } from '@/lib/services/resumeService';
 import { jdService } from '@/lib/services/jdService';
 import { scoringService } from '@/lib/services/scoringService';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
-import { trackScoringBatch } from '@/lib/utils/trackScoringBatch';
+import { trackScoringBatch, applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import AITalentMatchSelectJobModal from '@/components/AITalentMatchSelectJobModal';
 import AITalentMatchProgressPanel from '@/components/AITalentMatchProgressPanel';
 import BulkScoringProgressModal, { type ScoringProgressItem as ModalProgressItem } from '@/components/BulkScoringProgressModal';
@@ -246,6 +246,7 @@ import {
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { ResumeScoringIcon } from '@/components/icons/nav-icons';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
@@ -466,6 +467,9 @@ export default function ResumeViewPage() {
   // Account owner only (2026-11-19): deleting erases the resume's Resume
   // Scoring and AI Talent Match results, so no role can be given Delete.
   const canDeleteResume = !isTenantUserEmailResume && canDeleteResumes(isTenantAdmin);
+  // Archive / Unarchive: offered only when opened from My Resumes (System
+  // Folders / My Folders), with My Resumes' own archive permission.
+  const canArchiveResume = !isTenantUserEmailResume && (isTenantAdmin || hasPermissionCode('my_resumes:archive'));
   // An archived resume is off-limits for every action below (Score, AI Talent
   // Match, Invite) — it can still be viewed, downloaded, shared and deleted,
   // same as the Resume Database list's own rule (ResumeTable.tsx / MyResumesView.tsx).
@@ -548,12 +552,7 @@ export default function ResumeViewPage() {
             : true)));
   const assessmentPlanLocked = isPlanLocked('assessment');
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
-  const canInvite = canInviteAssessment || canInviteAIInterview;
-  // Every option the user could pick is outside the plan → lock the button itself.
-  const invitePlanLocked =
-    (!canInviteAssessment || assessmentPlanLocked) && (!canInviteAIInterview || aiInterviewPlanLocked);
 
-  const [showInviteMenu, setShowInviteMenu] = useState(false);
   /* File Properties drawer — slides in from the right. */
   const [showFileProperties, setShowFileProperties] = useState(false);
   /* Resume Details (the resume's sections) | Candidate Activity. */
@@ -566,44 +565,11 @@ export default function ResumeViewPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [showFileProperties]);
-  const inviteMenuRef = useRef<HTMLDivElement>(null);
   /* Every Assessment / AI Interview invite here opens THE invite popup
      (VersionInviteDialog). */
   const { open: openInvite } = useInviteDialog();
 
-  useEffect(() => {
-    if (!showInviteMenu) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (inviteMenuRef.current && !inviteMenuRef.current.contains(e.target as Node)) setShowInviteMenu(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowInviteMenu(false); };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [showInviteMenu]);
-
-  /* On a phone the Invite button sits near the bottom of the screen, so a menu
-     hung below it ran off the viewport with its options out of sight. Measured
-     on open: flip above the button when there isn't room below and there is
-     more above; otherwise scroll the page just enough to show the menu. */
-  const inviteDropdownRef = useRef<HTMLDivElement>(null);
-  const [inviteMenuUp, setInviteMenuUp] = useState(false);
-  useLayoutEffect(() => {
-    if (!showInviteMenu) { setInviteMenuUp(false); return; }
-    const menu = inviteDropdownRef.current;
-    const anchor = inviteMenuRef.current;
-    if (!menu || !anchor) return;
-    const a = anchor.getBoundingClientRect();
-    const needed = menu.offsetHeight + 8;
-    const below = window.innerHeight - a.bottom;
-    if (below < needed && a.top > below) setInviteMenuUp(true);
-    else if (below < needed) menu.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [showInviteMenu]);
-
-  /* Invite ▾ → Assessment / AI Interview: THE invite popup with this resume
+  /* Create / Send AI Assessment / AI Interview: THE invite popup with this resume
      as the candidate. Opened for one job (a job's AI Talent Match list or Job
      Details) → that job's versions; otherwise the popup starts on the list of
      every published one. It offers Create v1 / New version itself, so a job
@@ -625,7 +591,6 @@ export default function ResumeViewPage() {
     };
   };
   const startInvite = (intent: 'assessment' | 'ai-interview') => {
-    setShowInviteMenu(false);
     const candidate = inviteCandidate();
     const jobTitle = viewSource === 'ai-talent-match' ? aiMatchJobTitle : jobDetailsTitle;
     openInvite({
@@ -638,6 +603,13 @@ export default function ResumeViewPage() {
           }
         : undefined,
       candidates: candidate ? [candidate] : [],
+      // This candidate shown ticked in the list it was opened from, whose tab
+      // opens first — as the My Resumes / Shared Database / AI Talent Match
+      // pages do for their own ticked rows.
+      pickInto: viewSource === 'my-resumes' ? 'my-resumes'
+        : viewSource === 'resume-database' ? 'internal-db'
+        : undefined,
+      openOn: viewSource === 'ai-talent-match' ? 'talent-match' : undefined,
     });
   };
 
@@ -991,6 +963,45 @@ Best regards`);
     }
   };
 
+  // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
+  // put back in the folder it came from (else Root) on unarchive.
+  const handleArchive = async () => {
+    if (!resume || !await dialog.confirm({
+      title: 'Archive Resume',
+      message: 'Are you sure you want to archive this resume?\nIt moves to Archived Resumes and can be unarchived later.',
+      confirmText: 'Archive',
+      item: { label: 'RESUME', name: getCandidateName() },
+    })) return;
+    try {
+      const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
+      setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
+      toast.success('Resume archived');
+    } catch (err) {
+      showErrorToast(err, "Couldn't archive the resume");
+    }
+  };
+
+  const handleUnarchive = async () => {
+    try {
+      const folders = await folderService.list();
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id);
+      if (!rootFolder) {
+        toast.error('Root folder not found');
+        return;
+      }
+      const { succeeded, restoredToOriginal } = await unarchiveResumesToPreviousFolder([resumeId], {
+        rootFolderId: rootFolder.id,
+        archivedFolderId: folders.find(isArchivedFolder)?.id,
+        validFolderIds: new Set(folders.map(f => f.id)),
+      });
+      if (!succeeded.length) throw new Error("Couldn't unarchive the resume");
+      setResume(prev => prev ? { ...prev, is_archived: false } : prev);
+      toast.success(restoredToOriginal ? 'Resume unarchived and restored to its original folder' : 'Resume unarchived (moved to Root)');
+    } catch (err) {
+      showErrorToast(err, "Couldn't unarchive the resume");
+    }
+  };
+
   // Fetch published jobs for the Apply to Job modal
   const fetchPublishedJobs = async () => {
     try {
@@ -1036,6 +1047,10 @@ Best regards`);
      here, and Score works on that job alone — Score Resume until this resume
      is scored for it, View Scorecard after. */
   const fromJobAIMatch = viewSource === 'job-details' && jobDetailsTab === 'ai-talent-match' && !!jobDetailsJobId;
+  // Icon actions beside Invite: Archive (My Resumes, not yet archived) and
+  // Delete (not offered from an AI Talent Match result).
+  const showArchiveIcon = viewSource === 'my-resumes' && !isArchived;
+  const showDeleteIcon = viewSource !== 'ai-talent-match' && !fromJobAIMatch;
   const [jobScoreStatus, setJobScoreStatus] = useState<'checking' | 'scored' | 'unscored'>('checking');
   /* View Score Table: this job's latest score of this resume, in the Scored
      Resumes tab's ⋮ › View Score Table popup (ScoreTableModal). */
@@ -1487,18 +1502,17 @@ Best regards`);
 
             return (
               <div className="bg-gradient-to-br from-brand-blue/5 via-white to-brand-cyan/5 border border-brand-blue/15 rounded-xl p-4 sm:p-6 shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/10">
-                {/* Identity row. Phones: a two-column grid — the avatar beside the
-                    name / title / chips — with the details panel spanning both
-                    columns below (the inner wrapper becomes `contents`). */}
-                <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-0">
+                {/* Identity. Phones (mobile-first): a two-column grid — row 1 the
+                    avatar with Archive / Delete at the right; the name block
+                    and the details panel each span both columns below, so the
+                    name gets the full width. The wrappers are `contents` there.
+                    From sm: the avatar beside a name / actions row, as before. */}
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 sm:flex sm:flex-row sm:items-start sm:gap-4">
                   <NameAvatar name={asText(resume.name)} fallback={email} size="xl" />
 
-                  <div className="min-w-0 flex-1 max-sm:contents">
-                    {/* Below sm the Source chip drops under the name so the
-                        name keeps the full row width instead of collapsing to a
-                        sliver on a phone; sm+ keeps them beside the name. */}
-                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
-                      <div className="min-w-0">
+                  <div className="contents sm:block sm:min-w-0 sm:flex-1">
+                    <div className="contents sm:flex sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                      <div className="col-span-2 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words sm:truncate">
                             {name}
@@ -1540,48 +1554,90 @@ Best regards`);
                           <p className="tf-body-secondary sm:text-base break-words sm:truncate">{title}</p>
                         )}
                       </div>
-
-                      {/* Source, as a chip rather than a floating stat — it's a
-                          label for the record, not a headline number. */}
-                      <div className="flex-shrink-0 flex items-center gap-2">
-                        <span className="tf-badge flex-shrink-0 gap-1.5 bg-white/70 text-brand-blue ring-1 ring-brand-blue/20">
-                          <Database className="w-3.5 h-3.5" />
-                          {resume.source}
-                        </span>
-                        {/* View — top right, beside the source badge, in its
-                            own size, height and radius. */}
-                        <button
-                          type="button"
-                          onClick={() => handleVersionPreview(resumeId, resume?.name || 'Resume')}
-                          className="tf-badge flex-shrink-0 gap-1.5 bg-white/70 text-brand-blue ring-1 ring-brand-blue/20 hover:bg-white hover:ring-brand-blue/40 transition-colors"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          View
-                        </button>
-                      </div>
+                      {/* Top right: Archive (My Resumes) or, once archived,
+                          Unarchive — the pair Job Details shows for a JD — then
+                          Delete. Phones: row 1, right of the avatar; from sm:
+                          level with the name. */}
+                      {((viewSource === 'my-resumes' && isArchived) || showArchiveIcon || showDeleteIcon) && (
+                        <div className="col-start-2 row-start-1 justify-self-end flex-shrink-0 flex items-center gap-2">
+                          {viewSource === 'my-resumes' && isArchived && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => { if (canArchiveResume) void handleUnarchive(); }}
+                              aria-disabled={!canArchiveResume || undefined}
+                              className={`!text-success !border-success-line hover:!bg-success-subtle ${!canArchiveResume ? 'opacity-60 cursor-not-allowed' : ''}`}
+                              title={isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : !canArchiveResume ? 'You do not have permission to unarchive resumes' : 'Unarchive this resume'}
+                              icon={<RefreshCw className="w-4 h-4" />}
+                            >
+                              Unarchive
+                            </Button>
+                          )}
+                          {showArchiveIcon && (
+                            <IconButton bare label="Archive this resume"
+                              tooltip={isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : !canArchiveResume ? 'You do not have permission to archive resumes' : 'Archive this resume'}
+                              onClick={() => { if (canArchiveResume) void handleArchive(); }}
+                              aria-disabled={!canArchiveResume || undefined}
+                              className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 ${
+                                canArchiveResume
+                                  ? 'text-menu-icon-archive hover:bg-brand-orange/10 hover:border-brand-orange/40'
+                                  : '!bg-gray-50 dark:!bg-slate-800 text-gray-400 dark:text-slate-500 !border-gray-200 dark:!border-slate-700 cursor-not-allowed opacity-60'
+                              }`}
+                            >
+                              <Archive className="w-4 h-4" />
+                            </IconButton>
+                          )}
+                          {/* Not offered when opened from an AI Talent Match result — the
+                              AI Talent Match page's or a job's AI Talent Match Result tab. */}
+                          {showDeleteIcon && (
+                            <IconButton bare label="Delete this resume"
+                              tooltip={isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : !canDeleteResume ? RESUME_DELETE_OWNER_ONLY_REASON : 'Delete this resume'}
+                              onClick={() => { if (canDeleteResume) void handleDelete(); }}
+                              aria-disabled={!canDeleteResume || undefined}
+                              className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 ${
+                                canDeleteResume
+                                  ? 'text-red-600 hover:bg-red-50 hover:border-red-300'
+                                  : '!bg-gray-50 dark:!bg-slate-800 text-gray-400 dark:text-slate-500 !border-gray-200 dark:!border-slate-700 cursor-not-allowed opacity-60'
+                              }`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </IconButton>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Phones: one white panel, a row per detail, thin dividers. */}
+                    {/* Phones: one white panel spanning both columns — the facts
+                        as tiles (2 across from xs, 1 below), then email / phone
+                        as full-width rows, thin dividers between. From sm: the
+                        facts wrapper is `contents`, so every fact and contact is
+                        one pill in a single wrapping row, as before.
+                        Colours stay unprefixed with `max-sm:` overrides: the
+                        dark repaint layer in globals.css (`.dark .bg-white\/70`)
+                        only matches the bare class names. */}
                     {(facts.length > 0 || contacts.length > 0) && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-3 max-sm:col-span-2 max-sm:mt-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0 max-sm:rounded-xl max-sm:bg-white/80 max-sm:ring-1 max-sm:ring-brand-blue/10 max-sm:divide-y max-sm:divide-brand-blue/10 max-sm:overflow-hidden dark:max-sm:bg-slate-900/70 dark:max-sm:ring-slate-700 dark:max-sm:divide-slate-700">
-                        {facts.map(({ icon: Icon, text }, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg sm:rounded-full bg-white/70 tf-meta ring-1 ring-brand-blue/10 max-sm:rounded-none max-sm:ring-0 max-sm:bg-transparent max-sm:px-3 max-sm:py-2.5 max-sm:gap-2.5 max-sm:items-start max-sm:[&>svg]:mt-0.5 max-sm:[&>svg]:shrink-0"
-                          >
-                            <Icon className="w-3.5 h-3.5 text-brand-blue" />
-                            {text}
-                          </span>
-                        ))}
+                      <div className="col-span-2 flex flex-col items-stretch overflow-hidden rounded-xl divide-y divide-brand-blue/10 dark:divide-slate-700 max-sm:bg-white/80 max-sm:ring-1 max-sm:ring-brand-blue/10 dark:max-sm:bg-slate-900/70 dark:max-sm:ring-slate-700 sm:mt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1.5 sm:overflow-visible sm:rounded-none sm:divide-y-0">
+                        {facts.length > 0 && (
+                          <div className="grid grid-cols-1 xs:grid-cols-2 divide-y divide-brand-blue/10 dark:divide-slate-700 xs:divide-y-0 sm:contents">
+                            {facts.map(({ icon: Icon, text }, index) => (
+                              <span
+                                key={index}
+                                className="flex items-start gap-2.5 min-w-0 px-3 py-2.5 [overflow-wrap:anywhere] bg-white/70 tf-meta ring-1 ring-brand-blue/10 max-sm:bg-transparent max-sm:ring-0 xs:border-b xs:border-brand-blue/10 dark:xs:border-slate-700 xs:odd:border-r xs:[&:last-child]:border-b-0 xs:[&:nth-last-child(2):nth-child(odd)]:border-b-0 xs:[&:last-child:nth-child(odd)]:col-span-2 xs:[&:last-child:nth-child(odd)]:border-r-0 sm:inline-flex sm:items-center sm:gap-1.5 sm:px-2.5 sm:py-1 sm:rounded-full sm:!border-0 sm:[overflow-wrap:normal]"
+                              >
+                                <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-blue sm:mt-0" />
+                                {text}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {contacts.map(({ icon: Icon, label, value, href }) => (
                           <a
                             key={label}
                             href={href}
                             title={label}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/70 text-xs text-gray-700 ring-1 ring-brand-blue/10 hover:text-brand-blue hover:ring-brand-blue/30 transition-colors min-w-0 max-w-full max-sm:rounded-none max-sm:ring-0 max-sm:bg-transparent max-sm:px-3 max-sm:py-2.5 max-sm:gap-2.5"
+                            className="flex items-center gap-2.5 min-h-11 px-3 py-2.5 rounded-full bg-white/70 text-xs text-gray-700 ring-1 ring-brand-blue/10 hover:text-brand-blue hover:ring-brand-blue/30 transition-colors min-w-0 max-w-full max-sm:rounded-none max-sm:bg-transparent max-sm:ring-0 max-sm:text-sm sm:inline-flex sm:gap-1.5 sm:min-h-0 sm:px-2.5 sm:py-1"
                           >
                             <Icon className="w-3.5 h-3.5 text-brand-blue flex-shrink-0" />
-                            <span className="truncate [overflow-wrap:anywhere] max-sm:whitespace-normal">{value}</span>
+                            <span className="whitespace-normal [overflow-wrap:anywhere] sm:truncate">{value}</span>
                           </a>
                         ))}
                       </div>
@@ -1594,19 +1650,20 @@ Best regards`);
                     Scored Resumes / View Score Table) on the right; they wrap
                     on narrow screens. Same buttons, handlers and conditions
                     the action bar above the card had. */}
-                {/* Phones: every action is one full-width, equal-height, centred
-                    button, stacked — the primary last — instead of mixed widths.
-                    From sm: the primary keeps its place at the right end of the row;
-                    the secondary buttons wrap among themselves first. */}
-                {/* Opened from an AI Talent Match result, only Invite + Score Resume show:
-                    on phones those two share ONE line (half each) instead of stacking. */}
-                {/* Otherwise (Invite, AI Talent Match, Delete + the primary) phones show
-                    them as a 2-column grid: Invite | AI Talent Match, then
-                    Delete | Score Resume. The secondary group turns into
-                    `contents` so its buttons join the outer grid. */}
-                {(() => { const inviteScoreRow = !RESUME_EMAIL_SHARE_ENABLED && !fromJobAIMatch && viewSource === 'ai-talent-match'; const pairRows = !RESUME_EMAIL_SHARE_ENABLED && !fromJobAIMatch && viewSource !== 'ai-talent-match'; return (
-                <div className={`mt-5 pt-5 border-t border-brand-blue/10 flex sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between gap-3 max-sm:gap-2 max-sm:[&>button]:justify-center max-sm:[&>button]:min-h-11 sm:[&>button]:shrink-0 ${inviteScoreRow ? 'flex-row items-stretch max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-nowrap' : pairRows ? 'flex-col max-sm:grid max-sm:grid-cols-2 max-sm:[&>button]:w-full max-sm:[&>button]:min-w-0 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:!px-2' : 'flex-col max-sm:[&>button]:w-full'}`}>
-                  <div className={`flex flex-wrap items-center gap-2 sm:flex-1 sm:min-w-0 sm:max-lg:[&>button]:!px-3 max-sm:flex-col max-sm:items-stretch max-sm:[&>button]:w-full max-sm:[&>button]:justify-center max-sm:[&>button]:min-h-11 max-sm:[&>div>button]:w-full max-sm:[&>div>button]:justify-center max-sm:[&>div>button]:min-h-11 ${inviteScoreRow ? 'max-sm:min-w-0 max-sm:flex-1' : ''} ${pairRows ? 'max-sm:contents max-sm:[&>button]:min-w-0 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:!px-2 max-sm:[&>div>button]:whitespace-nowrap max-sm:[&>div>button]:!px-2 max-sm:[&>div]:min-w-0' : ''}`}>
+                {/* Phones (mobile-first): every action is one full-width,
+                    44px-tall, centred button, stacked — the primary (Score
+                    Resume / View Score Table / Scored Resumes) last. The long
+                    Create / Send labels fit on one line at 320px this way.
+                    Tablets (sm–lg): every button — the secondary group is
+                    `contents` — is 44px tall, centred, at least 14rem and
+                    growing to fill its row, so they pair up 2 (or more) across
+                    with no gaps: two Create / Send above a full-width Score
+                    Resume, or a 2×2 with AI Talent Match.
+                    From lg: one row — the secondary buttons on the left, the
+                    rest at the right end, as before. Archive / Delete sit at
+                    the top right, beside the name. */}
+                <div className="mt-5 pt-5 border-t border-brand-blue/10 flex flex-col gap-2 [&>button]:w-full [&>button]:justify-center [&>button]:min-h-11 sm:flex-row sm:flex-wrap sm:gap-3 sm:[&>button]:w-auto sm:[&>button]:grow sm:[&>button]:basis-56 lg:items-center lg:justify-between lg:[&>button]:grow-0 lg:[&>button]:basis-auto lg:[&>button]:justify-start lg:[&>button]:min-h-0 lg:[&>button]:shrink-0">
+                  <div className="flex flex-col items-stretch gap-2 empty:hidden [&>button]:w-full [&>button]:justify-center [&>button]:min-h-11 sm:contents sm:[&>button]:w-auto sm:[&>button]:grow sm:[&>button]:basis-56 lg:flex lg:empty:flex lg:flex-row lg:flex-wrap lg:items-center lg:flex-1 lg:min-w-0 lg:[&>button]:grow-0 lg:[&>button]:basis-auto lg:[&>button]:justify-start lg:[&>button]:min-h-0">
                     {RESUME_EMAIL_SHARE_ENABLED && (
                       <button
                         onClick={() => { if (!canShareResume) return; handleShare(); }}
@@ -1649,76 +1706,11 @@ Best regards`);
                         Create / Send AI Interview
                       </button>
                     )}
-                    {!fromJobAIMatch && (
-                      <div className="relative" ref={inviteMenuRef}>
-                        <button
-                          onClick={() => { if (!canInvite) return; setShowInviteMenu(!showInviteMenu); }}
-                          disabled={canInvite && invitePlanLocked}
-                          aria-disabled={!canInvite}
-                          title={
-                            isArchived
-                              ? ARCHIVED_ACTION_MESSAGE
-                              : contextJobLock
-                                ? contextJobLock
-                              : assessmentPlanLocked && aiInterviewPlanLocked
-                                ? PLAN_LOCKED_MESSAGE
-                                : !canInvite
-                                  ? 'You do not have permission to invite candidates'
-                                  : invitePlanLocked ? PLAN_LOCKED_MESSAGE : undefined
-                          }
-                          aria-haspopup="menu"
-                          aria-expanded={showInviteMenu}
-                          className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium ${
-                            invitePlanLocked || !canInvite
-                              ? `bg-gray-50 border border-gray-200 text-gray-400 cursor-not-allowed${!canInvite ? ' opacity-60' : ''}`
-                              : 'bg-white border border-brand-blue/40 text-brand-blue hover:bg-brand-blue/5'
-                          }`}
-                        >
-                          <UserPlus className="w-4 h-4" />
-                          Invite
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showInviteMenu ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {showInviteMenu && (
-                          <div ref={inviteDropdownRef} role="menu" className={`absolute left-0 ${inviteMenuUp ? 'bottom-full mb-2' : 'top-full mt-2'} w-52 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl border border-gray-200 shadow-lg shadow-gray-900/10 py-1.5 z-[60]`}>
-                            <button
-                              role="menuitem"
-                              onClick={() => { if (!canInviteAssessment) return; startInvite('assessment'); }}
-                              disabled={assessmentPlanLocked}
-                              aria-disabled={!canInviteAssessment}
-                              title={isArchived ? ARCHIVED_ACTION_MESSAGE : isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : contextJobLock ? contextJobLock : assessmentPlanLocked ? PLAN_LOCKED_MESSAGE : !canInviteAssessment ? 'You do not have permission to invite candidates to an assessment' : undefined}
-                              className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
-                                assessmentPlanLocked ? 'opacity-50 cursor-not-allowed' : !canInviteAssessment ? 'text-gray-400 cursor-not-allowed opacity-60' : 'hover:bg-brand-blue/5'
-                              }`}
-                            >
-                              <span className="w-8 h-8 rounded-lg bg-brand-blue/10 flex items-center justify-center flex-shrink-0">
-                                <ClipboardList className="w-4 h-4 text-brand-blue" />
-                              </span>
-                              <span className="min-w-0 tf-row-name">Assessment</span>
-                            </button>
-                            <button
-                              role="menuitem"
-                              onClick={() => { if (!canInviteAIInterview) return; startInvite('ai-interview'); }}
-                              disabled={aiInterviewPlanLocked}
-                              aria-disabled={!canInviteAIInterview}
-                              title={isArchived ? ARCHIVED_ACTION_MESSAGE : isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : contextJobLock ? contextJobLock : aiInterviewPlanLocked ? PLAN_LOCKED_MESSAGE : !canInviteAIInterview ? 'You do not have permission to invite candidates to an AI interview' : undefined}
-                              className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
-                                aiInterviewPlanLocked ? 'opacity-50 cursor-not-allowed' : !canInviteAIInterview ? 'text-gray-400 cursor-not-allowed opacity-60' : 'hover:bg-brand-blue/5'
-                              }`}
-                            >
-                              <span className="w-8 h-8 rounded-lg bg-brand-cyan/10 flex items-center justify-center flex-shrink-0">
-                                <Video className="w-4 h-4 text-brand-cyan" />
-                              </span>
-                              <span className="min-w-0 tf-row-name">AI Interview</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
                     {/* Not offered when the resume was opened FROM an AI Talent Match
                         result — the AI Talent Match page's or a job's AI Talent Match
                         Result tab — the candidate is already a match there. */}
-                    {viewSource !== 'ai-talent-match' && !fromJobAIMatch && (
+                    {/* Not offered from My Resumes (System Folders / My Folders) either. */}
+                    {viewSource !== 'ai-talent-match' && viewSource !== 'my-resumes' && !fromJobAIMatch && (
                       <button
                         onClick={() => { if (!canRunAITalentMatch) return; handleAITalentMatch(); }}
                         disabled={aiMatchPlanLocked}
@@ -1734,24 +1726,33 @@ Best regards`);
                         AI Talent Match
                       </button>
                     )}
-                    {/* Not offered when opened from an AI Talent Match result — the
-                        AI Talent Match page's or a job's AI Talent Match Result tab. */}
-                    {viewSource !== 'ai-talent-match' && !fromJobAIMatch && (
-                      <button
-                        onClick={() => { if (!canDeleteResume) return; handleDelete(); }}
-                        aria-disabled={!canDeleteResume}
-                        title={isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : !canDeleteResume ? RESUME_DELETE_OWNER_ONLY_REASON : undefined}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm ${
-                          canDeleteResume
-                            ? 'bg-white border border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300'
-                            : 'bg-gray-50 border border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
-                        }`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Delete
-                      </button>
-                    )}
                   </div>
+                  {/* The old Invite ▾ menu's two actions as their own buttons, just
+                      before Score Resume. Phones let their labels wrap. */}
+                  {!fromJobAIMatch && (
+                    <button
+                      onClick={() => { if (!canInviteAssessment) return; startInvite('assessment'); }}
+                      disabled={assessmentPlanLocked}
+                      aria-disabled={!canInviteAssessment}
+                      title={isArchived ? ARCHIVED_ACTION_MESSAGE : isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : contextJobLock ? contextJobLock : assessmentPlanLocked ? PLAN_LOCKED_MESSAGE : !canInviteAssessment ? 'You do not have permission to invite candidates to an assessment' : undefined}
+                      className={`${canInviteAssessment ? CREATE_SEND_BUTTON_CLASS.assessment : PERMISSION_LOCKED_BUTTON_CLASS} !whitespace-normal text-center sm:!whitespace-nowrap sm:text-left`}
+                    >
+                      <ClipboardList className="w-4 h-4 shrink-0" />
+                      Create / Send AI Assessment
+                    </button>
+                  )}
+                  {!fromJobAIMatch && (
+                    <button
+                      onClick={() => { if (!canInviteAIInterview) return; startInvite('ai-interview'); }}
+                      disabled={aiInterviewPlanLocked}
+                      aria-disabled={!canInviteAIInterview}
+                      title={isArchived ? ARCHIVED_ACTION_MESSAGE : isTenantUserEmailResume ? TEAM_MEMBER_EMAIL_MESSAGE : contextJobLock ? contextJobLock : aiInterviewPlanLocked ? PLAN_LOCKED_MESSAGE : !canInviteAIInterview ? 'You do not have permission to invite candidates to an AI interview' : undefined}
+                      className={`${canInviteAIInterview ? CREATE_SEND_BUTTON_CLASS.interview : PERMISSION_LOCKED_BUTTON_CLASS} !whitespace-normal text-center sm:!whitespace-nowrap sm:text-left`}
+                    >
+                      <Video className="w-4 h-4 shrink-0" />
+                      Create / Send AI Interview
+                    </button>
+                  )}
                   {fromJobAIMatch ? (
                     /* From the job's AI Talent Match Result tab: this job's score.
                        Scored → its score table, in a popup; not yet → Score Resume,
@@ -1777,7 +1778,7 @@ Best regards`);
                             : 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10'
                         }`}
                       >
-                        {jobScoreStatus === 'checking' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                        {jobScoreStatus === 'checking' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ResumeScoringIcon className="w-4 h-4" />}
                         Score Resume
                       </button>
                     )
@@ -1801,12 +1802,11 @@ Best regards`);
                           : 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10'
                       }`}
                     >
-                      <Send className="w-4 h-4" />
+                      <ResumeScoringIcon className="w-4 h-4" />
                       Score Resume
                     </button>
                   )}
                 </div>
-                ); })()}
 
               </div>
             );
@@ -2695,8 +2695,8 @@ Best regards`);
 
       {/* Version Selection Modal for Apply to Job */}
       {showVersionSelectModal && resume && resume.versions && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden animate-scale-in">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden animate-scale-in max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
             {/* Header */}
             <div className="flex-shrink-0 flex items-center justify-between gap-3 p-4 sm:p-6 border-b border-gray-100 bg-gray-50">
               <div className="flex items-center gap-3">
@@ -2848,6 +2848,10 @@ Best regards`);
           progressData={scoringModalItems}
           headerJobVersion={scoringRun?.jobVersion}
           showScoreColumn
+          /* The run's batch: Cancel all / Retry and the popup's own poll — as
+             on Resume Scoring and the corner widget. */
+          batchId={scoringBatchId}
+          onBatchStatus={(status) => applyBatchStatusToRun(scoringProgress, scoringRun, status)}
           // A scored row's View: its scorecard; the name opens the resume here.
           onViewResult={(item) => {
             if (!item.jobId || !item.resumeId) return;
@@ -2927,8 +2931,8 @@ Best regards`);
 
       {/* Share via Email Modal */}
       {isShareModalOpen && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] overflow-y-auto">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">

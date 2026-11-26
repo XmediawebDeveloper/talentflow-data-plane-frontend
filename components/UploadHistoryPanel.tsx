@@ -67,8 +67,8 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
   }
 
   return (
-    <ModalA11y><div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[90dvh] overflow-hidden flex flex-col">
+    <ModalA11y><div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4 max-sm:items-end max-sm:p-0">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 sm:py-6 border-b border-gray-200 bg-gradient-to-r from-brand-blue/5 to-white">
           <div className="min-w-0">
@@ -103,8 +103,7 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                 const hasIssues = record.duplicated > 0 || record.versioned > 0 || record.errors > 0;
 
                 return (
-                  <div {...clickableProps}
-                    key={record.id}
+                  <div key={record.id} {...clickableProps}
                     onClick={() => setSelectedRecord(record)}
                     className="tf-panel p-4 sm:p-6 hover:border-brand-blue/30 hover:shadow-lg transition-all cursor-pointer"
                   >
