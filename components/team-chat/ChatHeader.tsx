@@ -81,8 +81,8 @@ export default function ChatHeader({
 
       <div className="flex shrink-0 items-center gap-0.5">
         <IconBtn label="Search messages" active={findOpen} onClick={onFind}><Search className="h-4 w-4" /></IconBtn>
-        <IconBtn label="Pinned messages" onClick={onPinned} badge={pinnedCount} className="max-[360px]:hidden"><Pin className="h-4 w-4" /></IconBtn>
-        {c.kind === 'team' && <IconBtn label="Members" onClick={onMembers} className="max-[420px]:hidden"><Users className="h-4 w-4" /></IconBtn>}
+        <IconBtn label="Pinned messages" onClick={onPinned} badge={pinnedCount} className="max-2xs:hidden"><Pin className="h-4 w-4" /></IconBtn>
+        {c.kind === 'team' && <IconBtn label="Members" onClick={onMembers} className="max-xs:hidden"><Users className="h-4 w-4" /></IconBtn>}
         <DropdownMenu modal={false} mobileSheet>
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label="Chat settings" title="Chat settings" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800"><MoreVertical className="h-4 w-4" /></button>

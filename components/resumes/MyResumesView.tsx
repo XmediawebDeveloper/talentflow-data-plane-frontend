@@ -4488,7 +4488,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         }}
       >
         <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <div className="flex items-start gap-4">
               <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
                 <Trash2 className="h-6 w-6 text-red-600" />

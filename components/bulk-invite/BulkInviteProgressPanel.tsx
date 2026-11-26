@@ -490,7 +490,6 @@ export default function BulkInviteProgressPanel({
         onSearchChange={onSearch}
         searchDebounceMs={300}
         searchPlaceholder="Search by candidate name or email..."
-        className="!mb-0"
         beforeSearch={canSelect ? (
           <div
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border pl-3 pr-1 transition-colors ${
@@ -630,8 +629,13 @@ export default function BulkInviteProgressPanel({
             : r.status === 'skipped' ? 'text-brand-orange-deep'
             : r.status === 'cancelled' ? 'text-warning-strong'
             : 'text-gray-700 dark:text-slate-300';
+          /* Phones: the row is a card whose lines all start under the name text —
+             the name block is pulled back over the indent by the checkbox + avatar width. */
+          const phoneBox = canSelect && r.can_retry;
+          // Phones: the copy-link icon sits in the top-right corner, the status badge just left of it.
+          const phoneCopy = isSent && !!r.link;
           return (
-            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
+            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center max-sm:relative max-sm:flex max-sm:flex-wrap max-sm:items-center ${phoneBox ? 'max-sm:pl-[5rem]' : 'max-sm:pl-[3.375rem]'} ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
               {canSelect && (
                 <span className="hidden sm:flex items-center">
                   {r.can_retry && (
@@ -646,7 +650,7 @@ export default function BulkInviteProgressPanel({
                 </span>
               )}
               <span className="hidden sm:block text-sm tabular-nums text-gray-500 dark:text-slate-400">{(page - 1) * pageSize + i + 1}</span>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`flex items-center gap-2.5 min-w-0 max-sm:basis-full ${phoneCopy ? 'max-sm:pr-[8rem]' : 'max-sm:pr-20'} ${phoneBox ? 'max-sm:-ml-[4.25rem]' : 'max-sm:-ml-[2.625rem]'}`}>
                 {/* Phones: the checkbox sits in front of the name. */}
                 {canSelect && r.can_retry && (
                   <input
@@ -668,8 +672,8 @@ export default function BulkInviteProgressPanel({
                   )}
                 </span>
               </div>
-              <span className="min-w-0">
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 ${chip.className}`}>
+              <span className="min-w-0 max-sm:basis-full">
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 max-sm:absolute max-sm:top-2.5 ${phoneCopy ? 'max-sm:right-[3.25rem]' : 'max-sm:right-3'} ${chip.className}`}>
                   {isSent ? <CheckCircle2 className="w-3.5 h-3.5" />
                     : r.status === 'skipped' ? <SkipForward className="w-3.5 h-3.5" />
                     : r.status === 'cancelled' ? <XCircle className="w-3.5 h-3.5" />
@@ -678,7 +682,7 @@ export default function BulkInviteProgressPanel({
                     : <Clock className="w-3.5 h-3.5" />}
                   {chip.label}
                 </span>
-                <span className={`mt-1 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
+                <span className={`mt-1 max-sm:mt-0 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
               </span>
               {/* Send For — what this send invites to */}
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
@@ -714,19 +718,19 @@ export default function BulkInviteProgressPanel({
                 })()}
               </span>
               {/* Actions */}
-              <div className="flex items-center gap-1.5 sm:justify-end">
+              <div className={`flex items-center gap-1.5 sm:justify-end ${phoneCopy ? 'max-sm:absolute max-sm:top-2 max-sm:right-3' : 'max-sm:ml-auto'}`}>
                 {isSent ? (
                   r.link ? (
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="!h-8 text-xs"
+                      className="!h-8 text-xs max-sm:!w-8 max-sm:!px-0"
                       onClick={async () => { await copyText(r.link as string, `Link for ${r.name || r.email}`); setCopiedId(r.id); }}
                       aria-label={`Copy invitation link for ${r.name || r.email}`}
                       title="Copy the candidate's invitation link"
                       icon={copiedId === r.id ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5 text-menu-icon-download" />}
                     >
-                      {copiedId === r.id ? 'Copied' : 'Copy Link'}
+                      <span className="max-sm:sr-only">{copiedId === r.id ? 'Copied' : 'Copy Link'}</span>
                     </Button>
                   ) : (
                     <span className="hidden sm:inline tf-meta">—</span>

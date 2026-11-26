@@ -247,7 +247,7 @@ export default function ActivitiesOverviewModal({
       >
         <div className="space-y-4">
           {/* Module cards — pick one; each shows its own jobs and progress. */}
-          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module">
+          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module" data-tf-tabs="cards">
             {KINDS.map(k => {
               const mm = ACTIVITY_MODULE[k];
               const kr = rows.filter(r => r.kind === k);

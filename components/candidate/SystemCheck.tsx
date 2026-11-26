@@ -1385,7 +1385,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     <div className={CANDIDATE_PAGE}>
       {/* Sticky Header Container */}
       {/* Header + stepper: the shared pair. */}
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={2} />
       </div>

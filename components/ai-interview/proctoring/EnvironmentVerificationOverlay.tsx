@@ -115,7 +115,7 @@ export function EnvironmentVerificationOverlay({
           {challengeId}
         </span>
       ) : (
-        <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 bg-[var(--raw-0f1929)] border border-brand-blue/40 rounded-2xl shadow-2xl shadow-black/40 p-7 flex flex-col items-center gap-5">
+        <div className="relative w-full max-w-[95vw] sm:max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[var(--raw-0f1929)] border border-brand-blue/40 rounded-2xl shadow-2xl shadow-black/40 p-7 flex flex-col items-center gap-5">
           <div className="flex items-center justify-center w-14 h-14 rounded-full bg-brand-blue/20 border border-brand-blue/40">
             <Smartphone className="w-7 h-7 text-brand-blue" />
           </div>

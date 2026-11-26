@@ -794,7 +794,7 @@ export function MultiLanguageCodeEditor({
             pinned beneath them so a run's result is always in view. */}
         <div className="flex-1 min-h-0 flex flex-col">
           {/* Problem Section — inner scroll */}
-          <div className="flex-1 min-h-0 max-h-[60vh] md:max-h-none overflow-y-auto p-5 space-y-5 border-b border-gray-200">
+          <div className="flex-1 min-h-0 max-h-[60dvh] md:max-h-none overflow-y-auto p-5 space-y-5 border-b border-gray-200">
             {/* Problem Title & Description */}
             <div>
               <h3 className="tf-section-title mb-2">
