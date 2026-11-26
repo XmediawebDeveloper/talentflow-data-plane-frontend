@@ -1,7 +1,7 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Palette, Upload, Save, Eye, Check, Loader2, X, ShieldCheck, ShieldAlert, RefreshCw, Sparkles, Image as ImageIcon, Globe, Layers } from 'lucide-react';
+import { Palette, Upload, Save, Eye, Check, Loader2, X, ShieldCheck, ShieldAlert, RefreshCw, Image as ImageIcon, Globe, Layers } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { brandingApi, BrandingSettings, BrandingUpdate } from '@/lib/services/settingsService';
 import { toast } from 'sonner';
@@ -201,26 +201,18 @@ export default function BrandingPage() {
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Branding & White Label' }]} />
 
         {/* SaaS Hero Header */}
-        <section className="relative mb-4 sm:mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-4 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
+        <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/12 ring-1 ring-white/15 backdrop-blur-sm">
-                <Palette className="h-6 w-6 text-white" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+                <Palette className="h-5 w-5 text-brand-blue" />
               </div>
               <div>
-                <div className="tf-badge mb-2 gap-1.5 bg-white/10 text-2xs text-white/90 ring-1 ring-white/15 backdrop-blur-sm">
-                  <Sparkles className="h-3 w-3 text-brand-orange" />
-                  White-label studio
-                </div>
-                <h1 className="tf-page-title !text-white">Branding & White Label</h1>
-                <p className="mt-2 max-w-2xl text-sm text-white/80">Customize your portal&apos;s look — logo, colors, custom domain.</p>
+                <h1 className="tf-page-title">Branding & White Label</h1>
+                <p className="mt-2 max-w-2xl tf-body-secondary">Customize your portal&apos;s look — logo, colors, custom domain.</p>
               </div>
             </div>
             <Button
-              tone="onColor"
               variant="primary"
               onClick={() => {
                 if (!canManage) return;
