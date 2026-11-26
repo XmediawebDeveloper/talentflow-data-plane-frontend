@@ -284,6 +284,17 @@ export default function AIInterview() {
   }, []);
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
+  /* The list below the toolbar. A tab pill keeps it at least as tall as the
+     part of the screen it fills right now, so a shorter tab (or its loading
+     state) can't shrink the page and pull the scroll - and the toolbar - up:
+     only the table changes. The stat cards' jump to the list clears it. */
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const holdListHeight = (hold: boolean) => {
+    const el = listBodyRef.current;
+    if (!el) return;
+    const visible = Math.round(window.innerHeight - el.getBoundingClientRect().top);
+    el.style.minHeight = hold && visible > 0 ? `${visible}px` : '';
+  };
   const consumedListViewRedirectRef = useRef(false);
   const handledQuickActionRef = useRef<string | null>(null);
   const [activeOverviewCard, setActiveOverviewCard] = useState<OverviewCardKey | null>(null);
@@ -291,14 +302,17 @@ export default function AIInterview() {
   // Configs" stats card to scope the list to only configs that have actually
   // had invitations shared.
   const [invitedOnly, setInvitedOnly] = useState(false);
-  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey }) => {
+  /* `scroll: false` for the tab pills: they sit right above the list, so a
+     tab switches the table in place; the stat cards still jump down to it. */
+  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey; scroll?: boolean }) => {
     setActiveTab(tab);
     setInvitedOnly(!!opts?.invitedOnly);
     setActiveOverviewCard(opts?.cardKey ?? null);
     setConfigListPage(1);
     setProcessingPage(1);
     setPageView('list');
-    setListScrollRequest((request) => request + 1);
+    holdListHeight(opts?.scroll === false);
+    if (opts?.scroll !== false) setListScrollRequest((request) => request + 1);
   };
 
   /* The card that matches the open tab is the selected one — read from the
@@ -1316,7 +1330,7 @@ export default function AIInterview() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [listScrollRequest, pageView, activeTab, invitedOnly]);
+  }, [listScrollRequest, pageView]);
 
   useEffect(() => {
     if (consumedListViewRedirectRef.current || typeof window === 'undefined') return;
@@ -3212,7 +3226,7 @@ export default function AIInterview() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
           <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey)}>
+          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey, { scroll: false })}>
             {statusOptions.map((o) => (
               <DropdownMenuRadioItem key={o.key} value={o.key}>
                 <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
@@ -3605,11 +3619,14 @@ export default function AIInterview() {
               draws its own into this slot; Configured Jobs — and Activity Logs /
               Settings, which have no rows — show it greyed out. `tf-jobs-select`:
               phones put it on the Sort · Refresh line (globals.css). */}
-          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
-            {!(['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) && (
+          {/* The greyed Select All is always the slot's first child and hides once
+              the tab's own one is portalled in after it, so the slot never
+              empties while a tab loads and the pills beside it don't jump. */}
+          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex [&:has(>:nth-child(2))>:first-child]:hidden">
+            {(
               <ToolbarSelectAll
                 disabled
-                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : (['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) ? 'Loading…' : 'Nothing to select here'}
                 selectedCount={0}
                 allSelected={false}
                 pageCount={0}
@@ -3639,7 +3656,7 @@ export default function AIInterview() {
             return (
               <button
                 key={tab.key}
-                onClick={() => openListView(tab.key as TabKey)}
+                onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
@@ -3677,7 +3694,7 @@ export default function AIInterview() {
               return (
                 <button
                   key={tab.key}
-                  onClick={() => openListView(tab.key as TabKey)}
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -3712,7 +3729,7 @@ export default function AIInterview() {
                   key={tab.key}
                   label={tab.label}
                   tooltipPosition="bottom"
-                  onClick={() => openListView(tab.key as TabKey)}
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -3794,7 +3811,7 @@ export default function AIInterview() {
             card.
             No min-height: the list is as tall as its rows, like Job Openings,
             so a short list doesn't leave a screen of empty space below. */}
-        <div className={activeTab === 'settings'
+        <div ref={listBodyRef} className={activeTab === 'settings'
           ? 'tf-card-soft'
           : '[&>div]:p-0'}>
           {/* All Interviews — flat, one row per interview config/version,

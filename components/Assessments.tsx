@@ -565,6 +565,17 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const [pageView, setPageView] = useState<'cards' | 'list'>('list');
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
+  /* The list below the toolbar. A tab pill keeps it at least as tall as the
+     part of the screen it fills right now, so a shorter tab (or its loading
+     state) can't shrink the page and pull the scroll - and the toolbar - up:
+     only the table changes. The stat cards' jump to the list clears it. */
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const holdListHeight = (hold: boolean) => {
+    const el = listBodyRef.current;
+    if (!el) return;
+    const visible = Math.round(window.innerHeight - el.getBoundingClientRect().top);
+    el.style.minHeight = hold && visible > 0 ? `${visible}px` : '';
+  };
   /* The single slot every tab's search / More Filters / count badge row is
      drawn in — directly above the tab pills, where the Total Jobs tab has
      always put it. Tabs whose content is a component of its own (All / Active /
@@ -1678,7 +1689,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      list are currently showing. */
   const isOverviewCardActive = (tab: typeof activeTab) => pageView === 'list' && activeTab === tab;
 
-  const openAssessmentsList = (tab: AssessmentPageTab = 'all') => {
+  /* `scroll`: the stat cards jump down to the list; the tab pills, which sit
+     right above it, switch the table in place and leave the page where it is. */
+  const openAssessmentsList = (tab: AssessmentPageTab = 'all', scroll = true) => {
     try {
       window.sessionStorage.removeItem('listScroll:assessments');
     } catch {
@@ -1688,7 +1701,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setAssessmentCurrentPage(1);
     setCompletedCandidatesPage(1);
     setPageView('list');
-    setListScrollRequest((request) => request + 1);
+    holdListHeight(!scroll);
+    if (scroll) setListScrollRequest((request) => request + 1);
   };
 
   /** Open a job's Results from the Total Jobs list, noting the list page so
@@ -2091,7 +2105,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       window.cancelAnimationFrame(frame);
       if (nestedFrame) window.cancelAnimationFrame(nestedFrame);
     };
-  }, [listScrollRequest, pageView, activeTab]);
+  }, [listScrollRequest, pageView]);
 
   const getAssessmentStatusFilter = (tab: typeof activeTab) => {
     if (tab === 'active') return 'published';
@@ -7536,7 +7550,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   key={tab.key}
                   label={tab.label}
                   tooltipPosition="bottom"
-                  onClick={() => openAssessmentsList(tab.key)}
+                  onClick={() => openAssessmentsList(tab.key, false)}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -7556,7 +7570,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 /* Same as the stat cards (and the AI Interviews tab pills):
                    switch tab AND scroll the list section to the top. A bare
                    setActiveTab left the page parked on the stat cards. */
-                onClick={() => openAssessmentsList(tab.key)}
+                /* No scroll: the pills sit right above the table, so a tab
+                   switches the table in place and the page stays put. */
+                onClick={() => openAssessmentsList(tab.key, false)}
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
@@ -7608,11 +7624,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   Activity Logs / Settings, which have no rows — show it greyed
                   out. `tf-jobs-select`: phones put it on the Sort · Refresh
                   line (globals.css). */}
-              <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
-                {(activeTab === 'jobs' || activeTab === 'settings') && (
+              {/* The greyed Select All is always here as the slot's first child,
+                  and hides as soon as the tab's own one is portalled in after
+                  it — so the slot never empties while a tab loads and the pills
+                  beside it don't jump. */}
+              <div ref={setSelectAllSlotEl} className="tf-jobs-select flex [&:has(>:nth-child(2))>:first-child]:hidden">
+                {(
                   <ToolbarSelectAll
                     disabled
-                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' ? 'Nothing to select here' : 'Loading…'}
                     selectedCount={0}
                     allSelected={false}
                     pageCount={0}
@@ -7706,7 +7726,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             the card. */}
         {/* No min-height: the list is as tall as its rows, like Job Openings,
             so one or two rows don't leave a screen of empty space below. */}
-        <div className={activeTab === 'settings' ? 'tf-card-soft' : ''}>
+        <div ref={listBodyRef} className={activeTab === 'settings' ? 'tf-card-soft' : ''}>
           {/* Assessment List */}
           <div className={activeTab === 'settings' ? 'p-3 sm:p-6' : ''}>
 

@@ -4730,7 +4730,7 @@ export default function ResumeScoringPage({
                   {/* Grid: the ⋮ is the card's bottom-left button, so the menu
                       opens from its left edge (align start); list rows keep it
                       right-aligned under their right-hand ⋮. */}
-                  <DropdownMenuContent align={jobListDisplayMode === 'grid' ? 'start' : 'end'} className="w-52" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openJobDetails}>
                       <FileText className="w-4 h-4" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
@@ -5129,7 +5129,8 @@ export default function ResumeScoringPage({
                             of below the whole stack. Grid: `contents`, i.e. no
                             box at all, keeping the footer row as it was. */}
                         <div className={jobListDisplayMode === 'grid' ? 'contents' : 'flex flex-row-reverse items-center gap-2 sm:flex-col sm:items-stretch'}>
-                        <div className={`flex items-center gap-1.5 ${jobListDisplayMode === 'grid' ? 'flex-shrink-0' : 'sm:self-end'}`}>
+                        {/* Grid: ⋮ at the right end of the footer, after View Candidates. */}
+                        <div className={`flex items-center gap-1.5 ${jobListDisplayMode === 'grid' ? 'flex-shrink-0 order-last' : 'sm:self-end'}`}>
                           {renderJobActionsMenu('h-9 w-9')}
                         </div>
                         <button

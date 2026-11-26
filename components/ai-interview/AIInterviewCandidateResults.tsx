@@ -581,6 +581,11 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         // keystrokes straight through.
         searchDebounceMs={0}
         searchPlaceholder="Search by name, email, CID, or interview..."
+        /* In the AI Interviews page's toolbar slot (which adds its own gap) the
+           row drops ListToolbar's mb-3, as the other tabs' toolbars do — else
+           this tab's toolbar is 12px taller and the tab row jumps on switching.
+           The open filter panel keeps its own top margin. */
+        className={toolbarSlot ? '[&_.tf-tb-row]:mb-0' : undefined}
         // Many controls beside the search — lay out by the toolbar's own width.
         fitToContainer
         onToggleFilters={() => setShowFilters((open) => !open)}
@@ -747,7 +752,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     stateBody = displayMode === 'grid' ? <CardGridSkeleton count={8} className="xl:grid-cols-4" /> : (
       <div>
         {/* Table mirror — same columns/order as the real candidate results table */}
-        <div className="tf-card-soft overflow-hidden">
+        <div className="tf-card overflow-hidden">
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full text-sm">
               <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700">
