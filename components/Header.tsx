@@ -31,6 +31,7 @@ import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
 import { getAccessToken } from '@/lib/services/api';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState } from '@/components/ui/units';
+import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
 
 /* Highest unread count the bell badge spells out. 1-9 show as themselves;
    anything from 10 up reads "9+" — the count keeps growing behind the scenes
@@ -119,6 +120,24 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   const [showPlanMenu, setShowPlanMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showQuickActions, setShowQuickActions] = useState(false);
+  const planMenu = useMenuPresence(showPlanMenu);
+  const notificationsMenu = useMenuPresence(showNotifications);
+  const userMenu = useMenuPresence(showUserMenu);
+  // Escape closes the Units, Notifications and Profile menus (Quick actions and
+  // Chat handle their own) and puts focus back on the button that opened them.
+  useEffect(() => {
+    if (!showPlanMenu && !showNotifications && !showUserMenu) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      setShowPlanMenu(false);
+      setShowNotifications(false);
+      setShowUserMenu(false);
+      opener?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showPlanMenu, showNotifications, showUserMenu]);
   const [tenantStatus, setTenantStatus] = useState<string | null>(null);
 
   // Notification state
@@ -1119,7 +1138,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               <ChevronDown className={`w-3 h-3 text-slate-500 transition-transform group-hover:text-slate-500 dark:text-slate-500 ${showPlanMenu ? 'rotate-180' : ''}`} />
             </button>
 
-            {showPlanMenu && !isExpiredSubscription && (
+            {planMenu.mounted && !isExpiredSubscription && (
               <>
                 {/* Header dropdowns all sit in one band: z-[60] backdrop,
                     z-[70] panel. <header> itself is static with no z-index, so
@@ -1129,13 +1148,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     straight over them. The band clears every in-page layer
                     (page dropdowns peak at z-50) and stays under the layout's
                     global modals, which start at z-[88]. */}
-                <div className="fixed inset-0 z-[80]" onClick={() => setShowPlanMenu(false)} />
+                {!planMenu.closing && <div className="fixed inset-0 z-[80]" onClick={() => setShowPlanMenu(false)} />}
                 {/* Compact panel (22rem). Phones and small tablets: centred under
                     the header (left-3 right-3 + mx-auto), since the pill sits
                     too far in from the edge to anchor a panel to it; md+:
                     anchored to the pill. Opens like Quick actions — scales up
                     from its corner with a fade (tailwindcss-animate). */}
-                <div className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top md:origin-top-right fixed left-3 right-3 mx-auto w-[min(22rem,calc(100vw-1.5rem))] top-[4.25rem] md:absolute md:left-auto md:right-0 md:mx-0 md:top-full md:mt-2 md:w-[22rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-gray-200 z-[85]">
+                <div inert={planMenu.closing} className={`${planMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top md:origin-top-right fixed left-3 right-3 mx-auto w-[min(22rem,calc(100vw-1.5rem))] top-[4.25rem] md:absolute md:left-auto md:right-0 md:mx-0 md:top-full md:mt-2 md:w-[22rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-xl shadow-xl shadow-slate-900/10 border border-gray-200 z-[85]`}>
                   {/* Plan header — name, cadence/renewal meta, Upgrade plan.
                       flex-wrap lets the button drop below the meta line on
                       narrow phones instead of crushing the plan name. */}
@@ -1454,13 +1473,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             </button>
           </Tooltip>
 
-          {showNotifications && (
+          {notificationsMenu.mounted && (
             <>
-              <div
+              {!notificationsMenu.closing && <div
                 className="fixed inset-0 z-[80]"
                 onClick={() => setShowNotifications(false)}
-              ></div>
-              <div className="animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem] bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 overflow-hidden z-[85]">
+              ></div>}
+              <div inert={notificationsMenu.closing} className={`${notificationsMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem] bg-white dark:bg-slate-900 rounded-xl shadow-xl shadow-slate-900/10 ring-1 ring-gray-200/80 dark:ring-slate-700 overflow-hidden z-[85]`}>
                 {/* Header: title + live dot + new count, "Mark all read" on the
                     right, then an All / Unread segmented toggle. */}
                 <div className="px-3.5 pt-3 pb-2.5 border-b border-gray-100 dark:border-slate-800">
@@ -1651,12 +1670,12 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             <ChevronDown className="hidden md:block w-3 h-3 lg:w-4 lg:h-4 text-gray-500" />
           </button>
 
-          {showUserMenu && (
+          {userMenu.mounted && (
             <>
-              <div
+              {!userMenu.closing && <div
                 className="fixed inset-0 z-[80]"
                 onClick={() => setShowUserMenu(false)}
-              ></div>
+              ></div>}
               {/* The panel bounds, the menu list scrolls — one bar, not two.
                   This carried `overflow-hidden` AND `overflow-y-auto`, so it
                   scrolled alongside the max-h menu list inside it and the
@@ -1665,7 +1684,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   their size so the menu list is the part that gives way on a
                   short viewport, keeping Sign Out reachable instead of clipped
                   by the overflow-hidden. */}
-              <div className="fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-200 ring-1 ring-black/[0.02] overflow-hidden z-[85] max-h-[calc(100dvh-80px)] flex flex-col">
+              <div inert={userMenu.closing} className={`${userMenu.closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top sm:origin-top-right fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-200 ring-1 ring-black/[0.02] overflow-hidden z-[85] max-h-[calc(100dvh-80px)] flex flex-col`}>
                 {/* Identity banner. The gradient and the two blurred discs are
                     the same treatment the page heroes use, so the dropdown
                     reads as part of the product rather than a stray panel. */}
