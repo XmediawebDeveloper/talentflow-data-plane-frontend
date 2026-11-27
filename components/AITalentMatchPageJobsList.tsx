@@ -84,7 +84,7 @@ export default function AITalentMatchPageJobsList({
             items={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Talent Match', onClick: onViewHistory },
-              { label: 'Select Job Description' },
+              { label: 'Select Job' },
             ]}
           />
       {/* Header — the shared PageHeader, same as Resume Scoring's Score Resumes. */}
@@ -125,7 +125,7 @@ export default function AITalentMatchPageJobsList({
 
       {/* Job list — Score Resumes' card: Job Eligibility (with the status
           chips) on top, then the picker. */}
-      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job Description">
+      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job">
         <div className="p-3 sm:p-4">
         <JobEligibilityNote className="mb-4" showLegend description={MATCH_ELIGIBILITY} />
         {/* Running a match is free — said up front, before a job is picked.

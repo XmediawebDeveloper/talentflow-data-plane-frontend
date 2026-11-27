@@ -80,7 +80,7 @@ async function loadVersionsWithInterviewFromConfigs(): Promise<Set<string>> {
   const items = [...first.items, ...rest.flatMap((page) => page.items)];
   return new Set(items.map((c) => c.jd_id).filter((id): id is string => !!id));
 }
-const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 shadow-none cursor-not-allowed';
+const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 dark:ring-[var(--border)] shadow-none cursor-not-allowed';
 
 /** Created / Not Created — the Assessments picker's per-version label. */
 function InterviewCreatedLabel({ created }: { created: boolean }) {
@@ -289,7 +289,7 @@ export default function AIInterviewJDSelection() {
             items={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-              { label: 'Select Job Description' },
+              { label: 'Select Job' },
             ]}
           />
           <AIInterviewStepIndicator currentStep={1} topOffset={breadcrumbHeight} />
@@ -328,7 +328,7 @@ export default function AIInterviewJDSelection() {
             {/* Score Resumes' card: Job Eligibility on top, then one row with
                 "Select a Job Opening" + count on the left and Search Jobs on
                 the right, then the list. */}
-            <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job Description">
+            <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job">
               <div className="px-3 pt-3 sm:px-4 sm:pt-4">
                 <JobEligibilityNote
                   className="mb-4"
@@ -390,7 +390,7 @@ export default function AIInterviewJDSelection() {
                         md, stacked on phones. */}
                     <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                         {lineageJobs.length > 0 && (
                           <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                             {lineageJobs.filter(job => !isJobDisabled(job) && !isJobArchived(job)).length} available

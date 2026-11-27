@@ -530,7 +530,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                 <Briefcase className="h-4.5 w-4.5 text-brand-blue" />
               </div>
               <div>
-                <CardTitle className="tf-section-title">Job Description Status</CardTitle>
+                <CardTitle className="tf-section-title">Job Status</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-slate-400">
                   Overview of all job descriptions by status
                 </CardDescription>
@@ -668,13 +668,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                         <stop offset="100%" stopColor="var(--raw-079cc4)" />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid stroke="var(--raw-e5e7eb)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="label"
                       stroke="var(--raw-9ca3af)"
                       fontSize={12}
                       tickLine={false}
-                      axisLine={{ stroke: 'var(--raw-e5e7eb)' }}
+                      axisLine={{ stroke: 'var(--border)' }}
                     />
                     <YAxis
                       stroke="var(--raw-9ca3af)"
@@ -687,13 +687,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     <ReTooltip
                       cursor={{ stroke: 'var(--raw-0f3c99)', strokeOpacity: 0.15, strokeWidth: 2 }}
                       contentStyle={{
-                        background: 'var(--raw-ffffff)',
-                        border: '1px solid var(--raw-e5e7eb)',
+                        background: 'var(--popover)',
+                        border: '1px solid var(--border)',
                         borderRadius: 8,
                         fontSize: 12,
                         boxShadow: '0 4px 14px -2px var(--raw-rgba-15-23-42-0p06)',
                       }}
-                      labelStyle={{ color: 'var(--raw-0f172a)', fontWeight: 600 }}
+                      labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
                       formatter={(v: number) => [`${v}`, 'Actions']}
                     />
                     <Line
@@ -747,13 +747,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               <div className="h-64" aria-label="Bar chart of job descriptions grouped by status">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={jdStatusBars} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--raw-e5e7eb)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="name"
                       stroke="var(--raw-9ca3af)"
                       fontSize={12}
                       tickLine={false}
-                      axisLine={{ stroke: 'var(--raw-e5e7eb)' }}
+                      axisLine={{ stroke: 'var(--border)' }}
                     />
                     <YAxis
                       stroke="var(--raw-9ca3af)"
@@ -766,13 +766,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     <ReTooltip
                       cursor={{ fill: 'var(--raw-0f3c99)', fillOpacity: 0.06 }}
                       contentStyle={{
-                        background: 'var(--raw-ffffff)',
-                        border: '1px solid var(--raw-e5e7eb)',
+                        background: 'var(--popover)',
+                        border: '1px solid var(--border)',
                         borderRadius: 8,
                         fontSize: 12,
                         boxShadow: '0 4px 14px -2px var(--raw-rgba-15-23-42-0p06)',
                       }}
-                      labelStyle={{ color: 'var(--raw-0f172a)', fontWeight: 600 }}
+                      labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
                       formatter={(v: number) => [`${v}`, 'Jobs']}
                     />
                     <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56}>
@@ -1094,7 +1094,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     className="group flex items-start gap-4 px-5 py-4 hover:bg-gray-50/70 dark:hover:bg-slate-800 transition-colors"
                   >
                     <div
-                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white ${getActivityAccent(activity.action)} flex-shrink-0`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white dark:ring-[var(--surface)] ${getActivityAccent(activity.action)} flex-shrink-0`}
                     >
                       {getActivityIcon(activity.action)}
                     </div>

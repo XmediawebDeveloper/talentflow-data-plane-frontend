@@ -49,7 +49,7 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
             </div>
 
             <div className="px-4 py-5 sm:px-8 sm:py-7">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 rounded-2xl bg-blue-50/80 border border-blue-100 p-4 sm:p-6 mb-6">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 p-4 sm:p-6 mb-6">
                 <div aria-hidden="true" className="relative mx-auto sm:mx-0 h-24 w-28 shrink-0">
                   <div className="absolute left-0 top-6 h-16 w-16 rounded-full bg-blue-100" />
                   <div className="absolute left-4 top-1 h-[84px] w-16 rotate-[-6deg] rounded-xl bg-white shadow-lg shadow-blue-900/10 ring-1 ring-blue-100 px-2.5 py-3 space-y-1.5">

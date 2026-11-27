@@ -191,7 +191,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
           } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
         >
           {LEVEL_LABEL[v]}
-          {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-warning ring-1 ring-white" />}
+          {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-warning ring-1 ring-white dark:ring-[var(--surface)]" />}
         </button>
       );
     };

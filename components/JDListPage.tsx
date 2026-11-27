@@ -320,7 +320,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.archive(jdId);
-      toast.success('Job description archived');
+      toast.success('Job archived');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error) {
@@ -335,7 +335,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.delete(jdId);
-      toast.success('Job description deleted successfully');
+      toast.success('Job deleted');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error: any) {
@@ -355,7 +355,7 @@ export default function JDListPage() {
     }
     try {
       await jdService.publish(jdId);
-      toast.success('Job description published');
+      toast.success('Job published');
       fetchJDs();
     } catch (error) {
       showErrorToast(error, "Couldn't publish the job description");
@@ -368,7 +368,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.disable(jdId);
-      toast.success('Job description disabled');
+      toast.success('Job disabled');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error) {
@@ -382,7 +382,7 @@ export default function JDListPage() {
   const handleBulkDelete = async () => {
     if (selectedJds.length === 0) return;
     if (!await dialog.confirm({
-      title: 'Delete Job Descriptions',
+      title: 'Delete Jobs',
       message: `Are you sure you want to delete ${selectedJds.length} job description(s)?\nThis action cannot be undone.`,
       variant: 'delete',
       confirmText: 'Delete',
@@ -487,7 +487,7 @@ export default function JDListPage() {
 
 
     const dateStr = new Date().toISOString().split('T')[0];
-    await exportData(format, rows, JD_EXPORT_COLUMNS, `job-descriptions-${dateStr}`, { sheetName: 'Job Descriptions' });
+    await exportData(format, rows, JD_EXPORT_COLUMNS, `job-descriptions-${dateStr}`, { sheetName: 'Jobs' });
     toast.success(`Exported ${jdsToExport.length} job description${jdsToExport.length !== 1 ? 's' : ''}`);
     // Export succeeded: clear the selection and close the bulk menu. No refresh — nothing changed.
     setSelectedJds([]);
@@ -579,7 +579,7 @@ export default function JDListPage() {
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-0 mb-6">
           <div>
-            <h1 className="tf-page-title">Job Descriptions</h1>
+            <h1 className="tf-page-title">Jobs</h1>
             <p className="tf-body-secondary mt-1">
               Manage your job descriptions ({total} total)
             </p>
@@ -1012,7 +1012,7 @@ export default function JDListPage() {
                               title={!jdPerms.canDisable ? 'You do not have permission to disable job descriptions' : ''}
                               className={`w-full flex items-center gap-2 px-4 py-2 text-sm ${
                                 jdPerms.canDisable
-                                  ? 'text-orange-700 hover:bg-orange-50'
+                                  ? 'text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-500/10'
                                   : 'text-gray-400 cursor-not-allowed opacity-60'
                               }`}
                             >
@@ -1141,7 +1141,7 @@ export default function JDListPage() {
               <IconButton bare label="Previous page"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -1151,7 +1151,7 @@ export default function JDListPage() {
               <IconButton bare label="Next page"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -1233,7 +1233,7 @@ export default function JDListPage() {
       {confirmDialog.type === 'archive' && (
         <ConfirmationDialog
           isOpen={confirmDialog.isOpen}
-          title="Archive Job Description?"
+          title="Archive Job?"
           message={`Are you sure you want to archive "${confirmDialog.jdTitle}"? This will remove the JD from all active modules. Archived JDs can be restored later.`}
           type="warning"
           confirmText="Yes, Archive"
@@ -1247,7 +1247,7 @@ export default function JDListPage() {
       {confirmDialog.type === 'delete' && (
         <ConfirmationDialog
           isOpen={confirmDialog.isOpen}
-          title="Delete Job Description?"
+          title="Delete Job?"
           message={`Are you sure you want to permanently delete "${confirmDialog.jdTitle}"? This action cannot be undone.`}
           type="danger"
           confirmText="Yes, Delete"
@@ -1261,7 +1261,7 @@ export default function JDListPage() {
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
-        title="Export Job Descriptions"
+        title="Export Jobs"
         recordCount={showExportModal ? getJdsToExport().length : undefined}
         selected={selectedJds.length > 0}
         columns={JD_EXPORT_COLUMNS.map(c => c.header)}

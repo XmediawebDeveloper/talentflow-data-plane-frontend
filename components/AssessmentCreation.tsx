@@ -532,7 +532,7 @@ const addButtonState = (versionNumber: number | undefined, published: boolean, c
  * so the column keeps its shape whatever the row's status. Only the fill
  * changes, which is what makes "you cannot use this one" readable at a glance.
  */
-const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 shadow-none cursor-not-allowed';
+const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 dark:ring-[var(--border)] shadow-none cursor-not-allowed';
 
 // Dynamic import to break circular dependency chain that causes TDZ error
 // when navigating to Assessment Results (AssessmentCreation → JDCreation creates
@@ -832,7 +832,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   } | null>(null);
   // What "leave" means for the click that opened the dialog — `onBack` (the
   // root "Assessments" crumb, the popup's own close button) by default, or a
-  // different destination (e.g. the "Select Job Description" crumb going
+  // different destination (e.g. the "Select Job" crumb going
   // back a step instead of exiting the flow). Read once by the dialog's
   // Discard button, then cleared.
   const pendingLeaveActionRef = useRef<(() => void) | null>(null);
@@ -1006,7 +1006,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
    * differently from the page under it is a crumb the reader has to translate.
    */
   const STEP_CRUMB_LABEL: Record<'select-jd' | 'configure' | 'publish' | 'preview', string> = {
-    'select-jd': 'Select Job Description',
+    'select-jd': 'Select Job',
     configure: 'Configure Assessment',
     publish: 'Publish Assessment',
     preview: 'Assessment Saved',
@@ -1020,8 +1020,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
    * screen, and advancing from the picker to Configure changed nothing in it.
    * Each step now names itself, and the steps before it are the path back:
    *
-   *   Dashboard › Assessments › Select Job Description
-   *   Dashboard › Assessments › Select Job Description › Configure Assessment
+   *   Dashboard › Assessments › Select Job
+   *   Dashboard › Assessments › Select Job › Configure Assessment
    *   Dashboard › Assessments › <the published assessment>
    *
    * The earlier crumbs are `onClick`, not `href`: every step of this flow
@@ -1063,7 +1063,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     }
     /* Configure: the picker behind it is a real path back, since nothing is
        committed yet and changing the JD is a thing recruiters do.
-         … › Select Job Description › Configure Assessment */
+         … › Select Job › Configure Assessment */
     return [
       { label: STEP_CRUMB_LABEL['select-jd'], onClick: () => attemptStepChange(() => setStep('select-jd')) },
       { label: STEP_CRUMB_LABEL[step] },
@@ -1099,12 +1099,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         // onClick, not href: a plain Link navigates immediately and skips
         // PageBreadcrumb's onClick path entirely, so this crumb bypassed the
         // Unsaved Changes prompt every other exit from Configure goes through
-        // (the "Assessments" crumb below, "Select Job Description" in
+        // (the "Assessments" crumb below, "Select Job" in
         // buildStepCrumbs). `attemptStepChange` runs the same isDirty check;
         // Discard performs this navigation, Save routes through
         // handleGenerateAssessment same as every other guarded exit.
         { label: 'Dashboard', onClick: () => attemptStepChange(() => router.push('/dashboard')) },
-        { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+        { label: 'Jobs', href: '/recruitment/job-openings' },
         // urlJdTitle before the fetched title: identical text, but available on
         // the very first paint, so the crumb never changes under the user.
         { label: urlJdTitle || selectedJob?.title || 'Job Details', href: returnUrl || `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
@@ -2975,7 +2975,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   };
 
   // The same dirty-check for exits that DON'T leave the flow — e.g. the
-  // "Select Job Description" crumb, which steps back to job selection
+  // "Select Job" crumb, which steps back to job selection
   // rather than closing the create/edit view. `target` is called directly
   // (build the closure at the call site, e.g. `() => setStep('select-jd')`)
   // once there is nothing unsaved, or stashed for the dialog's Discard
@@ -3497,7 +3497,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   // which lands on ?step=configure&jd_id=…). The auto-select effect can only run
   // once the JD list AND the assessment-eligibility set have resolved, and it is
   // what sets `selectedJob` and/or redirects to an existing assessment. Rendering
-  // normally through that window shows either the "Select Job Description" picker
+  // normally through that window shows either the "Select Job" picker
   // or a Configure form with no JD behind it, then swaps — the route/breadcrumb
   // glitch. Hold on a loader instead, whichever step the URL asked for.
   //
@@ -3655,7 +3655,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           {/* Score Resumes' card: Job Eligibility on top, then one row with
               "Select a Job Opening" + count on the left and Search Jobs on the
               right, then the list. */}
-          <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job Description">
+          <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job">
             <div className="px-3 pt-3 sm:px-4 sm:pt-4">
               {/* The list's rule, in the Job Eligibility note the Score Resume
                   lists use, worded for this list. */}
@@ -3722,7 +3722,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                     stacked on phones. */}
                 <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                   {filteredAvailableJobs.length > 0 && !isLoadingMoreJobs && (
                     <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                       {filteredAvailableJobs.length} available
@@ -4918,7 +4918,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           <div className={stepCardClass}>
             {/* Every step builds the same trail — see `buildStepCrumbs`. Here
                 that is
-                  Dashboard › Assessments › Select Job Description › Configure Assessment
+                  Dashboard › Assessments › Select Job › Configure Assessment
                 with the picker crumb clickable, so the step behind this one is
                 the way back to it.
 
@@ -5412,7 +5412,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       )}
                       {selectedJob.versionNumber != null && (
                         <div className="px-3 py-2 flex items-start justify-between gap-2">
-                          <span className="tf-meta flex-shrink-0">JD Version</span>
+                          <span className="tf-meta flex-shrink-0">Job Version</span>
                           <span className="tf-caption text-right">v{selectedJob.versionNumber}</span>
                         </div>
                       )}
@@ -5876,7 +5876,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             jdTitle={jdFullViewFor.title}
             onClose={() => setJdFullViewFor(null)}
             /* `from=assessment` keeps the JD page's breadcrumb on this flow —
-               Dashboard › Assessments › Select Job Description › Configure
+               Dashboard › Assessments › Select Job › Configure
                Assessment › <JD> — instead of resetting to the Job Descriptions
                trail, which would name a path the recruiter never took.
 

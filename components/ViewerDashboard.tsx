@@ -150,10 +150,10 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
             <div className="h-72 -ml-2">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
-                  <ReTooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} />
                   <Line type="monotone" dataKey="applications" stroke="var(--raw-0f3c99)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="hires" stroke="var(--raw-ed881c)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
@@ -201,7 +201,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                 <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700/60">
                   <tr>
                     <th className="tf-th-cell text-left tf-th">#</th>
-                    <th className="tf-th-cell text-left tf-th">Job description</th>
+                    <th className="tf-th-cell text-left tf-th">Job</th>
                     <th className="tf-th-cell text-left tf-th">Department</th>
                     <th className="tf-th-cell text-right tf-th">Applicants</th>
                     <th className="tf-th-cell text-right tf-th">Avg score</th>
@@ -247,7 +247,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                     ))}
                   </Pie>
                   <ReTooltip
-                    contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }}
+                    contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
                     formatter={(v: any) => [`${v}%`, '']}
                   />
                 </PieChart>

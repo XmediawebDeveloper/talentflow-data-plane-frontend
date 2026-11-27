@@ -226,7 +226,7 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
                       setSelectedFiles([]);
                       setValidationErrors([]);
                     }}
-                    className="text-sm text-red-600 hover:text-red-700 px-3 py-1.5 rounded-md hover:bg-red-50 transition-colors"
+                    className="text-sm text-red-600 hover:text-red-700 px-3 py-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                   >
                     Clear All
                   </button>

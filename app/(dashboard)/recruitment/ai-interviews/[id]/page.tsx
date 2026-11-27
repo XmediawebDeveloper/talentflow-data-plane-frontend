@@ -236,7 +236,7 @@ function AIInterviewDetailsContent() {
     fromJobDetails && jdId
       ? [
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: config?.jd_title || config?.position || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
           { label: 'AI Interview' },
         ]

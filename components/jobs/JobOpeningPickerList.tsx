@@ -513,7 +513,7 @@ export default function JobOpeningPickerList({
              from md, stacked on phones. Same words as the default layout. */
           <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
               {sortedJobs.length > 0 && !loadingJobs && (
                 <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                   {sortedJobs.length} {excludeDraftsOnly ? `job${sortedJobs.length === 1 ? '' : 's'}` : 'available'}

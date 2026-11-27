@@ -1309,8 +1309,8 @@ export default function VersionInviteDialog({
                 /* Add-ons (more units), always at hand — not only once they run out. */
                 action={canAddUnits ? (
                   /* Phones: icon only (the label stays for screen readers and the tooltip). */
-                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add-ons" title="Add-ons — get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
-                    <span className="max-sm:sr-only">Add-ons</span>
+                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add units" title="Get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+                    <span className="max-sm:sr-only">Add units</span>
                   </Button>
                 ) : undefined}
                 onStats={(s) => {
@@ -1492,7 +1492,7 @@ export default function VersionInviteDialog({
                               className="w-full flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 text-left rounded-xl hover:bg-brand-blue/[0.03]"
                             >
                               <ChevronDown className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
-                              <span className="text-sm font-semibold text-gray-900 dark:text-slate-50">JD Version</span>
+                              <span className="text-sm font-semibold text-gray-900 dark:text-slate-50">Job Version</span>
                               <VersionPill kind="job" version={n} />
                               {n === jobVerGroups[0] && (
                                 <span className="shrink-0 px-1.5 py-0.5 rounded-md text-2xs font-semibold uppercase tracking-wide text-white bg-brand-blue ring-1 ring-white/10">Latest</span>

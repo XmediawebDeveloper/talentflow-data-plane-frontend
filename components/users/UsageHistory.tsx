@@ -1338,7 +1338,7 @@ function RefundsTab({
 
   const ACTION_CONFIG: Record<string, { label: string; variant: BadgeVariant }> = {
     REFUND: { label: 'Refund', variant: 'secondary' },
-    ADJUST_ADD: { label: 'Credit', variant: 'success' },
+    ADJUST_ADD: { label: 'Added', variant: 'success' },
     ADJUST_DEDUCT: { label: 'Deduct', variant: 'destructive' },
     REPLENISH: { label: 'Replenish', variant: 'default' },
     UPGRADE: { label: 'Upgrade', variant: 'secondary' },

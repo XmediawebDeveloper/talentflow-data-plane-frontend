@@ -387,7 +387,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         className="mb-4 md:mb-6"
         items={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           /* These three now hang off the Configuration page rather than off a
              dropdown, so the trail says so — Back from here lands on the hub
              that lists all three, not on the job list. */

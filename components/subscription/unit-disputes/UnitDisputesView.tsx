@@ -360,9 +360,9 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     const asked = d.units_to_refund;
     const result =
       d.status === 'APPROVED' && d.units_restored
-        ? { label: 'Pool credited', value: d.units_restored, cls: 'text-success-strong' }
+        ? { label: 'Units restored', value: d.units_restored, cls: 'text-success-strong' }
         : d.status === 'APPROVED'
-          ? { label: 'Credit processing', value: asked, cls: 'text-warning-strong' }
+          ? { label: 'Restoring units', value: asked, cls: 'text-warning-strong' }
           : d.status === 'REJECTED'
             ? { label: 'Rejected', value: asked, cls: 'text-destructive' }
             : { label: 'Pending', value: asked, cls: 'text-warning-strong' };
@@ -784,9 +784,9 @@ function DecisionBanner({ dispute }: { dispute: UnitDispute }) {
   const label = dispute.record?.unit_label || unitLabel(dispute.unit_type);
   const text =
     dispute.status === 'APPROVED' && restored > 0
-      ? `Approved — ${restored} ${label} unit${restored === 1 ? '' : 's'} credited to your pool${dispute.resolved_at ? ` on ${formatDate(dispute.resolved_at)}` : ''}.`
+      ? `Approved — ${restored} ${label} unit${restored === 1 ? '' : 's'} restored to your pool${dispute.resolved_at ? ` on ${formatDate(dispute.resolved_at)}` : ''}.`
       : dispute.status === 'APPROVED'
-        ? `Approved${dispute.resolved_at ? ` on ${formatDate(dispute.resolved_at)}` : ''} — your credit is still processing and will reflect in your balance shortly.`
+        ? `Approved${dispute.resolved_at ? ` on ${formatDate(dispute.resolved_at)}` : ''} — your units are still being restored and will reflect in your balance shortly.`
         : dispute.status === 'REJECTED'
           ? `Not approved${dispute.resolved_at ? ` on ${formatDate(dispute.resolved_at)}` : ''}. No units were returned.`
           : "Under review — we'll decide within 2–3 business days.";

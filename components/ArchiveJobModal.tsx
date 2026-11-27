@@ -82,7 +82,7 @@ export default function ArchiveJobModal({
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-slate-50 leading-snug">
-                {many ? `Archive ${count} Job Descriptions?` : 'Archive Job Description?'}
+                {many ? `Archive ${count} Jobs?` : 'Archive Job?'}
               </h2>
               <p className="mt-1.5 tf-body-secondary sm:text-base">
                 Are you sure you want to archive the following job description{many ? 's' : ''}?
