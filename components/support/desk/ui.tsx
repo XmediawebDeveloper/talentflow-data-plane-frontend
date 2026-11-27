@@ -672,7 +672,27 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   };
-  const toggleWide = () => setAndSave(wide ? DRAWER_DEFAULT : DRAWER_WIDE);
+  // Shrink goes all the way to the narrowest (tabbed) view; from the narrow view, expand goes wide.
+  const toggleWide = () => setAndSave(wide ? DRAWER_MIN : DRAWER_WIDE);
+  const toggleRef = useRef(toggleWide);
+  useEffect(() => { toggleRef.current = toggleWide; });
+  // Tab = expand / shrink, except while typing in a field (there Tab moves on as usual).
+  // Capture phase so the drawer's focus trap doesn't also move focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (!window.matchMedia('(min-width: 640px)').matches) return; // phones: always full width
+      const el = e.target as HTMLElement | null;
+      // Not while typing, and not inside a popup opened over the drawer (e.g. the image preview).
+      if (!el || el.closest('input, textarea, select, [contenteditable="true"]') || !el.closest('[data-ticket-drawer]')
+        || el.closest('[role="dialog"]') !== el.closest('[data-ticket-drawer]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const tabPanel = tab === 'details' ? <TicketProperties t={t} desk={desk} />
     : tab === 'attachments' ? <AttachmentsList t={t} desk={desk} />
@@ -717,7 +737,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
                   className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:hover:bg-slate-800"><ChevronDown className="h-4 w-4" /></IconButton>
               </>
             )}
-            <IconButton bare label={wide ? 'Shrink panel' : 'Expand panel'} onClick={toggleWide}
+            <IconButton bare label={wide ? 'Shrink panel (Tab)' : 'Expand panel (Tab)'} aria-keyshortcuts="Tab" onClick={toggleWide}
               className="hidden rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800 sm:block">
               {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </IconButton>
