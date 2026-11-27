@@ -8,6 +8,7 @@ import { loadFaceApiWithCpuBackend } from '@/lib/face-api-loader';
 import { createVideoFrameCanvas, filterMultipleFaceCandidates, type FaceRegion } from '@/lib/proctoring/faceDetection';
 import { createMediaPipeFaceCounter, type MediaPipeFaceCounter } from '@/lib/proctoring/mediapipeFaceCounter';
 import { MicDisconnectedDuringRecordingError } from '@/lib/utils/pcmEnroll';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import {
   Monitor,
   Globe,
@@ -2224,11 +2225,11 @@ export default function StepSystemCheck({
     }
 
     try {
-      // Run API recording and face registration in parallel — they are independent.
-      // Face registration is best-effort only and must never block progression.
-      await Promise.all([
-        // 1. Record system check results to backend (fire-and-forget on error)
-        candidateAIInterviewService.recordSystemCheck(token, {
+      // The server refuses to start an interview whose passed check it never
+      // received, so saving it is retried and a final failure blocks Continue.
+      let recordFailure: unknown = null;
+      const saveCheck = async () => {
+        const payload = {
           camera: checkStatus('webcam'),
           microphone: checkStatus('microphone'),
           network: checkStatus('internet'),
@@ -2242,7 +2243,24 @@ export default function StepSystemCheck({
           internet_speed_mbps: networkSpeedMbpsRef.current ?? undefined,
           video_brightness: videoBrightnessRef.current ?? undefined,
           ai_engine_latency_ms: aiEngineLatencyMsRef.current ?? undefined,
-        }).catch(() => {}),
+        };
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await candidateAIInterviewService.recordSystemCheck(token, payload);
+            recordFailure = null;
+            return;
+          } catch (err) {
+            recordFailure = err;
+            if (attempt < 3) await new Promise((r) => setTimeout(r, 1000 * attempt));
+          }
+        }
+      };
+
+      // Run API recording and face registration in parallel — they are independent.
+      // Face registration is best-effort only and must never block progression.
+      await Promise.all([
+        // 1. Record system check results to backend
+        saveCheck(),
 
         // 2. Register face baseline for proctoring (best-effort with timeout).
         onRegisterFace && videoRef.current
@@ -2257,6 +2275,11 @@ export default function StepSystemCheck({
         //    gate). Just await the resolved capture; never start a fresh one here.
         (voiceEnrollPromiseRef.current ?? Promise.resolve(true)),
       ]);
+
+      if (recordFailure) {
+        showErrorToast(recordFailure, "Couldn't save your system check", { id: 'ai-interview-system-check-save-error' });
+        return;
+      }
 
       // Stop remaining streams and intervals
       if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
