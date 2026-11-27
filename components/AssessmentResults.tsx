@@ -67,7 +67,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['Completed', 'Terminated', 'In Progress']);
@@ -1673,14 +1673,16 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
-          {canFileDispute && UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
+          {UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <DropdownMenuItem
-                className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-                title="Ask for the unit back if the assessment failed because of a platform problem"
-                onClick={() => setDisputeTarget({
+                className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+                aria-disabled={!canFileDispute}
+                title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the assessment failed because of a platform problem'}
+                onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                   unitType: 'AS',
+                  sessionId: candidate.id,
                   candidateEmail: candidate.email,
                   title: assessmentTitleByAssessmentId.get(candidate.assessmentId) || assessmentTitle || undefined,
                   label: candidate.name || candidate.email,

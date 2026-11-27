@@ -56,6 +56,7 @@ import { loadJobAssessmentVersions } from '@/components/talent-match-invite/invi
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /* Per-row actions: Resend / Copy Link always, plus Revoke (while an invite is
    still unopened) and Edit (name + email, revoked-only, then Save & Send) when
@@ -445,12 +446,16 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
     await onChanged?.();
   };
 
+  // Row ⋮ › Request unit refund on a started attempt (billing RBAC, greyed without it).
+  const unitRefund = useUnitRefund();
+
   // Edit / Revoke are wired unconditionally — same as the Assessments page's
   // own Track Invites popup and the AI Interview tracker — so the menu only
   // ever hides an action based on the invite's status (via
   // buildInvitationRowActions), never on a separate permission check. A
   // disabled JD still greys them out via `jdDisabled` below.
   const rowActionOptions = {
+    unitRefund,
     onResend: (inv) => setResendTarget(inv),
     resendingId,
     onEdit: (inv: any) => setEditTarget(inv),
@@ -1551,6 +1556,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         onConfirm={handleBulkRevoke}
         isLoading={isBulkRevoking}
       />
+      {unitRefund.modal}
     </div></ModalA11y>
   );
 }

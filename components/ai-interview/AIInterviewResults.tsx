@@ -71,7 +71,7 @@ import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -1133,14 +1133,16 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
-        {canFileDispute && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+        {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <DropdownMenuItem
-              className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-              title="Ask for the unit back if the interview failed because of a platform problem"
-              onClick={() => setDisputeTarget({
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canFileDispute}
+              title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the interview failed because of a platform problem'}
+              onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                 unitType: 'AIU',
+                sessionId: session.id,
                 candidateEmail: session.candidate_email,
                 title: (session as { jd_title?: string }).jd_title || jdTitle || undefined,
                 label: session.candidate_name || session.candidate_email,

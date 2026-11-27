@@ -176,6 +176,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund, assessmentRefundTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 
@@ -2470,6 +2471,24 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      on this. Same test as isTrackedInviteCompleted, which the popup's row
      navigation uses — kept separate only because it reads a row's own
      assessment rather than the one assessment that popup is pinned to. */
+  /* Row ⋮ › Request unit refund on a started attempt (Candidate Results and
+     Invitation Status) — billing RBAC: greyed with a tooltip, never hidden. */
+  const unitRefund = useUnitRefund();
+  const resultRefundItem = (result: CandidateResultRow) => result.id && result.candidate_email ? (
+    <DropdownMenuItem
+      className={`${assessmentDropdownMenuItemClass} ${!unitRefund.canFile ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+      aria-disabled={!unitRefund.canFile}
+      title={unitRefund.deniedReason || 'Ask for the unit back if the assessment failed because of a platform problem'}
+      onSelect={(e) => {
+        if (!unitRefund.canFile) { e.preventDefault(); return; }
+        unitRefund.request(assessmentRefundTarget(result.id, result.candidate_email, result.candidate_name, result._assessment_title));
+      }}
+    >
+      <Shield className="w-3.5 h-3.5 text-gray-500" />
+      <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
+    </DropdownMenuItem>
+  ) : null;
+
   const inviteHasResult = (inv: any): boolean =>
     (inv.status === 'completed' || !!inv.completed_at) && !!inv.attempt_id && !!inv._assessment_id;
 
@@ -8403,6 +8422,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       actions={[]}
                                       className="w-48"
                                       extraItems={
+                                        <>
                                         <DropdownMenuItem
                                           className={assessmentDropdownMenuItemClass}
                                           onSelect={() => openCandidateResult(result, filteredResults)}
@@ -8410,6 +8430,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                         </DropdownMenuItem>
+                                        {resultRefundItem(result)}
+                                        </>
                                       }
                                     />
                                   </td>
@@ -8465,6 +8487,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   actions={[]}
                                   className="w-48"
                                   extraItems={
+                                    <>
                                     <DropdownMenuItem
                                       className={assessmentDropdownMenuItemClass}
                                       onSelect={() => openCandidateResult(result, filteredResults)}
@@ -8472,6 +8495,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                       <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                     </DropdownMenuItem>
+                                    {resultRefundItem(result)}
+                                    </>
                                   }
                                 />
                               }
@@ -8783,6 +8808,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 const jdDisabled = isJdDisabled(jobVersionStatusById[inv._jd_id || '']);
                 const actions = buildInvitationRowActions(inv, {
                   canInvite: canInviteFromStatusTab,
+                  unitRefund,
                   onResend: (target) => setResendTargetInvitation(target),
                   resendingId: isResending ? resendTargetInvitation?.id : null,
                   onEdit: (target) => setEditInviteTarget(target),
@@ -10950,6 +10976,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         onConfirm={handleConfirmRevoke}
         isLoading={isRevoking}
       />
+      {unitRefund.modal}
     </main>
   );
 }

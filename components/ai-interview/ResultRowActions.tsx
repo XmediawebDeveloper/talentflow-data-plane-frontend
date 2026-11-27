@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, Download, Loader2 } from 'lucide-react';
+import { Eye, Download, Loader2, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { downloadSessionReport, downloadSessionReports, canTryReport, NoReportError } from './evaluation-dashboard/downloadSessionReport';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund, aiInterviewRefundTarget, AI_UNIT_USED_STATUSES } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** `ai_interview:download_report` — every AI interview report download
  *  (row icon, bulk PDFs, result page, coverage/evaluation tabs) is gated on
@@ -97,9 +98,13 @@ export function DownloadPdfsButton({
  * disabled (with the reason on hover) until there is a report to download.
  */
 /** `hideView`: render only the Download button (callers with their own View,
- *  e.g. the phone / tablet list cards' full-width View Details). */
-export default function ResultRowActions({ session, onView, hideView = false }: { session: any; onView: () => void; hideView?: boolean }) {
+ *  e.g. the phone / tablet list cards' full-width View Details).
+ *  `refund`: also a Request unit refund button on a started interview (lists
+ *  with no row menu of their own) — billing RBAC, greyed without it. */
+export default function ResultRowActions({ session, onView, hideView = false, refund = false }: { session: any; onView: () => void; hideView?: boolean; refund?: boolean }) {
   const [downloading, setDownloading] = useState(false);
+  const unitRefund = useUnitRefund();
+  const showRefund = refund && AI_UNIT_USED_STATUSES.has(String(session.status || '').toLowerCase()) && !!session.candidate_email;
   const canDownloadReports = useCanDownloadAIReports();
   const hasReport = canTryReport(session);
   const canDownload = canDownloadReports && hasReport;
@@ -150,6 +155,22 @@ export default function ResultRowActions({ session, onView, hideView = false }: 
         {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
       </IconButton>
       </span>
+      {showRefund && (
+        <span title={unitRefund.deniedReason} className="inline-flex">
+          <IconButton label="Request unit refund"
+            tooltip={unitRefund.canFile ? 'Request unit refund — ask for the unit back if the interview failed because of a platform problem' : undefined}
+            variant="secondary"
+            size="sm"
+            onClick={() => unitRefund.request(aiInterviewRefundTarget(session))}
+            disabled={!unitRefund.canFile}
+            aria-disabled={!unitRefund.canFile || undefined}
+            className="!w-8 !h-8 !px-0"
+          >
+            <Shield className="w-4 h-4" />
+          </IconButton>
+        </span>
+      )}
+      {showRefund && unitRefund.modal}
     </div>
   );
 }

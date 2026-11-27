@@ -98,7 +98,8 @@ export default function SupportDesk() {
       ]
     : [
         { key: 'requests', label: 'My Requests', icon: <ListChecks className="h-4 w-4" /> },
-        ...(canViewDisputes ? [{ key: 'disputes' as Tab, label: 'Unit Disputes', icon: <Scale className="h-4 w-4" /> }] : []),
+        // Greyed with a tooltip without billing access — never hidden (RBAC rule).
+        { key: 'disputes', label: 'Unit Disputes', icon: <Scale className="h-4 w-4" />, locked: !canViewDisputes },
       ];
   const allowed = tabs.filter(t => !t.locked).map(t => t.key);
 
@@ -139,7 +140,11 @@ export default function SupportDesk() {
     <div className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]} />
+          <PageBreadcrumb className="mb-4 md:mb-6" items={
+            tab === 'disputes'
+              ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets', onClick: () => setTab(allowed[0]) }, { label: 'Unit Disputes' }]
+              : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]
+          } />
 
           <div className="mb-5">
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">Support Tickets</h1>
