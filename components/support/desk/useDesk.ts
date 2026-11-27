@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { useDetailAutoRefresh, isOlder, announceNewReplies } from '@/lib/hooks/useDetailAutoRefresh';
-import { deskApi, type Priority, type Scope, type Stats, type Ticket } from './model';
+import { deskApi, statusLabel, type Priority, type Scope, type Status, type Stats, type Ticket } from './model';
 
 export interface Filters { q: string; status: string; priority: string; category: string; assignment: string; sort: string }
 export const NO_FILTERS: Filters = { q: '', status: 'all', priority: 'all', category: 'all', assignment: 'all', sort: 'default' };
@@ -147,6 +147,7 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     close: (t: Ticket) => run(`close:${t.id}`, () => svc.close(t.id), `#${t.number} closed`, "Couldn't close the ticket"),
     reopen: (t: Ticket) => run(`reopen:${t.id}`, () => svc.reopen(t.id), `#${t.number} reopened`, "Couldn't reopen the ticket"),
     setPriority: (t: Ticket, p: Priority) => run(`priority:${t.id}`, () => svc.setPriority(t.id, p), 'Priority updated', "Couldn't update the priority"),
+    setStatus: (t: Ticket, status: Status) => run(`status:${t.id}`, () => svc.setStatus(t.id, status), `#${t.number} moved to ${statusLabel(status)}`, "Couldn't move the ticket"),
     /** Resolves true when sent (the reply box then clears). */
     reply: async (t: Ticket, text: string, files: File[]) => {
       const done = await run(`reply:${t.id}`, () => svc.reply(t.id, text, files), 'Reply sent', "Couldn't send your reply");
