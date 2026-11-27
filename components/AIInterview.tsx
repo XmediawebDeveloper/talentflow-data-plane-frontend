@@ -393,7 +393,6 @@ export default function AIInterview() {
   // InviteDialogProvider) — the same one Assessments uses.
   const { open: openInvite } = useInviteDialog();
 
-  // View invitations
   const [viewInvitationsConfig, setViewInvitationsConfig] = useState<AIInterviewResponse | null>(null);
   const [invitations, setInvitations] = useState<AIInterviewResponse[]>([]);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
@@ -403,9 +402,7 @@ export default function AIInterview() {
      popup that carries a Refresh button - see the hook for why. */
   const invitesHeightLock = useDialogHeightLock<HTMLDivElement>();
   const [resendingEmailFor, setResendingEmailFor] = useState<string | null>(null); // session id
-  // Resend-with-new-link confirmation dialog target
   const [resendInviteTarget, setResendInviteTarget] = useState<any | null>(null);
-  // Revoke confirmation dialog target
   const [revokeInviteTarget, setRevokeInviteTarget] = useState<any | null>(null);
   const [revokingInviteFor, setRevokingInviteFor] = useState<string | null>(null); // session id
   // Bulk revoke — checkbox selection (current invitations page) + confirm dialog state
@@ -458,7 +455,6 @@ export default function AIInterview() {
   };
   const [trackerSourceFilter, setTrackerSourceFilter] = useState('');
   const [trackerResultFilter, setTrackerResultFilter] = useState('');
-  // See handleViewInvitations.
   const [trackerShowVersions, setTrackerShowVersions] = useState(false);
   const [invitationTotal, setInvitationTotal] = useState(0);
   const [invitationTotalPages, setInvitationTotalPages] = useState(1);
@@ -501,7 +497,6 @@ export default function AIInterview() {
     }
   };
 
-  // Candidate detail view (from Track Invites modal)
   const [candidateDetailFromModal, setCandidateDetailFromModal] = useState<AIInterviewResponse | null>(null);
   const [candidateDetailLoading, setCandidateDetailLoading] = useState(false);
 
@@ -639,7 +634,6 @@ export default function AIInterview() {
   // Assessments uses the same hook for AS units).
   const { availableUnits, totalUnits, isUnlimited, isActivePlan: isAiuPlanActive } = useModuleQuota('AIU');
 
-  // Settings form
   const [settingsDuration, setSettingsDuration] = useState(30);
   const [settingsLanguage, setSettingsLanguage] = useState('English (US)');
   const [settingsAutoRecord, setSettingsAutoRecord] = useState(true);
@@ -647,7 +641,6 @@ export default function AIInterview() {
   const [settingsSentiment, setSettingsSentiment] = useState(true);
   const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'proctoring' | 'activity'>('general');
 
-  // Proctoring
   const [proctoringEnabled, setProctoringEnabled] = useState(false);
   const [proctoringSettings, setProctoringSettings] = useState({
     webcam_monitoring: false,
@@ -660,8 +653,6 @@ export default function AIInterview() {
     max_violations: 5,
     violation_low_threshold: 3,
     violation_medium_threshold: 8,
-    retention_days: 30,
-    view_days: 7,
   });
   const [proctoringLoading, setProctoringLoading] = useState(false);
 
@@ -669,7 +660,6 @@ export default function AIInterview() {
      page. This page used to fetch the same trail again (page_size 50) into
      state nothing rendered — two requests on every open. */
 
-  // Processing (in-progress sessions)
   const [processingSessions, setProcessingSessions] = useState<AIInterviewResponse[]>([]);
   const [processingLoading, setProcessingLoading] = useState(false);
 
@@ -711,7 +701,6 @@ export default function AIInterview() {
      while the tabs this component itself owns refetch their own lists. */
   const [refreshSignal, setRefreshSignal] = useState(0);
 
-  // Load configs and stats
   /* Every live config, pages of CONFIG_FETCH_PAGE_SIZE. Through the shared
      list cache (lib/utils/listCache), so a visit soon after another one shares
      its read; `fresh` (every load after the first) always asks the server. */
@@ -1174,7 +1163,7 @@ export default function AIInterview() {
    *  (version cards hidden). Without: the popup's own picker of every
    *  published AI interview. `returnToTracker` reopens the Candidate
    *  Invitations popup on close (the "Invite More" round trip). */
-  const openInterviewInvite = useCallback((config?: AIInterviewResponse | null, returnToTracker = false) => {
+  const openInterviewInvite = useCallback((config?: AIInterviewResponse | null, returnToTracker = false, chooseVersion = false) => {
     openInvite({
       kind: 'interview',
       job: config?.jd_id
@@ -1186,7 +1175,8 @@ export default function AIInterview() {
             status: isJdDisabled(config.jd_status) ? 'Disabled' : config.jd_status,
           }
         : undefined,
-      versionId: config?.id,
+      // chooseVersion: open on step 1 (Select AI interview version), not this version.
+      versionId: chooseVersion ? undefined : config?.id,
       onSent: () => inviteSentRefreshRef.current(),
       onClose: returnToTracker && config ? () => setViewInvitationsConfig(config) : undefined,
     });
@@ -1226,9 +1216,6 @@ export default function AIInterview() {
         max_violations: settings.max_violations_before_flag ?? 5,
         violation_low_threshold: settings.violation_low_threshold ?? 3,
         violation_medium_threshold: settings.violation_medium_threshold ?? 8,
-        // Platform policy from the backend .env (read-only here).
-        retention_days: settings.recording_retention_days ?? 30,
-        view_days: settings.recording_view_days ?? 7,
       });
     } catch (error) {
       console.error('Failed to load proctoring settings:', error);
@@ -1260,7 +1247,6 @@ export default function AIInterview() {
       inviteStatusPage, inviteStatusItemsPerPage, inviteStatusFilters, inviteStatusColumnFilters,
       // Settings tab's General / Proctoring sub-tab.
       settingsSubTab,
-      // The page-wide List/Card view choice.
       listDisplayMode,
       // The cards<->list drill-in. Without it the tab, filters and page were
       // all restored but pageView fell back to 'cards', so returning from an
@@ -2724,7 +2710,6 @@ export default function AIInterview() {
                     onClick={() => {
                       if (editBlocked) return;
                       setOpenMenuId(null);
-                      // A published version always edits from Configure, not Clusters.
                       router.push(aiInterviewConfigureHref(config.id, config.jd_id!));
                     }}
                     disabled={!!editBlocked && (jdLocked || canUpdateAIInterviews)}
@@ -3077,7 +3062,6 @@ export default function AIInterview() {
     setProcessingPage((p) => Math.min(p, lastPage));
   }, [processingSessions.length, processingItemsPerPage]);
 
-  // Candidate detail view from Track Invites modal
   if (candidateDetailFromModal) {
     // Prev/Next steps through the loaded invitations list for this config.
     const invIdx = invitations.findIndex((i) => i.id === candidateDetailFromModal.id);
@@ -3146,7 +3130,6 @@ export default function AIInterview() {
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet dark:shadow-black/40 dark:border dark:border-slate-700/60">
             <Skeleton className="h-4 w-48 mb-4 md:mb-6" />
-            {/* Header */}
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 mb-5">
               <div className="flex items-start gap-3 min-w-0">
                 <Skeleton className="hidden sm:block h-9 w-9 rounded-lg shrink-0" />
@@ -3162,7 +3145,6 @@ export default function AIInterview() {
                 <Skeleton className="h-9 w-44 rounded-lg" />
               </div>
             </div>
-            {/* Stats cards */}
             <div className="tf-grid-stats-5 mb-5 sm:mb-8">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="rounded-xl border border-brand-blue/15 dark:border-brand-blue/25 bg-white dark:bg-slate-900 px-3.5 py-3.5 sm:px-4 sm:py-4">
@@ -3184,7 +3166,6 @@ export default function AIInterview() {
     );
   }
 
-  // Quota usage for the header progress bar
   const quotaUsedPct = (() => {
     if (isUnlimited || totalUnits <= 0 || availableUnits === null) return 0;
     const used = Math.max(0, totalUnits - availableUnits);
@@ -3247,7 +3228,6 @@ export default function AIInterview() {
           card inside was painting a dark surface onto a white page. */}
       <div className="tf-page-sheet dark:shadow-black/40 dark:border dark:border-slate-700/60">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Interviews' }]} />
-        {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 mb-5">
           <div className="flex items-start gap-3 min-w-0">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -3266,7 +3246,6 @@ export default function AIInterview() {
               Create — instead of four full-width rows; labels shorten to fit a
               half-width box. From sm unchanged. */}
           <div className="max-sm:grid max-sm:grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap xl:flex-nowrap">
-            {/* AI Interview Quota Card */}
             {totalUnits > 0 && (
               <UnitsBadge
                 module="AI Interview"
@@ -3745,7 +3724,6 @@ export default function AIInterview() {
             })}
           </div>
           </div>
-          {/* Phones: the status menu (see phoneStatusMenu). */}
           {!showUngroupedList && phoneStatusMenu}
           {/* Phones: Clear Sort, the Sort menu and Refresh on a line of their own, right. */}
           <div className="tf-jobs-tools contents">
@@ -3844,7 +3822,6 @@ export default function AIInterview() {
             />
           )}
 
-          {/* Config List (for config-listing tabs) */}
           {isConfigListTab && !showUngroupedList && (
             <div className="p-3 sm:p-6">
               {serverTotalJobs && totalJobsWaiting ? (
@@ -3975,7 +3952,6 @@ export default function AIInterview() {
                             <AssessmentVersionHistoryPanel
                               /* Drawn as the Job Descriptions list's version table. */
                               jdStyle
-                              /* Grid view: job versions and interviews as cards. */
                               displayMode={listDisplayMode}
                               /* Same rule the Assessments Job List panel uses:
                                  a Draft is not yet a version of the job, and
@@ -4167,7 +4143,6 @@ export default function AIInterview() {
                               <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
                               {statusPillLabel}
                             </span>
-                            {/* Live, with saved edits waiting for Publish. */}
                             {hasUnpublishedChanges(config) && <UnpublishedChangesChip />}
                           </div>
                           </div>
@@ -4310,7 +4285,6 @@ export default function AIInterview() {
             </div>
           )}
 
-          {/* Processing Tab */}
           {activeTab === 'processing' && (
             <div className="p-3 sm:p-6">
               {processingLoading ? (
@@ -4615,7 +4589,7 @@ export default function AIInterview() {
                           <ChevronDown className="w-4 h-4" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-72 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                      <DropdownMenuContent align="start" className="w-72 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                           {selectedStatusRows.length.toLocaleString()} selected
                         </div>
@@ -5087,17 +5061,14 @@ export default function AIInterview() {
             </div>
           )}
 
-          {/* Consent Logs Tab */}
           {activeTab === 'consent' && (
             <div className="p-3 sm:p-6">
               <ConsentLogsWrapper />
             </div>
           )}
 
-          {/* Settings Tab */}
           {activeTab === 'settings' && (
             <div className="p-3 sm:p-6">
-              {/* Settings Sub-tabs */}
               <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-3 sm:gap-4 mb-4 sm:mb-6 border-b border-gray-100 dark:border-slate-700/60">
                 {[
                   { key: 'general', label: 'General' },
@@ -5124,12 +5095,10 @@ export default function AIInterview() {
                 <SlidingTabIndicator activeKey={settingsSubTab} activeSelector=".tf-tab-line-active" className="max-md:hidden" />
               </div>
 
-              {/* Activity Logs */}
               {settingsSubTab === 'activity' && (
                 <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
               )}
 
-              {/* General Settings */}
               {settingsSubTab === 'general' && (
                 <div className="max-w-3xl space-y-6">
                   <div>
@@ -5376,7 +5345,6 @@ export default function AIInterview() {
       </div>
       </div>
 
-      {/* Candidate Detail Loading Overlay */}
       {candidateDetailLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60 dark:bg-slate-950/60">
           <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
@@ -5428,9 +5396,9 @@ export default function AIInterview() {
             onViewResult={(inv, rows) => openCandidateResultRoute(inv, rows)}
             onChanged={() => refreshAfterInviteAction()}
             onInviteMore={inviteBlockedReason ? undefined : () => {
-              // The tracker reopens when the invite popup closes.
               setViewInvitationsConfig(null);
-              openInterviewInvite(config, true);
+              // From a whole job's tracker (Configured Jobs' Track): start on step 1.
+              openInterviewInvite(config, true, !!trackerJobScope);
             }}
             inviteMoreDeniedReason={inviteBlockedReason || undefined}
           />
@@ -5501,7 +5469,6 @@ export default function AIInterview() {
         />
       )}
 
-      {/* Bulk Archive / Unarchive / Delete confirmation (Actions menu). */}
       {bulkConfirm && (() => {
         const { kind, eligible, skipped } = bulkConfirm;
         const n = eligible.length;
@@ -5544,7 +5511,6 @@ export default function AIInterview() {
         );
       })()}
 
-      {/* Resend confirmation — regenerates interview_token, invalidates old link */}
       <ResendLinkModal
         isOpen={!!resendInviteTarget}
         kind="interview"

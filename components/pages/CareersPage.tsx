@@ -270,7 +270,6 @@ export default function CareersPage({ onNavigate }: CareersPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Briefcase style={{ width: 16, height: 16 }} />
@@ -282,7 +281,6 @@ export default function CareersPage({ onNavigate }: CareersPageProps) {
           </p>
         </div>
 
-        {/* Benefits */}
         <div style={benefitsGridStyle}>
           {benefits.map((benefit, index) => {
             const Icon = benefit.icon;
@@ -298,12 +296,10 @@ export default function CareersPage({ onNavigate }: CareersPageProps) {
           })}
         </div>
 
-        {/* Open Positions */}
         <h2 style={{ fontSize: '32px', fontWeight: 700, color: isDark ? 'var(--raw-ffffff)' : 'var(--raw-111827)', textAlign: 'center', marginBottom: '32px' }}>
           Open Positions
         </h2>
 
-        {/* Department Filter */}
         <div style={filterContainerStyle}>
           {departments.map((dept) => (
             <button
@@ -316,7 +312,6 @@ export default function CareersPage({ onNavigate }: CareersPageProps) {
           ))}
         </div>
 
-        {/* Jobs List */}
         <div style={jobsContainerStyle}>
           {filteredJobs.map((job, index) => (
             <div key={index} style={jobCardStyle}>
@@ -349,7 +344,6 @@ export default function CareersPage({ onNavigate }: CareersPageProps) {
           ))}
         </div>
 
-        {/* CTA */}
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Don't see the right role?</h2>
           <p style={ctaSubtitleStyle}>

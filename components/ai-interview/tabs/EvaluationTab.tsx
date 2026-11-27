@@ -11,7 +11,6 @@ import { toast } from 'sonner';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 
-// ── Types ────────────────────────────────────────────────────────────────────
 
 interface SkillScoreCard {
   skill: string;
@@ -53,7 +52,6 @@ interface Props {
   isCompleted: boolean;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 const BAND_STYLES: Record<string, { bg: string; text: string; border: string }> = {
   STRONG_YES: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
@@ -101,7 +99,6 @@ function scoreColor(score: number, max: number = 10): string {
   return 'text-red-600';
 }
 
-// ── Component ────────────────────────────────────────────────────────────────
 
 export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isCompleted }: Props) {
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(new Set());
@@ -113,7 +110,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
   const clusterInsights: any[] = eval_?.cluster_insights || [];
   const isV2 = eval_?.evaluation_version === 2;
 
-  // ── Score resolution
   let overallScore = 0;
   if (formula?.overall_score) {
     overallScore = formula.overall_score;
@@ -134,7 +130,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
     if (scores.length > 0) overallScore = Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 20);
   }
 
-  // ── Recommendation
   let recommendation = 'N/A';
   if (formula?.recommendation) recommendation = formula.recommendation;
   else if (overallScore >= 80) recommendation = 'STRONG_YES';
@@ -197,11 +192,9 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
     }
   }
 
-  // Helper: find skills for a cluster name (fuzzy match)
   const getClusterSkills = (clusterName: string): SkillScoreCard[] => {
     const key = (clusterName || '').trim().toLowerCase();
     if (!key) return [];
-    // Exact match
     if (clusterSkillMap[key]) return clusterSkillMap[key];
     // Substring match: cluster name contains skill cluster or vice versa
     for (const [k, v] of Object.entries(clusterSkillMap)) {
@@ -238,7 +231,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
       const weight = ss ? (Number(ss.section_pct) || def.defaultWeight) : def.defaultWeight;
       const displayScore = score <= 10 ? score * 10 : score;
 
-      // Build clusters from cluster_insights for this category
       const catClusters = clusterInsights.filter((ci: any) => ci.category === def.key);
       const clusters = catClusters.map((ci: any) => ({
         name: ci.cluster_name || 'All Skills',
@@ -270,7 +262,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
 
   return (
     <div className="space-y-6">
-      {/* ── Download bar ──────────────────────────────────────────── */}
       <div className="flex items-center justify-end gap-2">
         <span className="tf-hint mr-auto">
           {isV2 ? 'Formula-based scoring (v2)' : 'Legacy evaluation (v1)'}
@@ -290,7 +281,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
         ))}
       </div>
 
-      {/* ── Overall score hero ────────────────────────────────────── */}
       <div className={`${bandStyle.bg} ${bandStyle.border} border rounded-xl p-4 sm:p-6`}>
         <div className="flex items-center gap-6">
           <ScoreGauge score={overallScore} size="lg" />
@@ -324,7 +314,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
         )}
       </div>
 
-      {/* ── Section → Cluster → Skill hierarchy ──────────────────── */}
       {sections.length > 0 && (
         <div className="space-y-5">
           <h3 className="tf-row-title">Section Breakdown</h3>
@@ -336,7 +325,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
 
             return (
               <div key={section.key} className={`rounded-xl border overflow-hidden border-l-4 ${sStyle.borderColor}`}>
-                {/* Section header */}
                 <div className={`px-5 py-4 border-b ${sStyle.headerColor}`}>
                   <div className="flex items-center justify-between">
                     <div>
@@ -387,7 +375,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                             </div>
                           </button>
 
-                          {/* Skills inside cluster */}
                           {cOpen && (
                             <div className="border-t border-gray-50 bg-gray-50/30">
                               {clSkills.length === 0 ? (
@@ -417,7 +404,7 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                                         const pctColor = card.final_pct >= 80 ? 'text-emerald-600' : card.final_pct >= 60 ? 'text-blue-600' : card.final_pct >= 40 ? 'text-amber-600' : 'text-red-600';
 
                                         return (
-                                          <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50" onClick={() => toggleSkill(card.skill)}>
+                                          <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)]" onClick={() => toggleSkill(card.skill)}>
                                             <td className="tf-td align-top">
                                               <div className="flex items-center gap-2">
                                                 <span className="tf-row-name">{card.skill}</span>
@@ -480,7 +467,6 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                     })}
                   </div>
                 ) : (
-                  /* No clusters — show skills directly under section */
                   <div className="bg-white">
                     {sectionCards.length === 0 ? (
                       <div className="tf-hint italic px-5 py-4">No skill data available for this section.</div>
@@ -509,7 +495,7 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                               const pctColor = card.final_pct >= 80 ? 'text-emerald-600' : card.final_pct >= 60 ? 'text-blue-600' : card.final_pct >= 40 ? 'text-amber-600' : 'text-red-600';
 
                               return (
-                                <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50" onClick={() => toggleSkill(card.skill)}>
+                                <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)]" onClick={() => toggleSkill(card.skill)}>
                                   <td className="tf-td align-top">
                                     <div className="flex items-center gap-2">
                                       <span className="tf-row-name">{card.skill}</span>

@@ -13,7 +13,6 @@ import { ExportMenu } from '../evaluation-dashboard/ExportMenu';
 import { COVERAGE_EXPORT_HEADERS, exportCoverage, flattenCoverageRows } from '../evaluation-dashboard/coverageExport';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 
-// ── Shared Types ─────────────────────────────────────────────────────────────
 
 interface TrailEntry {
   state: string;
@@ -115,7 +114,6 @@ interface Props {
   capabilityScoreReasoning?: string | null;
 }
 
-// ── Level Configs ────────────────────────────────────────────────────────────
 
 const LEVEL_CONFIG: Record<string, { icon: any; color: string; bg: string; border: string; label: string; dot: string }> = {
   'High':        { icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50',  border: 'border-emerald-200', label: 'High',        dot: 'bg-emerald-500' },
@@ -178,7 +176,6 @@ function StatusBadge({ status, depth }: { status: SkillStatus; depth?: 'Low' | '
   );
 }
 
-// ── Atoms ────────────────────────────────────────────────────────────────────
 
 function LevelBadge({ level }: { level: string }) {
   const cfg = LEVEL_CONFIG[level] || LEVEL_CONFIG.not_started;
@@ -221,7 +218,6 @@ function TruncatedText({ text, limit = 180, className = '' }: { text: string; li
   );
 }
 
-// ── Coverage Trail ───────────────────────────────────────────────────────────
 
 function CoverageTrail({ entries }: { entries: TrailEntry[] }) {
   if (!entries.length) return null;
@@ -256,7 +252,6 @@ function CoverageTrail({ entries }: { entries: TrailEntry[] }) {
   );
 }
 
-// ── Question Table (with follow-ups) ─────────────────────────────────────────
 
 function QuestionTable({ groups }: { groups: QuestionGroup[] }) {
   const [openRow, setOpenRow] = useState<Set<number>>(new Set());
@@ -457,9 +452,7 @@ function QuestionTable({ groups }: { groups: QuestionGroup[] }) {
   );
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
-// Fuzzy similarity (Sørensen-Dice style) for skill matching
 function skillSim(a: string, b: string): number {
   if (a === b) return 1;
   if (!a || !b) return 0;
@@ -495,7 +488,6 @@ function fmtMin(m: number): string {
   return `${Math.round(m * 10) / 10}m`;
 }
 
-// ── Main Component ───────────────────────────────────────────────────────────
 
 export default function CoverageTab({
   sessionId,
@@ -543,7 +535,6 @@ export default function CoverageTab({
   const skillEvidenceMap: Record<string, { q_num: number; score: number; note: string }[]> =
     eval_?.skill_question_map || {};
 
-  // Build skill → question groups mapping (case-insensitive)
   const skillQuestionMap = useMemo(() => {
     const map: Record<string, QuestionGroup[]> = {};
     for (const g of questionGroups) {
@@ -576,7 +567,6 @@ export default function CoverageTab({
     };
   }, [skillEvidenceMap]);
 
-  // Fuzzy skill lookup
   const getQuestionsForSkill = useMemo(() => {
     const keys = Object.keys(skillQuestionMap);
     return (configSkill: string): QuestionGroup[] => {
@@ -663,7 +653,6 @@ export default function CoverageTab({
     return [];
   }, [coverageMap, liveSkillCoverage]);
 
-  // Aggregate level counts across all skills
   const counts = useMemo(() => {
     const allFromConfig = [
       ...clusterConfig.mth.flatMap(c => c.skills),
@@ -684,7 +673,6 @@ export default function CoverageTab({
   const coveredPct = counts.total > 0 ? Math.round(((counts.covered + counts.medium) / counts.total) * 100) : 0;
   const touchedPct = counts.total > 0 ? Math.round(((counts.covered + counts.medium + counts.low) / counts.total) * 100) : 0;
 
-  // Cluster stats for top-line KPI
   const clusterStats = useMemo(() => {
     const allClusters = [...clusterConfig.mth, ...clusterConfig.nth];
     const touched = allClusters.filter(c =>
@@ -696,7 +684,6 @@ export default function CoverageTab({
     return { total: allClusters.length, touched: touched.length };
   }, [clusterConfig, coverageMap, liveSkillCoverage]);
 
-  // HR question groups
   const hrGroups = useMemo(() =>
     questionGroups.filter(g => (g.round_type || '').toLowerCase() === 'hr'),
     [questionGroups]
@@ -726,7 +713,6 @@ export default function CoverageTab({
   };
 
 
-  // ─── Not started placeholder ───────────────────────────────────────────────
   if (!isInProgress && !isCompleted) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-gray-500">
@@ -747,7 +733,6 @@ export default function CoverageTab({
     );
   }
 
-  // Sections to render
   const hasMthConfig = clusterConfig.mth.length > 0;
   const hasNthConfig = clusterConfig.nth.length > 0;
   const SECTIONS: Array<{
@@ -950,7 +935,6 @@ export default function CoverageTab({
         </div>
       </div>
 
-      {/* Stacked progress bar */}
       <div>
         <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
           <div className="h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
@@ -993,14 +977,12 @@ export default function CoverageTab({
           SECTIONS — MTH / NTH / HR — each with clusters + skills + questions
           ═══════════════════════════════════════════════════════════════════ */}
       {SECTIONS.map(section => {
-        // Section-level stats
         const tracking = roundTracking.find(r =>
           (section.key === 'mth' && r.type === 'must_have_skills') ||
           (section.key === 'nth' && r.type === 'nice_to_have_skills') ||
           (section.key === 'hr' && r.type === 'hr')
         );
 
-        // Per-section question counts for stat strip
         let sectionSkillList: string[] = [];
         if (section.key === 'mth' || section.key === 'nth') {
           sectionSkillList = section.clusters.flatMap(c => c.skills);
@@ -1023,7 +1005,6 @@ export default function CoverageTab({
 
         return (
           <div key={section.key} className={`rounded-xl border overflow-hidden border-l-4 ${section.leftBorder}`}>
-            {/* Section Header */}
             <div className={`px-5 py-3.5 border-b ${section.headerBg}`}>
               <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1067,7 +1048,6 @@ export default function CoverageTab({
               </div>
             </div>
 
-            {/* Section Body */}
             {section.key === 'hr' ? (
               <div className="bg-white p-4">
                 {hrGroups.length > 0 ? (
@@ -1110,7 +1090,6 @@ export default function CoverageTab({
 
                   return (
                     <div key={cKey}>
-                      {/* Cluster Header */}
                       <button
                         onClick={() => toggleCluster(cKey)}
                         className="w-full flex items-center gap-3 px-5 py-3 hover:bg-gray-50 transition-colors text-left"
@@ -1128,7 +1107,6 @@ export default function CoverageTab({
                               {skillsDemonstrated.length} demonstrated
                             </span>
                           </div>
-                          {/* Cluster progress bar */}
                           <div className="mt-2 flex items-center gap-2">
                             <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                               <div
@@ -1147,7 +1125,6 @@ export default function CoverageTab({
                         </div>
                       </button>
 
-                      {/* Cluster Body — skills accordions */}
                       {cOpen && (
                         <div className="bg-gray-50/30 border-t border-gray-100 divide-y divide-gray-100">
                           {cluster.skills.length === 0 ? (
@@ -1173,7 +1150,7 @@ export default function CoverageTab({
                               return (
                                 <div key={skill}>
                                   <div {...clickableProps}
-                                    className={`flex items-center gap-3 px-8 py-2.5 cursor-pointer hover:bg-white/70 transition-colors ${isExpanded ? cfg.bg : ''}`}
+                                    className={`flex items-center gap-3 px-8 py-2.5 cursor-pointer hover:bg-white/70 dark:hover:bg-[var(--surface-hover)] transition-colors ${isExpanded ? cfg.bg : ''}`}
                                     onClick={() => toggleSkill(skill)}
                                   >
                                     {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-gray-500" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-500" />}
@@ -1191,7 +1168,6 @@ export default function CoverageTab({
 
                                   {isExpanded && (
                                     <div className="bg-white border-t border-gray-100 px-8 py-3 space-y-3">
-                                      {/* Coverage trail (progression) */}
                                       {trail.length > 0 && (
                                         <div>
                                           <div className="text-2xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5 flex items-center gap-1">
@@ -1200,7 +1176,6 @@ export default function CoverageTab({
                                           <CoverageTrail entries={trail} />
                                         </div>
                                       )}
-                                      {/* Question table */}
                                       {groups.length > 0 ? (
                                         <div>
                                           <div className="text-2xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5 flex items-center gap-1">

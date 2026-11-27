@@ -28,9 +28,7 @@ export default function ExpiredAccountBlock({ adminEmail }: ExpiredAccountBlockP
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50 flex items-center justify-center p-4">
       <div className="max-w-2xl w-full">
-        {/* Main Card */}
         <div className="bg-white rounded-2xl shadow-2xl border-2 border-orange-200 overflow-hidden">
-          {/* Header */}
           <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-5 sm:px-8 sm:py-6">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
@@ -45,9 +43,7 @@ export default function ExpiredAccountBlock({ adminEmail }: ExpiredAccountBlockP
             </div>
           </div>
 
-          {/* Content */}
           <div className="px-4 py-6 sm:px-8 sm:py-8">
-            {/* Main Message */}
             <div className="bg-orange-50 border-l-4 border-orange-500 p-4 sm:p-6 rounded-r-lg mb-6 sm:mb-8">
               <p className="text-orange-900 font-medium mb-2">
                 Access to this application has been temporarily suspended because the subscription plan has expired.
@@ -57,7 +53,6 @@ export default function ExpiredAccountBlock({ adminEmail }: ExpiredAccountBlockP
               </p>
             </div>
 
-            {/* What to do */}
             <div className="space-y-4 mb-8">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -90,7 +85,6 @@ export default function ExpiredAccountBlock({ adminEmail }: ExpiredAccountBlockP
               )}
             </div>
 
-            {/* Sign Out */}
             <button
               onClick={handleSignOut}
               className="w-full px-6 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 transition-all flex items-center justify-center gap-2 border border-gray-300"

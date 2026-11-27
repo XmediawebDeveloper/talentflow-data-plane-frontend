@@ -57,7 +57,6 @@ interface ClusterInsightsTabProps {
   questionHistory?: QuestionHistoryEntry[];
 }
 
-// ── Coverage bands (Not Covered / Low / Medium / High) ────────────────
 type CoverageLevel = 'not_covered' | 'low' | 'medium' | 'high';
 
 const COVERAGE_STYLES: Record<CoverageLevel, { label: string; badge: string; dot: string; icon: any }> = {
@@ -154,7 +153,6 @@ function QuestionTable({ groups }: { groups: QGroup[] }) {
     });
   };
 
-  // Readable type label for the Type column
   function typeLabel(h: QuestionHistoryEntry): { text: string; cls: string } {
     const intent = (h.question_intent || '').toLowerCase();
     if (intent === 'deep_dive')  return { text: 'Deep Dive',  cls: 'bg-teal-100 text-teal-700' };
@@ -315,7 +313,6 @@ export default function ClusterInsightsTab({
   return (
     <div className="space-y-6">
 
-      {/* ── Capability Score headline (no progress bar) ── */}
       {capabilityScore != null && capabilityScore > 0 && (
         <div className="bg-gray-900 text-white rounded-xl px-6 py-5">
           <div className="flex items-center justify-between gap-3">
@@ -338,7 +335,6 @@ export default function ClusterInsightsTab({
         </div>
       )}
 
-      {/* ── Sections ── */}
       {SECTION_ORDER.filter(cat => grouped[cat]?.length || (cat === 'hr' && hrQuestions.length > 0)).map(cat => {
         const entries = grouped[cat] || [];
         const sec = sectionScores?.[cat];
@@ -349,7 +345,6 @@ export default function ClusterInsightsTab({
         return (
           <div key={cat} className={`rounded-xl border overflow-hidden border-l-4 ${borderColor}`}>
 
-            {/* Section header */}
             <div className={`flex items-center justify-between px-5 py-3 border-b ${headerColor}`}>
               <div>
                 <span className="text-sm font-semibold">{sectionName}</span>
@@ -364,7 +359,6 @@ export default function ClusterInsightsTab({
               )}
             </div>
 
-            {/* ── HR: flat question list (no clusters) ── */}
             {cat === 'hr' ? (
               <div className="bg-white p-4">
                 {hrQuestions.length > 0 ? (
@@ -374,7 +368,6 @@ export default function ClusterInsightsTab({
                 )}
               </div>
             ) : (
-              /* ── mth / nth: clusters → skills → questions ── */
               <div className="divide-y divide-gray-100 bg-white">
                 {entries.map((cluster, idx) => {
                   const cKey = `${cat}-${idx}`;
@@ -382,7 +375,6 @@ export default function ClusterInsightsTab({
 
                   return (
                     <div key={idx}>
-                      {/* Cluster accordion header — no share %, no progress bar */}
                       <button
                         onClick={() => toggleCluster(cKey)}
                         className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-gray-50 transition-colors text-left"

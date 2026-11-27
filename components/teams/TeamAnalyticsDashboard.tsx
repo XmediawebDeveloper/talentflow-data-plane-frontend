@@ -96,8 +96,6 @@ function aggregate(teams: TeamUsageSummary[] | undefined) {
 }
 
 
-// ─── Daily trend (built from the consumption history) ────────────────────────
-
 /** Entries read for the trend; beyond this the chart notes it's partial. */
 const TREND_LIMIT = 5000;
 type TrendRow = { date: string; label: string } & Record<`${UnitKey | 'total'}` | `${UnitKey | 'total'}_u`, number>;
@@ -155,7 +153,6 @@ function bucketByDay(entries: ConsumptionLogEntry[], from: string, to: string): 
   return rows;
 }
 
-// ─── Chart → PNG ──────────────────────────────────────────────────────────────
 
 /** "2026-10-01" → "1 Oct 2026" (the date as picked, no timezone shift). */
 function formatRangeDate(iso: string) {
@@ -444,7 +441,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
   // Taller chart when every team is shown, so bars don't squeeze.
   const chartHeight = Math.max(isMobile ? 260 : 300, chartTeams.length * (isMobile ? 26 : 30) + 70);
 
-  // Totals (units) and action counts across all teams.
   const { totals, actionCounts } = useMemo(() => aggregate(teamsUsage?.teams), [teamsUsage]);
 
   const shown = measure === 'units' ? totals : actionCounts;
@@ -469,7 +465,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
     return [...active, ...teamComparisonData.filter((t) => t.total === 0)].slice(0, 3);
   }, [teamComparisonData]);
 
-  // Export handler — runs from the format picker
   const handleExport = async (format: ExportFileFormat) => {
     if (!teamsUsage?.teams) return;
 
@@ -480,7 +475,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
   };
 
   const loadTrend = () => fetchTrend(fetchSeq.current, fromDate, toDate);
-  // Shown under the title in downloaded chart images.
   const rangeLabel = `${formatRangeDate(fromDate)} – ${formatRangeDate(toDate)}`;
 
   const hasTeams = !!teamsUsage?.teams && teamsUsage.teams.length > 0;
@@ -507,7 +501,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
     );
     content = (
       <>
-        {/* Charts Skeleton */}
         <div className="tf-grid-split">
           <div className={`${CARD_CLASS} p-6`}>
             <Skeleton className="h-5 w-32 mb-4" />
@@ -533,7 +526,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
       </div>
     );
   } else {
-    // Units used per module.
     cards = (
       <div className={UNIT_STAT_GRID}>
         {USAGE_CARDS.map(({ key, label, Icon }) => (
@@ -549,9 +541,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
     );
     content = (
       <>
-        {/* Charts Row */}
         <div className="tf-grid-split">
-          {/* Team Comparison Bar Chart */}
           {teamComparisonData.length > 0 && (
             <div data-chart-card className={`${CARD_CLASS} p-6 max-sm:p-3`}>
               <div className="mb-3 sm:mb-4 flex items-center justify-between gap-2">
@@ -616,7 +606,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
             </div>
           )}
 
-          {/* Unit Distribution Pie Chart */}
           {(unitDistributionData.length > 0 || pieTeam) && (
             <div data-chart-card className={`${CARD_CLASS} p-6 max-sm:p-3`}>
               <div className="mb-3 sm:mb-4 flex items-center justify-between gap-2">
@@ -673,7 +662,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              {/* Legend */}
               <div className="flex flex-wrap justify-center gap-x-4 sm:gap-x-6 gap-y-2 mt-3 sm:mt-4">
                 {unitDistributionData.map((item) => (
                   <div key={item.name} className="flex items-center gap-2">
@@ -700,7 +688,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
               </h4>
               {trend.status === 'ready' && (
                 <div className="flex shrink-0 items-center gap-2">
-                  {/* Day / Week — only worth offering past two weeks. */}
                   {trend.rows.length > 14 && (
                     <div role="group" aria-label="Trend interval" className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800">
                       {(['day', 'week'] as const).map((step) => (
@@ -788,7 +775,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
         )}
 
         <div className={`grid grid-cols-1 gap-4 sm:gap-6 ${isTenantAdmin && hasTeams ? 'lg:grid-cols-2' : ''}`}>
-        {/* Most active teams */}
         {topTeams.length > 0 && (
           <div className={`${CARD_CLASS} p-6 max-sm:p-3`}>
             <h4 className="tf-section-title max-sm:text-sm mb-3 sm:mb-4">Most Active Teams</h4>
@@ -847,7 +833,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
         )}
         </div>
 
-        {/* Teams that used nothing in this range */}
         {hasTeams && idleTeams.length > 0 && (
           <div className={`${CARD_CLASS} p-6 max-sm:p-3`}>
             <h4 className="tf-section-title max-sm:text-sm">
@@ -871,7 +856,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
           </div>
         )}
 
-        {/* Empty State */}
         {!hasTeams && (
           <IllustratedEmptyState
             illustration={<IconTileIllustration icon={BarChart3} />}
@@ -900,7 +884,6 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02] lg:flex-row lg:items-center lg:justify-between">
         <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} />
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
-          {/* Phones: From – to – To on one row. */}
           <div className="flex flex-col gap-2 min-w-0 lg:flex-row lg:items-center max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-sm:items-center">
             <DateField
               aria-label="Analytics date from"

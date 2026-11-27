@@ -34,6 +34,9 @@ export interface AdminAssignedPlan {
   invoice_number?: string;
   notes?: string;
   plan_quotas?: Record<string, unknown>;
+  // Recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
   plan_features?: Record<string, unknown> | unknown[];
   created_at?: string;
   // Added by DP backend so the modal can offer "apply on expiry" only when

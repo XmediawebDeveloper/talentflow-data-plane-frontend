@@ -208,9 +208,7 @@ export function MultiLanguageCodeEditor({
         .filter(Boolean) as LanguageConfig[]
     : [];
 
-  // Determine initial language from question or answer
   const getInitialLanguage = (): string => {
-    // If answer has a language, use it
     if (answer.language) {
       return resolveLanguageAlias(answer.language);
     }
@@ -228,7 +226,6 @@ export function MultiLanguageCodeEditor({
       }
     }
 
-    // Default to python
     return 'python';
   };
 
@@ -272,12 +269,10 @@ export function MultiLanguageCodeEditor({
   // Mobile tab state: switch between problem and editor on small screens
   const [activeMobileTab, setActiveMobileTab] = useState<'problem' | 'editor'>('problem');
 
-  // Code submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<CodeSubmissionResult | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
-  // Language filtering state
   const [filteredLanguages, setFilteredLanguages] = useState<LanguageConfig[]>([]);
   const [unavailableLanguages, setUnavailableLanguages] = useState<string[]>([]);
   const [isLoadingLanguages, setIsLoadingLanguages] = useState(true);
@@ -298,7 +293,6 @@ export function MultiLanguageCodeEditor({
   // Use filtered languages if available, otherwise use assigned languages
   const availableLanguages = filteredLanguages.length > 0 ? filteredLanguages : assignedLanguages;
 
-  // Initialize code on mount or language change
   useEffect(() => {
     const nextEditorState = buildInitialEditorState(question, answer, selectedLanguage);
 
@@ -330,7 +324,6 @@ export function MultiLanguageCodeEditor({
   // so the editor shows the correct saved code for each question.
   }, [selectedLanguage, question.question_id]);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -346,7 +339,6 @@ export function MultiLanguageCodeEditor({
   // Only activate when coding_enabled is true (compiler is configured)
   useEffect(() => {
     const fetchAvailableLanguages = async () => {
-      // Check if compiler is enabled for this assessment
       const compilerEnabled = question.coding_enabled === true;
 
       if (!compilerEnabled) {
@@ -391,10 +383,8 @@ export function MultiLanguageCodeEditor({
           console.log('[LANGUAGE-FILTER] Auto-selected language:', autoSelectedLang.id);
           console.log('[LANGUAGE-FILTER] Compiler mode: Language locked (no dropdown)');
 
-          // Set only ONE language (no dropdown will appear)
           setFilteredLanguages([autoSelectedLang]);
 
-          // Auto-select this language if not already selected
           if (selectedLanguage !== autoSelectedLang.id) {
             setSelectedLanguage(autoSelectedLang.id);
           }
@@ -477,7 +467,6 @@ export function MultiLanguageCodeEditor({
   const handleLanguageChange = async (langId: string) => {
     if (!allowLanguageChange || isLocked) return;
 
-    // Confirm if user has written code
     if (code.trim() && code !== getLanguageTemplate(selectedLanguage)) {
       const confirmed = await dialog.confirm({
         title: 'Change Language',
@@ -586,7 +575,6 @@ export function MultiLanguageCodeEditor({
       return;
       }
 
-      // Log input for debugging
       console.log('[CODE_EXEC] Running with input:', inputToUse ? `"${inputToUse.substring(0, 50)}..."` : '(empty)');
 
       const result = await candidateService.executeCode(
@@ -748,7 +736,6 @@ export function MultiLanguageCodeEditor({
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      {/* Locked Banner */}
       {isLocked && (
         <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
           <Lock className="w-4 h-4" />
@@ -756,7 +743,6 @@ export function MultiLanguageCodeEditor({
         </div>
       )}
 
-      {/* Mobile Tab Switcher — visible only on small screens */}
       <div className="flex md:hidden rounded-xl overflow-hidden border border-gray-200 shadow-sm">
         <button
           onClick={() => setActiveMobileTab('problem')}
@@ -782,9 +768,7 @@ export function MultiLanguageCodeEditor({
 
       {/* Main Layout: side-by-side on md+, tab-based on mobile */}
       <div className="flex flex-col md:flex-row gap-4 h-auto md:h-[650px] min-h-0 md:min-h-[420px]">
-      {/* Left Panel - Problem Description & Output */}
       <div className={`${activeMobileTab === 'editor' ? 'hidden md:flex' : 'flex'} w-full md:w-[45%] flex-col bg-white rounded-xl border border-gray-200 overflow-hidden min-h-[280px] md:min-h-0`}>
-        {/* Header */}
         <div className="flex items-center gap-2 p-3 border-b border-gray-200 bg-gray-50">
           <Code className="w-4 h-4 text-gray-600" />
           <span className="tf-label">Problem</span>
@@ -793,9 +777,7 @@ export function MultiLanguageCodeEditor({
         {/* Content - the problem details scroll on their own; Output stays
             pinned beneath them so a run's result is always in view. */}
         <div className="flex-1 min-h-0 flex flex-col">
-          {/* Problem Section — inner scroll */}
           <div className="flex-1 min-h-0 max-h-[60dvh] md:max-h-none overflow-y-auto p-5 space-y-5 border-b border-gray-200">
-            {/* Problem Title & Description */}
             <div>
               <h3 className="tf-section-title mb-2">
                 {question.problem_title || question.question_text}
@@ -821,7 +803,6 @@ export function MultiLanguageCodeEditor({
               </div>
             ))}
 
-            {/* Input/Output Format */}
             {question.input_format && (
               <div>
                 <h4 className={PROBLEM_HEADING_CLASS}>Input Format</h4>
@@ -840,7 +821,6 @@ export function MultiLanguageCodeEditor({
               </div>
             )}
 
-            {/* Constraints */}
             {question.constraints && question.constraints.length > 0 && (
               <div>
                 <h4 className={PROBLEM_HEADING_CLASS}>Constraints</h4>
@@ -855,7 +835,6 @@ export function MultiLanguageCodeEditor({
               </div>
             )}
 
-            {/* Sample Input/Output */}
             <div className="space-y-3">
               <h4 className="tf-row-title">Example</h4>
 
@@ -910,7 +889,6 @@ export function MultiLanguageCodeEditor({
               </div>
             ) : executionOutput ? (
               <div className="space-y-3">
-                {/* Compilation Error */}
                 {executionOutput.compile_error && (
                   <div className="p-3 rounded-lg bg-red-50 border border-red-200">
                     <div className="flex items-center gap-2 mb-2">
@@ -923,7 +901,6 @@ export function MultiLanguageCodeEditor({
                   </div>
                 )}
 
-                {/* Runtime Error */}
                 {executionOutput.error && !executionOutput.compile_error && (
                   <div className="p-3 rounded-lg bg-red-50 border border-red-200">
                     <div className="flex items-center gap-2 mb-2">
@@ -936,7 +913,6 @@ export function MultiLanguageCodeEditor({
                   </div>
                 )}
 
-                {/* Success Output */}
                 {executionOutput.success && executionOutput.output && (
                   <div className="tf-panel p-3">
                     <pre className="bg-gray-900 text-green-400 p-3 rounded-lg text-sm font-mono overflow-x-auto whitespace-pre-wrap">
@@ -945,7 +921,6 @@ export function MultiLanguageCodeEditor({
                   </div>
                 )}
 
-                {/* Submission Results */}
                 {submissionResult && (
                   <div
                     className={`p-4 rounded-lg border-2 ${
@@ -980,7 +955,6 @@ export function MultiLanguageCodeEditor({
                       </div>
                     </div>
 
-                    {/* Individual Test Results */}
                     <div className="space-y-2 mt-3">
                       {submissionResult.test_results.map((test, idx) => (
                         <div
@@ -1001,7 +975,6 @@ export function MultiLanguageCodeEditor({
                             </span>
                           </div>
 
-                          {/* Show details for visible tests */}
                           {!test.is_hidden && !test.passed && (
                             <div className="mt-2 space-y-1 ml-5">
                               {test.input && (
@@ -1044,11 +1017,8 @@ export function MultiLanguageCodeEditor({
         </div>
       </div>
 
-      {/* Right Panel - Code Editor */}
       <div className={`${activeMobileTab === 'problem' ? 'hidden md:flex' : 'flex'} w-full md:w-[55%] flex-col bg-gray-900 rounded-xl overflow-hidden min-h-[420px] md:min-h-0`}>
-        {/* Editor Header */}
         <div className="flex items-center justify-between px-2 sm:px-4 py-2 sm:py-3 bg-gray-800 border-b border-gray-700 gap-2 flex-wrap">
-          {/* Language Selector */}
           <div className="relative" ref={dropdownRef}>
             {/* Show locked language indicator when only one language (compiler mode) */}
             {availableLanguages.length === 1 ? (
@@ -1073,10 +1043,8 @@ export function MultiLanguageCodeEditor({
               </button>
             )}
 
-            {/* Dropdown */}
             {showLanguageDropdown && (
               <div className="absolute top-full left-0 mt-1 w-56 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50 max-h-80 overflow-y-auto">
-                {/* Loading state */}
                 {isLoadingLanguages && (
                   <div className="px-4 py-3 text-center tf-body-muted">
                     <Loader2 className="w-4 h-4 mx-auto mb-1 animate-spin" />
@@ -1092,7 +1060,6 @@ export function MultiLanguageCodeEditor({
                   </div>
                 )}
 
-                {/* Available languages */}
                 {!isLoadingLanguages && availableLanguages.map((lang) => (
                   <button
                     key={lang.id}
@@ -1108,7 +1075,6 @@ export function MultiLanguageCodeEditor({
                   </button>
                 ))}
 
-                {/* No languages available */}
                 {!isLoadingLanguages && availableLanguages.length === 0 && (
                   <div className="px-4 py-3 text-center tf-body-muted">
                     No languages available
@@ -1118,9 +1084,7 @@ export function MultiLanguageCodeEditor({
             )}
           </div>
 
-          {/* Editor Controls */}
           <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
-            {/* Custom Input Toggle */}
             <IconButton bare label="Custom input"
               onClick={() => setShowInputPanel(!showInputPanel)}
               className={`p-2 rounded-lg text-sm transition-colors ${
@@ -1132,7 +1096,6 @@ export function MultiLanguageCodeEditor({
               <Terminal className="w-4 h-4" />
             </IconButton>
 
-            {/* Reset Button */}
             <IconButton bare label={isLocked ? 'Cannot reset after submission' : 'Reset to starter code'}
               onClick={handleResetCode}
               disabled={isLocked}
@@ -1141,7 +1104,6 @@ export function MultiLanguageCodeEditor({
               <RotateCcw className="w-4 h-4" />
             </IconButton>
 
-            {/* Font Size */}
             <FilterSelect
               value={String(fontSize)}
               onChange={(v) => setFontSize(Number(v))}
@@ -1150,7 +1112,6 @@ export function MultiLanguageCodeEditor({
               options={[12, 14, 16, 18].map((n) => ({ value: String(n), label: `${n}px` }))}
             />
 
-            {/* Run Button */}
             <Button
               onClick={handleRunCode}
               disabled={isRunning || isSubmitting || hasSubmitted || isLocked}
@@ -1211,7 +1172,6 @@ export function MultiLanguageCodeEditor({
           </div>
         </div>
 
-        {/* Custom Input Panel */}
         {showInputPanel && (
           <div className="border-t border-gray-700 bg-gray-800 p-3">
             <div className="flex items-center justify-between mb-2">

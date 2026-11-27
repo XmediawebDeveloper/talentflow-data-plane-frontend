@@ -55,9 +55,7 @@ export default function TmpCompletePreview() {
         <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           {/* Header and footer stay put; only the middle scrolls. */}
           <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-            {/* Sticky header */}
             <div className="relative z-10 shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-border shadow-sm">
-            {/* Close Button */}
             <IconButton bare label="Close"
               onClick={() => setShowCompleteConfirm(false)}
               className="absolute top-4 right-4 p-1 rounded-full hover:bg-gray-100 transition-colors"
@@ -86,9 +84,7 @@ export default function TmpCompletePreview() {
 
             </div>
 
-            {/* Scrolling content */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4">
-            {/* Every question, coloured by its status. */}
             <div className={`rounded-xl border p-3 sm:p-4 mb-3 ${unansweredCount > 0 ? 'border-destructive-line' : 'border-success-line'}`}>
               {unansweredCount > 0 ? (
                 <>
@@ -116,7 +112,6 @@ export default function TmpCompletePreview() {
               </div>
             </div>
 
-            {/* The three counts. */}
             {/* What happens to each status on submit. Three across from `sm`;
                 stacked single-line rows on phones, where three columns would
                 split "12 Unanswered" over two lines. */}
@@ -154,7 +149,6 @@ export default function TmpCompletePreview() {
 
             </div>
 
-            {/* Sticky footer */}
             <div className="relative z-10 shrink-0 flex items-center justify-center px-5 sm:px-6 py-4 border-t border-border shadow-[0_-1px_2px_0_rgb(0_0_0_/_0.05)]">
               <Button
                 variant="primary"

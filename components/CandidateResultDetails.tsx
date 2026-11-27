@@ -446,7 +446,6 @@ export default function CandidateResultDetails({
     }
   };
 
-  // Fetch detailed results
   useEffect(() => {
     const fetchDetailedResults = async () => {
       setIsLoadingDetails(true);
@@ -472,12 +471,10 @@ export default function CandidateResultDetails({
         });
         setDetailedResult(details);
 
-        // Set active tab based on available rounds
         if (details.round_scores.length > 0) {
           setActiveTab(details.round_scores[0].round_type);
         }
 
-        // Map to candidate data
         const status = resultStatusOf(details) ?? 'In Progress';
 
         // Map section scores directly from stored backend round scores.
@@ -497,7 +494,6 @@ export default function CandidateResultDetails({
           };
         });
 
-        // Use overall score from API
         const overallScore = details.overall_score ?? 0;
 
         onCandidateLoaded?.(details.candidate_name || '');
@@ -762,7 +758,6 @@ export default function CandidateResultDetails({
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId);
         if (details.scoring_status !== 'processing') {
-          // Scoring done — update all state and stop polling
           setDetailedResult(details);
           const status = resultStatusOf(details) ?? 'In Progress';
           const sections = details.round_scores.map(round => {
@@ -910,7 +905,6 @@ export default function CandidateResultDetails({
     };
   }, [currentDetailTab, assessmentId, candidateId, updateRecording]);
 
-  // Violations tab: the proctoring event log.
   const eventsRequestedRef = useRef<string | null>(null);
   useEffect(() => {
     if (currentDetailTab !== 'violations' || !candidateId) return;
@@ -940,7 +934,6 @@ export default function CandidateResultDetails({
     };
   }, [currentDetailTab, candidateId, eventsRetry]);
 
-  // Helper functions
   const getScoreColor = (score: number) => {
     if (score >= 70) return 'text-success';
     if (score >= 40) return 'text-brand-orange-deep';
@@ -974,7 +967,6 @@ export default function CandidateResultDetails({
       );
 
       if (response.success && response.insights) {
-        // Update detailedResult with new insights
         setDetailedResult(prev => prev ? {
           ...prev,
           candidate_insights: {
@@ -1014,7 +1006,6 @@ export default function CandidateResultDetails({
     // page that replaces it rather than a generic block.
     return (
       <div className="tf-page">
-        {/* Top assessment bar */}
         <div className="bg-white border-b border-gray-100 shadow-sm">
           <div className="px-3 sm:px-4 py-3 sm:py-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
@@ -1030,7 +1021,6 @@ export default function CandidateResultDetails({
           </div>
         </div>
 
-        {/* Candidate header */}
         <div className="bg-white border-b border-gray-100 shadow-sm">
           <div className="px-3 sm:px-4 py-4 sm:py-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
@@ -1050,7 +1040,6 @@ export default function CandidateResultDetails({
           </div>
         </div>
 
-        {/* Content */}
         <div className="py-4 sm:py-6 bg-white">
           {/* Assessment Info card — grid of icon + label + value cells */}
           <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
@@ -1497,7 +1486,6 @@ export default function CandidateResultDetails({
         )}
       </div>
 
-      {/* Content */}
       <div className="py-4 sm:py-6 bg-white">
         {/* Detail layout — the same as the AI Interview candidate result page
             (CandidateResultsView): desktop (lg+) a sticky vertical rail on the
@@ -1545,7 +1533,7 @@ export default function CandidateResultDetails({
                           // active row is light, so the badge reverts there.
                           ? tab.danger && tab.count > 0
                             ? 'bg-white/20 text-white lg:bg-destructive-subtle lg:text-destructive lg:ring-1 lg:ring-destructive-line'
-                            : 'bg-white/20 text-white lg:bg-slate-100 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
+                            : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
                           : tab.danger && tab.count > 0
                             ? 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line'
                             : 'bg-slate-100 text-gray-600'
@@ -1667,7 +1655,6 @@ export default function CandidateResultDetails({
           </div>
         )}
 
-        {/* Candidate Insights - AI Generated Analysis */}
         {isInsightsPanel && detailedResult && detailedResult.scoring_status === 'completed' && (
           <div className="tf-panel overflow-hidden mb-4 sm:mb-6">
             <div className="bg-gray-50 border-b border-brand-blue/15 px-4 sm:px-6 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
@@ -1716,7 +1703,6 @@ export default function CandidateResultDetails({
                   </div>
                 )}
 
-                {/* Interview Strength */}
                 {detailedResult.candidate_insights.interview_strength && (
                   <div className="tf-panel p-4">
                     <h3 className="text-success-strong font-medium mb-3 flex items-center gap-2">
@@ -1727,7 +1713,6 @@ export default function CandidateResultDetails({
                   </div>
                 )}
 
-                {/* Interview Weakness */}
                 {detailedResult.candidate_insights.interview_weakness && (
                   <div className="tf-panel p-4">
                     <h3 className="text-brand-orange-deep font-medium mb-3 flex items-center gap-2">
@@ -1738,7 +1723,6 @@ export default function CandidateResultDetails({
                   </div>
                 )}
 
-                {/* Interview Training Modules */}
                 {detailedResult.candidate_insights.interview_training_modules && (
                   <div className="tf-panel p-4">
                     <h3 className="text-brand-blue font-medium mb-3 flex items-center gap-2">
@@ -1749,7 +1733,6 @@ export default function CandidateResultDetails({
                   </div>
                 )}
 
-                {/* Interview Training Suggestion */}
                 {detailedResult.candidate_insights.interview_training_suggestion && (
                   <div className="tf-panel p-4">
                     <h3 className="text-brand-cyan font-medium mb-3 flex items-center gap-2">
@@ -1928,7 +1911,6 @@ export default function CandidateResultDetails({
                     );
                   })()}
 
-                  {/* Question Attendance Bar */}
                   {totalQ > 0 && (
                     <div className={isHR ? '' : 'mt-1 pt-3 border-t border-brand-blue/10'}>
                       <div className="flex items-center justify-between mb-1.5">
@@ -1954,7 +1936,6 @@ export default function CandidateResultDetails({
                           />
                         )}
                       </div>
-                      {/* Legend */}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                         <span className="flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-sm bg-success inline-block flex-shrink-0" />
@@ -1974,7 +1955,6 @@ export default function CandidateResultDetails({
         </div>
         )}
 
-        {/* Scoring Rules & Pass/Fail Criteria — hidden */}
         {false && <div className="bg-gradient-to-br from-gray-50 to-gray-50 border-2 border-gray-300 rounded-lg p-4 sm:p-6 mb-4 sm:mb-6">
           <div className="flex items-start gap-3 mb-4">
             <div className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -1987,7 +1967,6 @@ export default function CandidateResultDetails({
           </div>
 
           <div className="tf-grid-2">
-            {/* HR Section Rules */}
             <div className="tf-panel p-3 sm:p-4">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center">
@@ -2011,7 +1990,6 @@ export default function CandidateResultDetails({
               </div>
             </div>
 
-            {/* Technical & Coding Rules */}
             <div className="bg-white rounded-lg border-2 border-success-line p-4">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-success-subtle rounded-lg flex items-center justify-center">
@@ -2036,7 +2014,6 @@ export default function CandidateResultDetails({
             </div>
           </div>
 
-          {/* Pass Logic */}
           <div className="mt-4 bg-white rounded-lg border-2 border-gray-300 p-4">
             <div className="flex items-center gap-2 mb-3">
               <Award className="w-5 h-5 text-gray-800" />
@@ -2070,7 +2047,6 @@ export default function CandidateResultDetails({
             </div>
           </div>
 
-          {/* Final Result Calculation */}
           <div className="mt-4 bg-gradient-to-r from-green-50 to-gray-50 border-2 border-success-line rounded-lg p-4">
             <div className="flex items-center gap-2 mb-2">
               <Award className="w-5 h-5 text-success" />
@@ -2089,7 +2065,6 @@ export default function CandidateResultDetails({
         {isQuestionAnalysisTab && (
         <div className="tf-panel overflow-hidden">
 
-          {/* Agent Processing State */}
           {detailedResult && detailedResult.scoring_status === 'processing' && (
             <div className="p-3 sm:p-6 md:p-8">
               <div className="tf-panel p-5 sm:p-8 text-center">
@@ -2108,7 +2083,6 @@ export default function CandidateResultDetails({
             </div>
           )}
 
-          {/* Content when loaded */}
           {detailedResult && detailedResult.scoring_status !== 'processing' && (
             <>
               {/* Question or violation content selected from the unified tab row above. */}
@@ -2135,7 +2109,6 @@ export default function CandidateResultDetails({
 
                   return (
                     <div key={roundIdx} className="space-y-4 sm:space-y-6">
-                      {/* Section Header */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pb-3 sm:pb-4 border-b border-gray-100">
                         <div className="min-w-0">
                           <h3 className="tf-section-title sm:text-xl capitalize tracking-tight">{round.round_type} Round</h3>
@@ -2207,7 +2180,6 @@ export default function CandidateResultDetails({
                         </div>
                       </div>
 
-                      {/* Questions */}
                       {questionsForRound.length > 0 ? (
                         <div className="space-y-4 sm:space-y-6">
                           {questionsForRound.map((q, qIdx) => (
@@ -2249,7 +2221,6 @@ export default function CandidateResultDetails({
                                   : undefined;
                                 return (
                                   <>
-                              {/* Question Header */}
                               <div className={`px-3 sm:px-6 py-3 sm:py-4 border-b border-gray-100 ${
                                 isTextQuestion
                                   ? 'bg-slate-50'
@@ -2401,7 +2372,6 @@ export default function CandidateResultDetails({
                                 </div>
                               </div>
 
-                              {/* Question Content */}
                               <div className="p-3 sm:p-6 space-y-3 sm:space-y-4">
                                 {q.question_type === 'coding' && getCodingEvaluationState(q).warning && (
                                   <div className="rounded-lg border border-brand-orange/30 bg-brand-orange/5 ring-1 ring-brand-orange/15 p-3 text-sm text-brand-orange-deep">
@@ -2448,7 +2418,6 @@ export default function CandidateResultDetails({
                                         const rest = prefixed[2].trim();
                                         if (rest && optionTextToId[rest]) return optionTextToId[rest];
                                       }
-                                      // Bare option text?
                                       if (optionTextToId[value]) return optionTextToId[value];
                                       return value;
                                     };
@@ -2826,7 +2795,6 @@ export default function CandidateResultDetails({
                                   </div>
                                 )}
 
-                                {/* Strengths — hidden for MCQ. */}
                                 {!isHRRound && !isMCQQuestion && ((q.strengths && q.strengths.length > 0) || (q.question_type === 'coding' && q.candidate_test_results?.strengths && q.candidate_test_results.strengths.length > 0)) && (
                                   <div className="pt-4 border-t border-gray-100">
                                     <div className="bg-success-subtle ring-1 ring-success-line rounded-lg p-4">
@@ -2843,7 +2811,6 @@ export default function CandidateResultDetails({
                                   </div>
                                 )}
 
-                                {/* Areas for Improvement — hidden for MCQ. */}
                                 {!isHRRound && !isMCQQuestion && ((q.areas_for_improvement && q.areas_for_improvement.length > 0) || (q.question_type === 'coding' && q.candidate_test_results?.improvements && q.candidate_test_results.improvements.length > 0)) && (
                                   <div className="pt-4 border-t border-gray-100">
                                     <div className="bg-brand-orange/5 ring-1 ring-brand-orange/15 border border-brand-orange/20 rounded-lg p-4">
@@ -2876,7 +2843,6 @@ export default function CandidateResultDetails({
                   );
                 })}
 
-                {/* Recording Tab Content */}
                 {activeQuestionTab === 'recording' && (
                   <div className="space-y-4 sm:space-y-6">
                     {recordingUntil?.key === candidateId && recordingExpired?.key !== candidateId && (
@@ -2914,10 +2880,8 @@ export default function CandidateResultDetails({
                   </div>
                 )}
 
-                {/* Violations Tab Content */}
                 {activeQuestionTab === 'violations' && detailedResult.proctoring_stats && (
                   <div className="space-y-4 sm:space-y-6">
-                    {/* Violations Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pb-3 sm:pb-4 border-b border-gray-100">
                       <div className="min-w-0">
                         <h3 className="tf-section-title sm:text-xl tracking-tight">Proctoring Violations</h3>
@@ -3343,7 +3307,6 @@ export default function CandidateResultDetails({
                         </div>
                       </div>
 
-                      {/* Other Violations (uncategorized) - Commented out for now */}
                       {/* {(detailedResult.proctoring_stats.other_violation_count || 0) > 0 && (
                         <div className="rounded-xl p-3 sm:p-5 border-2 bg-gray-50 border-gray-300">
                           <div className="w-12 h-12 rounded-lg flex items-center justify-center mb-3 bg-gray-200">
@@ -3365,7 +3328,6 @@ export default function CandidateResultDetails({
                     {/* Screen-share check: images from the pre-assessment "hide the sharing bar" check */}
                     <AssessmentShareBarChecks attemptId={candidateId} />
 
-                    {/* Event Log / Timeline */}
                     <div className="mt-2">
                       <div className="flex flex-wrap items-center gap-2 mb-4">
                         <Activity className="w-5 h-5 text-brand-blue shrink-0" />
@@ -3422,7 +3384,6 @@ export default function CandidateResultDetails({
                       ) : (
                         <div className="border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden">
                           <div className="overflow-x-auto">
-                          {/* Table header */}
                           <div className="grid min-w-[660px] grid-cols-[40px_2fr_1fr_1fr_1fr_80px] bg-slate-50 border-b border-gray-100 px-4 py-2 tf-eyebrow tracking-wide">
                             <span>S.No</span>
                             <span>Event</span>
@@ -3432,7 +3393,6 @@ export default function CandidateResultDetails({
                             <span className="text-center">Count</span>
                           </div>
 
-                          {/* Rows — current page only */}
                           <div className="min-w-[660px] divide-y divide-gray-100">
                             {eventsPageItems.map((row, idx) => {
                               const globalIdx = (eventsPage - 1) * EVENTS_PER_PAGE + idx + 1;
@@ -3485,7 +3445,6 @@ export default function CandidateResultDetails({
                                   key={`${row.minuteKey}__${row.event_type}`}
                                   className="grid grid-cols-[40px_2fr_1fr_1fr_1fr_80px] items-center px-4 py-3 text-sm"
                                 >
-                                  {/* S.No */}
                                   <span className="tf-caption">{globalIdx}</span>
 
                                   {/* Event — icon/label stay neutral; the Severity badge alone
@@ -3495,7 +3454,6 @@ export default function CandidateResultDetails({
                                     <span className="min-w-0 font-medium [overflow-wrap:anywhere] text-gray-700">{cfg.label}</span>
                                   </div>
 
-                                  {/* Timestamp — minute only */}
                                   <span className="tf-meta font-mono">{timeStr}</span>
 
                                   {/* Video Time — where this sits in the
@@ -3520,12 +3478,10 @@ export default function CandidateResultDetails({
                                     );
                                   })()}
 
-                                  {/* Severity */}
                                   <span className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-xs font-semibold w-fit ${severityBadge}`}>
                                     {cfg.severity.charAt(0).toUpperCase() + cfg.severity.slice(1)}
                                   </span>
 
-                                  {/* Count */}
                                   <div className="flex justify-center">
                                     <span className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full text-xs font-bold ring-1 ${
                                       row.count >= 5 ? 'bg-destructive-subtle text-destructive ring-destructive-line' :
@@ -3541,7 +3497,6 @@ export default function CandidateResultDetails({
                           </div>
                           </div>
 
-                          {/* Pagination footer */}
                           {eventsTotalPages > 1 && (
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 bg-slate-50 border-t border-gray-100">
                               <span className="tf-meta max-sm:text-center">

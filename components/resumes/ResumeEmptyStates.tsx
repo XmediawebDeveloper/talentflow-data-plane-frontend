@@ -84,7 +84,6 @@ function FolderResumeIllustration() {
           <Sparkles />
           <ResumePage x={94} y={10} w={58} h={70} person />
           <FolderFront ids={ids} />
-          {/* folder outline mark on the pocket */}
           <path d="M104 78a3 3 0 013-3h9l4 4h13a3 3 0 013 3v16a3 3 0 01-3 3h-26a3 3 0 01-3-3z" fill="none" stroke="var(--raw-ffffff)" strokeWidth="3.5" strokeLinejoin="round" />
         </>
       )}

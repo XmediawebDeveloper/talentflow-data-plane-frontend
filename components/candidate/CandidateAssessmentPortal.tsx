@@ -56,12 +56,10 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 const ENTIRE_SCREEN_REQUIRED_MESSAGE = 'Please select Entire Screen. Window and Current Tab sharing are not allowed.';
 const SCREEN_SHARE_REQUIRED_MESSAGE = 'Entire Screen sharing is mandatory to continue the assessment.';
 
-// ============================================
 // FULLSCREEN PROMPT SCREEN COMPONENT
 // The button click here is the user gesture that allows requestFullscreen().
 // Calling requestFullscreen() from an async callback chain (e.g. system check
 // complete) loses the user gesture context and browsers deny the request.
-// ============================================
 
 interface FullscreenPromptScreenProps {
   onFullscreenReady: () => void;
@@ -125,7 +123,6 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
   return (
     <div className="min-h-[100dvh] bg-gray-50 flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-xl shadow-brand-blue/5 w-full max-w-[880px] grid grid-cols-1 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)] gap-3 sm:gap-4 p-3 sm:p-4">
-        {/* ═══ LEFT: what this is ═══ */}
         <div className="rounded-2xl bg-gradient-to-b from-brand-blue/10 to-brand-blue/[0.03] p-4 flex flex-col min-w-0">
           <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5 tf-row-title">
@@ -181,7 +178,6 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
           </div>
         </div>
 
-        {/* ═══ RIGHT: what to do, what's not allowed, the button ═══ */}
         <div className="flex flex-col gap-3 min-w-0">
           <div className="flex items-center gap-3">
             <span className="w-9 h-9 rounded-full bg-success text-white flex items-center justify-center flex-shrink-0">
@@ -322,12 +318,10 @@ export function CandidateAssessmentPortal(props: CandidateAssessmentPortalProps)
 }
 
 function CandidateAssessmentPortalInner({ token, candidateName, role }: CandidateAssessmentPortalProps) {
-  // State
   const [step, setStep] = useState<AssessmentStep>('loading');
   const [error, setError] = useState<string | null>(null);
   const [isExpiredLink, setIsExpiredLink] = useState(false);
   const [terminatedReason, setTerminatedReason] = useState<{ reason: string; message: string } | null>(null);
-  // ── Recording (port of the AI interview pipeline) ──────────────────────────
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenRecorderRef = useRef<SegmentedRecorder | null>(null);
   const cameraRecorderRef = useRef<SegmentedRecorder | null>(null);
@@ -383,16 +377,13 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   // Proctoring warnings are displayed via ProctoringEventBus → ProctoringWarningModal
   // (no local state needed — modal subscribes to EventBus directly)
 
-  // Refs for proctoring
   const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
   const heartbeatWorkerRef = useRef<Worker | null>(null);
   const heartbeatBlobUrlRef = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // ============================================
   // CRITICAL REFS FOR BUG PREVENTION
-  // ============================================
 
   // Ref to track current step (avoids stale closure issues)
   const stepRef = useRef<AssessmentStep>('loading');
@@ -406,9 +397,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   // Ref to track if component is mounted (prevents state updates after unmount)
   const isMountedRef = useRef(true);
 
-  // ============================================
-  // SYNC STEP STATE WITH REF
-  // ============================================
 
   // sessionStorage key for this assessment's in-progress step
   const ASSESS_SESSION_KEY = `tf_assess_step_${token}`;
@@ -443,7 +431,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
 
   // Enable refresh prevention during active assessment (includes completing but not completed)
   const isAssessmentActive = step === 'assessment' || step === 'completing';
-  // Proctoring should stop when assessment is completed
   const isProctoringActive = step === 'assessment';
   const {
     clearBaseline: clearAssessmentFaceBaseline,
@@ -451,7 +438,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     registerFace: registerAssessmentFaceBaseline,
   } = useAssessmentFaceBaseline(token);
 
-  // Fullscreen state for pre-assessment fullscreen prompt
   const [isReadyToStart, setIsReadyToStart] = useState(false);
 
   // Fullscreen enforcement — tracks whether assessment is running in fullscreen
@@ -690,29 +676,22 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     }
   }, [token]);
 
-  // ============================================
-  // LIFECYCLE EFFECTS
-  // ============================================
 
-  // Track step changes and manage refs
   useEffect(() => {
     console.log('[DEBUG] Step changed to:', step);
     stepRef.current = step;
 
-    // Reset flags when reaching terminal states or assessment
     if (step === 'assessment') {
       console.log('[DEBUG] Step is assessment - resetting isStartingRef');
       isStartingRef.current = false;
     }
 
-    // Mark flow as inactive when reaching terminal states
     if (step === 'completed' || step === 'results' || step === 'error' || step === 'terminated') {
       console.log('[DEBUG] Reached terminal state - resetting isFlowActiveRef');
       isFlowActiveRef.current = false;
     }
   }, [step]);
 
-  // Component mount/unmount tracking
   useEffect(() => {
     isMountedRef.current = true;
     console.log('[DEBUG] Component mounted');
@@ -738,7 +717,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     };
   }, []);
 
-  // Load assessment info on mount
   useEffect(() => {
     console.log('[DEBUG] Mount effect triggered - calling loadAssessmentInfo');
     loadAssessmentInfo();
@@ -804,7 +782,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       }
     };
 
-    // When assessment starts, sync the current state immediately
     if (step === 'assessment') {
       const currentlyFullscreen = isFullscreen();
       setFullscreenStateSampled(true);
@@ -867,9 +844,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     };
   }, [step, isFullscreenActive, useAdaptiveAssessmentMode]);
 
-  // ============================================
-  // LOAD ASSESSMENT INFO - WITH MULTIPLE GUARDS
-  // ============================================
 
   const loadAssessmentInfo = async () => {
     // GUARD 1: Check if flow is active (using ref for reliable check)
@@ -985,7 +959,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         }
       } catch { /* storage unavailable */ }
 
-      // Determine initial step based on status
 
       // Pre-assessment language picker. When the candidate returns to a
       // link whose attempt is still awaiting a language pick, send them
@@ -1021,7 +994,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       //   console.log('[DEBUG] Identity not verified - showing verification screen');
       //   setStepSafe('identity_verification');
       } else if (info.can_resume) {
-        // Can resume existing attempt
         console.log('[DEBUG] Can resume - fetching current question');
         try {
           try {
@@ -1076,7 +1048,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           console.log('[DEBUG] Error resuming assessment:', resumeError);
           const errorMsg = resumeError?.response?.data?.detail || resumeError?.message || '';
 
-          // Handle time expired - auto-complete the assessment
           if (errorMsg.toLowerCase().includes('time expired')) {
             console.log('[DEBUG] Assessment time expired - completing assessment');
             try {
@@ -1092,7 +1063,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                 setResults(result);
                 setStepSafe('completed');
               } catch {
-                // Show time expired message
                 setError('Your assessment time has expired. Your answers have been saved and are being evaluated.');
                 setStepSafe('error');
               }
@@ -1104,7 +1074,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           throw resumeError;
         }
       } else if (!info.consent_accepted) {
-        // Need to accept consent FIRST
         setStepSafe('consent');
       } else if (info.can_start) {
         // Check if candidate was mid-flow before refresh (system_check, hr_questions, fullscreen_prompt)
@@ -1124,7 +1093,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           setStepSafe(savedStep);
         } else {
           clearHRCompleted(token);
-          // Consent accepted, show landing/preview
           setStepSafe('landing');
         }
       } else {
@@ -1168,12 +1136,8 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     }
   };
 
-  // ============================================
-  // ASSESSMENT FLOW HANDLERS
-  // ============================================
 
   const handleBeginClick = async () => {
-    // Mark flow as active IMMEDIATELY
     isFlowActiveRef.current = true;
     console.log('[DEBUG] handleBeginClick - marking flow as active');
 
@@ -1234,7 +1198,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     try {
       await candidateService.acceptConsent(token);
       setAssessmentInfo(prev => prev ? { ...prev, consent_accepted: true } : null);
-      // After consent accepted, show landing/preview page
       setStepSafe('landing');
       return true;
     } catch (err) {
@@ -1892,7 +1855,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     return () => clearTimeout(t);
   }, [step, showFeedback, finishRecordings]);
 
-  // Unmount: final-flush and release the share.
   useEffect(() => () => {
     void stopRecorders();
     stopScreenShare();
@@ -1920,7 +1882,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       }
 
       if (status.status === 'ready' && status.questions_ready) {
-        // Questions are ready! Start immediately
         console.log('[PORTAL] Questions ready, starting assessment immediately');
         setStepSafe('generating_questions'); // Brief loading state
 
@@ -2067,7 +2028,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         setStepSafe('generating_questions');
 
         try {
-          // Call prepare to trigger background generation
           console.log('[PORTAL] Calling prepareAssessment as fallback...');
           const prepareResponse = await candidateService.prepareAssessment(token, { startGeneration: true });
           if (prepareResponse?.status === 'pending_lang_choice') {
@@ -2086,7 +2046,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           }
           console.log('[PORTAL] Prepare called, waiting for generation...');
 
-          // Wait for generation to complete
           await new Promise(resolve => setTimeout(resolve, 2000)); // Give it 2 seconds to start
 
           // Now poll for ready - up to 3 min: generation starts only now (it no longer
@@ -2139,13 +2098,11 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
             }
           }
 
-          // Timeout after polling
           console.log('[PORTAL] Fallback generation timeout - auto-refreshing page');
           window.location.reload();
 
         } catch (prepareErr) {
           console.error('[PORTAL] Prepare fallback failed:', prepareErr);
-          // Last resort - try to start anyway
           try {
             const response = await candidateService.startAssessment(token);
             if (!isMountedRef.current) return;
@@ -2166,7 +2123,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         }
       }
     } catch (err) {
-      // Detect browser for error messaging
       const getBrowserInfo = () => {
         if (typeof navigator === 'undefined') return 'Unknown';
         const ua = navigator.userAgent.toLowerCase();
@@ -2202,7 +2158,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         if (errorMessage === 'SESSION_ALREADY_ACTIVE') {
           errorMessage = 'This assessment is already open in another browser or device. Please close the other session and try again. Only one active session is allowed per assessment.';
         } else if (errorMessage.includes('Network error') || errorMessage.includes('Connection error')) {
-          // Add browser-specific hints for network errors
           if (browser === 'Firefox') {
             errorMessage += '\n\nFirefox Tip: Check if Enhanced Tracking Protection is blocking the connection (shield icon in address bar).';
           } else if (browser === 'Safari' || browser === 'iOS Safari') {
@@ -2275,9 +2230,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     return () => clearTimeout(t);
   }, [step]);
 
-  // ============================================
-  // COMPLETION HANDLER - NEW FLOW
-  // ============================================
 
   const handleCompleteAssessment = async () => {
     try {
@@ -2288,7 +2240,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       // save returns at once, so it reads as a step rather than a flicker.
       const minPopup = new Promise((r) => setTimeout(r, 1500));
 
-      // Call complete endpoint to trigger scoring in background
       try {
         await Promise.all([candidateService.completeAssessment(token), minPopup]);
         console.log('[DEBUG] completeAssessment API called successfully');
@@ -2405,9 +2356,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     }
   };
 
-  // ============================================
-  // PROCTORING FUNCTIONS
-  // ============================================
 
   const startProctoring = async () => {
     // Initialize camera stream for video monitoring
@@ -2499,11 +2447,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     console.log('[PROCTORING] Monitoring stopped');
   };
 
-  // ============================================
-  // RENDER
-  // ============================================
 
-  // Render the main content based on step
   const renderContent = () => {
     switch (step) {
       case 'loading':
@@ -2631,12 +2575,10 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           <CandidateHeader />
           <CandidateStepper current={3} />
 
-          {/* The recruiter page shell. */}
           <main className={RECRUITER_SHELL}>
             <div className={RECRUITER_WRAP}>
               <div className={RECRUITER_CARD}>
 
-              {/* Page header — the recruiter pattern. */}
               <div className="flex items-start gap-3 mb-5">
                 <div className={PAGE_ICON_TILE}>
                   <ClipboardList className={`${ICON} text-brand-blue`} />
@@ -2707,7 +2649,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                 })}
               </div>
 
-            {/* Action row — the recruiter footer rule. */}
             <div className="flex justify-end gap-3 pt-4 mt-5 border-t border-gray-100">
               <Button
                 type="button"
@@ -2866,7 +2807,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       );
 
     case 'completed':
-      // NEW: Show completion message - scoring runs in background
       return (
         <>
           <CompletedScreen />
@@ -2916,7 +2856,6 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       <CandidateHrStepProvider value={hasHrStep}>
         {renderContent()}
       </CandidateHrStepProvider>
-      {/* Fullscreen exit overlay — mirrors AI Interview enforcement */}
       {step === 'assessment' && !useAdaptiveAssessmentMode && fullscreenStateSampled && !isFullscreenActive && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[99] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4">
           <div className="bg-white border-2 border-warning rounded-2xl p-5 sm:p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">

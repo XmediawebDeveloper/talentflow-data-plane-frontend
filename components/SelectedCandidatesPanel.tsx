@@ -153,7 +153,6 @@ export default function SelectedCandidatesPanel({
       <div className="flex items-center justify-between gap-2 mb-3">
         <h3 className="flex items-center gap-2 tf-row-title">
           <Users className="w-4 h-4 text-brand-blue" />
-          {/* Counts the ticked ones, so it tracks unticking. */}
           {includedCount} Candidate{includedCount === 1 ? '' : 's'} Selected
           {includedCount !== resumes.length && (
             <span className="font-normal text-gray-500 dark:text-slate-400">of {resumes.length}</span>
@@ -239,7 +238,6 @@ export default function SelectedCandidatesPanel({
                     <span className="text-2xs font-medium text-brand-orange-deep">not latest</span>
                   )}
                 </div>
-                {/* Role first, then how to reach them. */}
                 <div className="flex items-center gap-2 tf-meta mt-0.5 min-w-0">
                   {role && (
                     <span className="flex items-center gap-1 min-w-0">

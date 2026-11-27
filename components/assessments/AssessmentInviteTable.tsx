@@ -31,6 +31,7 @@ import {
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * The candidate list for an ASSESSMENT invite tracker.
@@ -250,8 +251,11 @@ export default function AssessmentInviteTable({
   // Resend / Edit / Revoke need Assessments "Invite" (2026-11-10).
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
   const canInviteRows = isOwnerForInvites || hasCodeForInvites('assessments:invite');
+  // Row ⋮ › Request unit refund on a started attempt (billing RBAC, greyed without it).
+  const unitRefund = useUnitRefund();
   return (
     <>
+      {unitRefund.modal}
       {getAssessmentId && (
         <InvitationHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} getAssessmentId={getAssessmentId} />
       )}
@@ -395,7 +399,6 @@ export default function AssessmentInviteTable({
                       </div>
                     </td>
                         <td className="tf-td align-top tf-meta hidden md:table-cell">
-                          {/* Same trail the Track Invites popup prints (timelineEvents). */}
                           <div className="space-y-1">
                             {timelineEvents(invitation).length === 0 ? (
                               <div className="flex items-center gap-2 whitespace-nowrap">
@@ -568,6 +571,7 @@ export default function AssessmentInviteTable({
                            Results/Details, Resend, Edit Email, Edit, Revoke. */
                         const actions = buildInvitationRowActions(invitation, {
                           canInvite: canInviteRows,
+                          unitRefund,
                           onResend,
                           onEditEmail: onStartEditEmail,
                           onEdit,
@@ -596,6 +600,7 @@ export default function AssessmentInviteTable({
             const isSelected = selectedIds.has(invitation.id);
             const actions = editingEmailId === invitation.id ? [] : buildInvitationRowActions(invitation, {
               canInvite: canInviteRows,
+              unitRefund,
               onResend,
               onEditEmail: onStartEditEmail,
               onEdit,

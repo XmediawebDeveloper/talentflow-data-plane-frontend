@@ -70,7 +70,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
       });
   }, [open, locked, everyone]);
 
-  // Close the list on a click outside the field.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -80,7 +79,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  // Letter-by-letter filter on name or email.
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!everyone) return [];
@@ -88,7 +86,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
     return everyone.filter((u) => (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q));
   }, [everyone, query]);
 
-  // A new search starts at the top again.
   useEffect(() => {
     setShown(BATCH);
     if (listRef.current) listRef.current.scrollTop = 0;

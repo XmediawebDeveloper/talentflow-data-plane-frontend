@@ -8,8 +8,8 @@ import {
   Gauge, Zap, Clock,
 } from 'lucide-react';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
-import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
-import type { PlanChangeSummary } from '@/lib/types/planChanges';
+import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
+import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/planChanges';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -21,6 +21,9 @@ const changeTypeLabels: Record<string, { title: string; icon: IconComponent; col
   feature_removal: { title: 'Feature Changes', icon: Zap, color: 'text-red-600' },
   mixed: { title: 'Plan Changes', icon: AlertTriangle, color: 'text-amber-600' },
 };
+
+const REJECT_REASON_MIN = 5;
+const REJECT_REASON_MAX = 500;
 
 const urgencyColors = {
   info: { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', icon: 'text-blue-500' },
@@ -96,12 +99,12 @@ function PriceChangeCard({ priceChange }: { priceChange: NonNullable<PlanChangeS
   );
 }
 
-function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary['quota_changes']> }) {
+function QuotaChangesTable({ changes, retentionRows = [] }: { changes: NonNullable<PlanChangeSummary['quota_changes']>; retentionRows?: PlanChangeRetentionRow[] }) {
   return (
     <div className="tf-panel p-4">
       <h4 className="tf-row-title mb-3 flex items-center gap-2">
         <Gauge className="w-4 h-4" />
-        Quota Changes
+        {changes.length > 0 ? 'Quota Changes' : 'Recording Availability'}
       </h4>
       <div className={`overflow-hidden rounded-lg border border-gray-100 tf-table-shell tf-table-shell--compact ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
@@ -141,6 +144,35 @@ function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary
                 </tr>
               );
             })}
+            {/* New plan's recording availability (0 days = module off, hidden) */}
+            {retentionRows.map((r) => {
+              const delta = r.new - r.old;
+              const decrease = delta < 0;
+              return (
+                <tr key={r.label}>
+                  <td className="tf-td text-gray-900">{r.label}</td>
+                  <td className="tf-td text-center text-gray-600">{r.old > 0 ? formatRetentionDays(r.old) : '—'}</td>
+                  <td className={`px-3 py-2 text-center font-medium ${decrease ? 'text-red-600' : 'text-green-600'}`}>
+                    {formatRetentionDays(r.new)}
+                  </td>
+                  <td className="tf-td text-center">
+                    {r.old === 0 || r.new === 0 || delta === 0 ? (
+                      <span className="text-gray-400 text-xs">—</span>
+                    ) : decrease ? (
+                      <span className="inline-flex items-center gap-0.5 text-red-600 text-xs font-medium">
+                        <Minus className="w-3 h-3" />
+                        {formatRetentionDays(-delta)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
+                        <Plus className="w-3 h-3" />
+                        {formatRetentionDays(delta)}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -165,6 +197,36 @@ function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary
                     <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
                       <Plus className="w-3 h-3" />
                       {change.new - change.old}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          );
+        })}
+        {retentionRows.map((r) => {
+          const delta = r.new - r.old;
+          const decrease = delta < 0;
+          return (
+            <MobileRecordCard
+              key={r.label}
+              title={r.label}
+              fields={[
+                { label: 'Current', value: r.old > 0 ? formatRetentionDays(r.old) : '—' },
+                { label: 'New', value: <span className={`font-medium ${decrease ? 'text-red-600' : 'text-green-600'}`}>{formatRetentionDays(r.new)}</span> },
+                {
+                  label: 'Change',
+                  value: r.old === 0 || r.new === 0 || delta === 0 ? (
+                    <span className="text-gray-400 text-xs">—</span>
+                  ) : decrease ? (
+                    <span className="inline-flex items-center gap-0.5 text-red-600 text-xs font-medium">
+                      <Minus className="w-3 h-3" />
+                      {formatRetentionDays(-delta)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
+                      <Plus className="w-3 h-3" />
+                      {formatRetentionDays(delta)}
                     </span>
                   ),
                 },
@@ -216,9 +278,10 @@ export default function PlanChangeReviewModal() {
     isInAcceptancePeriod,
   } = usePlanChange();
 
-  const dialog = useGlobalDialog();
   const [accepting, setAccepting] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [showRejectReason, setShowRejectReason] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
 
   if (!showReviewModal || !currentChange) return null;
 
@@ -226,6 +289,10 @@ export default function PlanChangeReviewModal() {
   const ChangeIcon = changeType.icon;
   const urgencyColor = urgencyColors[urgency];
   const summary = currentChange.change_summary;
+  const retentionRows = getPlanChangeRetentionRows(currentChange);
+  // Upgrade only (nothing worse for the tenant): informational, no reject.
+  const isUpgrade = summary.is_material === false;
+  const effectiveDate = currentChange.deadline ? formatISTDate(currentChange.deadline) : 'your next billing date';
 
   const handleAccept = async () => {
     setAccepting(true);
@@ -236,52 +303,51 @@ export default function PlanChangeReviewModal() {
     }
   };
 
+  const trimmedReason = rejectReason.trim();
+  const reasonValid = trimmedReason.length >= REJECT_REASON_MIN;
+
   const handleReject = async () => {
-    const confirmed = await dialog.confirm({
-      title: 'Reject Plan Changes',
-      message: 'Are you sure you want to reject these changes? Your subscription will be cancelled at the end of the current billing cycle.',
-      confirmText: 'Reject Changes',
-      cancelText: 'Cancel',
-      variant: 'error',
-    });
-
-    if (!confirmed) return;
-
-    // Show a reason input via a prompt
-    const reason = window.prompt('Please provide a reason for rejecting the plan changes:');
-    if (!reason || !reason.trim()) {
-      await dialog.showWarning('Rejection Cancelled', 'A reason is required to reject plan changes.');
-      return;
-    }
-
+    if (!reasonValid) return;
     setRejecting(true);
     try {
-      await rejectChange(reason.trim());
+      const ok = await rejectChange(trimmedReason);
+      if (ok) {
+        setShowRejectReason(false);
+        setRejectReason('');
+      }
     } finally {
       setRejecting(false);
     }
   };
 
+  const cancelReject = () => {
+    setShowRejectReason(false);
+    setRejectReason('');
+  };
+
   const hasChanges = summary.price_change ||
     (summary.quota_changes && summary.quota_changes.length > 0) ||
     (summary.features_removed && summary.features_removed.length > 0) ||
-    (summary.features_added && summary.features_added.length > 0);
+    (summary.features_added && summary.features_added.length > 0) ||
+    retentionRows.length > 0;
 
   return (
     <ModalA11y><div className="fixed inset-0 z-[88] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* Header */}
-        <div className="bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-5 flex items-center justify-between shrink-0">
+        <div className={`bg-gradient-to-r ${isUpgrade ? 'from-emerald-500 to-green-600' : 'from-amber-500 to-orange-600'} px-6 py-5 flex items-center justify-between shrink-0`}>
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
               <ChangeIcon className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">{changeType.title}</h2>
-              <p className="text-amber-100 text-sm">Review the upcoming changes to your plan</p>
+              <h2 className="text-lg font-bold text-white">{isUpgrade ? 'Your plan is getting better' : changeType.title}</h2>
+              <p className={`${isUpgrade ? 'text-green-100' : 'text-amber-100'} text-sm`}>
+                {isUpgrade ? 'Good news! Your plan is being upgraded at no extra cost' : 'Review the upcoming changes to your plan'}
+              </p>
             </div>
           </div>
-          {isInAcceptancePeriod && (
+          {isInAcceptancePeriod && !showRejectReason && (
             <IconButton bare label="Close"
               onClick={closeReviewModal}
               className="p-2 rounded-lg hover:bg-white/20 transition-colors"
@@ -292,12 +358,19 @@ export default function PlanChangeReviewModal() {
         </div>
 
         {/* Urgency bar */}
-        {daysRemaining !== null && (
+        {isUpgrade ? (
+          <div className="bg-green-50 border-b border-green-200 px-6 py-3 flex items-center gap-2 shrink-0">
+            <Clock className="w-4 h-4 text-green-600 flex-shrink-0" />
+            <p className="text-sm text-green-700">
+              These changes apply from your next billing cycle: <span className="font-semibold">{effectiveDate}</span>
+            </p>
+          </div>
+        ) : daysRemaining !== null && (
           <div className={`${urgencyColor.bg} border-b ${urgencyColor.border} px-6 py-3 flex items-center gap-2 shrink-0`}>
             <Clock className={`w-4 h-4 ${urgencyColor.icon} flex-shrink-0`} />
             <p className={`text-sm ${urgencyColor.text}`}>
               <span className="font-semibold">{daysRemaining} day{daysRemaining !== 1 ? 's' : ''}</span> remaining to review.
-              {' '}Deadline: {formatISTDate(currentChange.deadline)}
+              {' '}The changes apply on {formatISTDate(currentChange.deadline)} unless you reject them.
             </p>
           </div>
         )}
@@ -319,8 +392,8 @@ export default function PlanChangeReviewModal() {
             <PriceChangeCard priceChange={summary.price_change} />
           )}
 
-          {summary.quota_changes && summary.quota_changes.length > 0 && (
-            <QuotaChangesTable changes={summary.quota_changes} />
+          {((summary.quota_changes && summary.quota_changes.length > 0) || retentionRows.length > 0) && (
+            <QuotaChangesTable changes={summary.quota_changes ?? []} retentionRows={retentionRows} />
           )}
 
           {summary.features_removed && summary.features_removed.length > 0 && (
@@ -332,26 +405,81 @@ export default function PlanChangeReviewModal() {
           )}
 
           {/* Impact explanation */}
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">
-            <h4 className="tf-row-title">What happens next?</h4>
-            <div className="space-y-1.5 tf-meta">
-              <p className="flex items-start gap-2">
+          {isUpgrade ? (
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4 space-y-2">
+              <h4 className="tf-row-title">What happens next?</h4>
+              <p className="flex items-start gap-2 tf-meta">
                 <Check className="w-3.5 h-3.5 text-green-500 mt-0.5 flex-shrink-0" />
-                <span><strong>Accept:</strong> Your subscription continues with the updated plan terms from the next billing cycle.</span>
-              </p>
-              <p className="flex items-start gap-2">
-                <AlertTriangle className="w-3.5 h-3.5 text-red-500 mt-0.5 flex-shrink-0" />
-                <span><strong>Reject:</strong> Your subscription will be cancelled at the end of the current billing cycle. No further charges will apply.</span>
+                <span>Nothing to do. Your current plan continues as it is, and the upgrade applies automatically from <strong>{effectiveDate}</strong>.</span>
               </p>
             </div>
-          </div>
+          ) : (
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">
+              <h4 className="tf-row-title">What happens next?</h4>
+              <div className="space-y-1.5 tf-meta">
+                <p className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-green-500 mt-0.5 flex-shrink-0" />
+                  <span><strong>Accept:</strong> Your subscription continues with the updated plan terms from the next billing cycle ({effectiveDate}).</span>
+                </p>
+                <p className="flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 text-red-500 mt-0.5 flex-shrink-0" />
+                  <span><strong>Reject:</strong> Your current plan continues until {effectiveDate}, then your subscription is cancelled. No further charges will apply.</span>
+                </p>
+                <p className="flex items-start gap-2">
+                  <Clock className="w-3.5 h-3.5 text-gray-500 mt-0.5 flex-shrink-0" />
+                  <span><strong>No response:</strong> The changes apply automatically from {effectiveDate} and your subscription continues.</span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          {showRejectReason && (
+            <div className="border border-red-200 bg-red-50/60 rounded-lg p-4 space-y-2">
+              <label htmlFor="plan-change-reject-reason" className="tf-row-title text-red-700 block">
+                Why are you rejecting these changes? <span className="text-red-600">*</span>
+              </label>
+              <p className="tf-meta text-red-700">
+                Your subscription will be cancelled at the end of the current billing cycle.
+              </p>
+              <textarea
+                id="plan-change-reject-reason"
+                autoFocus
+                rows={3}
+                maxLength={REJECT_REASON_MAX}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                disabled={rejecting}
+                placeholder="Enter the reason for rejecting the plan changes"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-red-400 disabled:opacity-60 resize-none"
+              />
+              <div className="flex items-center justify-between tf-meta">
+                <span className={trimmedReason.length > 0 && !reasonValid ? 'text-red-600' : 'text-gray-500'}>
+                  {trimmedReason.length > 0 && !reasonValid
+                    ? `Please enter at least ${REJECT_REASON_MIN} characters`
+                    : 'A reason is required to reject.'}
+                </span>
+                <span className="text-gray-400">{rejectReason.length}/{REJECT_REASON_MAX}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
+        {isUpgrade ? (
         <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
           <button
             onClick={handleAccept}
-            disabled={accepting || rejecting}
+            disabled={accepting}
+            className="flex-1 px-5 py-2.5 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-medium hover:from-green-700 hover:to-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {accepting ? (<><Loader2 className="w-4 h-4 animate-spin" />Saving...</>) : (<><Check className="w-4 h-4" />OK, got it</>)}
+          </button>
+        </div>
+        ) : (
+        <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
+          <button
+            onClick={handleAccept}
+            disabled={accepting || rejecting || showRejectReason}
             className="flex-1 px-5 py-2.5 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-medium hover:from-green-700 hover:to-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {accepting ? (
@@ -367,22 +495,41 @@ export default function PlanChangeReviewModal() {
             )}
           </button>
 
-          <button
-            onClick={handleReject}
-            disabled={accepting || rejecting}
-            className="px-5 py-2.5 bg-red-50 text-red-700 rounded-lg font-medium hover:bg-red-100 transition-colors border border-red-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {rejecting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Rejecting...
-              </>
-            ) : (
-              'Reject Changes'
-            )}
-          </button>
+          {showRejectReason ? (
+            <>
+              <button
+                onClick={handleReject}
+                disabled={!reasonValid || rejecting || accepting}
+                className="px-5 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {rejecting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Rejecting...
+                  </>
+                ) : (
+                  'Confirm Reject'
+                )}
+              </button>
+              <button
+                onClick={cancelReject}
+                disabled={rejecting}
+                className="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors border border-gray-300 disabled:opacity-50"
+              >
+                Back
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setShowRejectReason(true)}
+              disabled={accepting || rejecting}
+              className="px-5 py-2.5 bg-red-50 text-red-700 rounded-lg font-medium hover:bg-red-100 transition-colors border border-red-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              Reject Changes
+            </button>
+          )}
 
-          {isInAcceptancePeriod && (
+          {isInAcceptancePeriod && !showRejectReason && (
             <button
               onClick={closeReviewModal}
               className="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors border border-gray-300"
@@ -391,6 +538,7 @@ export default function PlanChangeReviewModal() {
             </button>
           )}
         </div>
+        )}
       </div>
     </div></ModalA11y>
   );

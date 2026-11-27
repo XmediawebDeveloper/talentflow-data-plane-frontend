@@ -24,7 +24,6 @@ export function ProgressIndicator({ steps, currentStep }: ProgressIndicatorProps
 
         return (
           <div key={index} className="flex items-center gap-4">
-            {/* Status Icon */}
             <div
               className={`
                 flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all
@@ -40,7 +39,6 @@ export function ProgressIndicator({ steps, currentStep }: ProgressIndicatorProps
               {isError && <span className="text-white text-xs">!</span>}
             </div>
 
-            {/* Step Label */}
             <div className="flex-1">
               <div
                 className={`

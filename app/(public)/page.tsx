@@ -5,7 +5,6 @@ import Link from 'next/link';
 export default function HomePage() {
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 via-white to-gray-50">
-      {/* Header */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-30 backdrop-blur-md bg-white/90">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
           <div className="flex items-center justify-between gap-3">
@@ -33,7 +32,6 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Hero */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 md:py-20">
         <div className="text-center">
           <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 mb-4 sm:mb-6 tracking-tight">
@@ -62,7 +60,6 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Features */}
         <div className="tf-grid-3 mt-12 sm:mt-16 md:mt-20">
           <div className="tf-panel shadow-sm p-5 sm:p-6 md:p-8 text-center hover:shadow-md hover:border-[var(--border-dark)] transition-all">
             <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
@@ -102,7 +99,6 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="bg-white border-t border-gray-200 mt-12 sm:mt-16 md:mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <p className="text-center tf-body-secondary">

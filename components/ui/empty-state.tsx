@@ -36,18 +36,14 @@ export function EmptyState({
   return (
     <div className="flex-1 flex items-center justify-center py-12 sm:py-20 px-4">
       <div className="text-center max-w-md mx-auto">
-        {/* Icon */}
         <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-5 sm:mb-6 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center">
           <Icon className="w-8 h-8 sm:w-10 sm:h-10 text-[var(--text-muted)]" />
         </div>
 
-        {/* Title */}
         <h3 className="text-[var(--text-primary)] text-base font-semibold mb-2 tracking-tight">{title}</h3>
 
-        {/* Description */}
         <p className="text-[var(--text-secondary)] text-sm mb-5 sm:mb-6 leading-relaxed">{description}</p>
 
-        {/* Actions */}
         {(action || secondaryAction) && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 sm:gap-3">
             {action && (
@@ -81,7 +77,6 @@ export function EmptyState({
           </div>
         )}
 
-        {/* Custom children */}
         {children && <div className="mt-5 sm:mt-6">{children}</div>}
       </div>
     </div>

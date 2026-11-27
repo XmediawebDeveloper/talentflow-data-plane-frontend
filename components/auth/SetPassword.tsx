@@ -44,7 +44,6 @@ export default function SetPassword() {
   const newPasswordValid = newPassword.length >= 6;
   const canSubmit = newPasswordValid && passwordsMatch && confirmPassword.length > 0;
 
-  // Guard: if no access token, redirect to login
   useEffect(() => {
     // Access token is restored from the session cookie asynchronously, so
     // check for a session here, not for the in-memory token.
@@ -109,7 +108,6 @@ export default function SetPassword() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? 'linear-gradient(135deg, var(--raw-111827) 0%, var(--raw-1f2937) 50%, var(--raw-1e1b4b) 100%)' : 'linear-gradient(135deg, var(--raw-f8fafc) 0%, var(--raw-eef2ff) 50%, var(--raw-e0e7ff) 100%)', padding: '16px' }}>
       <div style={{ width: '100%', maxWidth: '420px' }}>
-        {/* Logo */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '32px', justifyContent: 'center' }}>
           <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'linear-gradient(135deg, var(--raw-6366f1), var(--raw-8b5cf6))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Briefcase size={22} color="var(--raw-ffffff)" />
@@ -118,7 +116,6 @@ export default function SetPassword() {
           <Sparkles size={16} color="var(--raw-6366f1)" />
         </div>
 
-        {/* Card */}
         <div style={{ background: isDark ? 'var(--raw-1f2937)' : 'var(--raw-ffffff)', borderRadius: '16px', boxShadow: isDark ? '0 4px 24px var(--raw-rgba-0-0-0-0p3)' : '0 4px 24px var(--raw-rgba-0-0-0-0p08)', padding: isMobile ? '24px' : '40px', border: isDark ? '1px solid var(--raw-374151)' : undefined }}>
           <h1 style={{ fontSize: '22px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginBottom: '8px' }}>Set your password</h1>
           <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: '14px', marginBottom: accountEmail ? '16px' : '28px', lineHeight: '1.5' }}>
@@ -143,7 +140,6 @@ export default function SetPassword() {
           )}
 
           <form onSubmit={handleSubmit}>
-            {/* New password */}
             <div style={{ marginBottom: '18px' }}>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)', marginBottom: '6px' }}>New password</label>
               <div style={{ position: 'relative' }}>
@@ -166,7 +162,6 @@ export default function SetPassword() {
               )}
             </div>
 
-            {/* Confirm password */}
             <div style={{ marginBottom: '24px' }}>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: isDark ? 'var(--raw-d1d5db)' : 'var(--raw-374151)', marginBottom: '6px' }}>Confirm password</label>
               <div style={{ position: 'relative' }}>

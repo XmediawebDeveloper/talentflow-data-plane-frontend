@@ -96,7 +96,6 @@ export async function downloadSessionReport(sessionId: string, save = true) {
       proctoringRisk: getProctoringRisk(session).level,
       photoDataUrl,
       violations: session.proctoring_violations ?? [],
-      // Same route the results lists open for a candidate.
       resultUrl: session.config_id && typeof window !== 'undefined'
         ? `${window.location.origin}/recruitment/ai-interviews/${session.config_id}/results/details?session_id=${session.id}`
         : null,

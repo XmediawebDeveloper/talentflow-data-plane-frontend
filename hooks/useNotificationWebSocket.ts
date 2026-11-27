@@ -15,7 +15,7 @@ const WS_CLOSE_ACCOUNT_INACTIVE = 4403;
 const WS_CLOSE_SESSION_ENDED = 4401;
 
 interface WebSocketMessage {
-  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed';
+  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed' | 'support_ticket_updated';
   data?: any;
 }
 
@@ -93,10 +93,8 @@ export function useNotificationWebSocket({
     reconnectAttemptsRef.current = 0;
     setConnectionError(null);
     isConnectingRef.current = false;
-    // Will trigger reconnection via the main effect
   }, []);
 
-  // Main connection effect
   useEffect(() => {
     console.log('[WebSocket] Effect triggered — token:', token ? '✅ present' : '❌ missing', '| enabled:', enabled);
 
@@ -172,7 +170,6 @@ export function useNotificationWebSocket({
 
           reconnectAttemptsRef.current = 0;
 
-          // Start ping/pong for keepalive
           pingIntervalRef.current = setInterval(() => {
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'ping' }));
@@ -224,7 +221,6 @@ export function useNotificationWebSocket({
                 break;
 
               case 'pong':
-                // Keepalive response, no action needed
                 break;
 
               case 'permissions_updated':
@@ -235,7 +231,6 @@ export function useNotificationWebSocket({
                 break;
 
               case 'access_restricted':
-                // Admin deactivated this account — block the app immediately.
                 console.log('[WebSocket] Access restricted - account deactivated');
                 dispatchAccessRestrictedEvent(message.data || {});
                 break;
@@ -254,6 +249,11 @@ export function useNotificationWebSocket({
               case 'company_profile_updated':
                 console.log('[WebSocket] Company profile updated by admin - dispatching event');
                 window.dispatchEvent(new CustomEvent('company-profile-updated'));
+                break;
+
+              case 'support_ticket_updated':
+                // Platform support replied / changed a ticket → open ticket page re-fetches now
+                window.dispatchEvent(new CustomEvent('support-ticket-updated', { detail: message.data }));
                 break;
             }
           } catch (e) {
@@ -278,13 +278,11 @@ export function useNotificationWebSocket({
           setIsConnected(false);
           isConnectingRef.current = false;
 
-          // Clean up ping interval
           if (pingIntervalRef.current) {
             clearInterval(pingIntervalRef.current);
             pingIntervalRef.current = null;
           }
 
-          // Clear the old WebSocket reference
           wsRef.current = null;
 
           // Don't reconnect if we're cleaning up
@@ -309,7 +307,6 @@ export function useNotificationWebSocket({
             return;
           }
 
-          // Attempt reconnection if not intentionally closed
           if (event.code !== 1000 && reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
             reconnectAttemptsRef.current++;
             // Use longer delay for server restart (1012) or service unavailable (1013)
@@ -344,7 +341,6 @@ export function useNotificationWebSocket({
 
     connect();
 
-    // Cleanup function
     return () => {
       console.log('[WebSocket] Cleanup triggered');
       isCleaningUpRef.current = true;

@@ -103,7 +103,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     return segments.length === 1 && segments[0].toLowerCase() === 'root' ? [] : segments;
   }, [opts.folders]);
 
-  // Stop every polling interval when the host unmounts.
   useEffect(() => () => {
     pollingIntervalsRef.current.forEach(interval => clearInterval(interval));
     pollingIntervalsRef.current.clear();
@@ -120,7 +119,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   // skeleton instead of "No upload history yet".
   const [uploadHistoryLoaded, setUploadHistoryLoaded] = useState(false);
 
-  // Duplicate detection state
   const [duplicateFiles, setDuplicateFiles] = useState<DuplicateFile[]>([]);
   const [pendingUploadFolderId, setPendingUploadFolderId] = useState<string | undefined>();
   /* Destination of the refused upload, as the upload dialog itself named it.
@@ -130,7 +128,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   const [pendingUploadFolderLabel, setPendingUploadFolderLabel] = useState<string | undefined>();
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
 
-  // Upload history modal state
   const [isUploadHistoryModalOpen, setIsUploadHistoryModalOpen] = useState(false);
   const [isUploadHistoryMinimized, setIsUploadHistoryMinimized] = useState(false);
 
@@ -204,7 +201,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   const [cancelBatchConfirm, setCancelBatchConfirm] = useState<{ isOpen: boolean; batchId: string; pendingCount: number }>({ isOpen: false, batchId: '', pendingCount: 0 });
   const [cancelItemConfirm, setCancelItemConfirm] = useState<{ isOpen: boolean; batchId: string; itemId: string; fileName: string }>({ isOpen: false, batchId: '', itemId: '', fileName: '' });
 
-  // Bulk version resolution state
   const [selectedVersionedItems, setSelectedVersionedItems] = useState<Map<string, VersionedBatchItem>>(new Map());
   // Upload History: batches whose file list dropdown is open (collapsed by default).
   const [expandedUploadBatches, setExpandedUploadBatches] = useState<Set<string>>(new Set());
@@ -475,7 +471,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       } else {
         toast.success(`${cancelledText}. No units refunded.`);
       }
-      // Refresh upload history to reflect the cancellation
       await refreshMyResumesBatches();
     } catch (err: any) {
       showErrorToast(err, "Couldn't cancel the batch");
@@ -584,7 +579,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     }
   };
 
-  // Ref to store active polling intervals for cleanup
   const pollingIntervalsRef = useRef<Set<NodeJS.Timeout>>(new Set());
 
   // Start (or restart) polling for a batch — used after retry so items progress in real-time
@@ -766,11 +760,9 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       setUploadHistory(prev => [uploadingRecord, ...prev]);
     }
 
-    // For single file, use single upload endpoint
     if (files.length === 1) {
       try {
         const r = await resumeService.upload(files[0], targetFolderId);
-        // Optimistic update for instant UI feedback
         optsRef.current.onResumeStored?.(r, 'upload');
         if (optsRef.current.successToast !== false) {
           toast.success(`Resume uploaded successfully${optsRef.current.successHint ? `. ${optsRef.current.successHint}` : ''}`);
@@ -886,7 +878,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         else if (error?.response?.status === 400) {
           const detail = error?.response?.data?.detail;
 
-          // Handle INVALID_RESUME error
           if (detail?.error === 'INVALID_RESUME') {
             return {
               success: false,
@@ -894,7 +885,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
             };
           }
 
-          // Handle NO_CONTENT error
           if (detail?.error === 'NO_CONTENT') {
             return {
               success: false,
@@ -948,10 +938,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       // Completed tab in the Upload History modal serves as the history
       // view, so wiping on every new upload would defeat its purpose.
 
-      // Start bulk upload - returns immediately with batch info
       const batch = await resumeService.uploadBulk(files, targetFolderId);
 
-      // Fetch full status with items immediately
       let initialStatuses: any[] = [];
       try {
         const fullStatus = await resumeService.getBatchStatus(batch.id);
@@ -983,7 +971,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         source: 'my-resumes' as const,
         statuses: initialStatuses,
       };
-      // Remove temp record and add real one
       setUploadHistory(prev => [newBatchRecord, ...prev.filter(r => !r.id.startsWith('temp-'))]);
 
       // Poll for batch status until complete (REDUCED: every 3 seconds instead of 1)
@@ -1050,7 +1037,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         }
       }, 3000); // FIXED: Poll every 3 seconds (was 1 second) = 3x fewer requests
 
-      // Track interval for cleanup
       pollingIntervalsRef.current.add(pollInterval);
 
       // Set a timeout to stop polling after 10 minutes
@@ -1097,7 +1083,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     return ['My Resumes', ...(segments.length > 0 ? segments : ['root'])].join(' / ');
   }, [pendingUploadFolderLabel, pendingUploadFolderId, folderSegments]);
 
-  // Handle duplicate resolution
   const handleResolveDuplicates = async (resolutions: { fileIndex: number; action: 'discard' | 'overwrite' | 'version' }[]) => {
     /* No "Processing duplicate resolution..." loading toast here — the
        DuplicateResumeModal's Confirm All/Continue button shows its own
@@ -1117,10 +1102,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         if (!duplicateFile) continue;
 
         if (resolution.action === 'discard') {
-          // Just skip this file
           discardedCount += 1;
         } else {
-          // Use the resolve duplicate and upload endpoint
           const storedResume = await resumeService.resolveDuplicateAndUpload(
             duplicateFile.file,
             duplicateFile.existingResume.id,
@@ -1186,7 +1169,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
             optsRef.current.onViewResume?.(resumeId);
           } : undefined}
           onDuplicateDetected={(duplicateData) => {
-            // Set duplicate files for the DuplicateResumeModal
             setDuplicateFiles([{
               file: duplicateData.file,
               existingResume: duplicateData.existingResume,
@@ -1201,7 +1183,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         />
       )}
 
-      {/* Duplicate Resume Modal */}
       {isDuplicateModalOpen && duplicateFiles.length > 0 && (
         <DuplicateResumeModal
           duplicates={duplicateFiles}
@@ -1216,7 +1197,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         />
       )}
 
-      {/* Upload History Sheet (Slide-in Panel) */}
       {/* Minimized Upload History: its batches are rows in My Activities (see setUploadHistoryOpener above). */}
 
       {isUploadHistoryModalOpen && !isUploadHistoryMinimized && (
@@ -1258,7 +1238,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           bodyClassName="bg-gray-50/70"
           footer={
             <>
-              {/* Resolve selected new versions */}
               {selectedVersionedItems.size > 0 && (
                 <div className="shrink-0 border-t border-brand-blue-2/20 bg-brand-blue-2/[0.05] px-4 py-2 sm:px-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1344,7 +1323,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                      state and nothing else. */
                   const showFullEmptyState = displayRecords.length === 0;
 
-                  /* ── Display-only values (no behaviour) ── */
                   const isCurrentTab = uploadHistoryTab === 'current';
                   /* Is anything in view still running? Table view: any upload; cards: the tab. */
                   const isRunningScope = isTableView ? activeRecords.length > 0 : isCurrentTab;
@@ -1403,7 +1381,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     { key: 'error', n: r.errors, bar: 'bg-destructive' },
                     { key: 'processing', n: r.processing, bar: 'bg-brand-blue animate-pulse' },
                   ].filter(s => s.n > 0).map(s => ({ ...s, width: r.total > 0 ? Math.min(100, (s.n / r.total) * 100) : 0 }));
-                  /* Files being read right now (not just waiting). */
                   const processingOf = (recs: typeof displayRecords) => recs.reduce((sum, r) =>
                     sum + (r.statuses?.filter((x: { status: string }) => x.status === 'processing').length || 0), 0);
 
@@ -1545,7 +1522,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                         : 'sm:grid-cols-[2.25rem_minmax(12rem,2fr)_minmax(10rem,1.5fr)_5rem]');
                     return (
                       <div className="rounded-xl border border-gray-200 bg-white overflow-hidden dark:border-slate-700 dark:bg-slate-900">
-                        {/* Search */}
                         <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 dark:border-slate-700/60">
                           <div className="relative min-w-0 flex-1 sm:max-w-sm">
                             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
@@ -2003,7 +1979,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                             )}
                           </div>
 
-                          {/* Needs your attention — the next step, said plainly. */}
                           {!uploadHistoryFilter && needsLook && (
                             <div className="rounded-lg border border-warning-line bg-warning-subtle/60 px-3 py-2">
                               <p className="text-xs font-semibold text-warning-strong mb-1.5">Needs your attention</p>
@@ -2164,7 +2139,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                         ? { label: 'Cancelled', cls: 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300', icon: <Ban className="w-3 h-3" /> }
                                         : { label: 'Completed', cls: 'bg-success-subtle text-success', icon: <CheckCircle className="w-3 h-3" /> };
 
-                                /* Outcome chips — only the outcomes that happened. */
                                 const outcomes = ([
                                   ['completed', record.completed],
                                   ['versioned', record.versioned || 0],
@@ -2197,7 +2171,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                     /* Not clickable as a whole — no hover lift or chevron. */
                                     className="rounded-xl border border-gray-200 bg-white pb-3.5 dark:border-slate-700 dark:bg-slate-900"
                                   >
-                                    {/* Header: name + when, status on the right */}
                                     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-3.5 pt-3.5">
                                       <div className="flex min-w-0 flex-[1_1_14rem] items-start gap-3">
                                         <div className="w-8 h-8 bg-brand-blue/10 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -2279,7 +2252,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                             disabled={retryingBatches.has(record.id)}
                                             onClick={(e) => handleRetryBatch(record.id, e)}
                                             title={isCancelled && !isProcessing ? 'Put the cancelled files back in the queue' : 'Try the failed or stuck files again'}
-                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-brand-blue bg-brand-blue/[0.08] hover:bg-brand-blue/[0.14] disabled:text-gray-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-brand-blue bg-brand-blue/[0.08] hover:bg-brand-blue/[0.14] disabled:text-gray-500 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)] disabled:cursor-not-allowed"
                                           >
                                             <RefreshCw className={`w-3.5 h-3.5 ${retryingBatches.has(record.id) ? 'animate-spin' : ''}`} />
                                             {retryingBatches.has(record.id)
@@ -2299,7 +2272,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                               if (e.key === ' ') e.preventDefault();
                                             }}
                                             title="Stop the files still waiting — files already added stay"
-                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-destructive bg-destructive-subtle hover:brightness-95 disabled:text-gray-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-destructive bg-destructive-subtle hover:brightness-95 disabled:text-gray-500 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)] disabled:cursor-not-allowed"
                                           >
                                             <X className="w-3.5 h-3.5" />
                                             {cancellingBatches.has(record.id) ? 'Cancelling…' : `Cancel ${record.pending} waiting`}
@@ -2308,7 +2281,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                       </div>
                                     )}
 
-                                    {/* Individual File Statuses */}
                                     {record.statuses && record.statuses.length > 0 && (() => {
                                       const filteredStatuses = uploadHistoryFilter
                                         ? record.statuses.filter((f: any) => {
@@ -2349,7 +2321,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                                 ? `${STATUS_INFO[uploadHistoryFilter].label} (${filteredStatuses.length} of ${record.statuses.length} files)`
                                                 : `${filesOpen ? 'Hide' : 'Show'} files (${filteredStatuses.length})`}
                                             </button>
-                                            {/* Select All checkbox for versioned items */}
                                             {uploadHistoryFilter === 'versioned' && filteredStatuses.length > 0 && (() => {
                                               const versionedInBatch = filteredStatuses.filter((f: any) => f.status === 'versioned' || f.status === 'version');
                                               if (versionedInBatch.length === 0) return null;
@@ -2431,7 +2402,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         </AppModal>
       )}
 
-      {/* Upload History Item Detail Modal */}
       {selectedHistoryItem && (
         <UploadHistoryDetailModal
           item={selectedHistoryItem}
@@ -2448,7 +2418,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         />
       )}
 
-      {/* Bulk Version Resolution Modal */}
       {isBulkResolveModalOpen && selectedVersionedItems.size > 0 && (
         <BulkVersionResolutionModal
           items={Array.from(selectedVersionedItems.values())}
@@ -2509,7 +2478,6 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Cancel Single File Confirmation Dialog */}
       <AlertDialog
         open={cancelItemConfirm.isOpen}
         onOpenChange={(open) => {

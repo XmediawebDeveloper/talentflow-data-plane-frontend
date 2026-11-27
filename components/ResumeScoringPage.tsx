@@ -14,7 +14,8 @@ import { useResumeActivityTrail, readScoringOrigin, clearScoringOrigin, type Tra
 import ScoredResumesTable, { candidateGroupKey } from './ScoredResumesTable';
 import { VersionScopeStrip, VersionScopeSwitch } from '@/components/resume-scoring/VersionScope';
 import ListPagination from './ListPagination';
-import SelectSourceModal from './SelectSourceModal';
+import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
 import JobEligibilityNote from './jobs/JobEligibilityNote';
 import ResumeScoringStatusPanel from './ResumeScoringStatusPanel';
@@ -131,7 +132,6 @@ const convertMatchStatus = (status: string | undefined): 'Exact Match' | 'Partia
 
   const normalized = status.toLowerCase().trim();
 
-  // Handle all possible backend formats
   if (normalized === 'exact_match' || normalized === 'exact match' || normalized === 'excellent') {
     return 'Exact Match';
   } else if (normalized === 'partial_match' || normalized === 'partial match' || normalized === 'partial') {
@@ -154,7 +154,6 @@ const mapJdStatusToJobStatus = (status: string | undefined): LineageJob['status'
   return (known as string[]).includes(capitalized) ? (capitalized as LineageJob['status']) : 'Published';
 };
 
-// Types
 interface Job {
   id: string;
   title: string;
@@ -281,7 +280,6 @@ interface ScoredResumeData {
   /** A server-paged View by Job row's Exact / Partial / No Match over every
    *  version of the job (ScoredJobsPage.rows) — set on the row only. */
   lineageVerdictCounts?: { exact: number; partial: number; none: number };
-  // Processing state for in-progress jobs
   isProcessing?: boolean;
   processingProgress?: {
     total: number;
@@ -582,7 +580,6 @@ export default function ResumeScoringPage({
   // Export uses, so View by Job and View by Candidates gate it identically.
   const canExportScores = isTenantAdmin || hasPermissionCode('scoring:export');
 
-  // Use persistent scoring progress context
   const {
     startScoringJob,
     updateItemStatus,
@@ -620,7 +617,6 @@ export default function ResumeScoringPage({
   const jobs = propJobs;
   const resumes = propResumes;
 
-  // View state
   const [viewMode, setViewMode] = useState<'history' | 'details' | 'new' | 'candidateView'>('history');
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<ScoredResumeData | null>(null);
   /* Scored from Resume Database (rememberScoringOrigin): that job keeps
@@ -767,12 +763,10 @@ export default function ResumeScoringPage({
   const [scoredResumes, setScoredResumes] = useState<any[]>([]);
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
 
-  // State for real-time scoring status panel
   const [showScoringPanel, setShowScoringPanel] = useState(false);
   const [resumesToScore, setResumesToScore] = useState<Array<{ id: string; name: string }>>([]);
   const [scoringSource, setScoringSource] = useState<'my-resumes' | 'database'>('database');
 
-  // Scoring History Modal
   const [historyModalItem, setHistoryModalItem] = useState<ScoredResumeData | null>(null);
   const [isRefreshingHistoryModal, setIsRefreshingHistoryModal] = useState(false);
   /* Holds the history dialog's height while a refresh runs, so the
@@ -977,7 +971,6 @@ export default function ResumeScoringPage({
      rather than a third rendering of the same content. */
   const [showJobDetailModal, setShowJobDetailModal] = useState(false);
 
-  // State for Progress Tables Modal
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [progressData, setProgressData] = useState<ScoringProgressItem[]>([]);
   /* The scoring batch behind the progress popup (Cancel / Retry act on it). */
@@ -1107,7 +1100,6 @@ export default function ResumeScoringPage({
     return () => setOnRestorePanel(undefined);
   }, [showProgressModal, isBulkProgressMinimized, activeScoringJobs, scoredHistory, setOnRestorePanel, setContextMinimized]);
 
-  // History search + filters, in the shared hook.
   const [showHistoryFilters, setShowHistoryFilters] = useState(false);
   const historySearch = useListSearch({
     initialFilters: {
@@ -1196,7 +1188,6 @@ export default function ResumeScoringPage({
   void historySourceFilter; void historyDateFrom; void historyDateTo;
   void historyMinCandidates; void historyAvgScoreMin;
 
-  // History selection
   const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
   const [historyItemsPerPage, setHistoryItemsPerPage] = useState(10);
   // View by Job's Sort by — the Job Openings list's control.
@@ -1213,7 +1204,6 @@ export default function ResumeScoringPage({
   // Jobs ticked only PARTLY — just some candidate rows (by score id).
   const [partialJobRows, setPartialJobRows] = useState<Record<string, string[]>>({});
 
-  // Bulk download state for scored resumes
   const [selectedScoredResumes, setSelectedScoredResumes] = useState<string[]>([]);
 
   // Available units from the shared QuotaContext (one /usage/quota-status call
@@ -1438,7 +1428,6 @@ export default function ResumeScoringPage({
       // against the real total the moment more than 100 resumes existed.
       const response = await fetchAllRows((page_size, page) => scoringService.getAllScoredResumes({ page, page_size, include_counts: false }));
 
-      // Convert to ScoredResumesTable format
       const converted = response.items.map((item: any) => ({
         id: item.id,
         // Was missing here — every row's "View Resume" action (and Share)
@@ -1455,7 +1444,6 @@ export default function ResumeScoringPage({
         resumeDeleted: item.resume_deleted,
         scoredDate: item.created_at || new Date().toISOString(),
         scoredBy: item.scored_by_name || item.scored_by || 'AI Engine',
-        // Source, Status, Error Reason fields
         source: item.source || 'database',
         status: item.status || 'completed',
         errorReason: item.error_message || item.error_reason || '',
@@ -1472,7 +1460,6 @@ export default function ResumeScoringPage({
         // The readable job code — rows here span many jobs, so scorecard
         // filenames need this per-row rather than one shared table-level id.
         jobCode: item.jd_job_id,
-        // Version tracking
         version: item.resume_version || 1,
         resumeVersion: item.resume_version || 1,
         // The JD's own version this candidate was scored against — rows here
@@ -1576,7 +1563,6 @@ export default function ResumeScoringPage({
           };
         }
       } catch {
-        /* fall through to the toast below */
       }
     }
     if (!row) {
@@ -1798,7 +1784,6 @@ export default function ResumeScoringPage({
 
   // Handle initial JD ID from URL - auto-open scored resumes view or start new scoring
   useEffect(() => {
-    // Only handle initialJdId once
     if (initialJdHandled) return;
 
     // Opened from View by Candidates / View by Job: reopen that page once the
@@ -1855,7 +1840,6 @@ export default function ResumeScoringPage({
             setShowResumeSelectionModal(true);
           }, 300);
         } else if (jobs.length === 0 && !jobsLoaded) {
-          // Jobs not loaded yet - wait
           console.log('[ResumeScoringPage] JD-first flow: waiting for jobs to load');
           return;
         } else {
@@ -1866,7 +1850,6 @@ export default function ResumeScoringPage({
         return;
       }
 
-      // Standard flow: look for JD in scored history
       /* Server-paged history holds the current page's jobs only: load this
          JD's job first, and look again once that has settled. */
       if (!scoredHistory.some(item => item.jobId === initialJdId) && !historyJdSettled(initialJdId)) {
@@ -1874,7 +1857,6 @@ export default function ResumeScoringPage({
         if (!isWaitingForInitialJd) setIsWaitingForInitialJd(true);
         return;
       }
-      // Set waiting state when we have an initialJdId
       if (!isWaitingForInitialJd && scoredHistory.length === 0 && !historyJdSettled(initialJdId)) {
         console.log('[ResumeScoringPage] Setting waiting state for initialJdId:', initialJdId);
         setIsWaitingForInitialJd(true);
@@ -1933,7 +1915,6 @@ export default function ResumeScoringPage({
           // Skip if pendingScoringData exists - that useEffect handles progress with already_scored items
           if (initialShowProgress && !pendingScoringData) {
             console.log('[ResumeScoringPage] Show progress requested, opening progress modal');
-            // Build items from scored resumes history
             const progressItems = (historyItem.scoredResumes || []).map((r: any) => ({
               resumeId: r.id || r.resumeId || '',
               candidateName: r.candidateName || r.candidate_name || 'Unknown',
@@ -1967,7 +1948,6 @@ export default function ResumeScoringPage({
       setSelectedHistoryItem(historyItem);
       setViewMode('details');
       setPendingAutoSelectJdId(null);
-      // Load full scores for this JD dynamically
       onLoadJdScores?.(historyItem.jobId, historyItem.jobTitle);
     }
   }, [pendingAutoSelectJdId, scoredHistory]);
@@ -2040,7 +2020,6 @@ export default function ResumeScoringPage({
     const totalItems = resumeIds.length + alreadyScoredItems.length;
     console.log('[ResumeScoringPage] Starting pending scoring for job:', jobTitle, 'with', resumeIds.length, 'new resumes,', alreadyScoredItems.length, 'already scored');
 
-    // Build already-scored items for the progress modal
     const alreadyScoredProgressItems: { resumeId: string; candidateName: string; status: 'already_scored'; score?: number; overallRating10?: number; scoredAt?: string; matchStatus?: string }[] =
       alreadyScoredItems.map(item => ({
         resumeId: item.resumeId,
@@ -2061,7 +2040,6 @@ export default function ResumeScoringPage({
 
     const allInitialItems = [...alreadyScoredProgressItems, ...initialNewItems];
 
-    // Initialize progress modal immediately with items
     shownJobsRef.current.add(jobId);
     showBulkProgressFromJob(jobId, jobTitle, allInitialItems, source);
 
@@ -2205,7 +2183,6 @@ export default function ResumeScoringPage({
 
             updateBulkProgress();
 
-            // All Celery workers finished?
             if (status.queued === 0 && status.processing === 0 && status.total > 0) {
               isDone = true;
               clearInterval(pollIntervalId);
@@ -2284,7 +2261,6 @@ export default function ResumeScoringPage({
 
     console.log('[ResumeScoringPage] Batch progress update:', batchProgress, 'isComplete:', isComplete);
 
-    // Map items from batchProgress
     const items = (batchProgress.items || []).map(item => ({
       resumeId: item.resumeId,
       candidateName: item.candidateName || 'Unknown',
@@ -2299,7 +2275,6 @@ export default function ResumeScoringPage({
     // fall back to Internal DB only if the job predates source tracking.
     const batchSource = getJobProgress(batchProgress.jobId)?.items?.[0]?.source ?? 'Internal DB';
 
-    // Convert to BulkScoringProgressModal format
     const progressItems: ScoringProgressItem[] = items.map((item: any) => ({
       id: item.resumeId || '',
       resumeId: item.resumeId || '',
@@ -2327,7 +2302,6 @@ export default function ResumeScoringPage({
         : undefined, // Stay "Pending" until real match_status is fetched after completion
     }));
 
-    // Always update progress data for live polling
     setProgressData(progressItems);
     setFilterByJobId(batchProgress.jobId);
     setShowJobTitleColumn(false);
@@ -2545,6 +2519,16 @@ export default function ResumeScoringPage({
     if (selectedJobData && !modalJobSnapshot) setModalJobSnapshot(selectedJobData);
   }, [showResumeSelectionModal, selectedJobData, modalJobSnapshot]);
   const modalJobData = showResumeSelectionModal ? (modalJobSnapshot ?? selectedJobData) : undefined;
+  /* Back from Usage & Quotas (the Score review's Add-ons): reopen "Select
+     Applicants to Score" for that job, on its review as it was left. */
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    const saved = h.payload as SelectSourceUnitsPayload | undefined;
+    if (!saved?.host?.jobId) return;
+    setSelectSourceReturn(h);
+    setModalJobSnapshot({ id: saved.host.jobId, title: saved.host.title, job_id: saved.host.jobShortId, current_version: saved.host.version ?? undefined } as NonNullable<typeof selectedJobData>);
+    setShowResumeSelectionModal(true);
+  });
   /* Bumped to open a fresh "Select Applicants to Score" popup (its key). */
   const [selectionNonce, setSelectionNonce] = useState(0);
   /* Popups of earlier runs that are still going (or finished while
@@ -2606,7 +2590,6 @@ export default function ResumeScoringPage({
     setShowResults(false);
   };
 
-  // Convert scored resumes to ScoredResumesTable format
   const convertToScoredResumesFormat = (scoredData: ScoredResumeData) => {
     console.log('[ResumeScoringPage] Converting scored resumes:', scoredData.scoredResumes);
     return scoredData.scoredResumes.map((resume, index) => {
@@ -2645,17 +2628,13 @@ export default function ResumeScoringPage({
         experience: resume.experience || 'N/A',
         education: resume.education || 'N/A',
         certifications: resume.certifications || [],
-        // Job Title and JD ID from parent scoredData
         jobTitle: scoredData.jobTitle,
         jdId: scoredData.jobId,
-        // Version info - use resume_version from API
         version: resume.resume_version || resume.version || resume.resumeVersion || 1,
         resumeVersion: resume.resume_version || resume.version || resume.resumeVersion || 1,
-        // Source, Status, Error Reason fields
         source: resume.source || scoredData.source || 'database',
         status: resume.status || 'completed',
         errorReason: resume.errorReason || resume.error_reason || '',
-        // Pass real scoring data from API
         aiSummary: resume.aiSummary,
         strengths: resume.strengths,
         gaps: resume.gaps,
@@ -2665,7 +2644,6 @@ export default function ResumeScoringPage({
         title: resume.title,
         currentCompany: resume.currentCompany,
         location: resume.location,
-        // Additional fields for personal info
         professionalSummary: resume.professionalSummary,
         skills: resume.skills,
         technicalSkills: resume.technicalSkills,
@@ -2673,7 +2651,6 @@ export default function ResumeScoringPage({
         educationDetails: resume.educationDetails,
         experienceDetails: resume.experienceDetails,
         languages: resume.languages,
-        // Explicit matched and missing skills from scoring
         matchedSkills: resume.matchedSkills || resume.matched_skills || resume.skills || [],
         missingSkills: resume.missingSkills || resume.missing_skills || [],
       };
@@ -2748,8 +2725,10 @@ export default function ResumeScoringPage({
       jobTitle={modalJobData.title}
       jobShortId={modalJobData.job_id}
       jobVersion={modalJobData.current_version && modalJobData.current_version > 0 ? modalJobData.current_version : null}
+      unitsReturn={selectSourceReturn}
       onClose={() => {
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         if (scoredInPopupRef.current) clearPickAfterScoring();
       }}
       /* A run finished (2026-11-17): let go of the job and reload the job
@@ -2764,11 +2743,13 @@ export default function ResumeScoringPage({
       onScoringComplete={() => {
         void refreshScoresInPlace();
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         clearPickAfterScoring();
       }}
       onViewResult={(item) => {
         const jobIdForResult = modalJobData.id;
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         setPendingViewResult({ jobId: jobIdForResult, resumeId: item.resumeId });
         const known = scoredHistory
           .find(h => h.jobId === jobIdForResult)?.scoredResumes
@@ -2796,7 +2777,6 @@ export default function ResumeScoringPage({
     firstPaintDoneRef.current = true;
   }
 
-  // View Candidate Scoring Detail Page
   if (viewMode === 'candidateView' && selectedCandidateForView && selectedHistoryItem) {
     const _scoredList = selectedHistoryItem.scoredResumes ?? [];
     const _currentIdx = _scoredList.findIndex((r: any) => (r.id ?? r.resumeId) === (selectedCandidateForView.id ?? selectedCandidateForView.resumeId));
@@ -2816,7 +2796,6 @@ export default function ResumeScoringPage({
         allowCreateInviteTarget
         /* View Resume as an eye on the resume version badge. */
         viewResumeOnVersionBadge
-        /* Invite ▾ → Create / Send for this job, this candidate. */
         onOpenInviteDialog={(kind, candidates) => { inviteClearsScoredSelectionRef.current = false; setInviteRequest({ kind, job: inviteJobOf(selectedHistoryItem), candidates: asScoreCandidates(candidates) }); }}
         // Version dropdown: that version's score for this job, in place.
         onSelectScore={(scoreId, resumeVersion) => {
@@ -3000,7 +2979,6 @@ export default function ResumeScoringPage({
     );
   }
 
-  // View History Details
   /* The View by Job list's search + filters, as one predicate — shared by the
      list itself and the job page's Previous / Next, so paging walks exactly
      the jobs the list shows. */
@@ -3372,7 +3350,6 @@ export default function ResumeScoringPage({
             </button>
           </div>
         )}
-        {/* Scored Resumes Table */}
         <ScoredResumesTable
           resumes={scoredResumesData}
           /* Switching version (or folding in All versions): skeleton rows in
@@ -3467,7 +3444,6 @@ export default function ResumeScoringPage({
           }}
         />
 
-        {/* Bulk Scoring Progress Modal */}
         {showProgressModal && (
           <BulkScoringProgressModal
             progressData={progressData}
@@ -3521,7 +3497,6 @@ export default function ResumeScoringPage({
                 const retryData = retryResponse.data;
 
                 if (retryData.status === 'SUCCESS') {
-                  // Update item with success status
                   setProgressData(prev => prev.map(p =>
                     p.id === item.id
                       ? {
@@ -3549,7 +3524,6 @@ export default function ResumeScoringPage({
                 }
               } catch (error: any) {
                 const errorMsg = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'Retry failed';
-                // Update item with failure status
                 setProgressData(prev => prev.map(p =>
                   p.id === item.id
                     ? {
@@ -3571,7 +3545,6 @@ export default function ResumeScoringPage({
     );
   }
 
-  // View History List
   if (viewMode === 'history') {
     // "Total Resumes Scored" stat card — every scoring event counted
     // separately: the same candidate scored against two different jobs, or
@@ -3625,8 +3598,6 @@ export default function ResumeScoringPage({
         );
 
 
-
-    // Create a processing entry from batchProgress if it exists
     let processingEntry: ScoredResumeData | null = null;
     if (batchProgress && batchProgress.jobId && (batchProgress.queued > 0 || batchProgress.processing > 0)) {
       // Check if this job is not already in scoredHistory (avoid duplicate)
@@ -3809,7 +3780,6 @@ export default function ResumeScoringPage({
       : selectableJobs;
     const selectionPoolKeys = serverPaged ? selectionPool.map(item => resolveHistoryGroupKey(item)) : selectableJobKeys;
     const isJobPartlySelected = (k: string) => !selectedHistoryItems.has(k) && (partialJobRows[k]?.length ?? 0) > 0;
-    // Jobs with anything ticked — whole or partly.
     const selectedJobCount = selectionPoolKeys.filter(k => selectedHistoryItems.has(k) || isJobPartlySelected(k)).length;
     /* Every job the list matches, across pages: the server's count when it pages. */
     const selectableJobTotal = serverPaged ? historyPage!.total : selectableJobKeys.length;
@@ -3889,7 +3859,6 @@ export default function ResumeScoringPage({
         <div className="mx-auto w-full max-w-[1400px]">
         <div className={`tf-page-sheet ${pageView === 'list' ? 'min-h-[calc(100dvh-7rem)]' : ''}`}>
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Resume Scoring' }]} />
-        {/* Header — shared PageHeader (User Management uniform) */}
         <PageHeader
           icon={<ClipboardList className="h-5 w-5" />}
           title="Resume Scoring"
@@ -3907,7 +3876,6 @@ export default function ResumeScoringPage({
                   <ArrowLeft className="w-4 h-4" />
                 </IconButton>
               )}
-              {/* Resume Scoring units — the shared units badge. */}
               {rsState !== null && (
                 <UnitsBadge
                   module="Resume Scoring"
@@ -3996,7 +3964,6 @@ export default function ResumeScoringPage({
                     loading={countsPending}
                     sparkline={false}
                     onClick={() => {
-                      // All always clears; a verdict toggles back to All.
                       setMatchFilter(card.id === null || matchFilter === card.id ? null : card.id);
                       setHistoryCurrentPage(1);
                       setPageView('list');
@@ -4279,7 +4246,6 @@ export default function ResumeScoringPage({
               {/* Sort by, then List / Grid — where Export used to be (Export
                   is now in the Actions menu, shown once jobs are ticked). */}
               {/* Phones sort from the Sort menu in the row below (PhoneSortMenu). */}
-              {/* Always shown, an empty list included. */}
               {(
                 <div className="tf-jobs-sort contents">
                 <SortByControl
@@ -4298,7 +4264,6 @@ export default function ResumeScoringPage({
               />
             </ListToolbar>
 
-            {/* Expanded Filters */}
             {showHistoryFilters && (() => {
               const uniqueWorkModes = historyPage?.facets?.work_modes
                 ?? [...new Set(scoredHistory.map(i => i.jdRemoteType).filter(Boolean))];
@@ -4463,7 +4428,7 @@ export default function ResumeScoringPage({
                 <ChevronDown className="w-4 h-4" />
               </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
               {(() => {
                 const guard = (): boolean => {
                   if (!globalLoaded) { toast.info('Candidates are still loading — try again in a moment'); return false; }
@@ -4606,13 +4571,11 @@ export default function ResumeScoringPage({
 
         </div>
 
-        {/* History List or Empty State */}
         {displayHistory.length > 0 ? (() => {
           /* One page of jobs, computed once, then rendered either as the
              User-Management-uniform table (List) or as cards (Grid). Each item
              returns a <tr> (+ expandable candidates row) in List mode, or the
              card in Grid mode — both share the per-item computation below. */
-          // Server-paged: the rows already are this page.
           const pageItems = serverPaged
             ? displayHistory
             : displayHistory.slice((historyCurrentPage - 1) * historyItemsPerPage, historyCurrentPage * historyItemsPerPage);
@@ -4921,7 +4884,6 @@ export default function ResumeScoringPage({
                     <div className={`flex flex-col items-start gap-3 ${jobListDisplayMode === 'grid' ? 'flex-1' : 'sm:flex-row'}`}>
                       {/* No leading icon — the row starts at its JD ID badge. */}
                       <div className="flex-1 min-w-0 w-full">
-                        {/* Title row — matches JD list card */}
                         <div className={`flex gap-2 mb-2 ${jobListDisplayMode === 'grid' ? 'flex-nowrap items-start pl-7' : 'flex-wrap items-center'}`}>
                           {/* Checkbox + Job ID + Job Name: one nowrap line at
                               every width — see JOB_HEADLINE_ROW. Grid:
@@ -4973,7 +4935,6 @@ export default function ResumeScoringPage({
                             {item.jobTitle}
                           </h3>
                           </div>
-                          {/* Version badge */}
                           {displayVersionNumber && displayVersionNumber >= 1 && (
                             <span className="inline-flex h-7 items-center px-2 py-0.5 rounded-full tf-meta bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 gap-1.5 flex-shrink-0">
                               <div className="w-1.5 h-1.5 rounded-full bg-gray-500 dark:bg-slate-500"></div>
@@ -5475,7 +5436,6 @@ export default function ResumeScoringPage({
                   {rowNodes.map(n => n.card)}
                 </div>
               ) : (
-                /* User-Management-uniform table shell */
                 <div className="tf-table-shell overflow-x-auto tf-card">
                   <table className="w-full">
                     <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
@@ -5517,17 +5477,14 @@ export default function ResumeScoringPage({
                 className="tf-card-soft p-4"
               >
                 <div className="flex flex-col sm:flex-row items-start gap-3">
-                  {/* Scoring icon */}
                   <Skeleton className="h-9 w-9 rounded-xl flex-shrink-0" />
                   <div className="flex-1 min-w-0 w-full">
-                    {/* Title row */}
                     <div className="flex flex-wrap items-center gap-2 mb-2">
                       <Skeleton className="h-7 w-16 rounded-md" />
                       <Skeleton className="h-5 w-56" />
                       <Skeleton className="h-7 w-24 rounded-full" />
                       <Skeleton className="h-7 w-12 rounded-full" />
                     </div>
-                    {/* Info row */}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-2">
                       <Skeleton className="h-4 w-24" />
                       <Skeleton className="h-4 w-28" />
@@ -5537,7 +5494,6 @@ export default function ResumeScoringPage({
                       <Skeleton className="h-6 w-32 rounded-lg" />
                     </div>
                   </div>
-                  {/* Action buttons - right side */}
                   <div className="flex flex-col gap-2 flex-shrink-0 w-full sm:w-auto">
                     <div className="flex items-center gap-1.5 self-end">
                       <Skeleton className="h-9 w-9 rounded-lg" />
@@ -5667,7 +5623,6 @@ export default function ResumeScoringPage({
                 const retryData = retryResponse.data;
 
                 if (retryData.status === 'SUCCESS') {
-                  // Update item with success status
                   setProgressData(prev => prev.map(p =>
                     p.id === item.id
                       ? {
@@ -5695,7 +5650,6 @@ export default function ResumeScoringPage({
                 }
               } catch (error: any) {
                 const errorMsg = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'Retry failed';
-                // Update item with failure status
                 setProgressData(prev => prev.map(p =>
                   p.id === item.id
                     ? {
@@ -5711,7 +5665,6 @@ export default function ResumeScoringPage({
           />
         )}
 
-      {/* Scoring History Modal */}
       {historyModalItem && (() => {
         const isExactMatch = (r: any) => r.matchStatus === 'Exact Match' || r.matchStatus === 'exact_match';
         const isPartialMatch = (r: any) => r.matchStatus === 'Partial Match' || r.matchStatus === 'partial_match';
@@ -5848,7 +5801,6 @@ export default function ResumeScoringPage({
             });
           }
         });
-        // Newest version and, within a version, newest day first.
         groups.sort((a, b) => b.version - a.version || b.date.localeCompare(a.date));
 
         const summary = {
@@ -5937,7 +5889,6 @@ export default function ResumeScoringPage({
                     aria-label="Refresh"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0 ${isRefreshingHistoryModal ? 'animate-spin' : ''}`} />
-                    {/* Label hugs its text — no reserved width. */}
                     <span className="hidden sm:inline">
                       {isRefreshingHistoryModal ? 'Refreshing...' : 'Refresh'}
                     </span>
@@ -6354,7 +6305,6 @@ export default function ResumeScoringPage({
     );
   }
 
-  // New Scoring Flow
   return (
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -6376,7 +6326,6 @@ export default function ResumeScoringPage({
           { label: 'Score Resumes' },
         ]}
       />
-      {/* Header — shared PageHeader (User Management uniform) */}
       <PageHeader
         icon={<ClipboardList className="h-5 w-5" />}
         title="Score Resumes"
@@ -6431,7 +6380,6 @@ export default function ResumeScoringPage({
           /* The "N assessed" / "N interviewed" tags the Job Descriptions
              cards carry, so each job reads the same in both lists. */
           showCandidateCounts
-          /* Coloured like the Job Openings badges. */
           coloredCountBadges
           applicantsLabel="Scored"
           /* No ✓ badge on the picked card — the radio + highlight mark it. */
@@ -6479,7 +6427,6 @@ export default function ResumeScoringPage({
         </div>
       )} */}
 
-      {/* Bulk Scoring Progress Modal */}
       {showProgressModal && (
         <BulkScoringProgressModal
           progressData={progressData}
@@ -6533,7 +6480,6 @@ export default function ResumeScoringPage({
               const retryData = retryResponse.data;
 
               if (retryData.status === 'SUCCESS') {
-                // Update item with success status
                 setProgressData(prev => prev.map(p =>
                   p.id === item.id
                     ? {
@@ -6550,7 +6496,6 @@ export default function ResumeScoringPage({
 
                 toast.success(retryData.message || `Successfully scored ${item.candidateName}`);
               } else if (retryData.status === 'SKIPPED') {
-                // Already scored
                 setProgressData(prev => prev.map(p =>
                   p.id === item.id
                     ? { ...p, status: 'Already Scored - Skipped' as const }
@@ -6558,16 +6503,13 @@ export default function ResumeScoringPage({
                 ));
                 toast.info(retryData.message);
               } else {
-                // Failed
                 throw new Error(retryData.message || 'Retry failed');
               }
             } catch (error: any) {
               console.error('[Retry] Error:', error);
-              // Extract detailed error message
               const errorDetail = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'Retry failed';
               const errorMsg = typeof errorDetail === 'string' ? errorDetail : JSON.stringify(errorDetail);
 
-              // Update item with failure status
               setProgressData(prev => prev.map(p =>
                 p.id === item.id
                   ? {

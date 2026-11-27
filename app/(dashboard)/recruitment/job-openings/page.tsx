@@ -6,7 +6,8 @@ import JobsListing, { type BulkStatusAction } from '@/components/JobsListing';
 import JDEditBlockedModal from '@/components/JDEditBlockedModal';
 import AITalentMatchConfirmModal from '@/components/AITalentMatchConfirmModal';
 import AITalentMatchProgressPanel from '@/components/AITalentMatchProgressPanel';
-import SelectSourceModal from '@/components/SelectSourceModal';
+import SelectSourceModal, { type SelectSourceUnitsPayload } from '@/components/SelectSourceModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import ArchiveJobModal from '@/components/ArchiveJobModal';
 import DisableJobModal from '@/components/DisableJobModal';
 import { Button } from '@/components/ui/button';
@@ -159,7 +160,6 @@ export default function JobOpeningsPage() {
     },
   );
 
-  // Sync filter with URL parameter
   useEffect(() => {
     const statusFromUrl = searchParams.get('status') as FilterStatus | null;
     if (statusFromUrl && ['published', 'draft', 'closed', 'disabled', 'archived'].includes(statusFromUrl)) {
@@ -169,11 +169,9 @@ export default function JobOpeningsPage() {
     }
   }, [searchParams]);
 
-  // Handle deep link to specific JD from notifications
   useEffect(() => {
     const jdIdFromUrl = searchParams.get('jd_id');
     if (jdIdFromUrl) {
-      // Navigate to the job details page
       router.replace(`/recruitment/job-details?id=${jdIdFromUrl}`);
     }
   }, [searchParams, router]);
@@ -233,6 +231,15 @@ export default function JobOpeningsPage() {
   const [aiMatchConfirmJob, setAiMatchConfirmJob] = useState<Job | null>(null);
   const [aiMatchRunJob, setAiMatchRunJob] = useState<Job | null>(null);
   const [scoreResumesJob, setScoreResumesJob] = useState<Job | null>(null);
+  /* Back from Usage & Quotas (the Score review's Add-ons): reopen Score
+     Resumes for that job, on its review as it was left. */
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    const saved = h.payload as SelectSourceUnitsPayload | undefined;
+    if (!saved?.host?.jobId) return;
+    setSelectSourceReturn(h);
+    setScoreResumesJob({ id: saved.host.jobId, title: saved.host.title, job_id: saved.host.jobShortId, versionNumber: saved.host.version ?? undefined } as Job);
+  });
 
   // Plan-gated row actions stay in the menu, disabled with the plan hover.
   const { isPlanLocked } = usePlanLock();
@@ -340,12 +347,10 @@ export default function JobOpeningsPage() {
 
   const handlePublishJob = async (job: Job) => {
     try {
-      // Use publish endpoint which tracks quota/units
       await jdService.publish(job.id);
       markVersionStatus(job.id, 'published');
       toast.success(formatJobActionMessage(job, 'published'));
     } catch (error: any) {
-      // Check if this is a quota exceeded error
       const quotaError = error?.response?.data?.detail;
       if (quotaError && (quotaError.error === 'QUOTA_EXHAUSTED' || quotaError.error === 'QUOTA_INSUFFICIENT')) {
         toast.error('Job publishing quota exhausted. Please upgrade your plan.');
@@ -734,15 +739,17 @@ export default function JobOpeningsPage() {
           jobShortId={scoreResumesJob.job_id}
           jobVersion={scoreResumesJob.versionNumber && scoreResumesJob.versionNumber > 0 ? scoreResumesJob.versionNumber : null}
           cancelInFooter
-          onClose={() => setScoreResumesJob(null)}
+          unitsReturn={selectSourceReturn}
+          onClose={() => { setScoreResumesJob(null); setSelectSourceReturn(undefined); }}
           /* The "scored successfully" toast comes from My Activities, for
              every scoring run — not here too. Kept as a no-op so a row's
              Retry does not fall back to onScoringComplete and close the popup. */
           onScoringFinished={() => {}}
-          onScoringComplete={() => setScoreResumesJob(null)}
+          onScoringComplete={() => { setScoreResumesJob(null); setSelectSourceReturn(undefined); }}
           onViewResult={(item) => {
             const job = scoreResumesJob;
             setScoreResumesJob(null);
+            setSelectSourceReturn(undefined);
             router.push(`/recruitment/job-details?id=${job.id}&tab=scored-resumes&resume=${encodeURIComponent(item.resumeId)}`);
           }}
         />
@@ -856,7 +863,6 @@ export default function JobOpeningsPage() {
               shared Button (secondary + primary, px-6), slotted into Radix's own
               Cancel / Action so closing and initial focus are unchanged. */}
           <AlertDialogFooter className="mt-5 gap-3">
-            {/* Cancel just dismisses (onOpenChange above) — nothing is deleted. */}
             <AlertDialogPrimitive.Cancel asChild>
               <Button variant="secondary" className="px-6">Cancel</Button>
             </AlertDialogPrimitive.Cancel>

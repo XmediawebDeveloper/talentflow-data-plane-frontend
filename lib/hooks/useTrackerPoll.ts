@@ -37,7 +37,6 @@ export function useTrackerPoll(enabled: boolean, refresh: () => unknown): void {
       try {
         await refreshRef.current();
       } catch {
-        /* Silent refresh — the next tick tries again. */
       } finally {
         inFlight = false;
       }

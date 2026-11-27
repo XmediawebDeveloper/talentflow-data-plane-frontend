@@ -76,7 +76,6 @@ export function SQLQuestionView({
   const [activeTab, setActiveTab] = useState<'problem' | 'results' | 'tables'>('problem');
   const [copied, setCopied] = useState(false);
 
-  // Update answer when query changes
   useEffect(() => {
     onAnswerChange({
       ...answer,
@@ -85,7 +84,6 @@ export function SQLQuestionView({
     });
   }, [query]);
 
-  // Load available tables on mount
   useEffect(() => {
     loadTables();
   }, []);
@@ -174,9 +172,7 @@ export function SQLQuestionView({
 
   return (
     <div className="flex gap-4 h-[650px]">
-      {/* Left Panel - Problem/Results/Tables */}
       <div className="w-[45%] flex flex-col tf-panel overflow-hidden">
-        {/* Tabs */}
         <div className="flex items-center gap-1 p-2 border-b border-gray-200 bg-gray-50">
           <button
             onClick={() => setActiveTab('problem')}
@@ -220,11 +216,9 @@ export function SQLQuestionView({
           </button>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto">
           {activeTab === 'problem' ? (
             <div className="p-6 space-y-6">
-              {/* Problem Title & Description */}
               <div>
                 <h3 className="tf-section-title mb-3">
                   {question.problem_title || question.question_text}
@@ -234,7 +228,6 @@ export function SQLQuestionView({
                 </div>
               </div>
 
-              {/* Expected Output Format */}
               {question.output_format && (
                 <div>
                   <h4 className="tf-label mb-2">Expected Output</h4>
@@ -244,7 +237,6 @@ export function SQLQuestionView({
                 </div>
               )}
 
-              {/* Hints/Constraints */}
               {question.constraints && question.constraints.length > 0 && (
                 <div>
                   <h4 className="tf-label mb-2">Hints</h4>
@@ -259,7 +251,6 @@ export function SQLQuestionView({
                 </div>
               )}
 
-              {/* Sample Output */}
               {question.sample_output && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -288,7 +279,6 @@ export function SQLQuestionView({
                 </div>
               ) : queryResult ? (
                 <div className="space-y-4">
-                  {/* Error */}
                   {!queryResult.success && (
                     <div className="p-4 rounded-xl bg-red-50 border border-red-200">
                       <div className="flex items-center gap-2 mb-2">
@@ -301,7 +291,6 @@ export function SQLQuestionView({
                     </div>
                   )}
 
-                  {/* Success */}
                   {queryResult.success && (
                     <>
                       <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
@@ -314,7 +303,6 @@ export function SQLQuestionView({
                         </div>
                       </div>
 
-                      {/* Results Table */}
                       {queryResult.results && queryResult.results.length > 0 ? (
                         <div className="rounded-lg border border-gray-200 tf-table-shell">
                           <table className="w-full table-fixed divide-y divide-gray-200">
@@ -365,7 +353,6 @@ export function SQLQuestionView({
               )}
             </div>
           ) : (
-            /* Tables Tab */
             <div className="p-4">
               <div className="flex items-center justify-between mb-4">
                 <h4 className="font-medium text-gray-800">Available Tables</h4>
@@ -416,9 +403,7 @@ export function SQLQuestionView({
         </div>
       </div>
 
-      {/* Right Panel - SQL Editor */}
       <div className="w-[55%] flex flex-col bg-gray-900 rounded-xl overflow-hidden">
-        {/* Editor Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700">
           <div className="flex items-center gap-2 text-gray-300">
             <LanguageLogo language="SQL" size="sm" />
@@ -439,7 +424,6 @@ export function SQLQuestionView({
           </Button>
         </div>
 
-        {/* Monaco Editor */}
         <div className="flex-1 min-h-0">
           <Editor
             height="100%"
@@ -469,7 +453,6 @@ export function SQLQuestionView({
           />
         </div>
 
-        {/* Quick Actions */}
         <div className="px-4 py-3 bg-gray-800 border-t border-gray-700 flex items-center gap-2">
           <span className="tf-meta">Quick:</span>
           <button

@@ -27,12 +27,10 @@ export default function ScoredResumeDetailLegacyRedirect() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="flex items-center gap-3 h-[46px] px-4 mb-4 md:mb-6 rounded-lg border border-gray-200 bg-gray-50">
             <div className="h-4 w-64 max-w-full rounded bg-gray-200 animate-pulse" />
           </div>
 
-          {/* Header: avatar + name/meta */}
           <div className="mb-5 flex items-start gap-4">
             <div className="h-12 w-12 shrink-0 rounded-xl bg-gray-200 animate-pulse" />
             <div className="flex-1 space-y-2">
@@ -46,7 +44,6 @@ export default function ScoredResumeDetailLegacyRedirect() {
             </div>
           </div>
 
-          {/* Content cards */}
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="rounded-xl border border-gray-200 p-4 sm:p-5 space-y-3">

@@ -67,7 +67,6 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
           className="mb-0 sm:[&_.tf-tb-controls>*]:!flex-none"
           searchValue={f.q}
           onSearchChange={q => setFilters({ ...f, q })}
-          // useDesk debounces the query itself.
           searchDebounceMs={0}
           searchPlaceholder="Filter cards…"
           searchClassName="sm:flex-none sm:w-80 xl:w-[28rem]"

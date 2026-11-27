@@ -5,7 +5,6 @@
 
 import api, { handleApiError } from './api';
 
-// Unit types
 export type UnitType = 'RS' | 'AS' | 'AIU';
 
 export const UNIT_TYPE_NAMES: Record<UnitType, string> = {
@@ -46,7 +45,6 @@ export interface AllPoolsResponse {
   tenant_status: string | null;
 }
 
-// Failed & Abandoned Action Logging: All possible consumption statuses
 export type ConsumptionStatus =
   | 'SUCCESS'
   | 'FAILED'
@@ -203,9 +201,6 @@ export interface PaginatedResponse<T> {
   note?: string | null;
 }
 
-// =========================================================================
-// USAGE TRANSPARENCY TYPES (Feature Usage Transparency Enforcement)
-// =========================================================================
 
 export type DeductionCategory = 'FULL' | 'PARTIAL' | 'NON_DEDUCTION';
 
@@ -224,7 +219,6 @@ export interface UsageTransparencyEntry {
   is_partial_deduction: boolean;
   is_non_deduction: boolean;
   deduction_category: DeductionCategory;
-  // Full details
   team_id: string | null;
   team_name: string | null;
   job_description_id: string | null;
@@ -264,11 +258,7 @@ export interface UsageTransparencySummaryResponse {
   visibility_scope: 'own_consumption' | 'tenant_wide';
 }
 
-// Service implementation
 export const unitPoolService = {
-  // =========================================================================
-  // TENANT USER ENDPOINTS
-  // =========================================================================
 
   /**
    * Get current unit pool status for the authenticated user's tenant
@@ -527,9 +517,6 @@ export const unitPoolService = {
     }
   },
 
-  // =========================================================================
-  // ADMIN ENDPOINTS (Owner / Super Admin)
-  // =========================================================================
 
   /**
    * Get unit pool status for any tenant (admin only)
@@ -654,9 +641,6 @@ export const unitPoolService = {
     }
   },
 
-  // =========================================================================
-  // EXPORT ENDPOINTS
-  // =========================================================================
 
   /**
    * Export consumption history as CSV or Excel
@@ -708,9 +692,6 @@ export const unitPoolService = {
     }
   },
 
-  // =========================================================================
-  // USAGE TRANSPARENCY ENDPOINTS (Feature Usage Transparency Enforcement)
-  // =========================================================================
 
   /**
    * Get detailed usage transparency data with deduction categories
@@ -760,7 +741,6 @@ export const unitPoolService = {
   },
 };
 
-// Helper functions
 export function getUnitTypeName(unitType: LedgerUnitType): string {
   // Accepts LedgerUnitType (not just UnitType) because ledger rows carry system entries
   // like max_seats. The existing `|| unitType` fallback already covers names not in the
@@ -789,9 +769,6 @@ export function getStatusColor(status: 'normal' | 'warning' | 'critical'): strin
   }
 }
 
-// =========================================================================
-// USAGE TRANSPARENCY HELPERS
-// =========================================================================
 
 export const DEDUCTION_CATEGORY_NAMES: Record<DeductionCategory, string> = {
   FULL: 'Full Deduction',

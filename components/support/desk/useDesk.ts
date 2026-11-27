@@ -22,7 +22,6 @@ const KANBAN_PAGE = 100;
 export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, enabled = true) {
   const svc = useMemo(() => deskApi(scope, meId), [scope, meId]);
 
-  /* ── List ── */
   const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -83,7 +82,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     void loadStats();
   }, [enabled, loadStats]);
 
-  /* ── Open ticket ── */
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Ticket | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -111,7 +109,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     setRows(prev => prev.map(r => (r.id === t.id && !isOlder(t.updatedAt, r.updatedAt) ? t : r)));
   }, []);
 
-  /* ── Auto refresh ── */
   const [busy, setBusy] = useState<string | null>(null);
   useDetailAutoRefresh(enabled && !openId, () => { void loadList(true); void loadStats(); });
   useDetailAutoRefresh(enabled && !!openId, async () => {
@@ -127,7 +124,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     apply(fresh);
   });
 
-  /* ── Actions ── */
   const run = async (key: string, fn: () => Promise<Ticket>, ok: string, fail: string) => {
     if (busy) return null;
     setBusy(key);

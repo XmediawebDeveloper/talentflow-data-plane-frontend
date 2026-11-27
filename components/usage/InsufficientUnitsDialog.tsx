@@ -59,7 +59,6 @@ export default function InsufficientUnitsDialog({
       role={variant === 'modal' ? undefined : 'alert'}
       className="relative my-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-slate-900/20"
     >
-      {/* Top accent bar */}
       <div aria-hidden="true" className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600" />
 
       {variant === 'modal' && (
@@ -72,7 +71,6 @@ export default function InsufficientUnitsDialog({
       )}
 
       <div className="p-5 sm:p-8">
-        {/* Header */}
         <header className="mb-6 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
           <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-orange-100 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-300 shadow-sm">
             <CreditCard className="h-7 w-7" aria-hidden="true" />
@@ -92,7 +90,6 @@ export default function InsufficientUnitsDialog({
           </div>
         </header>
 
-        {/* Unit breakdown */}
         {rows.length > 0 && (
           <section aria-label="Unit balance by type" className="mb-6">
             <div className="mb-2.5 flex items-center justify-between gap-3 px-0.5">
@@ -139,7 +136,6 @@ export default function InsufficientUnitsDialog({
           </section>
         )}
 
-        {/* Actions */}
         <footer className="space-y-3">
           <button
             type="button"

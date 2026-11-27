@@ -16,13 +16,10 @@ import {
   isPermissionExpansionBlocked,
 } from '@/lib/types/tenant';
 
-// Feature flag type for type-safe feature checking
 export type FeatureFlagKey = keyof FeatureFlags;
 
-// Permission key type
 export type PermissionKey = keyof Permission;
 
-// Role-based access interface
 export interface RoleAccess {
   role: UserRole | null;
   isTenantAdmin: boolean;
@@ -33,7 +30,6 @@ export interface RoleAccess {
   permissionExpansionBlocked: boolean;
 }
 
-// Feature access interface
 export interface FeatureAccess {
   hasFeature: (feature: FeatureFlagKey) => boolean;
   hasAllFeatures: (features: FeatureFlagKey[]) => boolean;
@@ -42,7 +38,6 @@ export interface FeatureAccess {
   featureFlags: FeatureFlags | undefined;
 }
 
-// Permission access interface
 export interface PermissionAccess {
   hasPermission: (permission: PermissionKey) => boolean;
   hasAllPermissions: (permissions: PermissionKey[]) => boolean;
@@ -50,7 +45,6 @@ export interface PermissionAccess {
   permissions: Permission | undefined;
 }
 
-// Dependency access interface
 export interface DependencyAccess {
   getFeatureDependencies: (feature: FeatureFlagKey) => string[];
   getDependentFeatures: (feature: FeatureFlagKey) => string[];
@@ -58,7 +52,6 @@ export interface DependencyAccess {
   canDisableFeature: (feature: FeatureFlagKey) => { allowed: boolean; blockedBy: string[] };
 }
 
-// Menu visibility helpers
 export interface MenuVisibility {
   canViewDashboard: boolean;
   canViewJD: boolean;
@@ -96,7 +89,6 @@ export function usePermissions(): UsePermissionsReturn {
     canModifyData,
   } = useAuth();
 
-  // Role access
   const roleAccess: RoleAccess = useMemo(() => ({
     role: user?.role ?? null,
     isTenantAdmin,
@@ -107,7 +99,6 @@ export function usePermissions(): UsePermissionsReturn {
     permissionExpansionBlocked: user ? isPermissionExpansionBlocked(user.role) : false,
   }), [user, isTenantAdmin, isRecruiter, isViewer, isBillingManager, isReadOnly]);
 
-  // Feature access
   const hasFeature = useCallback((feature: FeatureFlagKey): boolean => {
     return authHasFeature(feature);
   }, [authHasFeature]);
@@ -128,7 +119,6 @@ export function usePermissions(): UsePermissionsReturn {
     featureFlags: user?.featureFlags,
   }), [hasFeature, hasAllFeatures, hasAnyFeature, user?.enabledFeatures, user?.featureFlags]);
 
-  // Permission access
   const hasPermission = useCallback((permission: PermissionKey): boolean => {
     return authHasPermission(permission);
   }, [authHasPermission]);
@@ -148,7 +138,6 @@ export function usePermissions(): UsePermissionsReturn {
     permissions: user?.permissions,
   }), [hasPermission, hasAllPermissions, hasAnyPermission, user?.permissions]);
 
-  // Dependency access
   const getFeatureDeps = useCallback((feature: FeatureFlagKey): string[] => {
     return getFeatureDependencies(feature);
   }, []);
@@ -184,9 +173,7 @@ export function usePermissions(): UsePermissionsReturn {
     canDisableFeature,
   }), [getFeatureDeps, getDepFeatures, canEnableFeature, canDisableFeature]);
 
-  // Menu visibility based on role and permissions
   const menuVisibility: MenuVisibility = useMemo(() => {
-    // Tenant admin sees everything
     if (isTenantAdmin) {
       return {
         canViewDashboard: true,
@@ -203,7 +190,6 @@ export function usePermissions(): UsePermissionsReturn {
       };
     }
 
-    // Billing manager only sees billing-related
     if (isBillingManager) {
       return {
         canViewDashboard: true,
@@ -220,7 +206,6 @@ export function usePermissions(): UsePermissionsReturn {
       };
     }
 
-    // Viewer sees read-only views
     if (isViewer) {
       return {
         canViewDashboard: true,
@@ -260,17 +245,11 @@ export function usePermissions(): UsePermissionsReturn {
   ]);
 
   return {
-    // Role access
     ...roleAccess,
-    // Feature access
     ...featureAccess,
-    // Permission access
     ...permissionAccess,
-    // Dependency access
     ...dependencyAccess,
-    // Menu visibility
     menuVisibility,
-    // Convenience props
     canModifyData,
     canAccessBilling,
     isAuthenticated,
@@ -314,7 +293,6 @@ export function useModulePermissions(module: ModuleType): ModuleCRUDPermissions 
    *    - Missing permission = access denied
    */
 
-  // tenant_admin bypasses all checks - has full access
   if (isTenantAdmin) {
     return {
       canRead: true,
@@ -340,11 +318,9 @@ export function useModulePermissions(module: ModuleType): ModuleCRUDPermissions 
     };
   }
 
-  // Get permissions DIRECTLY from backend API response
   const perms = user.permissions;
   let result: ModuleCRUDPermissions;
 
-  // Map module to specific permissions
   switch (module) {
     case 'jd':
       result = {
@@ -406,7 +382,6 @@ export function useModulePermissions(module: ModuleType): ModuleCRUDPermissions 
       };
   }
 
-  // Calculate hasAnyAccess
   result.hasAnyAccess = result.canRead || result.canCreate || result.canUpdate || result.canDelete || result.canArchive || result.canDisable;
 
   return result;

@@ -23,7 +23,6 @@ export default function PageHeader({ onUploadClick, onVersionClick }: PageHeader
         <h1 className="tf-page-title text-foreground">My Resume Database</h1>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
-          {/* Version Button */}
           <button
             onClick={onVersionClick}
             className="inline-flex items-center justify-center gap-2 h-10 px-4 sm:px-5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-medium hover:bg-[var(--primary-hover)] shadow-sm hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2"
@@ -32,7 +31,6 @@ export default function PageHeader({ onUploadClick, onVersionClick }: PageHeader
             Version
           </button>
 
-          {/* Upload Resume Dropdown */}
           <div className="relative">
             <button
               onClick={() => setShowDropdown(!showDropdown)}

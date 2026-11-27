@@ -110,7 +110,6 @@ export default function PermissionTilesEditor({ selected, onToggleCode, onToggle
         const state = groupCheckState(isGroupFullyOn(allCodes, selected), selectedCount);
         return (
           <div key={category.id} className="tf-card-soft overflow-hidden">
-            {/* Section header — the whole row toggles the section */}
             <div {...clickableProps}
               className="flex cursor-pointer select-none items-center justify-between gap-3 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3 sm:px-5"
               onClick={() => onToggleGroup(allCodes, category.name)}

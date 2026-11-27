@@ -84,7 +84,6 @@ const GRID_COLS = "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 const plural = (n: number) => `${n} ${n === 1 ? "plan" : "plans"}`;
 
-/* ------------------------------------------------------------------ */
 
 function GroupHeader({ meta, count, swapIn }: { meta: GroupMeta; count: number; swapIn: boolean }) {
   const Icon = meta.icon;
@@ -130,7 +129,6 @@ function CardGrid({ plans, isYearly, swapIn }: { plans: MarketingPlan[]; isYearl
   );
 }
 
-/* ------------------------------------------------------------------ */
 
 /**
  * Plans separated by type: a sticky switcher shows one tier at a time.

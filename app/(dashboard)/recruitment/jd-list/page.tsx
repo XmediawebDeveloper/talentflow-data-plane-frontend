@@ -22,10 +22,8 @@ export default function JdListLegacyRedirect() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 h-4 w-56 rounded bg-gray-200 animate-pulse" />
 
-          {/* Header */}
           <div className="mb-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
               <div className="flex items-start gap-3">

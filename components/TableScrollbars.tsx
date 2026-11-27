@@ -524,7 +524,6 @@ export default function TableScrollbars() {
         // viewport so a freakishly tall header can't produce a negative track.
         const thead = shell.querySelector('thead');
         const headerHeight = Math.min(thead ? thead.getBoundingClientRect().height : 0, viewH / 2);
-        // Reassigned below, once the visible band is known.
         let trackTop = top + headerHeight + TRACK_PAD;
         let trackHeight = viewH - headerHeight - reserveX - TRACK_PAD * 2;
 

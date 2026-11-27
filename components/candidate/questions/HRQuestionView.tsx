@@ -45,14 +45,12 @@ export function HRQuestionView({ question, answer, onAnswerChange, isLocked = fa
 
   return (
     <div className="space-y-6">
-      {/* Question Text */}
       <div className="prose max-w-none">
         <pre className="whitespace-pre-wrap break-words font-sans text-base sm:text-lg leading-7 font-medium text-gray-800 m-0 mb-4">
           {question.question_text}
         </pre>
       </div>
 
-      {/* Locked Banner */}
       {isLocked && (
         <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
           <Lock className="w-4 h-4" />
@@ -61,7 +59,6 @@ export function HRQuestionView({ question, answer, onAnswerChange, isLocked = fa
       )}
 
       {isYesNo ? (
-        /* Yes/No Response */
         <div className="flex flex-col sm:flex-row gap-3">
           {['Yes', 'No'].map((option) => (
             <button
@@ -82,7 +79,6 @@ export function HRQuestionView({ question, answer, onAnswerChange, isLocked = fa
           ))}
         </div>
       ) : (
-        /* Text Response */
         <div>
           <textarea
             value={answer.text_response || ''}

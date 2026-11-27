@@ -39,7 +39,6 @@ export default function PdfDocumentViewer({ url, onLoaded, onError, className }:
 
     const render = async () => {
       const pdfjs = await import('pdfjs-dist');
-      // Same worker wiring as lib/utils/localResumeText.ts.
       pdfjs.GlobalWorkerOptions.workerSrc = new URL(
         'pdfjs-dist/build/pdf.worker.min.mjs',
         import.meta.url

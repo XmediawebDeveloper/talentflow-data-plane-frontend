@@ -25,15 +25,17 @@ export function useDetailAutoRefresh(
   useEffect(() => {
     if (!enabled) return;
     let busy = false;
+    let again = false; // a live push arrived mid-run → run once more after
     const run = async () => {
-      if (busy || document.visibilityState !== 'visible') return;
+      if (busy) { again = true; return; }
+      if (document.visibilityState !== 'visible') return;
       busy = true;
       try {
         await refreshRef.current();
       } catch {
-        /* silent — try again on the next tick */
       } finally {
         busy = false;
+        if (again) { again = false; void run(); }
       }
     };
     const timer = window.setInterval(run, intervalMs);
@@ -41,9 +43,14 @@ export function useDetailAutoRefresh(
       if (document.visibilityState === 'visible') void run();
     };
     document.addEventListener('visibilitychange', onVisible);
+    // Live: the server pushed "a ticket changed" over the notification
+    // WebSocket (useNotificationWebSocket) → refresh now, not on the next tick.
+    const onLive = () => { void run(); };
+    window.addEventListener('support-ticket-updated', onLive);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('support-ticket-updated', onLive);
     };
   }, [enabled, intervalMs]);
 }

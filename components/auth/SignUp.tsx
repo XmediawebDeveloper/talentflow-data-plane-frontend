@@ -29,7 +29,6 @@ import { IconButton } from '@/components/ui/icon-button';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
-// List of blocked personal email domains
 const BLOCKED_EMAIL_DOMAINS = [
   'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com',
   'aol.com', 'icloud.com', 'mail.com', 'protonmail.com', 'zoho.com',
@@ -38,7 +37,6 @@ const BLOCKED_EMAIL_DOMAINS = [
   'rediffmail.com', 'yahoo.co.in', 'yahoo.co.uk', 'googlemail.com'
 ];
 
-// Validate that email is a business email (not personal)
 const validateBusinessEmail = (email: string): boolean => {
   if (!email) return false;
   const domain = email.split('@')[1]?.toLowerCase();
@@ -90,6 +88,9 @@ interface PlanDetails {
     AIU?: number;
     api_rate_limit?: number;
   };
+  // Plan recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 // onSwitchToLogin stays in SignUpProps for callers; the in-card "Sign in" link was removed.
@@ -153,7 +154,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   // Get encoded plan from URL query params (e.g., /signup?plan=ENCODED_ID)
   const encodedPlanFromUrl = searchParams.get('plan');
 
-  // Check if user explicitly selected free trial
   const isExplicitFreeTrial = encodedPlanFromUrl === 'free_trial';
 
   // State for plan selection modal - show when no plan in URL
@@ -180,7 +180,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [trialDays, setTrialDays] = useState<number>(14);
 
-  // OTP state (inline, not popup)
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState(['', '', '', '', '', '']);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
@@ -188,10 +187,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [otpVerified, setOtpVerified] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
 
-  // Success state
   const [step, setStep] = useState<SignUpStep>('form');
 
-  // Payment step state (for plan purchase during signup)
   const billingIntervalFromUrl = searchParams.get('billing');
   const [billingInterval, setBillingInterval] = useState<'MONTHLY' | 'ANNUAL'>(
     billingIntervalFromUrl === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY'
@@ -215,7 +212,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [createdSubdomain, setCreatedSubdomain] = useState<string | null>(null);
   const { openCheckout, isProcessing: razorpayProcessing } = useRazorpay();
 
-  // Terms & Conditions state for signup flow
   const [acceptedTermsId, setAcceptedTermsId] = useState<string | null>(null);
   const [termsConsentContent, setTermsConsentContent] = useState<{ terms: TermsAndConditions | null; privacy: TermsAndConditions | null }>({ terms: null, privacy: null });
   const [termsConsentLoading, setTermsConsentLoading] = useState(false);
@@ -281,7 +277,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     fetchTrialDays();
   }, []);
 
-  // Resend timer countdown
   useEffect(() => {
     if (resendTimer > 0) {
       const timer = setTimeout(() => setResendTimer(resendTimer - 1), 1000);
@@ -340,6 +335,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   discount_percentage: (groupedPlan as any).discount_percentage ?? planVariant.discount_percentage,
                   features: planVariant.features,
                   quotas: planVariant.quotas,
+                  ai_interview_retention_days: planVariant.ai_interview_retention_days ?? 0,
+                  assessment_retention_days: planVariant.assessment_retention_days ?? 0,
                 });
               }
               break;
@@ -379,28 +376,22 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return '';
   };
 
-  // Comprehensive email validation
   const validateEmail = (email: string): { isValid: boolean; error: string } => {
-    // Check if email is empty
     if (!email || !email.trim()) {
       return { isValid: false, error: 'Email is required' };
     }
 
-    // Convert to lowercase for validation
     const lowerEmail = email.toLowerCase().trim();
 
-    // Check basic email format
     const emailRegex = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
     if (!emailRegex.test(lowerEmail)) {
       return { isValid: false, error: 'Invalid email format. Email must be lowercase and follow standard format (e.g., name@company.com)' };
     }
 
-    // Check for uppercase letters (not allowed)
     if (email !== lowerEmail) {
       return { isValid: false, error: 'Email must be in lowercase only' };
     }
 
-    // Extract domain
     const domain = lowerEmail.split('@')[1];
     if (!domain) {
       return { isValid: false, error: 'Invalid email domain' };
@@ -411,7 +402,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return { isValid: false, error: `Personal email domains (${domain}) are not allowed. Please use your company email address.` };
     }
 
-    // Additional validation checks
     if (lowerEmail.length > 254) {
       return { isValid: false, error: 'Email address is too long' };
     }
@@ -421,12 +411,10 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return { isValid: false, error: 'Email username is too long' };
     }
 
-    // Check for consecutive dots
     if (lowerEmail.includes('..')) {
       return { isValid: false, error: 'Email cannot contain consecutive dots' };
     }
 
-    // Check if starts or ends with dot
     if (localPart.startsWith('.') || localPart.endsWith('.')) {
       return { isValid: false, error: 'Email cannot start or end with a dot' };
     }
@@ -437,7 +425,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const handleChange = (field: keyof SignUpForm) => (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value;
 
-    // Auto-convert email to lowercase
     if (field === 'adminEmail') {
       value = value.toLowerCase().trim();
     }
@@ -445,7 +432,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setForm(prev => ({ ...prev, [field]: value }));
     setError('');
 
-    // Validate email in real-time
     if (field === 'adminEmail' && value) {
       const validation = validateEmail(value);
       setEmailError(validation.error);
@@ -453,18 +439,15 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       setEmailError('');
     }
 
-    // Validate company name in real-time
     if (field === 'companyName') {
       setCompanyNameError(validateCompanyName(value));
     }
 
-    // Validate admin name in real-time
     if (field === 'adminName') {
       setAdminNameError(validateName(value));
     }
   };
 
-  // Password strength validation (live feedback)
   const getPasswordStrength = (password: string) => {
     let strength = 0;
     const checks = {
@@ -514,26 +497,21 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Please select a plan to continue';
     }
 
-    // Company name validation
     const companyErr = validateCompanyName(form.companyName);
     if (companyErr) return companyErr;
 
-    // Email validation
     const emailValidation = validateEmail(form.adminEmail);
     if (!emailValidation.isValid) {
       return emailValidation.error;
     }
 
-    // OTP verification
     if (!otpVerified) {
       return 'Please verify your email with OTP first';
     }
 
-    // Admin name validation
     const nameErr = validateName(form.adminName);
     if (nameErr) return nameErr;
 
-    // Phone number validation
     if (!form.phoneNumber.trim()) {
       return 'Phone number is required';
     }
@@ -542,7 +520,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Please enter a valid phone number (at least 10 digits)';
     }
 
-    // Password validation
     if (!form.password) {
       return 'Password is required';
     }
@@ -562,7 +539,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Password must contain at least one special character';
     }
 
-    // Confirm password validation
     if (!form.confirmPassword) {
       return 'Please confirm your password';
     }
@@ -591,7 +567,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setIsLoading(true);
 
     try {
-      // Call complete-registration endpoint to create tenant
       const requestBody: any = {
         email: form.adminEmail,
         password: form.password,
@@ -634,7 +609,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Registration failed. Please try again.';
 
         if (data.detail) {
@@ -716,7 +690,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setError('');
 
     try {
-      // Step 1: Create Razorpay order
       const orderRes = await fetch(`${API_URL}/signup/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -733,9 +706,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       }
 
       const orderData = await orderRes.json();
-      // order details are not logged
 
-      // Step 2: Open Razorpay checkout modal
       let paymentResponse;
       try {
         paymentResponse = await openCheckout({
@@ -757,7 +728,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         return;
       }
 
-      // Step 3: Verify payment with backend
       const response = await fetch(`${API_URL}/signup/process-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -815,7 +785,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Check if email is valid for OTP
   const isEmailValidForOtp = () => {
     if (!form.adminEmail.trim()) return false;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail)) return false;
@@ -824,7 +793,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return true;
   };
 
-  // Send OTP to email
   const handleGetOtp = async () => {
     if (!isEmailValidForOtp()) {
       setEmailError('Please enter a valid business email first');
@@ -835,7 +803,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setError('');
 
     try {
-      // Generate subdomain from company name (not email domain)
       let subdomain = '';
       if (form.companyName) {
         subdomain = form.companyName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
@@ -877,10 +844,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       });
 
       const data = await response.json();
-      // response body is not logged (account data)
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Failed to send OTP. Please try again.';
 
         if (data.detail) {
@@ -894,7 +859,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               return field ? `${field}: ${msg}` : msg;
             }).join(', ');
           } else if (typeof data.detail === 'object') {
-            // Handle nested error object with errors array
             if (data.detail.errors && Array.isArray(data.detail.errors) && data.detail.errors.length > 0) {
               errorMessage = data.detail.errors.join(', ');
             } else if (data.detail.message) {
@@ -911,7 +875,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       setOtpSent(true);
       setResendTimer(60);
       setEmailError('');
-      // Focus first OTP input
       setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
 
     } catch (err: any) {
@@ -932,10 +895,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Handle OTP input
   const handleOtpChange = (index: number, value: string) => {
     if (value.length > 1) {
-      // Handle paste
       const digits = value.replace(/\D/g, '').slice(0, 6).split('');
       const newCode = [...otpCode];
       digits.forEach((digit, i) => {
@@ -945,7 +906,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const nextIndex = Math.min(index + digits.length, 5);
       otpInputRefs.current[nextIndex]?.focus();
 
-      // Auto verify if complete
       if (newCode.join('').length === 6) {
         verifyOtpCode(newCode.join(''));
       }
@@ -958,7 +918,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         otpInputRefs.current[index + 1]?.focus();
       }
 
-      // Auto verify if complete
       if (newCode.join('').length === 6) {
         verifyOtpCode(newCode.join(''));
       }
@@ -971,7 +930,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Verify OTP code
   const verifyOtpCode = async (code: string) => {
     if (code.length !== 6) return;
 
@@ -993,7 +951,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Invalid OTP code. Please try again.';
 
         if (data.detail) {
@@ -1032,7 +989,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Resend OTP
   const handleResendOtp = async () => {
     if (resendTimer > 0) return;
 
@@ -1053,7 +1009,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Failed to resend OTP. Please try again.';
 
         if (data.detail) {
@@ -1091,14 +1046,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   };
 
   const handleChangeEmail = () => {
-    // Reset OTP-related states to allow email change
     setOtpSent(false);
     setOtpVerified(false);
     setOtpCode(['', '', '', '', '', '']);
     setResendTimer(0);
     setError('');
     setEmailError('');
-    // Clear the email field focus
     setTimeout(() => {
       const emailInput = document.querySelector('input[type="email"]') as HTMLInputElement;
       if (emailInput) {
@@ -1107,14 +1060,11 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }, 100);
   };
 
-  // Handle plan selection from modal
   const handlePlanSelected = (planParam: string, billingInterval?: 'MONTHLY' | 'ANNUAL') => {
     setShowPlanModal(false);
 
     if (planParam === 'free_trial') {
-      // User explicitly acknowledged free trial
       setFreeTrialAcknowledged(true);
-      // Update URL to reflect the choice
       const newUrl = new URL(window.location.href);
       newUrl.searchParams.set('plan', 'free_trial');
       window.history.replaceState({}, '', newUrl.toString());
@@ -1155,7 +1105,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   /* ── Payment, success and terms render as panels inside the one signup
      card (no separate screens), so the stepper and the left-hand art stay
      in place while the visitor moves through the steps. ── */
-  // Helper to get quota label
   const getQuotaLabel = (key: string): string => {
     const labels: Record<string, string> = {
       max_seats: 'Max Users',
@@ -1169,7 +1118,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return labels[key] || key;
   };
 
-  // Helper to format quota value
   const formatQuotaValue = (key: string, value: number | string | undefined): string => {
     if (value === undefined || value === null) return 'Unlimited';
     if (value === -1) return 'Unlimited';
@@ -1434,7 +1382,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </div>
             )}
 
-            {/* Tabs */}
             <div style={{
               display: 'flex',
               border: '1px solid var(--tf-border)',
@@ -1477,7 +1424,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               ))}
             </div>
 
-            {/* Document Content */}
             <div style={{ maxHeight: 300, overflowY: 'auto', padding: '16px 18px', border: '1px solid var(--tf-border)', borderTop: 'none', borderRadius: '0 0 var(--tf-radius-sm) var(--tf-radius-sm)', marginBottom: 16 }}>
               {termsConsentLoading ? (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 60, gap: 14 }}>
@@ -1499,7 +1445,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               )}
             </div>
 
-              {/* Acceptance Checkboxes */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
                 {/* Terms & Conditions checkbox — enabled only after content has loaded */}
                 <label
@@ -1580,7 +1525,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 </label>
               </div>
 
-              {/* Cancel + Create account, bottom-right */}
               <div className={`tf-su-btnrow ${SU_BTNROW_RESPONSIVE}`}>
               {cancelButton}
               <button
@@ -1645,6 +1589,13 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         ([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined
       )
     : [];
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = selectedPlanDetails
+    ? [
+        { label: 'AI Interview Recording Availability', days: selectedPlanDetails.ai_interview_retention_days ?? 0 },
+        { label: 'Assessment Recording Availability', days: selectedPlanDetails.assessment_retention_days ?? 0 },
+      ].filter((r) => r.days > 0)
+    : [];
 
   const planDescription = freeTrialAcknowledged
     ? 'Try TalentFlow before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
@@ -1667,7 +1618,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         <span className="tf-su-chip">{summaryCurrency}</span>
       </div>
 
-      {/* Plan — always shown */}
       {freeTrialAcknowledged || selectedPlanDetails ? (
         <div className="tf-su-plan">
           <div className="tf-su-plan-top max-auth-480:!flex-wrap">
@@ -1727,6 +1677,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                         <div key={key}>
                           <dt>{getQuotaLabel(key)}</dt>
                           <dd>{formatQuotaValue(key, value as number | string | undefined)}</dd>
+                        </div>
+                      ))}
+                      {retentionRows.map((r) => (
+                        <div key={r.label}>
+                          <dt>{r.label}</dt>
+                          <dd>{r.days} {r.days === 1 ? 'day' : 'days'}</dd>
                         </div>
                       ))}
                     </dl>
@@ -1869,7 +1825,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         variant="warning"
       />
 
-      {/* Top bar */}
       <header className="tf-su-top">
         <div className="tf-su-top-inner max-sm:![gap:12px]">
           <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="TalentFlow home">
@@ -1928,7 +1883,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(1, 'Workspace', 'Your company details', !!form.companyName.trim() && !!form.companyType && !companyNameError)}
               <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
-              {/* Company Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company">Company name</label>
                 <div className="tf-auth-control">
@@ -1954,7 +1908,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Company Type */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company-type">Company type</label>
                 <div className="tf-auth-control">
@@ -1983,7 +1936,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(2, 'Contact & verification', 'Who will manage it — we send a 6-digit code to your work email', !!form.adminName.trim() && !adminNameError && otpVerified && !!form.phoneNumber.trim() && !phoneInvalid)}
               <div className={`tf-su-sec-body is-contact ${SU_SEC_BODY_RESPONSIVE} ${SU_CONTACT_RESPONSIVE}`}>
-              {/* Admin Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-name">Your name</label>
                 <div className="tf-auth-control">
@@ -2009,7 +1961,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Work Email with OTP */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-email">
                   Work email <span className="tf-auth-label-note">(business email only)</span>
@@ -2063,7 +2014,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   </p>
                 )}
 
-                {/* OTP Verified Success */}
                 {otpVerified && (
                   <p className="tf-auth-field-success">
                     <CheckCircle style={{ width: 13, height: 13 }} />
@@ -2072,7 +2022,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Phone Number */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-phone">Phone number</label>
                 <div className="tf-auth-control">
@@ -2161,7 +2110,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(3, 'Security', 'Choose a strong password for the admin account', passwordStrength === 5 && passwordsMatch)}
               <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
-              {/* Passwords */}
               <div className="tf-auth-grid-2">
                 <div className="tf-auth-field">
                   <label className="tf-auth-label" htmlFor="tf-signup-password">Password</label>

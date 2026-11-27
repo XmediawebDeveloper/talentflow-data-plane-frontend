@@ -143,7 +143,6 @@ export default function ApiManagementPage() {
         <main className="tf-page">
           <div className="mx-auto w-full max-w-[1400px]">
             <div className="tf-page-sheet">
-              {/* Hero */}
               <section className="tf-panel relative mb-4 sm:mb-6 overflow-hidden p-4 sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div className="flex items-start gap-3">
@@ -157,7 +156,6 @@ export default function ApiManagementPage() {
                   <Skeleton className="h-10 w-36 rounded-lg" />
                 </div>
               </section>
-              {/* API key cards */}
               <div className="space-y-4">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="tf-panel p-4 sm:p-6">
@@ -199,7 +197,6 @@ export default function ApiManagementPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'API Management' }]} />
 
-        {/* SaaS Hero Header */}
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-start gap-3">
@@ -242,7 +239,6 @@ export default function ApiManagementPage() {
           </div>
         </section>
 
-        {/* API Keys List */}
         <div className="space-y-4">
           {apiKeys.length === 0 ? (
             <div className="tf-card-soft p-10 text-center">
@@ -342,7 +338,6 @@ export default function ApiManagementPage() {
           )}
         </div>
 
-        {/* API Documentation Link */}
         <div className="mt-8 tf-card-soft p-6">
           <div className="flex items-start gap-4">
             <span className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -366,7 +361,6 @@ export default function ApiManagementPage() {
       {showCreateModal && canManage && (
         <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="rounded-xl bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.03] dark:ring-white/[0.02] border border-gray-100 dark:border-slate-700/60 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            {/* Modal Header */}
             <div className="relative flex-shrink-0 overflow-hidden bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700/60 px-6 py-5">
               <div className="relative flex items-center justify-between">
                 <div className="flex items-center gap-3">

@@ -70,7 +70,6 @@ export default function ResumeScoringJDSelection() {
               { label: 'Select Job Description' },
             ]}
           />
-        {/* Header — shared PageHeader (User Management uniform) */}
         <PageHeader
           icon={<ClipboardList className="h-5 w-5" />}
           title="Select Job Description"
@@ -99,7 +98,6 @@ export default function ResumeScoringJDSelection() {
           }
         />
 
-        {/* Search — shared Input (User Management uniform) */}
         <div className="mb-5 relative w-full sm:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-slate-500" />
           <Input
@@ -111,7 +109,6 @@ export default function ResumeScoringJDSelection() {
           />
         </div>
 
-        {/* JD List */}
         {loadingJds ? (
           <div className="space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -175,13 +172,11 @@ export default function ResumeScoringJDSelection() {
                   key={jd.id}
                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 sm:p-4 tf-card hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 transition-all"
                 >
-                  {/* Left: icon + info */}
                   <div className="flex items-start gap-4 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0 mt-0.5">
                       <Building2 className="w-5 h-5 text-brand-blue" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      {/* Title row */}
                       <div className="flex items-center gap-2 flex-wrap">
                         {jd.job_id && (
                           <JobIdBadge className="flex-shrink-0 max-w-[9rem] sm:max-w-none truncate">{jd.job_id}</JobIdBadge>
@@ -198,7 +193,6 @@ export default function ResumeScoringJDSelection() {
                           </span>
                         )}
                       </div>
-                      {/* Metadata row */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1.5 tf-meta">
                         {jd.department && (
                           <span className="flex items-center gap-1">
@@ -249,7 +243,6 @@ export default function ResumeScoringJDSelection() {
                     </div>
                   </div>
 
-                  {/* Right: action */}
                   <div className="flex items-center gap-2 flex-shrink-0 sm:ml-4">
                     <button
                       onClick={() => { if (!canViewScoring) return; handleSelectJd(jd); }}

@@ -433,7 +433,6 @@ export function useInterviewObjectDetection(config?: UseInterviewObjectDetection
           return;
         }
         isReadyRef.current = true;
-        // Liveness watchdog — cleared by the first frame result.
         watchdogRef.current = setTimeout(() => {
           if (!mounted || sawResultRef.current) return;
           markUnavailable(
@@ -630,7 +629,6 @@ export function useInterviewObjectDetection(config?: UseInterviewObjectDetection
     );
   }, []);
 
-  // Memoised: refs + stable callbacks only (see InterviewFaceDetection).
   return useMemo(() => ({
     isReadyRef,
     isUnavailableRef,

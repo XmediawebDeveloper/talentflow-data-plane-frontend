@@ -77,7 +77,6 @@ export default function InviteReviewStep({
   const [error, setError] = useState<string | null>(null);
   /* The request the shown page answers; anything newer is still loading. */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  /* Select all / Deselect all reading every matching key. */
   const [bulkBusy, setBulkBusy] = useState(false);
   const [previewing, setPreviewing] = useState<BulkInviteReviewRow | null>(null);
   const closePreview = () => { setPreviewing(null); onOverlayChange?.(null); };

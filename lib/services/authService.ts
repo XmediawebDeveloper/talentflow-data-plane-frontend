@@ -17,7 +17,6 @@ export const getLoginUrl = (): string => {
   const hostname = window.location.hostname;
   const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
 
-  // ── Localhost / local dev ──────────────────────────────────────────────────
   if (isLocalhost) {
     // Priority 1: tenantSubdomain from stored user (populated by /auth/me on every load)
     try {
@@ -109,7 +108,6 @@ export interface User {
     can_view_billing?: boolean;
     can_view_invoices?: boolean;
     can_view_usage?: boolean;
-    // Teams
     can_view_teams?: boolean;
     can_create_teams?: boolean;
     can_update_teams?: boolean;
@@ -124,7 +122,6 @@ export interface User {
     can_bulk_operations?: boolean;
     can_export?: boolean;
     can_api_access?: boolean;
-    // Additional granular permissions from API
     can_view_jd?: boolean;
     can_update_jd?: boolean;
     can_delete_jd?: boolean;
@@ -152,13 +149,11 @@ export interface User {
     can_publish_ai_interviews?: boolean;
     can_archive_ai_interviews?: boolean;
     can_delete_ai_interviews?: boolean;
-    // Granular billing section view permissions
     can_view_current_plan?: boolean;
     can_view_payment_methods?: boolean;
     can_view_billing_history?: boolean;
     can_view_refund_history?: boolean;
     can_view_dispute_history?: boolean;
-    // Granular settings section view permissions
     can_view_general_settings?: boolean;
     can_view_permissions_roles?: boolean;
     can_view_roles?: boolean;
@@ -166,13 +161,11 @@ export interface User {
     can_view_branding?: boolean;
     can_view_security_settings?: boolean;
     can_view_support?: boolean;
-    // Granular billing action permissions
     can_upgrade_plan?: boolean;
     can_export_usage?: boolean;
     can_add_payment_method?: boolean;
     can_edit_payment_method?: boolean;
     can_delete_payment_method?: boolean;
-    // Granular settings action permissions
     can_manage_permissions_roles?: boolean;
     can_manage_api_management?: boolean;
     can_manage_branding?: boolean;
@@ -183,9 +176,7 @@ export interface User {
   enabled_features?: string[];
   last_login?: string;
   created_at: string;
-  // Tenant info
   tenant_name?: string;
-  // Tenant status info (for suspension/expiry display)
   tenant_status?: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'PENDING_ACTIVATION' | 'PROVISIONING' | 'DELETED';
   suspension_reason?: string;
   suspension_notes?: string;
@@ -229,7 +220,6 @@ export interface TwoFactorRequiredResponse {
   user_email: string;
 }
 
-// Union type for login result
 export type LoginResult = LoginResponse | TwoFactorRequiredResponse;
 
 // Type guard to check if response requires 2FA
@@ -255,7 +245,6 @@ export const authService = {
         return response.data;
       }
 
-      // Normal login - set tokens
       const loginResponse = response.data as LoginResponse;
       const { tokens } = loginResponse;
       await setTokens(tokens.access_token, tokens.refresh_token);
@@ -435,7 +424,6 @@ export const authService = {
       const response = await api.post<{ access_token: string; refresh_token: string }>('/auth/refresh', {
         refresh_token: refreshTokenValue,
       });
-      // Update stored tokens
       await setTokens(response.data.access_token, response.data.refresh_token);
       return response.data;
     } catch (error) {

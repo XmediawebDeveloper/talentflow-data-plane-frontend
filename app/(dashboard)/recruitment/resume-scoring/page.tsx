@@ -223,7 +223,6 @@ export default function ResumeScoringRoute() {
       setInitialNewScoring(true);
     }
 
-    // Handle batch_id from async scoring (Celery)
     if (batchIdParam) {
       console.log('[ResumeScoringRoute] Found batch_id:', batchIdParam);
       setPendingBatchId(batchIdParam);
@@ -333,7 +332,6 @@ export default function ResumeScoringRoute() {
       try {
         sessionStorage.removeItem('pendingScoringBatch');
       } catch (e) {
-        // Ignore sessionStorage errors
       }
     }
 
@@ -381,7 +379,6 @@ export default function ResumeScoringRoute() {
         alreadyScoredItems = data.alreadyScoredItems || [];
       }
     } catch (e) {
-      // Ignore sessionStorage errors
     }
 
     // Create a map for quick lookup of candidate names by resumeId
@@ -390,7 +387,6 @@ export default function ResumeScoringRoute() {
       candidateNameMap.set(item.resumeId, item.candidateName);
     });
 
-    // Pre-build already-scored items with fixed status
     const alreadyScoredProgressItems = alreadyScoredItems.map(item => ({
       resumeId: item.resumeId,
       candidateName: item.candidateName || 'Unknown',
@@ -429,7 +425,6 @@ export default function ResumeScoringRoute() {
         const status = await scoringService.getBatchStatus(pendingBatchId);
 
         if (status.items && status.items.length > 0) {
-          // Merge API-returned items into the accumulated map
           status.items.forEach((item: any) => {
             accumulatedItems.set(item.resume_id, {
               resumeId: item.resume_id,
@@ -473,10 +468,8 @@ export default function ResumeScoringRoute() {
           clearTimeout(pollTimeout);
           setPendingBatchId(null);
 
-          // Reload scored history to show new results
           setTimeout(async () => {
             await loadScoredHistory();
-            // Clear sessionStorage after loading history
             try {
               sessionStorage.removeItem('pendingScoringBatch');
               console.log('[ResumeScoringRoute] Cleared pendingScoringBatch from sessionStorage');
@@ -652,7 +645,6 @@ export default function ResumeScoringRoute() {
       try {
         localStorage.removeItem('scoredHistory');
       } catch (e) {
-        // Ignore localStorage errors
       }
     } catch (error) {
       if (isStale()) return;
@@ -863,7 +855,6 @@ export default function ResumeScoringRoute() {
   const saveScoredHistory = async (data: ScoredResumeData) => {
     toast.success('Scoring completed! Refreshing data...');
 
-    // Update URL to persist the view across refreshes
     router.push(`/recruitment/resume-scoring?jd_id=${data.jobId}${fromQuery}`);
 
     // Refresh data from API to get the latest scores
@@ -902,7 +893,6 @@ export default function ResumeScoringRoute() {
         folderService.list().catch(() => []),
       ]);
 
-      // Convert JDResponse to Job type for component compatibility
       const convertedJobs = jdResponse.items.map((jd: JDResponse) => ({
         id: jd.id,
         title: jd.title,
@@ -963,7 +953,6 @@ export default function ResumeScoringRoute() {
     }
   };
 
-  // Refresh only resumes (lightweight, no loading state)
   const refreshResumes = async () => {
     try {
       const resumeResponse = await fetchAllRows((page_size, page) => resumeService.list({ page_size, page, include_archived: true }));

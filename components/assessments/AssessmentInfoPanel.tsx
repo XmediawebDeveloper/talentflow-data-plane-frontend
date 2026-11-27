@@ -89,9 +89,7 @@ return (
       </div>
     ) : (
       <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6">
-        {/* Key Metadata Cards */}
         <div className="tf-grid-3">
-          {/* Job Complexity Level */}
           <div className="tf-card-soft p-4">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-9 h-9 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -108,7 +106,6 @@ return (
             )}
           </div>
 
-          {/* Experience Level */}
           <div className="tf-card-soft p-4">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-9 h-9 rounded-xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
@@ -125,7 +122,6 @@ return (
             )}
           </div>
 
-          {/* Primary Domain */}
           <div className="tf-card-soft p-4">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-9 h-9 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -140,7 +136,6 @@ return (
             )}
           </div>
 
-          {/* Coding Requirement */}
           <div className="tf-card-soft p-4">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-9 h-9 rounded-xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
@@ -153,7 +148,6 @@ return (
             </span>
           </div>
 
-          {/* Eligible Programming Languages */}
           <div className="tf-card-soft p-4 sm:col-span-2">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-9 h-9 rounded-xl bg-brand-orange/10 ring-1 ring-brand-orange/20 flex items-center justify-center">

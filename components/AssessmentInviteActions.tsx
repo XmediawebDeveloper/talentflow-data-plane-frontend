@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import {
   Mail, Play, CheckCircle, Clock, Ban, Copy, Loader2, Eye, Pencil, Send,
-  MoreVertical, Monitor, RefreshCw, X, History, Link2,
+  MoreVertical, Monitor, RefreshCw, X, History, Link2, Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -26,6 +26,7 @@ import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { assessmentRefundTarget, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * Shared invitation-action logic for the Assessment module, ported from (and
@@ -47,7 +48,6 @@ import { IconButton } from '@/components/ui/icon-button';
  * surrounding column markup.
  */
 
-/* ── Status helpers ──────────────────────────────────────────────────── */
 
 /** Effective status, falling back to timestamp signals in case the status
  *  field is stale — ported verbatim from TrackInvitesModal's
@@ -538,6 +538,9 @@ export function buildInvitationRowActions(inv: any, opts: {
    *  Resend, Edit / Edit Email and Revoke stay visible but disabled, so a
    *  view-only role (Viewer) can't resend expired links. */
   canInvite?: boolean;
+  /** Request unit refund on a started attempt — `useUnitRefund()` from the
+   *  host (billing RBAC: greyed with `deniedReason`, never hidden). */
+  unitRefund?: { request: (t: DisputeTarget) => void; deniedReason?: string };
 }): RowAction[] {
   const noInvite = opts.canInvite === false;
   const noInviteProps = noInvite ? { disabled: true, title: NO_INVITE_PERMISSION_MESSAGE } : {};
@@ -612,10 +615,22 @@ export function buildInvitationRowActions(inv: any, opts: {
       ...noInviteProps,
     });
   }
+  if (opts.unitRefund && inv.attempt_id && inv.candidate_email) {
+    const { request, deniedReason } = opts.unitRefund;
+    actions.push({
+      key: 'refund',
+      label: 'Request unit refund',
+      Icon: Shield,
+      run: () => request(assessmentRefundTarget(inv.attempt_id, inv.candidate_email, inv.candidate_name,
+        inv._assessment_title || inv.assessment_title)),
+      disabled: !!deniedReason,
+      title: deniedReason || 'Ask for the unit back if the assessment failed because of a platform problem',
+      iconClassName: 'text-gray-500',
+    });
+  }
   return actions;
 }
 
-/* ── Presentational: desktop kebab + mobile inline buttons ─────────────── */
 
 export function InvitationActionsMenu({ actions, extraItems, className }: {
   actions: RowAction[];
@@ -695,7 +710,6 @@ export function ViewFullHistoryLink({ onClick, compact }: { onClick: () => void;
   );
 }
 
-/* ── Drop-in dialogs ─────────────────────────────────────────────────── */
 
 /** Edit a revoked invitation's name/email, then resend in one step. */
 export function EditInvitationModal({ target, onClose, getAssessmentId, onSaved }: {

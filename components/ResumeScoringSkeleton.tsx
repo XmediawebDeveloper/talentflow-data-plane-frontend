@@ -26,7 +26,6 @@ export default function ResumeScoringSkeleton({
     <main className="tf-page" aria-busy="true" aria-label="Loading Resume Scoring">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-          {/* Breadcrumb bar */}
           <div className="flex items-center gap-3 h-[46px] px-4 mb-4 md:mb-6 rounded-lg border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/40">
             <Skeleton className="h-4 w-20" />
             <Skeleton className="h-3 w-3 rounded-sm" />

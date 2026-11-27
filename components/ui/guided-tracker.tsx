@@ -14,7 +14,6 @@ import { IconButton } from '@/components/ui/icon-button';
  * ADD to the tracker — every control it already has stays where it is.
  */
 
-/* ── Status meanings ─────────────────────────────────────────────────── */
 export const STATUS_HELP: Partial<Record<InviteStatusKind, string>> = {
   invited: 'The invite was sent. The candidate has not opened it yet.',
   read: 'The candidate opened the invite email but has not started.',
@@ -69,7 +68,6 @@ export function StatusLegend({ kinds }: { kinds: InviteStatusKind[] }) {
   );
 }
 
-/* ── Card filter hint ────────────────────────────────────────────────── */
 /** Above the count cards: what clicking one does — or, once one is picked,
  *  which one is filtering the list, with a way back to all. */
 export function StatCardsHint({ activeLabel, onClear }: { activeLabel: string | null; onClear: () => void }) {
@@ -94,7 +92,6 @@ export function StatCardsHint({ activeLabel, onClear }: { activeLabel: string | 
   );
 }
 
-/* ── Freshness ───────────────────────────────────────────────────────── */
 /** "Updated just now / 12s ago / 3 min ago", ticking on its own. */
 export function UpdatedAgo({ at }: { at: number | null }) {
   const [now, setNow] = useState(() => Date.now());

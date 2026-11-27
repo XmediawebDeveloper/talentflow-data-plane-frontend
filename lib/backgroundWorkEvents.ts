@@ -56,7 +56,6 @@ export function useBackgroundWorkRefresh(
       if (!detail || !wanted.has(detail.kind)) return;
       last = detail;
       if (timer) clearTimeout(timer);
-      // A finished run refreshes promptly; progress is batched.
       timer = setTimeout(() => {
         timer = null;
         if (last) refreshRef.current(last);

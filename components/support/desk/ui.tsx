@@ -46,7 +46,6 @@ export function timeAgo(iso: string): string {
   return `${Math.floor(days / 30)}mo ago`;
 }
 
-/* ── Status / priority / category ── */
 export const STATUS_STYLE: Record<Status, { dot: string; chip: string; Icon: LucideIcon; bar: string }> = {
   'open': { dot: 'bg-brand-blue', chip: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20', Icon: Circle, bar: 'bg-brand-blue' },
   'in-progress': { dot: 'bg-brand-orange', chip: 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/25', Icon: CircleDashed, bar: 'bg-brand-orange' },
@@ -65,7 +64,6 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
   'account-access': KeyRound, 'permission-request': ShieldCheck, 'feature-question': MessageCircleQuestion,
   'bug-report': Bug, 'general-inquiry': HelpCircle,
 };
-/* Glyphs built once (no component chosen during render). */
 const CATEGORY_GLYPH: Record<string, ReactNode> = Object.fromEntries(
   Object.entries(CATEGORY_ICON).map(([k, Icon]) => [k, <Icon key={k} className="h-3.5 w-3.5" />]),
 );
@@ -118,7 +116,6 @@ export function UnassignedTag({ t }: { t: Ticket }) {
   return <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-warning-subtle px-2 py-0.5 text-[11px] font-semibold text-warning-strong"><Users className="h-3 w-3" />Unassigned</span>;
 }
 
-/* ── States ── */
 export function LoadingRows({ rows = 6 }: { rows?: number }) {
   return (
     <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading tickets">
@@ -146,7 +143,6 @@ export function EmptyState({ title, hint, action }: { title: string; hint: strin
   );
 }
 
-/* ── Filters (server-side) ── */
 /* The list toolbar keeps search, Filters, Reset and Sort in one short row; the
    filters themselves (status, priority, category, assignment) sit in the
    Filters panel (ListToolbar's `filterPanel`). */
@@ -209,7 +205,6 @@ export function FilterFields({ scope, f, onChange, hideStatus = false }: {
   );
 }
 
-/* ── Conversation ── */
 /** Your messages on the right (the requester's in support / requests, the admin's in team). */
 const isMine = (r: Reply, scope: Scope) => (scope === 'team' ? r.role === 'agent' : r.role !== 'agent');
 /* Day headings in the conversation, in IST like every time shown here. */
@@ -322,7 +317,6 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [t.id, t.replies.length]);
-  // Remember that this conversation was seen.
   useEffect(() => {
     if (!draftKey) return;
     try { localStorage.setItem(SEEN_PREFIX + draftKey, String(Date.now())); } catch { /* private mode */ }
@@ -371,7 +365,6 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
   );
 }
 
-/* ── Details · attachments · activity ── */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2 text-sm">
@@ -518,7 +511,6 @@ export function ActivityLog({ t }: { t: Ticket }) {
   );
 }
 
-/* ── Actions ── */
 /** Ticket actions as buttons (row / stack) or, on phones, a ⋯ menu. Resolve and
     Close ask first, and mention a reply that is typed but not sent. */
 export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply = false }: { t: Ticket; desk: Desk; onForward: (t: Ticket) => void; layout?: 'row' | 'stack' | 'menu'; pendingReply?: boolean }) {
@@ -680,7 +672,27 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   };
-  const toggleWide = () => setAndSave(wide ? DRAWER_DEFAULT : DRAWER_WIDE);
+  // Shrink goes all the way to the narrowest (tabbed) view; from the narrow view, expand goes wide.
+  const toggleWide = () => setAndSave(wide ? DRAWER_MIN : DRAWER_WIDE);
+  const toggleRef = useRef(toggleWide);
+  useEffect(() => { toggleRef.current = toggleWide; });
+  // Tab = expand / shrink, except while typing in a field (there Tab moves on as usual).
+  // Capture phase so the drawer's focus trap doesn't also move focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (!window.matchMedia('(min-width: 640px)').matches) return; // phones: always full width
+      const el = e.target as HTMLElement | null;
+      // Not while typing, and not inside a popup opened over the drawer (e.g. the image preview).
+      if (!el || el.closest('input, textarea, select, [contenteditable="true"]') || !el.closest('[data-ticket-drawer]')
+        || el.closest('[role="dialog"]') !== el.closest('[data-ticket-drawer]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const tabPanel = tab === 'details' ? <TicketProperties t={t} desk={desk} />
     : tab === 'attachments' ? <AttachmentsList t={t} desk={desk} />
@@ -689,7 +701,6 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
   return (
     <aside style={{ width }}
       className={`@container relative flex h-full max-w-full flex-col bg-white shadow-2xl dark:bg-slate-900 max-sm:!w-full ${dragging ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'}`}>
-      {/* Resize handle — the left edge */}
       <div role="separator" aria-orientation="vertical" aria-label="Resize ticket panel"
         aria-valuemin={DRAWER_MIN} aria-valuemax={drawerMax()} aria-valuenow={width} tabIndex={0}
         title="Drag to resize · double-click to expand / shrink"
@@ -726,7 +737,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
                   className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:hover:bg-slate-800"><ChevronDown className="h-4 w-4" /></IconButton>
               </>
             )}
-            <IconButton bare label={wide ? 'Shrink panel' : 'Expand panel'} onClick={toggleWide}
+            <IconButton bare label={wide ? 'Shrink panel (Tab)' : 'Expand panel (Tab)'} aria-keyshortcuts="Tab" onClick={toggleWide}
               className="hidden rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800 sm:block">
               {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </IconButton>

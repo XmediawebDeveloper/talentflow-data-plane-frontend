@@ -40,7 +40,6 @@ export async function POST(request: NextRequest) {
         ...(authHeader && { Authorization: authHeader }),
       },
       body: JSON.stringify(payload),
-      // Add timeout
       signal: AbortSignal.timeout(30000),
     });
 
@@ -60,7 +59,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('[Subscription API] Error:', error instanceof Error ? error.name : 'unknown');
 
-    // Provide more specific error messages
     let errorMessage = 'Internal server error';
     if (error instanceof Error) {
       if (error.name === 'AbortError' || error.message.includes('timeout')) {

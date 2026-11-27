@@ -100,7 +100,6 @@ export default function StepIntroVideo({
         {/* items-stretch: the details card fills the video column's height. */}
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-6 xl:gap-8 items-stretch">
 
-          {/* ═══ LEFT: video ═══ */}
           {/* Each box below is 16:9 by default, which sets the row's height on
               wide screens (xl, where the columns sit side by side); xl:h-full
               then stretches it to the row, so if the
@@ -175,7 +174,6 @@ export default function StepIntroVideo({
               </p>
             </div>
 
-            {/* Friendly tips before the practice round and interview */}
             <div>
               {/* 2×2 tiles (one column on phones): keeps the card short enough
                   to sit level with a 16:9 video beside it. The 1px gap over a

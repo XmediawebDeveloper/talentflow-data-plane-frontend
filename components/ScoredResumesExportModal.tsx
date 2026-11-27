@@ -19,7 +19,6 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
  * dialog, same remembered column picks, same file layout either way.
  */
 
-// Remembered picks — which columns go into a CSV/XLS.
 const EXPORT_COLUMN_PREFERENCES_KEY = 'scoredResumesExportColumns';
 
 /* What an export can carry. `enabled` is the default pick; the user's own
@@ -173,7 +172,6 @@ export default function ScoredResumesExportModal({
     const lines = rows.map(resume =>
       exportColumns.map(col => {
         const value = getCellValue(resume, col.id);
-        // Escape quotes and wrap in quotes
         return `"${value.replace(/"/g, '""')}"`;
       }).join(',')
     );

@@ -7,7 +7,6 @@ import api, { handleApiError } from './api';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
 import { FeatureFlags, FeatureMetadata, FeatureDependency, UserLimits } from '../types/tenant';
 
-// Feature flag codes matching backend
 export type FeatureFlagCode =
   | 'resume_upload'
   | 'resume_database_access'
@@ -24,7 +23,6 @@ export type FeatureFlagCode =
   | 'bulk_operations'
   | 'export_data';
 
-// Response types
 export interface UserFeatureFlagsResponse {
   user_id: string;
   user_name: string;
@@ -176,9 +174,7 @@ export interface ViewerAccessResponse {
 const TENANT_ADMIN_BASE_URL = '/tenant-admin';
 
 export const featurePermissionService = {
-  // ============================================
   // RBAC01: User Limit Management
-  // ============================================
 
   /**
    * Get current user limits for the tenant
@@ -186,7 +182,6 @@ export const featurePermissionService = {
    */
   async getUserLimits(opts?: ListReadOptions): Promise<UserLimitsResponse> {
     try {
-      // Map the response to UserLimitsResponse format
       const data = await featurePermissionService.getUserLimitsStatus(opts);
       // max_users comes from Control Plane API - no hardcoded fallback
       const maxUsers = data.max_users === 'Unlimited' ? -1 : (data.max_users ?? -1);
@@ -242,9 +237,7 @@ export const featurePermissionService = {
     }
   },
 
-  // ============================================
   // RBAC03: Billing Manager Access
-  // ============================================
 
   /**
    * Check billing access for current user
@@ -258,9 +251,7 @@ export const featurePermissionService = {
     }
   },
 
-  // ============================================
   // RBAC05: Viewer Access
-  // ============================================
 
   /**
    * Get viewer access info for current user
@@ -274,9 +265,7 @@ export const featurePermissionService = {
     }
   },
 
-  // ============================================
   // RBAC06: Feature Flag Management
-  // ============================================
 
   /**
    * Get available features for the tenant's plan
@@ -370,9 +359,7 @@ export const featurePermissionService = {
     }
   },
 
-  // ============================================
   // RBAC07: Dependency Management
-  // ============================================
 
   /**
    * Get the complete dependency matrix
@@ -439,9 +426,6 @@ export const featurePermissionService = {
     }
   },
 
-  // ============================================
-  // Helper Functions
-  // ============================================
 
   /**
    * Check if a role can have features assigned

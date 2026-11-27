@@ -8,12 +8,10 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Add button */}
           <div className="mb-4 flex items-center justify-end">
             <Skeleton className="h-9 w-44 rounded-lg" />
           </div>
 
-          {/* Payment-method cards */}
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="tf-panel p-5 sm:p-6">

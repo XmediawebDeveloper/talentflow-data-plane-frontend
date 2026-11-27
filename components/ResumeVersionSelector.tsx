@@ -19,14 +19,12 @@ interface ResumeVersionSelectorProps {
 export default function ResumeVersionSelector({ resume, onSelect, onClose }: ResumeVersionSelectorProps) {
   const versions = resume.versions || [];
 
-  // Sort versions by date (newest first)
   const sortedVersions = [...versions].sort((a, b) =>
     new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()
   );
 
   const latestVersionId = sortedVersions[0]?.id;
 
-  // Track selected version (default to latest)
   const [selectedVersionId, setSelectedVersionId] = useState<string>(latestVersionId || '');
 
   /* Comparison, same as the version history popup: tick any two and compare,
@@ -108,7 +106,6 @@ export default function ResumeVersionSelector({ resume, onSelect, onClose }: Res
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="flex-shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
           <div className="flex items-center gap-3 min-w-0">
             <div className="hidden sm:flex h-10 w-10 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -164,7 +161,6 @@ export default function ResumeVersionSelector({ resume, onSelect, onClose }: Res
           </span>
         </div>
 
-        {/* Versions */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2">
           {sortedVersions.map((version, index) => {
             const isLatest = version.id === latestVersionId;
@@ -289,7 +285,6 @@ export default function ResumeVersionSelector({ resume, onSelect, onClose }: Res
           })}
         </div>
 
-        {/* Footer */}
         <div className="flex-shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950">
           <p className="tf-body-secondary">
             {compareChecked.length > 0
@@ -319,7 +314,6 @@ export default function ResumeVersionSelector({ resume, onSelect, onClose }: Res
         </div>
       </div>
 
-      {/* Same diff popup the version history uses. */}
       {comparePair && (
         <VersionCompareModal
           older={comparePair.older}

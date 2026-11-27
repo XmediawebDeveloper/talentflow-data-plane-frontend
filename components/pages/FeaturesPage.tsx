@@ -264,7 +264,6 @@ export default function FeaturesPage({ onNavigate }: FeaturesPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Zap style={{ width: 16, height: 16 }} />
@@ -276,7 +275,6 @@ export default function FeaturesPage({ onNavigate }: FeaturesPageProps) {
           </p>
         </div>
 
-        {/* Features Grid */}
         <div style={gridStyle}>
           {features.map((feature, index) => {
             const Icon = feature.icon;
@@ -300,7 +298,6 @@ export default function FeaturesPage({ onNavigate }: FeaturesPageProps) {
           })}
         </div>
 
-        {/* CTA Section */}
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Ready to transform your hiring?</h2>
           <p style={ctaSubtitleStyle}>Start your {trialDays}-day free trial today. No credit card required.</p>

@@ -26,7 +26,6 @@ import { MarketingPage, PageHero } from "@/components/marketing/PageShell";
 import { IconButton } from '@/components/ui/icon-button';
 import { isValidEmailFormat } from "@/lib/utils/email";
 
-/* ------------------------------------------------------------------ */
 
 const TOPICS: Array<{ id: string; label: string; icon: LucideIcon; hint: string }> = [
   { id: "pricing", label: "Plans & pricing", icon: CreditCard, hint: "Tell us your team size and how many roles you hire for." },
@@ -52,7 +51,6 @@ function validatePhone(value: string): string | null {
   return digits.length > PHONE_MAX_DIGITS ? `Phone number cannot be more than ${PHONE_MAX_DIGITS} digits.` : null;
 }
 
-/* ------------------------------------------------------------------ */
 
 /** Input with a leading icon, focus glow and an optional valid tick. */
 function Field({
@@ -144,7 +142,6 @@ function CopyEmail({ label, address }: { label: string; address: string }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
 
 export default function ContactPage() {
   const [formData, setFormData] = useState(EMPTY);
@@ -259,7 +256,6 @@ export default function ContactPage() {
         className={`${SECTION} scroll-mt-20 border-t border-slate-900/[0.07] !pt-10 dark:border-white/[0.08] sm:!pt-16`}
       >
         <div className={`${SHELL} grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] lg:gap-12`}>
-          {/* Form card */}
           <RevealGroup y={30}>
             <div
               data-reveal
@@ -274,7 +270,6 @@ export default function ContactPage() {
               />
 
               {sentTo ? (
-                /* Success state */
                 <div className="relative flex min-h-[460px] flex-col items-center justify-center text-center" role="status">
                   <span className="relative grid h-20 w-20 place-items-center">
                     <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-emerald-500/20 motion-reduce:animate-none" />
@@ -309,7 +304,6 @@ export default function ContactPage() {
                   </p>
 
                   <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5 sm:mt-8">
-                    {/* Topic */}
                     <fieldset>
                       <legend className="mb-2 text-sm font-semibold text-mkt-ink">What can we help with?</legend>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -477,7 +471,6 @@ export default function ContactPage() {
             </div>
           </RevealGroup>
 
-          {/* Other ways to reach us */}
           <RevealGroup stagger={0.1} className="space-y-4 lg:pt-2">
             <div
               data-reveal

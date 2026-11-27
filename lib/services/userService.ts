@@ -7,20 +7,17 @@ import { cachedList, invalidateListCache, listCacheKey, listReadOptions, type Li
 
 // ✅ GRANULAR PERMISSIONS: Removed all "manage" permissions, using only granular CRUD
 export interface UserPermissions {
-  // JD Permissions (Granular CRUD)
   can_view_jd: boolean;
   can_create_jd: boolean;
   can_update_jd: boolean;
   can_delete_jd: boolean;
 
-  // Resume Permissions (Granular CRUD)
   can_view_resumes: boolean;
   can_create_resumes: boolean;
   can_update_resumes: boolean;
   can_delete_resumes: boolean;
   can_upload_resumes: boolean; // Alias for can_create_resumes
 
-  // Assessment Permissions (Granular CRUD)
   can_view_assessments: boolean;
   can_create_assessments: boolean;
   can_update_assessments: boolean;
@@ -31,22 +28,18 @@ export interface UserPermissions {
   // sent to the API, which is a feature change rather than a type fix.
   can_download_assessment_pdf?: boolean;
 
-  // Internal DB Permissions (Granular CRUD)
   can_view_internal_db: boolean;
   can_create_internal_db: boolean;
   can_update_internal_db: boolean;
   can_delete_internal_db: boolean;
   can_access_internal_db: boolean; // Alias for can_view_internal_db
 
-  // Analytics Permissions (Granular)
   can_view_analytics: boolean;
   can_export_analytics: boolean;
 
-  // Settings Permissions (Granular CRUD)
   can_view_settings: boolean;
   can_update_settings: boolean;
 
-  // User Management Permissions (Granular CRUD)
   can_view_users: boolean;
   can_create_users: boolean;
   can_update_users: boolean;
@@ -56,46 +49,39 @@ export interface UserPermissions {
   can_force_password_change?: boolean;
   can_assign_roles?: boolean;
 
-  // Role Management Permissions (Granular CRUD)
   can_view_roles: boolean;
   can_create_roles: boolean;
   can_update_roles: boolean;
   can_delete_roles: boolean;
 
-  // Billing Permissions (Granular)
   can_view_billing: boolean;
   can_update_billing: boolean;
   can_view_invoices: boolean;
   can_view_usage: boolean;
 
-  // Granular billing section view permissions
   can_view_current_plan?: boolean;
   can_view_payment_methods?: boolean;
   can_view_billing_history?: boolean;
   can_view_refund_history?: boolean;
   can_view_dispute_history?: boolean;
 
-  // Granular settings section view permissions
   can_view_general_settings?: boolean;
   can_view_permissions_roles?: boolean;
   can_view_api_management?: boolean;
   can_view_branding?: boolean;
   can_view_security_settings?: boolean;
 
-  // Granular Action Permissions — Billing
   can_upgrade_plan?: boolean;
   can_export_usage?: boolean;
   can_add_payment_method?: boolean;
   can_edit_payment_method?: boolean;
   can_delete_payment_method?: boolean;
 
-  // Granular Action Permissions — Settings
   can_manage_permissions_roles?: boolean;
   can_manage_api_management?: boolean;
   can_manage_branding?: boolean;
   can_manage_security_settings?: boolean;
 
-  // Feature Permissions
   can_view_scoring?: boolean;  // View scoring results
   can_run_scoring: boolean;
   can_run_ai_interviews: boolean;
@@ -105,22 +91,18 @@ export interface UserPermissions {
   can_export: boolean;
   can_api_access: boolean;
 
-  // Teams Permissions (Granular)
   can_view_teams?: boolean;
   can_create_teams?: boolean;
   can_update_teams?: boolean;
   can_delete_teams?: boolean;
   can_view_team_usage?: boolean;
 
-  // Dashboard & Support (Default for all)
   can_view_dashboard?: boolean;
   can_view_support?: boolean;
 
-  // ---------------------------------------------------------------------------
   // Legacy / granular permission aliases used by older UI surfaces. Optional so
   // backend payloads omitting them still type-check; renderers fall back to the
   // canonical fields above when these are absent.
-  // ---------------------------------------------------------------------------
   /** Legacy compound: equivalent to can_create/update/delete_jd. */
   can_manage_jd?: boolean;
   /** Granular per-section resume view (resume-database vs my-resumes etc.). */
@@ -162,7 +144,6 @@ export interface ApiUser {
   permissions: UserPermissions;
   last_login?: string;
   created_at: string;
-  // UI control flags (for role-based UI rendering)
   can_upgrade_plan?: boolean;
   can_manage_billing?: boolean;
   // RBAC: Permission IDs assigned to user (from user_permissions table)
@@ -194,7 +175,6 @@ export interface UpdateUserRequest extends Partial<UserPermissions> {
   can_access_internal_db?: boolean;
   can_create_assessments?: boolean;
   can_view_analytics?: boolean;
-  // Feature flags
   can_view_scoring?: boolean;
   can_run_scoring?: boolean;
   can_run_ai_interviews?: boolean;
@@ -203,7 +183,6 @@ export interface UpdateUserRequest extends Partial<UserPermissions> {
   can_bulk_operations?: boolean;
   can_export?: boolean;
   can_api_access?: boolean;
-  // Granular View Permissions — Billing & Settings sidebar visibility
   can_view_current_plan?: boolean;
   can_view_payment_methods?: boolean;
   can_view_billing_history?: boolean;
@@ -213,13 +192,11 @@ export interface UpdateUserRequest extends Partial<UserPermissions> {
   can_view_api_management?: boolean;
   can_view_branding?: boolean;
   can_view_security_settings?: boolean;
-  // Granular Action Permissions — Billing
   can_upgrade_plan?: boolean;
   can_export_usage?: boolean;
   can_add_payment_method?: boolean;
   can_edit_payment_method?: boolean;
   can_delete_payment_method?: boolean;
-  // Granular Action Permissions — Settings
   can_manage_permissions_roles?: boolean;
   can_manage_api_management?: boolean;
   can_manage_branding?: boolean;
@@ -507,7 +484,6 @@ export const userService = {
       return response.data;
     } catch (error) {
       console.error('Error fetching role permissions:', error);
-      // Return default empty permissions on error
       return {
         role_id: roleId,
         role_code: null,
@@ -538,7 +514,6 @@ export const userService = {
       return response.data;
     } catch (error) {
       console.error('Error checking email availability:', error);
-      // Return error on API failure
       return {
         available: false,
         error: 'Failed to validate email. Please try again.',

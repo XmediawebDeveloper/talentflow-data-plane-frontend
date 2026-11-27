@@ -273,7 +273,6 @@ function VersionHeaderCard({ version, action }: { version: JDHistoryVersion; act
           {/* Phones: the "•" separators are hidden (a wrapped line began with
               one) and the items get an even gap instead. */}
           <div className="flex flex-wrap items-center gap-x-1.5 max-sm:gap-x-2 gap-y-1 max-sm:gap-y-1.5 tf-meta">
-            {/* Location */}
             <span className="inline-flex items-center gap-1 min-w-0">
               <MapPin className="w-3 h-3 text-purple-600 shrink-0" />
               <span className="truncate max-w-[180px]" title={version.location || undefined}>
@@ -282,7 +281,6 @@ function VersionHeaderCard({ version, action }: { version: JDHistoryVersion; act
             </span>
             <span className="text-gray-300 max-sm:hidden">•</span>
 
-            {/* Salary */}
             <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${
               salaryText
                 ? 'bg-success-subtle text-success'

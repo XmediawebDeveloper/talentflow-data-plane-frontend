@@ -127,14 +127,12 @@ export function MiniPagination({
       <>
       {/* Viewport: exactly `slots` cells wide; anything outside is clipped. */}
       <div className="relative h-7 overflow-hidden" style={{ width: slots * SLOT }}>
-        {/* Active indicator — slides between the visible slots. */}
         <span
           aria-hidden
           className="absolute top-0 left-0 h-7 w-7 rounded-full bg-gray-800 dark:bg-slate-100 shadow-sm transition-transform duration-300 ease-out"
           style={{ transform: `translateX(${(current - windowStart) * SLOT}px)` }}
         />
 
-        {/* Number strip — translates when the window moves. */}
         <div
           className="absolute inset-y-0 left-0 transition-transform duration-300 ease-out"
           style={{ transform: `translateX(${-(windowStart - 1) * SLOT}px)` }}

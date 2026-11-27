@@ -68,7 +68,6 @@ export default function ConfirmationDialog({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-md w-full animate-scale-in max-h-[calc(100dvh-2rem)] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
-        {/* Header */}
         <div className="px-6 sm:px-8 py-4 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between shrink-0">
           <h2 className="tf-section-title sm:text-lg">{title}</h2>
           <IconButton bare label="Close"
@@ -80,7 +79,6 @@ export default function ConfirmationDialog({
           </IconButton>
         </div>
 
-        {/* Body */}
         <div className="px-6 sm:px-8 py-5 flex-1 overflow-y-auto">
           <div className="flex justify-center mb-4">
             <div className={`${iconBg} rounded-full p-3`}>
@@ -90,7 +88,6 @@ export default function ConfirmationDialog({
           <p className="text-center tf-body-secondary leading-relaxed">{message}</p>
         </div>
 
-        {/* Footer */}
         <div className="px-6 sm:px-8 py-4 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-950 flex flex-col-reverse sm:flex-row gap-3 shrink-0">
           <button
             onClick={onConfirm}

@@ -91,7 +91,6 @@ export default function TmpQuickViewPreview() {
           <p className="tf-body-secondary mt-1">Click a record. <b>Current</b>: the app moves to another page. <b>Recommended</b>: the list stays and a quick-view panel opens (right side on desktop, bottom sheet on phones), with <b>Open full page</b> for the deep detail.</p>
         </header>
 
-        {/* Flow switch */}
         <div role="radiogroup" aria-label="Flow" className="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-slate-800">
           {(['current', 'recommended'] as const).map((f) => (
             <button key={f} type="button" role="radio" aria-checked={flow === f}
@@ -102,7 +101,6 @@ export default function TmpQuickViewPreview() {
           ))}
         </div>
 
-        {/* Module tabs */}
         <div className="flex flex-wrap gap-2">
           {MODULES.map((m) => (
             <button key={m.key} type="button" onClick={() => { setModKey(m.key); setFullPage(null); setOpenRow(null); }}
@@ -112,7 +110,6 @@ export default function TmpQuickViewPreview() {
           ))}
         </div>
 
-        {/* Fake browser */}
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
             <span className="flex gap-1" aria-hidden><i className="h-2.5 w-2.5 rounded-full bg-red-300" /><i className="h-2.5 w-2.5 rounded-full bg-amber-300" /><i className="h-2.5 w-2.5 rounded-full bg-emerald-300" /></span>
@@ -122,7 +119,6 @@ export default function TmpQuickViewPreview() {
           </div>
 
           {fullPage ? (
-            /* Current flow: a different page */
             <div className="space-y-4 p-4 sm:p-6">
               <Button variant="secondary" size="sm" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setFullPage(null)}>Back to {mod.label}</Button>
               <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
@@ -161,7 +157,6 @@ export default function TmpQuickViewPreview() {
         </div>
       </div>
 
-      {/* Recommended: quick-view panel */}
       <Sheet open={!!openRow} onOpenChange={(o) => { if (!o) setOpenRow(null); }}>
         <SheetContent side={isPhone ? 'bottom' : 'right'} className="gap-0 p-0 sm:max-w-md max-sm:rounded-t-2xl">
           {openRow && (

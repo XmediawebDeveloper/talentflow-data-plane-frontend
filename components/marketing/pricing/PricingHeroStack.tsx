@@ -53,7 +53,6 @@ export function PricingHeroStack({ plans, isYearly }: { plans: MarketingPlan[]; 
   const priceText = price ? price.amount : "—";
   const periodText = price?.period ? price.period.replace("/", "/ ") : "";
 
-  /* Pointer tilt + travelling beads. */
   useEffect(() => {
     const stage = stageRef.current;
     const stack = stackRef.current;

@@ -18,7 +18,6 @@ export default function ResetSuccessArt() {
         <path className="ok-ring" d="M91.9 48.1A31 31 0 1 0 99.1 80.6" />
         <path className="ok-tick" d="M56 71l11 11 28-38" />
 
-        {/* Sparkles */}
         <path
           className="ok-spark"
           d="M15 23l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"

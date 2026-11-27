@@ -40,7 +40,6 @@ export default function DowngradeWarningModal({
   return (
     <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="relative w-full max-w-[95vw] sm:max-w-2xl bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-brand-orange/20 bg-gradient-to-r from-brand-orange/5 to-brand-orange-deep/5 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-orange/10 ring-1 ring-brand-orange/15 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -58,12 +57,11 @@ export default function DowngradeWarningModal({
           <IconButton bare label="Close"
             onClick={onClose}
             disabled={isDowngrading}
-            className="p-1.5 hover:bg-white/50 rounded-lg transition-colors disabled:opacity-50 flex-shrink-0">
+            className="p-1.5 hover:bg-white/50 dark:hover:bg-[var(--surface-hover)] rounded-lg transition-colors disabled:opacity-50 flex-shrink-0">
             <X className="w-5 h-5 text-gray-500 dark:text-slate-500" />
           </IconButton>
         </div>
 
-        {/* Content */}
         <div className="px-4 sm:px-6 py-4 sm:py-6 overflow-y-auto flex-1">
           {hasOverages ? (
             <>
@@ -83,7 +81,6 @@ export default function DowngradeWarningModal({
                 </div>
               </div>
 
-              {/* Quota Overages */}
               <div className="space-y-3 mb-5">
                 <h4 className="tf-row-title sm:text-base flex items-center gap-2">
                   <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 dark:text-slate-400" />
@@ -172,7 +169,6 @@ export default function DowngradeWarningModal({
             </>
           ) : (
             <>
-              {/* No Overages - Standard Downgrade Confirmation */}
               <div className="mb-5 p-3 sm:p-4 bg-brand-blue/5 ring-1 ring-brand-blue/15 rounded-xl">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-brand-blue mt-0.5 flex-shrink-0" />
@@ -206,7 +202,6 @@ export default function DowngradeWarningModal({
           )}
         </div>
 
-        {/* Footer */}
         {!hasOverages && (
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 flex-shrink-0">
           <button

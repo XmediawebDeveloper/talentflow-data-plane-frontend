@@ -78,7 +78,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
     }
   };
 
-  // Render DOCX blob into container
   const renderDocx = useCallback(async (blob: Blob) => {
     if (docxContainerRef.current) {
       setDocxReady(false);
@@ -192,22 +191,18 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
   const handleNext = () => {
     if (!selectedAction) return;
 
-    // Save the resolution
     const newResolutions = [...resolutions, { fileName: currentFile.fileName, action: selectedAction }];
     setResolutions(newResolutions);
 
     if (isLastFile) {
-      // All files resolved, submit
       onResolve(newResolutions);
     } else {
-      // Move to next file
       setCurrentIndex(currentIndex + 1);
       setSelectedAction(null);
     }
   };
 
   const handleSkipAll = () => {
-    // Discard all remaining duplicates
     const allResolutions = [
       ...resolutions,
       ...duplicateFiles.slice(currentIndex).map(file => ({
@@ -244,7 +239,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
     <>
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-4xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-6 py-5 flex-shrink-0">
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-4">
@@ -277,9 +271,7 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 bg-gray-50 dark:bg-slate-950">
-          {/* Candidate Info */}
           <div className="tf-card-soft p-5 mb-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-full flex items-center justify-center">
@@ -291,9 +283,7 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
               </div>
             </div>
 
-            {/* Comparison Table */}
             <div className="grid grid-cols-2 gap-4">
-              {/* Existing Resume */}
               <div className="bg-slate-50 dark:bg-slate-800/50 border border-gray-100 dark:border-slate-700/60 rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <FileText className="w-4 h-4 text-gray-600 dark:text-slate-400" />
@@ -332,7 +322,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
                 </button>
               </div>
 
-              {/* New Resume */}
               <div className="bg-brand-blue/5 ring-1 ring-brand-blue/15 border border-transparent rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <FileText className="w-4 h-4 text-brand-blue" />
@@ -372,7 +361,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
               </div>
             </div>
 
-            {/* Content Changes Detected */}
             {currentFile.contentChanges && currentFile.contentChanges.length > 0 && (
               <div className="mt-4 p-4 bg-brand-orange/5 ring-1 ring-brand-orange/20 border border-transparent rounded-lg">
                 <div className="flex items-start gap-2 mb-2">
@@ -390,7 +378,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
             )}
           </div>
 
-          {/* Action Selection */}
           <div className="space-y-3">
             <h4 className="tf-body mb-3">Choose an action:</h4>
 
@@ -520,7 +507,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
           </div>
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 px-4 sm:px-6 py-3 flex-shrink-0">
           <div className="flex justify-between items-center">
             <button
@@ -544,7 +530,6 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
       </div>
     </div></ModalA11y>
 
-    {/* Inline Preview Modal */}
     {showPreviewModal && (
       <ModalA11y><div className="fixed inset-0 bg-black/70 dark:bg-black/70 flex items-center justify-center z-[110] max-sm:items-end max-sm:p-0" onClick={closePreview}>
         <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-[90vw] h-[85dvh] max-w-[95vw] sm:max-w-4xl flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none" onClick={(e) => e.stopPropagation()}>

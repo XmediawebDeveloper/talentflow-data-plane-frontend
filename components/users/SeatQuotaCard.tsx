@@ -21,6 +21,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { featurePermissionService } from '@/lib/services/featurePermissionService';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 const SEATS_BLOCKED_MESSAGE = "Your role can't buy seats or add-ons. Ask the account owner or a Billing Manager.";
 
@@ -130,7 +131,6 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
   // Show error if used > limit (invalid data like 3/2)
   const isInvalidData = seatData.limit > 0 && seatData.used > seatData.limit;
 
-  // Error state for invalid data
   if (isInvalidData) {
     const usersToDeactivate = seatData.used - seatData.limit;
     return (
@@ -164,7 +164,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => router.push('/subscription/current-plan')}
+                  onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
                   icon={<TrendingUp className="w-3.5 h-3.5" />}
                 >
                   Upgrade Plan
@@ -180,7 +180,6 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
   return (
     <>
       <div className={`rounded-xl border border-gray-200 bg-white shadow-sm hover:shadow-md hover:border-brand-blue/30 transition-all ${compact ? 'p-4' : 'p-4 sm:p-5'}`}>
-        {/* Header */}
         <div className="flex items-start justify-between mb-3 sm:mb-4">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center bg-brand-blue shadow-md shadow-brand-blue/25 ring-1 ring-white/10 flex-shrink-0">
@@ -206,7 +205,6 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
           </div>
         </div>
 
-        {/* Progress Bar */}
         <div className="mb-3 sm:mb-4">
           <div className="flex items-center justify-between text-sm mb-1.5">
             <span className="text-gray-500">Usage</span>
@@ -217,7 +215,6 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
           </div>
         </div>
 
-        {/* Addon Credits Info */}
         {seatData.addon_remaining > 0 && (
           <div className="mb-3 sm:mb-4 flex items-center gap-2 p-2.5 bg-brand-cyan/5 border border-brand-cyan/20 rounded-lg ring-1 ring-brand-cyan/10">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-cyan to-brand-blue flex items-center justify-center flex-shrink-0 shadow-sm shadow-brand-cyan/25">
@@ -245,7 +242,6 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
         </div>
 
 
-        {/* Action Buttons */}
         {isTrial ? (
           <div className="flex items-start gap-3 p-3 bg-brand-orange/5 border border-brand-orange/20 rounded-xl ring-1 ring-brand-orange/10">
             <div className="w-8 h-8 rounded-lg bg-brand-orange flex items-center justify-center flex-shrink-0 shadow-sm shadow-brand-orange/25">
@@ -258,7 +254,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
               </p>
             </div>
             <button
-              onClick={() => router.push('/subscription/current-plan')}
+              onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
               className="flex-shrink-0 inline-flex items-center gap-1 bg-brand-orange hover:bg-brand-orange-deep text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-all shadow-md shadow-brand-orange/25 ring-1 ring-white/10"
             >
               <TrendingUp className="w-3 h-3" />
@@ -281,7 +277,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => router.push('/subscription/current-plan')}
+              onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
               icon={<TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
             >
               Upgrade

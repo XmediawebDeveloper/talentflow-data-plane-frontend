@@ -173,7 +173,6 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
           </div>
         </div>
 
-        {/* Add Seats Modal */}
         <AddSeatsModal
           isOpen={showAddSeatsModal}
           onClose={() => setShowAddSeatsModal(false)}
@@ -233,7 +232,6 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
         </div>
       </div>
 
-      {/* Progress bar */}
       <div className="mt-4">
         <div className="flex items-center justify-between text-sm mb-1.5">
           <span className="text-gray-500">Usage</span>
@@ -335,7 +333,6 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
         </div>
       )}
 
-      {/* Add Seats Modal */}
       <AddSeatsModal
         isOpen={showAddSeatsModal}
         onClose={() => setShowAddSeatsModal(false)}
@@ -348,7 +345,6 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
   );
 }
 
-// Hook for checking if users can be added
 export function useUserLimits() {
   const [limits, setLimits] = useState<UserLimitsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);

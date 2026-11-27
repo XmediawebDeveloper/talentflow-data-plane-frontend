@@ -25,7 +25,6 @@ export function ContactHeroStage() {
     const email = emailRef.current;
     const plane = planeRef.current;
 
-    // The plane takes off from the Send button.
     const placePlane = () => {
       const send = email?.querySelector<HTMLElement>(".chs-send");
       if (!send || !plane) return;
@@ -79,7 +78,6 @@ export function ContactHeroStage() {
         <span className="chs-chip chs-chip--call -left-[18px] top-[108px] max-sm:left-[4px] max-sm:top-[36px]"><i /> Talk to Sales</span>
         <span className="chs-chip chs-chip--email -right-[14px] max-sm:right-[4px]"><i /> Message sent</span>
 
-        {/* the phone */}
         <div className="chs-phone">
           <div className="chs-screen">
             <div className="chs-notch" />
@@ -107,7 +105,6 @@ export function ContactHeroStage() {
           </div>
         </div>
 
-        {/* the email */}
         <div ref={emailRef} className="chs-email">
           <div className="chs-em-head">
             <span className="chs-em-ico">

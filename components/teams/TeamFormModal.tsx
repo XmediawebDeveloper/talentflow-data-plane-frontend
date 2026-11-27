@@ -44,7 +44,6 @@ export interface TeamFormData {
 
 const NAME_MAX = 255;
 const DESCRIPTION_MAX = 1000;
-// Character counters only appear near the limit.
 const COUNTER_FROM = 0.8;
 
 const fieldClassName =
@@ -108,7 +107,6 @@ export default function TeamFormModal({
     if (teamLeadId && !ids.includes(teamLeadId)) setTeamLeadId('');
   };
 
-  // ── Inline validation ──
   const trimmedName = teamName.trim();
   const nameTaken = trimmedName.length >= 2 && !!isNameTaken?.(trimmedName);
   const nameError = !trimmedName
@@ -129,7 +127,6 @@ export default function TeamFormModal({
     .map((w) => w[0]!.toUpperCase())
     .join('');
 
-  // ── Unsaved changes ──
   const isDirty =
     teamName !== (initialData?.name || '') ||
     description !== (initialData?.description || '') ||
@@ -323,7 +320,6 @@ export default function TeamFormModal({
                   onChange={(e) => setTeamName(e.target.value)}
                   onBlur={() => setNameTouched(true)}
                   onKeyDown={(e) => {
-                    // Enter: Create → next step; Edit → save.
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       if (isEdit) void handleSubmit();

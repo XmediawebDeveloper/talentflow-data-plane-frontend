@@ -152,7 +152,6 @@ export default function JobVersionHistoryCards({
                   </div>
                 )}
 
-                {/* Version + status badges */}
                 <div className="flex flex-wrap items-center gap-1.5 mb-1.5 pr-8">
                   <span className="px-2 py-0.5 rounded-md text-xs font-semibold text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 dark:bg-brand-blue/20 dark:text-blue-300 dark:ring-brand-blue/35">
                     v{version.version_number ?? 1}
@@ -174,7 +173,6 @@ export default function JobVersionHistoryCards({
                   )}
                 </div>
 
-                {/* Title */}
                 <Link
                   href={versionHref(version.id)}
                   onClick={(e) => e.stopPropagation()}
@@ -184,14 +182,12 @@ export default function JobVersionHistoryCards({
                   {version.title || detail?.title || '—'}
                 </Link>
 
-                {/* Experience / location / work mode */}
                 {metaParts.length > 0 && (
                   <p className="tf-meta truncate mb-1.5">
                     {metaParts.join(' · ')}
                   </p>
                 )}
 
-                {/* Scored by + when */}
                 {versionScoredBy && (
                   <div className="text-xs mb-1.5">
                     {scoredByInfo ? (
@@ -211,7 +207,6 @@ export default function JobVersionHistoryCards({
                   </div>
                 )}
 
-                {/* Applicants + posted date footer */}
                 <div className="flex items-center justify-between tf-meta">
                   <span className="inline-flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" />

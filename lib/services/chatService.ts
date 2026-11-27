@@ -7,7 +7,6 @@ import api, { getTokens, handleUnauthorized } from './api';
 
 export type ChatConnectionStatus = 'connecting' | 'open' | 'closed';
 
-// Types
 export interface ChannelMember {
   id: string;
   user_id: string;
@@ -414,7 +413,6 @@ class ChatService {
    * Connect to WebSocket for real-time updates
    */
   connectWebSocket(channelId: string, token: string): void {
-    // Clear any pending reconnect
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -445,7 +443,6 @@ class ChatService {
     // and reconnecting with the one captured at first connect gets rejected
     // once it expires.
     const token = getTokens().accessToken || initialToken;
-    // Auto-detect WebSocket protocol based on page protocol
     const getWsBaseUrl = () => {
       if (process.env.NEXT_PUBLIC_WS_URL) {
         return process.env.NEXT_PUBLIC_WS_URL;
@@ -480,7 +477,6 @@ class ChatService {
     };
 
     socket.onclose = (event) => {
-      // A socket we already replaced — ignore it.
       if (this.ws !== socket) return;
       console.log('[ChatService] WebSocket disconnected', event.code);
       this.ws = null;

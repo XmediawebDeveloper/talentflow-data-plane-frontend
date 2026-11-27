@@ -63,7 +63,6 @@ export function RowActions({
 
   return (
     <>
-      {/* ≥ sm — inline buttons (unchanged desktop/tablet layout) */}
       <div className="hidden items-center justify-end gap-1.5 sm:flex">
         {actions.map((a) => {
           const Icon = a.loading ? Loader2 : a.icon;

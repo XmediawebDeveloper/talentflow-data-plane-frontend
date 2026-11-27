@@ -257,7 +257,6 @@ function SkillListTable({
           const tag = priorityTagColor(c.priority).tag;
           return (
             <div key={`${c.name}-${ci}`}>
-              {/* Cluster header row */}
               <div className="px-4 sm:px-5 py-2.5 bg-gray-50 border-b border-gray-200">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -289,7 +288,6 @@ function SkillListTable({
                   </div>
                 </div>
               </div>
-              {/* Skill rows */}
               <div className="divide-y divide-gray-100">
                 {c.skills.map((s, i) => {
                   const tone = skillTone(s);
@@ -487,7 +485,6 @@ export function CoverageV2({ data }: Props) {
             </div>
           )}
 
-          {/* Nice-to-Have Section */}
           {data.sectionsPresent.niceToHave && (
             <div>
               {sectionHeading('nh')}
