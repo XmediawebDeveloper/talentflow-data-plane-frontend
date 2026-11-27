@@ -776,6 +776,7 @@ export default function ResumeScoringRoute() {
           id: item.id,
           resumeId: item.resume_id || '',
           candidateName: item.candidate_name || 'Unknown',
+          candidateCid: item.candidate_cid || null,
           candidateEmail: item.candidate_email || '',
           email: item.candidate_email || '',
           phone: item.phone || '',

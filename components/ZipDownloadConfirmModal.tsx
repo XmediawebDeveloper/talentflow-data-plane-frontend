@@ -42,7 +42,7 @@ export default function ZipDownloadConfirmModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="zip-download-confirm-title"
-          className="pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200"
+          className="pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in zoom-in-95 duration-200"
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200 dark:border-slate-700">

@@ -79,7 +79,7 @@ export function ScreenRecordingBlockedModal() {
       aria-labelledby="screen-recording-blocked-title"
       aria-describedby="screen-recording-blocked-body"
     >
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden">
+      <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] rounded-2xl bg-white shadow-2xl overflow-y-auto">
         <div className="h-1.5 w-full bg-red-500" />
         <div className="p-7 text-center">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-500/15">

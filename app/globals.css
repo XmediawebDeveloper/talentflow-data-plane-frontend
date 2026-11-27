@@ -3052,16 +3052,19 @@ html:has([data-activity-dock]) .tf-page-scroll {
 html:has([data-mobile-action-bar]) .tf-page-scroll {
   @variant max-lg {
     padding-bottom: 5.5rem;
+    @variant short { padding-bottom: 4.25rem; } /* the bar is 1.25rem shorter there */
   }
 }
 html:has([data-mobile-action-bar]):has([data-activity-dock]) .tf-page-scroll {
   @variant max-lg {
     padding-bottom: 9.5rem;
+    @variant short { padding-bottom: 8.25rem; }
   }
 }
 html:has([data-mobile-action-bar]) [data-activity-layer] {
   @variant max-lg {
     translate: 0 -4.5rem;
+    @variant short { translate: 0 -3.25rem; }
   }
 }
 html:has(:is(.fixed.inset-0:not(.hidden):is([class*="bg-black"], [class*="bg-gray-900/"], [class*="bg-gray-800/"], [class*="bg-slate-900/"], [class*="bg-slate-950/"], [class*="bg-opacity-"]), [data-slot="dialog-overlay"], [aria-modal="true"])),
@@ -3823,6 +3826,13 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   --breakpoint-2xl: 96rem;
 }
 
+/* ── Short screens (height, not width) ───────────────────────────────────
+     short  ≤512px tall — phones in landscape (375–430px tall). Tablets (768+)
+            and laptops (650+ inside the browser) stay out.
+   Width breakpoints don't see height: an 844×390 phone gets the `md` layout,
+   so use `short:` to trim fixed bars / headers / spacing there. */
+@custom-variant short (@media (max-height: 32rem));
+
 @layer components {
   /* ── Type (Inter) ──
      Dark colours are the theme variables the dark-mode layer above already
@@ -4253,7 +4263,9 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .tf-jobs-toolbar .tf-jobs-filter-chips { order: 10000 !important; flex: 1 1 100% !important; min-width: 0; margin: 0 !important; }
     .tf-jobs-toolbar .tf-jobs-filter-chips:empty { display: none !important; }
     /* A page's toolbar slot holding a hand-built toolbar (AI Interviews' All Interviews): a full line. */
-    .tf-jobs-toolbar .tf-jobs-slot { order: 1; flex: 1 1 100%; }
+    /* No mb-3 here: the card's row-gap already spaces the next line (a tab's
+       portalled toolbar left a double gap above Select all). */
+    .tf-jobs-toolbar .tf-jobs-slot { order: 1; flex: 1 1 100%; margin-bottom: 0 !important; }
     /* A selection's Actions inside the toolbar row (AI Talent Match results): a line of its own. */
     .tf-jobs-toolbar .tf-jobs-actions-line { order: 10; display: flex !important; flex: 1 1 100%; flex-wrap: wrap; gap: 0.5rem; }
     /* Toolbar buttons (Customize Columns · Export, AI Assessment results) right under the filters. */
@@ -4338,8 +4350,19 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
        A zero-height break after the filter icon ends line 1 (search · status · filter);
        Select all · Sort · Refresh then share line 2. */
     .tf-jobs-toolbar:has(.tf-ai-statusmenu)::after { content: ""; order: 6; flex: 1 1 100%; height: 0; }
+    /* The zero-height break is a flex line of its own, so the row-gap came twice
+       above Select all. Its line's pieces pull up by one gap — the same gap as
+       All Interviews (a line can't shrink below 0, so this can't sit on ::after). */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu) :is(.tf-jobs-select, .tf-jobs-tools, [data-list-bulk-slot]:not(:empty)) { margin-top: -0.625rem !important; }
     .tf-jobs-toolbar:has(.tf-ai-statusmenu) .tf-jobs-select .tf-jobs-selectall { white-space: nowrap; }
-    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 2 1 0% !important; }
+    /* Select all and Sort: equal halves, as on All Interviews (below). */
+    .tf-jobs-toolbar:has(.tf-ai-statusmenu):has(.tf-jobs-select) .tf-jobs-tools { flex: 1 1 0% !important; }
+    /* AI Interviews tabs without the status menu (All Interviews, Results …) and
+       AI Assessments: Sort took a full line under Select all. It shares Select
+       all's line, equal halves.
+         [ ☐ Select All ▾ ] [ ⇅ Sort ▾ ]
+       Not while rows are ticked — Actions + Clear lay that line out (below). */
+    .tf-jobs-toolbar:has(.tf-jobs-select):not(:has(.tf-ai-statusmenu)):not(:has([data-list-bulk-slot]:not(:empty))) .tf-jobs-tools { flex: 1 1 0% !important; }
     /* Grouped tabs (AI Assessments): the groups' boxes drop, their tabs join the strip. */
     .tf-jobs-toolbar .tf-jobs-status-tabs > div { display: contents !important; }
     .tf-jobs-toolbar .tf-jobs-status-tabs > button,
@@ -4651,6 +4674,14 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-icon-btn-outline { @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 transition-colors hover:border-brand-blue/30 hover:text-brand-blue dark:bg-[var(--surface)] dark:border-[var(--border)] dark:text-[var(--text-muted)] [&>svg]:h-3.5 [&>svg]:w-3.5; }
 }
 
+/* ── Short screens: the same 14px compact size as phones ───────────────
+   A phone in landscape is 768px+ wide, so the ≤767px rule below misses it,
+   though it has even less height. Inputs stay 16px on iOS (no focus zoom). */
+html { @variant short { font-size: 14px; } }
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { @variant short { font-size: 16px; } }
+}
+
 /* ── Mobile compact + pill tabs (≤767px) ─────────────────────────────
    1rem → 14px scales every rem-based Tailwind size (text, spacing, icons)
    by ~12.5%. Inputs stay 16px on iOS so focusing doesn't zoom the page.
@@ -4667,8 +4698,10 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
        tab     28px tall, 10px sides, 6px corners, text-sm medium, gray-600
        picked  white chip, brand-blue-2 text, shadow-sm brand-blue/10
        count   white chip, text-xs semibold brand-blue, 1px brand-blue/15 ring
-     Tabs share the width when they fit and the strip slides sideways when they don't. */
-  [role="tablist"] {
+     Tabs share the width when they fit and the strip slides sideways when they don't.
+     Opt-out: a tablist with data-tf-tabs="cards" (tabs drawn as cards — icon, label,
+     count, progress bar) keeps its own Tailwind look; the 28px pill would clip it. */
+  [role="tablist"]:not(:where([data-tf-tabs="cards"])) {
     display: flex; align-items: center; gap: 0; padding: 0.25rem; height: auto; min-height: 2.25rem; max-width: 100%;
     box-sizing: border-box; border: 0; border-radius: 0.5rem;
     background: color-mix(in oklab, var(--brand-blue) 5%, transparent);
@@ -4678,7 +4711,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   }
   [role="tablist"]::-webkit-scrollbar { display: none; }
 
-  [role="tab"] {
+  [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) {
     flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;
     height: 1.75rem; min-height: 0; box-sizing: border-box; margin: 0; padding: 0 0.625rem;
     border: 0; border-radius: 0.375rem; box-shadow: none;
@@ -4692,26 +4725,26 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   /* hide underline indicators used by the custom tab bars */
   [role="tab"]::after, [role="tab"] > [class*="absolute"][class*="bottom-0"] { display: none; }
 
-  [role="tab"][aria-selected="true"], [role="tab"][data-state="active"] {
+  [role="tab"][aria-selected="true"]:not(:where([data-tf-tabs="cards"] > *)), [role="tab"][data-state="active"]:not(:where([data-tf-tabs="cards"] > *)) {
     background: #fff; color: var(--brand-blue-2);
     box-shadow: 0 1px 3px 0 color-mix(in oklab, var(--brand-blue) 10%, transparent),
                 0 1px 2px -1px color-mix(in oklab, var(--brand-blue) 10%, transparent);
   }
-  [role="tab"][aria-selected="true"] :is(span, svg):not([class*="bg-"]),
-  [role="tab"][data-state="active"] :is(span, svg):not([class*="bg-"]) { color: inherit; }
+  [role="tab"][aria-selected="true"]:not(:where([data-tf-tabs="cards"] > *)) :is(span, svg):not([class*="bg-"]),
+  [role="tab"][data-state="active"]:not(:where([data-tf-tabs="cards"] > *)) :is(span, svg):not([class*="bg-"]) { color: inherit; }
   /* Count badges inside a tab — the same white chip on every tab, the picked one included
      (a selected tab is white now, so "white on blue" counts would vanish). Small dots
      (w-1.5 / w-2 status dots) are left alone. */
-  [role="tab"] > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) {
+  [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) {
     margin-left: 0; padding: 0.125rem 0.375rem; border-radius: 0.25rem;
     font-size: 0.75rem; line-height: 1rem; font-weight: 600;
     background: #fff; color: var(--brand-blue);
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand-blue) 15%, transparent);
   }
-  .dark [role="tablist"] { background: color-mix(in oklab, var(--brand-blue) 10%, transparent); }
-  .dark [role="tab"] { color: var(--color-slate-300); }
-  .dark [role="tab"][aria-selected="true"], .dark [role="tab"][data-state="active"] { background: var(--color-slate-700); color: #fff; }
-  .dark [role="tab"] > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) { background: var(--color-slate-800); }
+  .dark [role="tablist"]:not(:where([data-tf-tabs="cards"])) { background: color-mix(in oklab, var(--brand-blue) 10%, transparent); }
+  .dark [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) { color: var(--color-slate-300); }
+  .dark [role="tab"][aria-selected="true"]:not(:where([data-tf-tabs="cards"] > *)), .dark [role="tab"][data-state="active"]:not(:where([data-tf-tabs="cards"] > *)) { background: var(--color-slate-700); color: #fff; }
+  .dark [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) { background: var(--color-slate-800); }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   [role="tab"] { transition: none; }
@@ -4734,7 +4767,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
 }
 @media (max-width: 767px) {
   @supports (animation-timeline: scroll()) {
-    [role="tablist"] {
+    [role="tablist"]:not(:where([data-tf-tabs="cards"])) {
       -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--tf-tab-fade)), transparent);
       mask-image: linear-gradient(to right, #000 calc(100% - var(--tf-tab-fade)), transparent);
       animation: tf-tab-more linear both;

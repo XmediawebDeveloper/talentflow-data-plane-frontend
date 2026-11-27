@@ -302,12 +302,13 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           activity.actor_name ?? '',
           activity.assessment_title ?? '',
           activity.jd_title ?? '',
+          activity.candidate_cid ?? '',
           activity.candidate_email ?? '',
           activity.score !== null && activity.score !== undefined ? formatScore(activity.score) : '',
         ]);
         await exportRows(
           exportFormat === 'excel' ? 'xlsx' : 'csv',
-          ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate Email', 'Score'],
+          ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate ID', 'Candidate Email', 'Score'],
           rows,
           'assessment_activity_logs',
           { sheetName: 'Activity Logs', title: 'Assessment Activity Logs' },
@@ -826,6 +827,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                             {activity.actor_email && (
                               <div><span className="text-gray-500">Actor Email:</span> <span className="text-gray-900">{activity.actor_email}</span></div>
                             )}
+                            {activity.candidate_cid && (
+                              <div><span className="text-gray-500">Candidate ID:</span> <span className="text-gray-900 font-mono">{activity.candidate_cid}</span></div>
+                            )}
                             {activity.candidate_email && (
                               <div><span className="text-gray-500">Candidate Email:</span> <span className="text-gray-900">{activity.candidate_email}</span></div>
                             )}
@@ -956,6 +960,12 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                             <div className="break-all">
                               <span className="text-gray-500">Actor Email:</span>
                               <span className="ml-1.5 sm:ml-2 text-gray-900">{activity.actor_email}</span>
+                            </div>
+                          )}
+                          {activity.candidate_cid && (
+                            <div>
+                              <span className="text-gray-500">Candidate ID:</span>
+                              <span className="ml-1.5 sm:ml-2 text-gray-900 font-mono">{activity.candidate_cid}</span>
                             </div>
                           )}
                           {activity.candidate_email && (

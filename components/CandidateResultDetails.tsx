@@ -1211,7 +1211,7 @@ export default function CandidateResultDetails({
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
                 {(() => {
-                  const cid = candidateDisplayId || detailedResult?.candidate_display_id || `CID-${candidateId}`;
+                  const cid = candidateDisplayId || detailedResult?.candidate_display_id;
                   const email = candidateData?.email;
                   // The job title alone, as the AI Interview result header
                   // shows it — no JD ID or version labels.

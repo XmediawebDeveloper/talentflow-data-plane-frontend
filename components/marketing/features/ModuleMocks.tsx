@@ -180,8 +180,8 @@ export function ResumeDbMock({ onSurface }: { onSurface?: boolean }) {
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-[8.5rem_minmax(0,1fr)]">
-        <ul className="flex flex-wrap gap-1.5 min-[420px]:flex-col min-[420px]:gap-1">
+      <div className="mt-4 grid grid-cols-1 gap-3 xs:grid-cols-[8.5rem_minmax(0,1fr)]">
+        <ul className="flex flex-wrap gap-1.5 xs:flex-col xs:gap-1">
           {[
             ["All resumes", true],
             ["Backend", false],
@@ -298,7 +298,7 @@ export function TalentMatchMock({ onSurface }: { onSurface?: boolean }) {
                 {row.score}
                 <span className="text-2xs font-medium text-slate-500">/10</span>
               </span>
-              <span className={`hidden rounded-full px-2 py-0.5 text-2xs font-semibold min-[400px]:inline ${FIT[row.fit]}`}>
+              <span className={`hidden rounded-full px-2 py-0.5 text-2xs font-semibold xs:inline ${FIT[row.fit]}`}>
                 {row.fit}
               </span>
               <span className="flex gap-1">
@@ -376,7 +376,7 @@ export function ScoringMock({ onSurface }: { onSurface?: boolean }) {
           </li>
         ))}
       </ul>
-      <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-slate-900/[0.04] p-3 text-2xs leading-relaxed dark:bg-white/[0.05] min-[420px]:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-slate-900/[0.04] p-3 text-2xs leading-relaxed dark:bg-white/[0.05] xs:grid-cols-2">
         <p className="text-slate-600 dark:text-slate-300">
           <span className="font-semibold text-mkt-cyan-ink">Strengths:</span> strong Java and SQL, fintech projects.
         </p>
@@ -470,7 +470,7 @@ export function AssessmentMock({ onSurface }: { onSurface?: boolean }) {
         ))}
       </ul>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.08] min-[420px]:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.08] xs:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <p className={LABEL}>Invites</p>
           <ul className="mt-2 space-y-1.5">

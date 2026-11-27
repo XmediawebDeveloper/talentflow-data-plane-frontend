@@ -138,6 +138,7 @@ function toListRow(r: ApiResume): Resume {
     isArchived: r.is_archived || false,
     is_tenant_user_email: r.is_tenant_user_email || false,
     isTenantUserEmail: r.is_tenant_user_email || false,
+    candidate_cid: r.candidate_cid ?? null,
     currentCompany: r.current_company,
     previousCompany: r.previous_company,
     noticePeriod: r.notice_period,

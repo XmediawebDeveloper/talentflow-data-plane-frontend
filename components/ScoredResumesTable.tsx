@@ -188,6 +188,7 @@ const CENTERED_COLUMNS = new Set(['jobVersion', 'scorePercentage', 'version']);
 
 const TABLE_COLUMNS = [
   { id: 'candidateName', label: 'Candidate' },
+  { id: 'cid', label: 'CID' },
   { id: 'jdId', label: 'JD ID' },
   { id: 'jobTitle', label: 'Job Title' },
   { id: 'jobVersion', label: 'Job Version' },
@@ -279,6 +280,8 @@ export interface ScoredResume {
   id: string;
   resumeId?: string;  // Actual resume ID (different from score ID)
   candidateName: string;
+  // Global Candidate ID (CID-0001 ...) from the candidates table, one per email.
+  candidateCid?: string | null;
   email: string;
   phone: string;
   matchStatus: string;
@@ -1856,6 +1859,15 @@ Best regards`);
         </td>
       );
     }
+    if (col.id === 'cid') {
+      return (
+        <td key={col.id} className="tf-td whitespace-nowrap">
+          {resume.candidateCid
+            ? <span className="font-mono text-xs">{resume.candidateCid}</span>
+            : <span className="tf-body">-</span>}
+        </td>
+      );
+    }
     if (col.id === 'jdId') {
       // The row's own code in cross-job lists; the host job's in a single-job table.
       const code = rowJobCode(resume);
@@ -2287,6 +2299,7 @@ Best regards`);
               <Skeleton className="h-3 w-3/4" />
             </div>
           );
+        case 'cid':
         case 'jdId':
           return <Skeleton className="h-6 w-16 rounded-md" />;
         case 'jobTitle':
@@ -4364,6 +4377,11 @@ Best regards`);
             jobCode={jobCode}
             jobVersion={hostJobVersion}
             jobTitle={scoreTableCandidate.jobTitle || jobTitle}
+            header={{
+              candidateId: scoreTableCandidate.candidateCid,
+              jobVersion: scoreTableCandidate.jobVersion ?? hostJobVersion ?? null,
+              resumeVersion: scoreTableCandidate.resumeVersion ?? scoreTableCandidate.version ?? null,
+            }}
             onClose={() => setScoreTableCandidate(null)}
             jobPager={jobRows && jobIdx >= 0 ? {
               page: jobIdx + 1,

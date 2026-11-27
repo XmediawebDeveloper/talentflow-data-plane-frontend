@@ -359,6 +359,7 @@ function clampOptionLabel(text: string, max = 32): string {
 /* Results page Customize Columns — the table's optional columns. Matched
    Rating and Candidate Name always show, so they aren't offered. */
 const RESULTS_COLUMNS: { id: string; label: string }[] = [
+  { id: 'cid', label: 'Candidate ID' },
   { id: 'email', label: 'Email' },
   { id: 'phone', label: 'Phone' },
   { id: 'location', label: 'Location' },
@@ -423,6 +424,7 @@ interface CandidateMatchRow {
   name: string;
   title?: string;
   email?: string;
+  candidateCid?: string;
   phone?: string;
   location?: string;
   experience?: string;
@@ -489,6 +491,7 @@ function toCandidateRow(item: AIMatchCandidateItem): CandidateMatchRow {
     name: item.name || best.name,
     title: item.title || best.title,
     email: item.email || best.email,
+    candidateCid: item.candidate_cid || best.candidateCid,
     phone: item.phone || best.phone,
     location: item.location || best.location,
     experience: best.experience,
@@ -3539,6 +3542,7 @@ export default function AITalentMatchPage({
       { key: 'jobTitle', header: 'Job Title' },
       { key: 'rating', header: 'Matched Rating' },
       { key: 'name', header: 'Candidate Name' },
+      { key: 'cid', header: 'Candidate ID' },
       { key: 'email', header: 'Email' },
       { key: 'phone', header: 'Phone' },
       { key: 'location', header: 'Location' },
@@ -3561,6 +3565,7 @@ export default function AITalentMatchPage({
           jobTitle: item.jobTitle,
           rating: toMatchRating(c.matchScore ?? 0),
           name: c.name || 'Unknown',
+          cid: c.candidateCid || '-',
           email: c.email || '-',
           phone: c.phone || '-',
           location: c.location || '-',
@@ -4564,7 +4569,7 @@ export default function AITalentMatchPage({
                                         {row.best?.isArchived && <ResumeArchivedBadge />}
                                         {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                                       </div>
-                                      {row.email && <div className="tf-meta truncate">{row.email}</div>}
+                                      {(row.candidateCid || row.email) && <div className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</div>}
                                     </div>
                                   </div>
                                 </td>
@@ -4994,7 +4999,7 @@ export default function AITalentMatchPage({
                           select={selectBtn}
                           title={nameBtn}
                           badges={nameBadge ?? undefined}
-                          meta={[{ icon: <Mail />, label: row.email || null }]}
+                          meta={[{ icon: <Mail />, label: [row.candidateCid, row.email].filter(Boolean).join(' · ') || null }]}
                           fields={[
                             {
                               label: 'Latest Matched',
@@ -5051,7 +5056,7 @@ export default function AITalentMatchPage({
                               {nameBtn}
                               {nameBadge}
                             </div>
-                            {row.email && <div className="tf-meta truncate">{row.email}</div>}
+                            {(row.candidateCid || row.email) && <div className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</div>}
                           </div>
                         </div>
 
@@ -5481,7 +5486,7 @@ export default function AITalentMatchPage({
                             {row.best?.isArchived && <ResumeArchivedBadge />}
                             {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                           </div>
-                          <p className="tf-meta truncate">{row.email || '—'}</p>
+                          <p className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ') || '—'}</p>
                         </div>
                         {job.resumeDeleted ? (
                           <span className={RESUME_DELETED_BADGE_CLASS} title={RESUME_DELETED_ROW_MESSAGE}>{RESUME_DELETED_BADGE_LABEL}</span>
@@ -5579,7 +5584,7 @@ export default function AITalentMatchPage({
                         <th className="tf-th-cell text-center tf-th bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 sticky left-12 z-[8] shadow-[1px_0_0_0_var(--border)]">
                           Match Rating
                         </th>
-                        {['Candidate Name', 'Email', 'Phone', 'Location', 'Job ID', 'Job Title', 'Job Version', 'Skills', 'Experience', 'Uploaded By', 'Uploaded Date', 'Resume Version', 'Attachments', 'Scored Status'].map((label) => (
+                        {['Candidate Name', 'Candidate ID', 'Email', 'Phone', 'Location', 'Job ID', 'Job Title', 'Job Version', 'Skills', 'Experience', 'Uploaded By', 'Uploaded Date', 'Resume Version', 'Attachments', 'Scored Status'].map((label) => (
                           <th
                             key={label}
                             className={`font-semibold ${label === 'Job Version' || label === 'Resume Version' ? 'text-center' : 'text-left'} py-3 px-4 text-xs text-gray-600 dark:text-slate-300 whitespace-nowrap align-middle bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700`}
@@ -5635,6 +5640,9 @@ export default function AITalentMatchPage({
                               {row.best?.isArchived && <ResumeArchivedBadge />}
                               {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                             </div>
+                          </td>
+                          <td className="tf-td whitespace-nowrap tf-body">
+                            {row.candidateCid ? row.candidateCid : <span className="text-gray-500 dark:text-slate-500">-</span>}
                           </td>
                           <td className="tf-td whitespace-nowrap tf-body">
                             {row.email ? row.email : <span className="text-gray-500 dark:text-slate-500">-</span>}
@@ -5840,7 +5848,7 @@ export default function AITalentMatchPage({
                       title={<span className="flex items-center gap-2 min-w-0"><span className="text-blue-600 truncate">{row.name}</span>{row.best?.isArchived && <ResumeArchivedBadge />}{row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}</span>}
                       meta={[
                         { icon: <Briefcase />, label: job.jobTitle || null },
-                        { icon: <Mail />, label: row.email ? <span className="break-all">{row.email}</span> : null },
+                        { icon: <Mail />, label: (row.email || row.candidateCid) ? <span className="break-all">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</span> : null },
                         { icon: <Phone />, label: row.phone || null },
                         { icon: <MapPin />, label: row.location || null },
                       ]}
@@ -6435,7 +6443,7 @@ export default function AITalentMatchPage({
                                         {c.isArchived && <ResumeArchivedBadge />}
                                         {c.isTenantUserEmail && <TeamMemberEmailBadge />}
                                       </div>
-                                      {c.email && <div className="tf-meta truncate">{c.email}</div>}
+                                      {(c.candidateCid || c.email) && <div className="tf-meta truncate">{[c.candidateCid, c.email].filter(Boolean).join(' · ')}</div>}
                                     </div>
                                     <span
                                       title="Rating"
@@ -8078,6 +8086,7 @@ export default function AITalentMatchPage({
     const candidateExportColumns: ExportColumn[] = [
       { key: 'rank', header: 'Matched Rating' },
       { key: 'name', header: 'Candidate Name' },
+      { key: 'cid', header: 'Candidate ID' },
       { key: 'email', header: 'Email' },
       { key: 'phone', header: 'Phone' },
       { key: 'location', header: 'Location' },
@@ -8099,6 +8108,7 @@ export default function AITalentMatchPage({
         name: c.name || 'Unknown',
         jobTitle,
         jobVersion,
+        cid: c.candidateCid || '-',
         email: c.email || '-',
         phone: c.phone || '-',
         location: c.location || '-',
@@ -8674,6 +8684,11 @@ export default function AITalentMatchPage({
                   <th className="tf-th-cell text-left tf-th">
                     Candidate Name
                   </th>
+                  {isResultColumnVisible('cid') && (
+                  <th className="tf-th-cell text-left tf-th">
+                    Candidate ID
+                  </th>
+                  )}
                   {isResultColumnVisible('email') && (
                   <th className="tf-th-cell text-left tf-th">
                     Email
@@ -8784,6 +8799,11 @@ export default function AITalentMatchPage({
                         </div>
                       </div>
                     </td>
+                    {isResultColumnVisible('cid') && (
+                    <td className="tf-td tf-body whitespace-nowrap">
+                      {candidate.candidateCid ? candidate.candidateCid : <span className="text-gray-500 dark:text-slate-500">-</span>}
+                    </td>
+                    )}
                     {isResultColumnVisible('email') && (
                     <td className="tf-td tf-body">
                       {candidate.email ? candidate.email : <span className="text-gray-500 dark:text-slate-500">-</span>}

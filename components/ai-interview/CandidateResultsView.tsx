@@ -3798,7 +3798,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   <ChevronLeft className="w-8 h-8" />
                 </IconButton>
                 <div className="flex flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <img src={envFrameViewer.urls[envFrameViewer.index]} alt="Frame preview" className="max-w-full max-h-[80vh] rounded-lg" />
+                  <img src={envFrameViewer.urls[envFrameViewer.index]} alt="Frame preview" className="max-w-full max-h-[80dvh] rounded-lg" />
                   <span className="text-white/70 text-xs font-mono">{envFrameViewer.index + 1} / {envFrameViewer.urls.length}</span>
                 </div>
                 <IconButton bare label="Next frame"
@@ -4133,7 +4133,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       candidateName,
                       status: detail('Status'),
                       mode: detail('Mode'),
-                      identity: [detail('CID'), detail('Email'), detail('Job')],
+                      identity: [detail('CID') || 'CID —', detail('Email'), detail('Job')],
                       timing: [
                         detail('Completed') && `Completed ${detail('Completed')}`,
                         detail('Time Taken') && `Time taken: ${detail('Time Taken')}`,

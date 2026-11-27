@@ -141,7 +141,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
     <div className={CANDIDATE_PAGE}>
       {/* Header + stepper: the shared pair, so the logo, the bar height and
           every dot match the screen before and after this one. */}
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={2} />
       </div>

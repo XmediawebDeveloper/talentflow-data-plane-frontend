@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { MoreHorizontal, Paperclip, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ListToolbar from '@/components/ui/list-toolbar';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import NameAvatar from '@/components/ui/name-avatar';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
@@ -31,7 +30,6 @@ const COLUMN_HINT: Record<Status, string> = {
 export default function KanbanView({ desk, scope, onNew, onForward }: { desk: Desk; scope: Scope; onNew: () => void; onForward: (t: Ticket) => void }) {
   const { filters: f, setFilters } = desk;
   const [hideClosed, setHideClosed] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const activeCount = countActiveFilters(scope, f, true);
   const columns = STATUSES.filter(s => !(hideClosed && s.value === 'closed'));
   const busy = !!desk.actions.busy;
@@ -53,23 +51,20 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
           columns already split by status), Reset, Hide closed. */}
       <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
         <ListToolbar
-          className="mb-0"
+          // Fixed-width search: stop the controls stretching into its spare width (uneven gaps) from sm.
+          className="mb-0 sm:[&_.tf-tb-controls>*]:!flex-none"
           searchValue={f.q}
           onSearchChange={q => setFilters({ ...f, q })}
           // useDesk debounces the query itself.
           searchDebounceMs={0}
           searchPlaceholder="Filter cards…"
-          onToggleFilters={() => setShowFilters(v => !v)}
-          filtersOpen={showFilters}
+          searchClassName="sm:flex-none sm:w-80 xl:w-[28rem]"
+          controlsFollowSearch
           activeFilterCount={activeCount}
           filtersApplied={activeCount > 0}
           onClearFilters={() => setFilters(clearedFilters(f))}
-          filterPanel={
-            <ListFilterPanel footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}>
-              <FilterFields scope={scope} f={f} onChange={setFilters} hideStatus />
-            </ListFilterPanel>
-          }
         >
+          <FilterFields scope={scope} f={f} onChange={setFilters} hideStatus />
           <label className="flex h-9 items-center gap-2 whitespace-nowrap text-xs text-gray-600 dark:text-slate-300">
             <input type="checkbox" checked={hideClosed} onChange={e => setHideClosed(e.target.checked)} className="h-4 w-4 rounded border-gray-300 accent-[var(--brand-blue)]" />Hide closed
           </label>

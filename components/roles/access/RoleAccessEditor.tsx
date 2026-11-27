@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Info, Undo2 } from 'lucide-react';
+import { AlertTriangle, Check, Info, Search, Undo2 } from 'lucide-react';
 import { getMainPermission, getPermissionParts } from '@/lib/constants/permissionCategories';
 import {
   SHOWN_MODULES,
@@ -33,6 +33,25 @@ const listText = (items: React.ReactNode[]) =>
   items.flatMap((item, i) => (i === 0 ? [item] : [i === items.length - 1 ? ' and ' : ', ', item]));
 const LEVEL_LABEL = LEVEL_NAMES;
 
+/** One colour per area icon, so the list is easy to scan. `tile` = with access, `icon` = without. */
+const AREA_TONES: Record<string, { tile: string; icon: string }> = {
+  job_description: { tile: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300', icon: 'text-blue-600 dark:text-blue-300' },
+  resume_scoring: { tile: 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300', icon: 'text-violet-600 dark:text-violet-300' },
+  ai_talent_match: { tile: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', icon: 'text-fuchsia-600 dark:text-fuchsia-300' },
+  assessments: { tile: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300', icon: 'text-amber-600 dark:text-amber-300' },
+  ai_interviews: { tile: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300', icon: 'text-rose-600 dark:text-rose-300' },
+  my_resumes: { tile: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-300', icon: 'text-cyan-600 dark:text-cyan-300' },
+  internal_database: { tile: 'bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-300', icon: 'text-teal-600 dark:text-teal-300' },
+  hr_question_bank: { tile: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300', icon: 'text-indigo-600 dark:text-indigo-300' },
+  user_management: { tile: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300', icon: 'text-sky-600 dark:text-sky-300' },
+  teams: { tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300', icon: 'text-emerald-600 dark:text-emerald-300' },
+  subscription_billing: { tile: 'bg-lime-50 text-lime-700 dark:bg-lime-500/15 dark:text-lime-300', icon: 'text-lime-700 dark:text-lime-300' },
+  settings: { tile: 'bg-slate-100 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300', icon: 'text-slate-600 dark:text-slate-300' },
+  analytics: { tile: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300', icon: 'text-orange-600 dark:text-orange-300' },
+  support: { tile: 'bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300', icon: 'text-pink-600 dark:text-pink-300' },
+};
+const DEFAULT_TONE = { tile: 'bg-brand-blue/10 text-brand-blue', icon: 'text-brand-blue' };
+
 /** Checkbox chip used by the "Turned off" list. */
 function Chip({ state, label, note, title, onClick }: {
   state: 'on' | 'off' | 'na' | 'home';
@@ -45,7 +64,7 @@ function Chip({ state, label, note, title, onClick }: {
   const box = state === 'on' || state === 'home'
     ? 'border-brand-blue bg-brand-blue text-white'
     : state === 'off'
-      ? 'border-amber-500 bg-white dark:bg-slate-900'
+      ? 'border-warning bg-white dark:bg-slate-900'
       : 'border-dashed border-gray-300 bg-white dark:border-slate-600 dark:bg-slate-900';
   return (
     <span
@@ -61,7 +80,7 @@ function Chip({ state, label, note, title, onClick }: {
         {(state === 'on' || state === 'home') && <Check className="h-[11px] w-[11px]" strokeWidth={3.2} />}
       </span>
       <span>{label}</span>
-      {note && <span className={`text-[11.5px] font-semibold ${state === 'off' ? 'text-amber-600 dark:text-amber-400' : 'font-medium text-gray-500'}`}>{note}</span>}
+      {note && <span className={`text-[11.5px] font-semibold ${state === 'off' ? 'text-warning-strong' : 'font-medium text-gray-500'}`}>{note}</span>}
     </span>
   );
 }
@@ -82,6 +101,8 @@ export interface RoleAccessEditorProps {
  */
 export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoChange }: RoleAccessEditorProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [query, setQuery] = useState('');
+  const [onlyOn, setOnlyOn] = useState(false);
 
   // Undo restores the access and the Auto marks together.
   const [undoAuto, setUndoAuto] = useState<AutoMap | null>(null);
@@ -148,7 +169,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     else if (level === 'full') {
       can = (
         <>
-          <span className="font-medium text-amber-700 dark:text-amber-400">{LEVEL_NAMES.full}, {d.missing.length} turned off</span>
+          <span className="font-medium text-warning-strong">{LEVEL_NAMES.full}, {d.missing.length} turned off</span>
           {' · '}
           <button type="button" className="font-semibold text-brand-blue hover:underline" onClick={() => setLevel(m, 'full')}>Turn everything back on</button>
         </>
@@ -166,28 +187,29 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
           aria-disabled={disabled || undefined}
           title={disabled ? 'Everyone always has this' : on && adjusted ? 'Click to turn everything back on' : undefined}
           onClick={disabled ? undefined : () => setLevel(m, v)}
-          className={`relative whitespace-nowrap rounded-[7px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors max-[720px]:flex-1 ${
-            on ? `bg-white shadow-sm dark:bg-slate-900 ${v === 'full' ? 'text-brand-blue' : 'text-gray-900 dark:text-slate-100'}` : 'text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100'
-          } ${disabled ? 'cursor-not-allowed opacity-35' : ''}`}
+          className={`relative z-10 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-center text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none ${
+            on ? (v === 'full' ? 'text-white' : 'text-gray-900 dark:text-slate-100') : v === 'full' ? 'text-gray-500 hover:text-brand-blue dark:text-slate-400 dark:hover:text-sky-300' : 'text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100'
+          } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
         >
           {LEVEL_LABEL[v]}
-          {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-amber-500" />}
+          {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-warning ring-1 ring-white" />}
         </button>
       );
     };
-    const tile = level === 'full' ? 'bg-brand-blue/10 text-brand-blue' : level === 'view' ? 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-500';
+    const tone = AREA_TONES[m.id] ?? DEFAULT_TONE;
+    const tile = level === 'none' ? `bg-gray-100 dark:bg-slate-800 ${tone.icon}` : tone.tile;
     const needs = missingFullNeeds(codes, m).map((o) => o.name).join(' and ');
     // Switched on automatically: the names of the areas that needed it.
     const autoBy = (auto[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name).filter((n): n is string => !!n);
     return (
       <div key={m.id} className="border-b border-gray-100 px-4 py-3.5 last:border-b-0 dark:border-slate-800">
-        <div className="flex items-center gap-3 max-[720px]:flex-wrap">
+        <div className="flex items-center gap-3 max-md:flex-wrap">
           <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-lg ${tile}`}><ModuleIcon module={m} className="h-[17px] w-[17px]" /></span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-slate-100">
               {m.name}
               {adjusted && (
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning-strong">
                   {d.missing.length} turned off
                 </span>
               )}
@@ -197,7 +219,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
               {autoBy.length > 0 && (
                 <span
                   title={`Turned on automatically because ${autoBy.join(' and ')} ${autoBy.length === 1 ? 'needs' : 'need'} it`}
-                  className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30"
+                  className="rounded-full bg-brand-blue/[0.06] px-2 py-0.5 text-xs font-medium text-brand-blue ring-1 ring-inset ring-brand-blue/20 dark:text-sky-300"
                 >
                   Auto
                 </span>
@@ -206,12 +228,19 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
             </div>
             <div className="text-[13px] text-gray-500 dark:text-slate-400">{can}</div>
           </div>
-          <div role="radiogroup" aria-label={`${m.name} access`} className="flex shrink-0 gap-0.5 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-[720px]:ml-[46px] max-[720px]:w-[calc(100%-46px)]">
+          <div role="radiogroup" aria-label={`${m.name} access`} className="relative grid shrink-0 grid-cols-2 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-md:ml-[46px] max-md:w-[calc(100%-46px)]">
+            {/* Sliding pill: white under No access, brand blue under Access. Hidden while the area is Partial. */}
+            {level !== 'view' && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-[7px] shadow-sm transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none ${level === 'full' ? 'translate-x-full bg-brand-blue shadow-brand-blue/30' : 'translate-x-0 bg-white dark:bg-slate-900'}`}
+              />
+            )}
             {PICKABLE_LEVELS.map(levelButton)}
           </div>
         </div>
         {ownMissing.length > 0 && (
-          <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-[720px]:flex-col max-[720px]:gap-1">
+          <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-md:flex-col max-md:gap-1">
             <span className="min-w-[86px] pt-px text-[12.5px] text-gray-500 dark:text-slate-400">Turned off</span>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {ownMissing.map((c) => <Chip key={c} state="off" label={missingLabel(c)} title="Tick to turn it back on" onClick={() => toggleOne(c)} />)}
@@ -219,7 +248,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
           </div>
         )}
         {needs && (
-          <div className="ml-[46px] mt-2 text-[12.5px] font-medium text-amber-700 dark:text-amber-400">
+          <div className="ml-[46px] mt-2 text-[12.5px] font-medium text-warning-strong">
             {needs} doesn&apos;t have {LEVEL_NAMES.full}, so there may be no resumes to work with.{' '}
             <button
               type="button"
@@ -256,8 +285,8 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
   };
 
   const noticeTone = notice?.kind === 'down'
-    ? 'bg-amber-50 dark:bg-amber-500/10 [&>svg]:text-amber-600'
-    : notice?.kind === 'up' ? 'bg-emerald-50 dark:bg-emerald-500/10 [&>svg]:text-emerald-600' : 'bg-brand-blue/5 [&>svg]:text-brand-blue';
+    ? 'bg-warning-subtle [&>svg]:text-warning-strong'
+    : notice?.kind === 'up' ? 'bg-success-subtle [&>svg]:text-success-strong' : 'bg-brand-blue/5 [&>svg]:text-brand-blue';
 
   return (
     <div>
@@ -265,6 +294,35 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
         <div className="text-[15px] font-semibold text-gray-900 dark:text-slate-100">What this role can do</div>
       </div>
       <AccessLevelKey counts={accessCounts(codes)} className="mb-3.5 mt-2" />
+      {(() => {
+        const on = SHOWN_MODULES.filter((m) => describeModule(codes, m).base !== 'none');
+        const has = (id: string) => on.some((m) => m.id === id);
+        const admin = ['user_management', 'subscription_billing', 'settings'].filter(has);
+        return (
+          <>
+            <p className="mb-2 text-[13px] text-gray-600 dark:text-slate-300">
+              <b className="font-semibold text-gray-900 dark:text-slate-100">People with this role will see:</b>{' '}
+              {on.length ? listText(on.map((m) => m.name)) : 'only the dashboard and support'}
+            </p>
+            {admin.length >= 2 && (
+              <div className="mb-3 flex items-start gap-2 rounded-xl bg-warning-subtle px-3.5 py-2.5 text-[13px] text-warning-strong">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>This role can manage {listText(admin.map((id) => MODULE_BY_ID[id]?.name ?? id))}. That is admin-level access — give it only to people who need it.</span>
+              </div>
+            )}
+          </>
+        );
+      })()}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an area" aria-label="Find an area" className="tf-input pl-9" />
+        </div>
+        <label className="tf-choice">
+          <input type="checkbox" className="tf-checkbox" checked={onlyOn} onChange={(e) => setOnlyOn(e.target.checked)} />
+          Only areas with access
+        </label>
+      </div>
       {notice && (
         <div className={`mb-3.5 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] text-gray-900 dark:text-slate-100 ${noticeTone}`}>
           {notice.kind === 'down' ? <Info className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}
@@ -280,14 +338,20 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
           )}
         </div>
       )}
-      {MODULE_GROUPS.map((group) => (
-        <div key={group} className="mb-4">
-          <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">{group}</div>
-          <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-            {SHOWN_MODULES.filter((m) => m.group === group).map(moduleRow)}
+      {(() => {
+        const q = query.trim().toLowerCase();
+        const show = (m: AccessModule) => (!q || `${m.name} ${m.about ?? ''}`.toLowerCase().includes(q)) && (!onlyOn || describeModule(codes, m).base !== 'none');
+        const groups = MODULE_GROUPS.filter((g) => SHOWN_MODULES.some((m) => m.group === g && show(m)));
+        if (!groups.length) return <p className="mb-4 rounded-xl border border-dashed border-gray-200 px-4 py-6 text-center text-[13px] text-gray-500 dark:border-slate-700 dark:text-slate-400">No areas match.</p>;
+        return groups.map((group) => (
+          <div key={group} className="mb-4">
+            <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">{group}</div>
+            <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+              {SHOWN_MODULES.filter((m) => m.group === group && show(m)).map(moduleRow)}
+            </div>
           </div>
-        </div>
-      ))}
+        ));
+      })()}
     </div>
   );
 }

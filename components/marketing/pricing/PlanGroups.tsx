@@ -245,7 +245,7 @@ export function PlanGroups({ plans, isYearly }: { plans: MarketingPlan[]; isYear
   return (
     <div ref={rootRef}>
       {/* Type switcher — sticks under the header while the list scrolls. */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 bg-mkt-canvas/85 px-4 py-3 backdrop-blur-xl sm:top-16 sm:mx-0 sm:mb-10 sm:rounded-full sm:px-0 sm:py-2 sm:bg-transparent sm:backdrop-blur-none">
+      <div className="sticky top-14 z-20 -mx-4 mb-6 bg-mkt-canvas/85 px-4 py-3 backdrop-blur-xl sm:top-16 sm:mx-0 sm:mb-10 sm:rounded-full sm:px-0 sm:py-2 sm:bg-transparent sm:backdrop-blur-none short:static">
         <div
           ref={tabsRef}
           role="group"

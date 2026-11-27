@@ -2920,7 +2920,7 @@ export default function StepSamplePractice({
           through the practice thread first. */}
       {showStartPopup && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-[95vw] sm:max-w-md rounded-2xl bg-white shadow-2xl border border-gray-200 p-6 text-center">
+          <div className="w-full max-w-[95vw] sm:max-w-md rounded-2xl bg-white shadow-2xl border border-gray-200 p-6 text-center max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="w-14 h-14 rounded-full bg-success-subtle flex items-center justify-center mx-auto mb-4">
               <CheckCircle className="w-7 h-7 text-success" />
             </div>

@@ -779,6 +779,7 @@ export default function ResumeViewPage() {
     id: r.id,
     is_archived: r.is_archived,
     is_tenant_user_email: r.is_tenant_user_email ?? r.isTenantUserEmail ?? false,
+    candidate_cid: r.candidate_cid ?? null,
     name: r.candidate_name || r.file_name?.replace(/\.[^/.]+$/, '') || 'Unknown',
     email: r.email || 'No email',
     phone: r.phone || 'No phone',
@@ -1086,11 +1087,9 @@ Best regards`);
   const openScoreTable = async () => {
     if (!jobDetailsJobId) return;
     setLoadingScoreTable(true);
-    /* The candidate ID is the candidate's assessment CID — on their latest
-       assessment attempt, from the resume's activity. None yet → none shown. */
-    const candidateIdRequest = resumeService.getActivity(resumeId)
-      .then((a) => a.assessments?.items?.find((x) => x.candidate_display_id)?.candidate_display_id ?? null)
-      .catch(() => null);
+    /* The candidate ID is the resume's own CID (one per email, created when the
+       resume is uploaded) — not the assessment-attempt CID. */
+    const candidateIdRequest = Promise.resolve<string | null>(resume?.candidate_cid ?? null);
     try {
       const PAGE_SIZE = 100;
       let found: { resume_id?: string; resume_version?: number | null } | null = null;
@@ -1517,6 +1516,14 @@ Best regards`);
                           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words sm:truncate">
                             {name}
                           </h2>
+                          {resume.candidate_cid && (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold font-mono bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20 flex-shrink-0"
+                              title="Candidate ID"
+                            >
+                              {resume.candidate_cid}
+                            </span>
+                          )}
                           {/* The current version with View Resume joined to it as
                               an eye, right of the name — the candidate page's
                               version badge. */}

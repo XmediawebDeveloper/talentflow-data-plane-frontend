@@ -234,6 +234,8 @@ export interface Resume {
   // email. Uploads are blocked at the source now; this flags resumes stored
   // before that restriction existed so the UI can grey them out.
   is_tenant_user_email?: boolean;
+  /** Global Candidate ID (CID-0001 ...) from candidates.cid; one per email. */
+  candidate_cid?: string | null;
   // Team assignment (recruiter id) — surfaced on internal-DB and my-resumes lists
   assigned_to?: string;
   created_at?: string;

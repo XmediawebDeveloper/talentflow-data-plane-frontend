@@ -41,6 +41,7 @@ import { Button } from '@/components/ui/button';
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 
 interface AssessmentsForJDProps {
   jdId: string;
@@ -214,7 +215,12 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         </div>
 
         {/* Assessments Table */}
-        <div className="tf-card overflow-hidden tf-table-shell">
+        <div className="lg:hidden space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-xl" />
+          ))}
+        </div>
+        <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
           <table className="w-full min-w-[880px]">
             <thead className="bg-white border-b border-gray-100">
               <tr>
@@ -266,6 +272,107 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       </div>
     );
   }
+
+  // The row's buttons — shared by the desktop table and the mobile cards.
+  const renderRowActions = (assessment: (typeof assessments)[number]) => (
+    <div className="flex items-center justify-end gap-2">
+      <IconButton label="View Results"
+        variant="secondary"
+        size="sm"
+        onClick={() => handleViewResults(assessment)}
+        className="h-8 w-8 shrink-0"
+      >
+        <Eye className="w-4 h-4" />
+      </IconButton>
+      <div className="relative">
+        <IconButton bare label="More actions"
+          onClick={() => setOpenMenuId(openMenuId === assessment.id ? null : assessment.id)}
+          className="h-8 w-8 inline-flex items-center justify-center shrink-0 text-gray-600 hover:bg-slate-100 rounded-lg transition-colors"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </IconButton>
+        {openMenuId === assessment.id && (
+          <>
+            <div
+              className="fixed inset-0 z-10"
+              onClick={() => setOpenMenuId(null)}
+            />
+            <div className="absolute right-0 mt-2 w-44 sm:w-48 max-w-[calc(100vw-1.5rem)] bg-white rounded-lg shadow-xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] py-1 z-20 max-h-[70dvh] overflow-y-auto">
+              <button
+                onClick={() => {
+                  handleViewDetails(assessment);
+                  setOpenMenuId(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+                View Details
+              </button>
+              {assessment.status === 'draft' && (
+                <button
+                  onClick={() => {
+                    handlePublish(assessment);
+                    setOpenMenuId(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
+                >
+                  <CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+                  Publish
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  handleEdit(assessment);
+                  setOpenMenuId(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
+              >
+                <Edit2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+                Edit
+              </button>
+              {assessment.status !== 'archived' && (
+                <button
+                  onClick={() => {
+                    handleArchive(assessment);
+                    setOpenMenuId(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
+                >
+                  <Archive className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+                  Archive
+                </button>
+              )}
+              {(() => {
+                const hasCandidates = assessment.invitations_count > 0;
+                return (
+                  <button
+                    onClick={() => {
+                      if (hasCandidates) {
+                        toast.error('Cannot delete — candidates have already been invited to this assessment');
+                        return;
+                      }
+                      handleDelete(assessment);
+                      setOpenMenuId(null);
+                    }}
+                    disabled={hasCandidates}
+                    title={hasCandidates ? 'Cannot delete — candidates have already been invited to this assessment' : ''}
+                    className={`w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm ${
+                      hasCandidates
+                        ? 'text-gray-400 cursor-not-allowed opacity-60'
+                        : 'text-destructive hover:bg-destructive-subtle'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+                    Delete
+                  </button>
+                );
+              })()}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -351,7 +458,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       {/* Assessments List */}
       {filteredAssessments.length > 0 && (
         <>
-            <div className="tf-card overflow-hidden tf-table-shell">
+            <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
               <table className="w-full min-w-[880px]">
                 <thead className="bg-white border-b border-gray-100">
                   <tr>
@@ -437,109 +544,35 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
                         </div>
                       </td>
                       <td className="tf-td text-right tf-sticky-col">
-                        <div className="flex items-center justify-end gap-2">
-                          <IconButton label="View Results"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleViewResults(assessment)}
-                            className="h-8 w-8 shrink-0"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </IconButton>
-                          <div className="relative">
-                            <IconButton bare label="More actions"
-                              onClick={() => setOpenMenuId(openMenuId === assessment.id ? null : assessment.id)}
-                              className="h-8 w-8 inline-flex items-center justify-center shrink-0 text-gray-600 hover:bg-slate-100 rounded-lg transition-colors"
-                            >
-                              <MoreVertical className="w-4 h-4" />
-                            </IconButton>
-                            {openMenuId === assessment.id && (
-                              <>
-                                <div
-                                  className="fixed inset-0 z-10"
-                                  onClick={() => setOpenMenuId(null)}
-                                />
-                                <div className="absolute right-0 mt-2 w-44 sm:w-48 max-w-[calc(100vw-1.5rem)] bg-white rounded-lg shadow-xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] py-1 z-20 max-h-[70dvh] overflow-y-auto">
-                                  <button
-                                    onClick={() => {
-                                      handleViewDetails(assessment);
-                                      setOpenMenuId(null);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                                    View Details
-                                  </button>
-                                  {assessment.status === 'draft' && (
-                                    <button
-                                      onClick={() => {
-                                        handlePublish(assessment);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
-                                    >
-                                      <CheckCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                                      Publish
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => {
-                                      handleEdit(assessment);
-                                      setOpenMenuId(null);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                                    Edit
-                                  </button>
-                                  {assessment.status !== 'archived' && (
-                                    <button
-                                      onClick={() => {
-                                        handleArchive(assessment);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors"
-                                    >
-                                      <Archive className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                                      Archive
-                                    </button>
-                                  )}
-                                  {(() => {
-                                    const hasCandidates = assessment.invitations_count > 0;
-                                    return (
-                                      <button
-                                        onClick={() => {
-                                          if (hasCandidates) {
-                                            toast.error('Cannot delete — candidates have already been invited to this assessment');
-                                            return;
-                                          }
-                                          handleDelete(assessment);
-                                          setOpenMenuId(null);
-                                        }}
-                                        disabled={hasCandidates}
-                                        title={hasCandidates ? 'Cannot delete — candidates have already been invited to this assessment' : ''}
-                                        className={`w-full flex items-center gap-2 px-3 sm:px-4 py-2 text-sm ${
-                                          hasCandidates
-                                            ? 'text-gray-400 cursor-not-allowed opacity-60'
-                                            : 'text-destructive hover:bg-destructive-subtle'
-                                        }`}
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                                        Delete
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </div>
+                        {renderRowActions(assessment)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <MobileRecordList>
+              {filteredAssessments.map((assessment) => (
+                <MobileRecordCard
+                  key={assessment.id}
+                  idBadge={<span className="tf-meta shrink-0">{assessment.short_id}</span>}
+                  title={<span title={stripVersionFromTitle(assessment.title)}>{stripVersionFromTitle(assessment.title)}</span>}
+                  badges={
+                    <>
+                      {assessment.version > 1 && <VersionPill kind="assessment" version={assessment.version} />}
+                      {getStatusBadge(assessment.status)}
+                    </>
+                  }
+                  meta={[{ icon: <Users className="w-4 h-4 text-gray-500 shrink-0" />, label: `${assessment.candidates} candidates (${assessment.completed} completed)` }]}
+                  fields={[
+                    { label: 'Pass Rate', value: assessment.completed > 0 ? `${((assessment.passed / assessment.completed) * 100).toFixed(0)}%` : '-' },
+                    { label: 'Avg Score', value: assessment.average_score != null ? `${formatScore(assessment.average_score)}%` : '-' },
+                    { label: 'Created', value: formatISTDate(assessment.created_at) },
+                  ]}
+                  actions={renderRowActions(assessment)}
+                />
+              ))}
+            </MobileRecordList>
         </>
       )}
     </div>

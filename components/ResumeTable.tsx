@@ -35,18 +35,18 @@ import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 /* Loading placeholder that mirrors THIS table's real structure — the same
-   columns in the same order (checkbox, Candidate Name, Role, Email, Phone,
+   columns in the same order (checkbox, Candidate Name, CID, Role, Email, Phone,
    Skills, Experience, Source, Upload Date, Uploaded By, Files, Actions) and the
    same desktop-table / mobile-card split — so the skeleton lines up exactly
    with the rows that replace it instead of being a generic block. */
 export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
-  const headers = ['Candidate Name', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
-  const cellWidths = ['w-28', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
+  const headers = ['Candidate Name', 'CID', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
+  const cellWidths = ['w-28', 'w-16', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
   return (
     <div>
       {/* Desktop table — matches the real thead/tbody */}
       <div className="hidden lg:block overflow-hidden">
-        <table className="w-full min-w-[1200px] table-auto">
+        <table className="w-full min-w-[1280px] table-auto">
           <thead className="[&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
             <tr>
               <th className="tf-th-cell w-10"><Skeleton className="h-4 w-4 rounded" /></th>
@@ -690,7 +690,7 @@ export default function ResumeTable({
           to stick to, and the header scrolled away with the page. Capping the
           height makes the rows scroll inside it and pins the header. */}
       <div className={`hidden ${tableFrom === 'md' ? 'md:block' : 'lg:block'} overflow-auto max-h-[calc(100dvh-24rem)] tf-table-shell ${tableShellClassName}`}>
-        <table className="w-full min-w-[1200px] table-auto">
+        <table className="w-full min-w-[1280px] table-auto">
         {/* Background goes on the cells, not just <thead>: with separate cell
             backgrounds the rows would otherwise show through as they pass under. */}
         {/* Above the pinned column, whose cells sit at z-0: a pinned cell only
@@ -742,6 +742,9 @@ export default function ResumeTable({
             )}
             <th className="tf-th-cell text-left tf-th">
               Candidate Name
+            </th>
+            <th className="tf-th-cell text-left tf-th">
+              CID
             </th>
             <th className="tf-th-cell text-left tf-th">
               Role
@@ -848,6 +851,12 @@ export default function ResumeTable({
                     </div>
                   </div>
                 </div>
+              </td>
+              <td className="tf-td whitespace-nowrap tf-body font-mono tabular-nums">
+                {resume.candidate_cid
+                  ? (highlightQuery ? highlightText(resume.candidate_cid, highlightQuery) : resume.candidate_cid)
+                  : <span className="text-gray-500">-</span>
+                }
               </td>
               <td className="tf-td whitespace-nowrap tf-body">
                 {resume.title
@@ -1223,6 +1232,7 @@ export default function ResumeTable({
               { icon: <Briefcase className="w-3.5 h-3.5 flex-shrink-0" />, label: resume.title || null },
             ]}
             fields={[
+              { label: 'CID', value: resume.candidate_cid || null },
               { label: 'Email', value: resume.email && resume.email !== 'No email' ? <span className="[overflow-wrap:anywhere]">{resume.email}</span> : null },
               /* Already formatted with its units ("6 years 3 months", "N/A")
                  — shown as-is, as in the table cell. */
