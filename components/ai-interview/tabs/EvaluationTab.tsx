@@ -417,7 +417,7 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                                         const pctColor = card.final_pct >= 80 ? 'text-emerald-600' : card.final_pct >= 60 ? 'text-blue-600' : card.final_pct >= 40 ? 'text-amber-600' : 'text-red-600';
 
                                         return (
-                                          <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50" onClick={() => toggleSkill(card.skill)}>
+                                          <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)]" onClick={() => toggleSkill(card.skill)}>
                                             <td className="tf-td align-top">
                                               <div className="flex items-center gap-2">
                                                 <span className="tf-row-name">{card.skill}</span>
@@ -509,7 +509,7 @@ export default function EvaluationTab({ sessionId, aiEvaluation: eval_, isComple
                               const pctColor = card.final_pct >= 80 ? 'text-emerald-600' : card.final_pct >= 60 ? 'text-blue-600' : card.final_pct >= 40 ? 'text-amber-600' : 'text-red-600';
 
                               return (
-                                <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50" onClick={() => toggleSkill(card.skill)}>
+                                <tr key={card.skill} {...clickableRowProps} className="cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)]" onClick={() => toggleSkill(card.skill)}>
                                   <td className="tf-td align-top">
                                     <div className="flex items-center gap-2">
                                       <span className="tf-row-name">{card.skill}</span>

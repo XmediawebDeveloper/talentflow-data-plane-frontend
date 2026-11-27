@@ -14,7 +14,7 @@ export const ROW_ACTION_BUTTON_ACTIVE_CLASS =
 
 /* The AI Talent Match table's ⋮ menu: its content and item classes. */
 export const ROW_MENU_CONTENT_CLASS =
-  'w-56 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100';
+  'w-56 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]';
 export const ROW_MENU_ITEM_CLASS = 'flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer';
 
 /** ▾ — this row's details, open / closed (the row click does the same). */

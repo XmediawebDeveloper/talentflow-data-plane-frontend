@@ -39,7 +39,7 @@ export default function ErrorModal({ isOpen, onClose, error }: ErrorModalProps) 
           </div>
           <IconButton bare label="Close"
             onClick={onClose}
-            className="p-1.5 text-gray-500 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-300 rounded-md hover:bg-white/50 flex-shrink-0">
+            className="p-1.5 text-gray-500 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-300 rounded-md hover:bg-white/50 dark:hover:bg-[var(--surface-hover)] flex-shrink-0">
             <X className="w-5 h-5" />
           </IconButton>
         </div>

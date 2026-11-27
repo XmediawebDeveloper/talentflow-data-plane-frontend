@@ -21,6 +21,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { featurePermissionService } from '@/lib/services/featurePermissionService';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 const SEATS_BLOCKED_MESSAGE = "Your role can't buy seats or add-ons. Ask the account owner or a Billing Manager.";
 
@@ -164,7 +165,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => router.push('/subscription/current-plan')}
+                  onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
                   icon={<TrendingUp className="w-3.5 h-3.5" />}
                 >
                   Upgrade Plan
@@ -258,7 +259,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
               </p>
             </div>
             <button
-              onClick={() => router.push('/subscription/current-plan')}
+              onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
               className="flex-shrink-0 inline-flex items-center gap-1 bg-brand-orange hover:bg-brand-orange-deep text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition-all shadow-md shadow-brand-orange/25 ring-1 ring-white/10"
             >
               <TrendingUp className="w-3 h-3" />
@@ -281,7 +282,7 @@ export default function SeatQuotaCard({ onRefresh, onDeactivateExcess, compact =
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => router.push('/subscription/current-plan')}
+              onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))}
               icon={<TrendingUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
             >
               Upgrade

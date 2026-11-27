@@ -28,6 +28,7 @@ import BulkActionsBar from '@/components/BulkActionsBar';
 import { useResumeUploadFlow } from '@/components/resumes/useResumeUploadFlow';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { useListSearch } from '@/lib/hooks/useListSearch';
@@ -2546,11 +2547,27 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     setIsApplyToJobModalOpen(true);
   };
 
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     popup on the same candidates, as far as it had got. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('my-resumes', (h) => {
+    rememberRows(h.resumes);
+    if ((h.payload as { kind?: string } | undefined)?.kind === 'single') {
+      setSingleResumeToApply(h.resumes[0] ?? null);
+    } else {
+      setSelectedResumes(h.resumes.map((r) => r.id));
+    }
+    setScoringRestore(h.restore);
+    void fetchPublishedJobs();
+    setIsApplyToJobModalOpen(true);
+  });
+
   // Handle applying resumes to selected jobs (scoring) - using async Celery
   const handleApplyToJobSubmit = (resumeIds: string[], jobIds: string[], jobRecords?: Job[], sourceResumeIds?: string[], resumeVersions?: (number | undefined)[]) => {
     if (jobIds.length === 0 || resumeIds.length === 0) return;
 
     setIsApplyToJobModalOpen(false);
+    setScoringRestore(undefined);
 
     /* The dialog reads the job list itself — from the same endpoint and mapping
        as the Job Openings page — so take the record it hands back; the locally
@@ -4284,8 +4301,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             setIsApplyToJobModalOpen(false);
             setUploadedResumeToScore(null);
             setSingleResumeToApply(null);
+            setScoringRestore(undefined);
           }}
           onApply={handleApplyToJobSubmit}
+          unitsReturn={{ host: 'my-resumes', payload: { kind: singleResumeToApply || uploadedResumeToScore ? 'single' : 'selected' } }}
+          restore={scoringRestore}
         />
       )}
 

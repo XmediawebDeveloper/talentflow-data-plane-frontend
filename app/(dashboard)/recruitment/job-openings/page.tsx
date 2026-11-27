@@ -6,7 +6,8 @@ import JobsListing, { type BulkStatusAction } from '@/components/JobsListing';
 import JDEditBlockedModal from '@/components/JDEditBlockedModal';
 import AITalentMatchConfirmModal from '@/components/AITalentMatchConfirmModal';
 import AITalentMatchProgressPanel from '@/components/AITalentMatchProgressPanel';
-import SelectSourceModal from '@/components/SelectSourceModal';
+import SelectSourceModal, { type SelectSourceUnitsPayload } from '@/components/SelectSourceModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import ArchiveJobModal from '@/components/ArchiveJobModal';
 import DisableJobModal from '@/components/DisableJobModal';
 import { Button } from '@/components/ui/button';
@@ -233,6 +234,15 @@ export default function JobOpeningsPage() {
   const [aiMatchConfirmJob, setAiMatchConfirmJob] = useState<Job | null>(null);
   const [aiMatchRunJob, setAiMatchRunJob] = useState<Job | null>(null);
   const [scoreResumesJob, setScoreResumesJob] = useState<Job | null>(null);
+  /* Back from Usage & Quotas (the Score review's Add-ons): reopen Score
+     Resumes for that job, on its review as it was left. */
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    const saved = h.payload as SelectSourceUnitsPayload | undefined;
+    if (!saved?.host?.jobId) return;
+    setSelectSourceReturn(h);
+    setScoreResumesJob({ id: saved.host.jobId, title: saved.host.title, job_id: saved.host.jobShortId, versionNumber: saved.host.version ?? undefined } as Job);
+  });
 
   // Plan-gated row actions stay in the menu, disabled with the plan hover.
   const { isPlanLocked } = usePlanLock();
@@ -734,15 +744,17 @@ export default function JobOpeningsPage() {
           jobShortId={scoreResumesJob.job_id}
           jobVersion={scoreResumesJob.versionNumber && scoreResumesJob.versionNumber > 0 ? scoreResumesJob.versionNumber : null}
           cancelInFooter
-          onClose={() => setScoreResumesJob(null)}
+          unitsReturn={selectSourceReturn}
+          onClose={() => { setScoreResumesJob(null); setSelectSourceReturn(undefined); }}
           /* The "scored successfully" toast comes from My Activities, for
              every scoring run — not here too. Kept as a no-op so a row's
              Retry does not fall back to onScoringComplete and close the popup. */
           onScoringFinished={() => {}}
-          onScoringComplete={() => setScoreResumesJob(null)}
+          onScoringComplete={() => { setScoreResumesJob(null); setSelectSourceReturn(undefined); }}
           onViewResult={(item) => {
             const job = scoreResumesJob;
             setScoreResumesJob(null);
+            setSelectSourceReturn(undefined);
             router.push(`/recruitment/job-details?id=${job.id}&tab=scored-resumes&resume=${encodeURIComponent(item.resumeId)}`);
           }}
         />

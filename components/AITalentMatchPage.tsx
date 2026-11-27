@@ -11,6 +11,7 @@ import ExportFormatModal from '@/components/ExportFormatModal';
 import ColumnCustomizationModal from '@/components/ColumnCustomizationModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { trackScoringBatch } from '@/lib/utils/trackScoringBatch';
 import {
@@ -1807,6 +1808,16 @@ export default function AITalentMatchPage({
     /** Bulk callers: clears their selection once the batch actually started. */
     onStarted?: () => void;
   } | null>(null);
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     review on the same job and candidates, as far as it had got. The bulk
+     caller's onStarted (clear its selection) cannot travel. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('ai-talent-match', (h) => {
+    const saved = h.payload as { jobId: string; jobTitle: string; candidates: MatchedCandidateWithVersions[] } | undefined;
+    if (!saved?.jobId || !saved.candidates?.length) return;
+    setScoringRestore(h.restore);
+    setScoringReview({ jobId: saved.jobId, jobTitle: saved.jobTitle, candidates: saved.candidates });
+  });
   // App-wide scoring progress popup — scoring started here is tracked there.
   const scoringProgress = useScoringProgress();
   // Batches started from this page, until they settle — then the Scored
@@ -3030,10 +3041,13 @@ export default function AITalentMatchPage({
         skills: [],
         versionNumber: reviewLineageEntry?.version_number ?? reviewJobRecord?.currentVersion,
       } as SharedJob}
-      onClose={() => setScoringReview(null)}
+      onClose={() => { setScoringReview(null); setScoringRestore(undefined); }}
+      unitsReturn={{ host: 'ai-talent-match', payload: { jobId: scoringReview.jobId, jobTitle: scoringReview.jobTitle, candidates: scoringReview.candidates } }}
+      restore={scoringRestore}
       onApply={(resumeIds, _jobIds, _jobs, sourceResumeIds) => {
         const review = scoringReview;
         setScoringReview(null);
+        setScoringRestore(undefined);
         const nameFor = (index: number) =>
           review.candidates.find(c => c.resumeId === (sourceResumeIds?.[index] ?? resumeIds[index]))?.name;
         void startBatchScoring(
@@ -3829,7 +3843,7 @@ export default function AITalentMatchPage({
                 <ChevronDown className="w-4 h-4" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+            <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
               {/* Light grey header strip: how many the actions run on. */}
               <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                 {count} {count === 1 ? noun.one : noun.many} selected
@@ -4627,7 +4641,7 @@ export default function AITalentMatchPage({
                                           <MoreVertical className="w-4 h-4" />
                                         </IconButton>
                                       </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                         <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
                                           <Eye className="w-4 h-4 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
@@ -4773,7 +4787,7 @@ export default function AITalentMatchPage({
                                                         <MoreVertical className="w-4 h-4" />
                                                       </IconButton>
                                                     </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                                       {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
                                                     </DropdownMenuContent>
                                                   </DropdownMenu>
@@ -4874,7 +4888,7 @@ export default function AITalentMatchPage({
                                 <MoreVertical className="w-4 h-4" />
                               </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                               <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
                                 <Eye className="w-4 h-4 text-menu-icon-view" />
                                 <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
@@ -4965,7 +4979,7 @@ export default function AITalentMatchPage({
                                               <MoreVertical className="w-4 h-4" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                          <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                             {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
                                           </DropdownMenuContent>
                                         </DropdownMenu>
@@ -5255,7 +5269,7 @@ export default function AITalentMatchPage({
                           Invite ({selectedAllResumeEntries.length})
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                      <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                         <DropdownMenuItem
                           className={`${actionsMenuItemClass} ${!canInviteAssessmentFromMatch ? 'opacity-50' : ''}`}
                           aria-disabled={!canInviteAssessmentFromMatch}
@@ -5756,7 +5770,7 @@ export default function AITalentMatchPage({
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                              <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                 <DropdownMenuItem
                                   className={`${actionsMenuItemClass} ${row.best?.isTenantUserEmail ? 'opacity-50 cursor-not-allowed' : ''}`}
                                   disabled={!job.resumeId || row.best?.isTenantUserEmail}
@@ -6326,7 +6340,7 @@ export default function AITalentMatchPage({
                       <MoreVertical className="w-4 h-4" />
                     </IconButton>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                  <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                     <DropdownMenuItem
                       className={`${actionsMenuItemClass} ${teamLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
                       disabled={!c.resumeId || teamLocked}
@@ -8532,7 +8546,7 @@ export default function AITalentMatchPage({
                           <ChevronDown className="w-4 h-4" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                      <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                         {/* Light grey header strip: how many the actions run on. */}
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                           {selectedCandidates.length} selected
@@ -8918,7 +8932,7 @@ export default function AITalentMatchPage({
                             <MoreVertical className="w-4 h-4" />
                           </IconButton>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                        <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                           <DropdownMenuItem
                             className={`${actionsMenuItemClass} ${candidate.isTenantUserEmail ? 'opacity-50 cursor-not-allowed' : ''}`}
                             disabled={candidate.isTenantUserEmail}

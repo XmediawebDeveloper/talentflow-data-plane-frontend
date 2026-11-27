@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/enhanced-toast';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
 import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
 
@@ -124,13 +125,13 @@ function AccessBlockedError({
         );
       case 'SUBSCRIPTION_INACTIVE':
         return (
-          <button onClick={() => router.push('/subscription/current-plan')} className={primaryClass}>
+          <button onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))} className={primaryClass}>
             View Subscription
           </button>
         );
       case 'INSUFFICIENT_UNITS':
         return (
-          <button onClick={() => router.push('/subscription/usage-quotas')} className={accentClass}>
+          <button onClick={() => router.push(withBillingOrigin('/subscription/usage-quotas', window.location.pathname))} className={accentClass}>
             View Usage & Buy Units
           </button>
         );
@@ -980,7 +981,7 @@ function JDCreationContent() {
           sufficient: u[k].is_unlimited || u[k].sufficient,
         })) : []}
         note="Purchase units to continue creating this job."
-        onBuyUnits={() => router.push('/subscription/usage-quotas')}
+        onBuyUnits={() => router.push(withBillingOrigin('/subscription/usage-quotas', window.location.pathname))}
         onSecondary={handleViewAllJobs}
         secondaryLabel="Go Back"
       />
