@@ -121,7 +121,6 @@ export interface AIInterviewCreate {
   ai_voice_language?: string;
   custom_questions?: string[];
   special_instructions?: string;
-  // New JD-linked round-based fields
   jd_id?: string;
   rounds_config?: AIInterviewRoundConfig[];
   title?: string;

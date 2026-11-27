@@ -46,12 +46,10 @@ export default function TmpHrPreview() {
           </CandidateHeader>
           <CandidateStepper current={3} />
 
-          {/* The recruiter page shell. */}
           <main className={RECRUITER_SHELL}>
             <div className={RECRUITER_WRAP}>
               <div className={RECRUITER_CARD}>
 
-              {/* Page header — the recruiter pattern. */}
               <div className="flex items-start gap-3 mb-5">
                 <div className={PAGE_ICON_TILE}>
                   <ClipboardList className={`${ICON} text-brand-blue`} />
@@ -127,7 +125,6 @@ export default function TmpHrPreview() {
                 })}
               </div>
 
-            {/* Action row — the recruiter footer rule. */}
             <div className="flex justify-end gap-3 pt-4 mt-5 border-t border-gray-100">
               <Button
                 type="button"

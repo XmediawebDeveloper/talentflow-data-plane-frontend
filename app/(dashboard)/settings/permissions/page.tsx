@@ -22,7 +22,6 @@ function PermissionsSkeleton() {
         <div className="tf-page-sheet">
           <Skeleton className="h-4 w-64 mb-4 md:mb-6" />
 
-          {/* Header — mirrors PageHeader (icon tile + title/description) */}
           <div className="mb-5 flex items-start gap-3">
             <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
@@ -32,7 +31,6 @@ function PermissionsSkeleton() {
           </div>
 
           <div className="tf-grid-3">
-            {/* Roles list */}
             <div className="tf-panel p-3 sm:p-4 lg:p-6">
               <Skeleton className="h-5 w-20 mb-4" />
               <div className="space-y-3">
@@ -49,7 +47,6 @@ function PermissionsSkeleton() {
               </div>
             </div>
 
-            {/* Permissions grid */}
             <div className="tf-panel lg:col-span-2 p-3 sm:p-4 lg:p-6">
               <div className="flex items-center justify-between gap-3 mb-6">
                 <div className="space-y-2">
@@ -136,7 +133,6 @@ export default function PermissionsPage() {
   // not worth persisting.
   const rootRef = useScrollRestoration<HTMLElement>('settings-permissions', !loading);
 
-  // Fetch roles and permissions on mount
   useEffect(() => {
     fetchData();
   }, []);
@@ -158,7 +154,6 @@ export default function PermissionsPage() {
         'Content-Type': 'application/json',
       };
 
-      // Fetch roles and permissions in parallel
       const [rolesRes, permissionsRes] = await Promise.all([
         fetch(`${API_URL}/rbac/roles`, { headers }),
         fetch(`${API_URL}/rbac/permissions`, { headers }),
@@ -280,7 +275,6 @@ export default function PermissionsPage() {
       clearRbacSessionCache();
       setSelectedRole(updatedRole);
 
-      // Update role in list
       setRoles(prev => prev.map(r => r.id === updatedRole.id ? { ...r, permission_count: updatedRole.permissions.length } : r));
 
       setIsEditing(false);
@@ -294,7 +288,6 @@ export default function PermissionsPage() {
     }
   };
 
-  // Group permissions by module
   const permissionsByModule = permissions.reduce((acc, p) => {
     if (!acc[p.module]) {
       acc[p.module] = [];
@@ -336,7 +329,6 @@ export default function PermissionsPage() {
           }
         />
 
-        {/* Error Message */}
         {error && (
           <div className="mb-4 sm:mb-6 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle p-4 ring-1 ring-destructive-line">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-destructive-subtle text-destructive">
@@ -350,7 +342,6 @@ export default function PermissionsPage() {
         )}
 
         <div className="tf-grid-3">
-          {/* Roles List */}
           <div className="tf-card-soft p-3 sm:p-4 lg:p-6">
             <h2 className="tf-section-title mb-3 sm:mb-4">Roles</h2>
             <div className="space-y-2 sm:space-y-3">

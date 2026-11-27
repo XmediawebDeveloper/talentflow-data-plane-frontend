@@ -49,9 +49,6 @@ import { closestDuplicate } from '@/lib/skillDuplicates';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Types                                                                  */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 type SkillType = 'Skill' | 'Command';
 
@@ -80,7 +77,6 @@ interface CategoryConfig {
   enabled: boolean;
 }
 
-/* DnD item types */
 const DND_TYPES = { CLUSTER: 'CLUSTER', CLUSTER_SKILL: 'CLUSTER_SKILL' } as const;
 
 interface ClusterDragItem {
@@ -95,9 +91,6 @@ interface SkillDragItem {
   fromCategory: 'mth' | 'nth';
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Constants                                                               */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 const DEFAULT_PCT = { mth: 70, nth: 20, hr: 10 } as const;
 
@@ -197,9 +190,6 @@ const PRIORITY_LABELS = SHARED_PRIORITY_LABELS;
 
 const CURRENT_STEP = 3;
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Helpers                                                                 */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 function uid() {
   return Math.random().toString(36).slice(2, 9);
@@ -238,9 +228,6 @@ function allocateClusterMinutes(clusters: Cluster[], totalMinutes: number): Reco
   return Object.fromEntries(baseAllocations.map(item => [item.id, item.base]));
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Sub-components                                                          */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 function PriorityBadge({ p }: { p: number }) {
   const info = PRIORITY_LABELS[p] ?? PRIORITY_LABELS[3];
@@ -334,7 +321,6 @@ function PrioritySelect({
   );
 }
 
-/* ── Draggable Skill Badge ── */
 function DraggableClusterSkill({
   skillName,
   clusterId,
@@ -391,7 +377,6 @@ function DraggableClusterSkill({
   );
 }
 
-/* ── Cluster Row ── */
 function ClusterRow({
   cluster,
   index,
@@ -443,14 +428,12 @@ function ClusterRow({
   const isAiDerivedSkill = (name: string): boolean =>
     !!mainSkillSet && mainSkillSet.size > 0 && !mainSkillSet.has(name.toLowerCase().trim());
 
-  /* Drag handle for reordering clusters */
   const [{ isDragging }, drag, dragPreview] = useDrag(() => ({
     type: DND_TYPES.CLUSTER,
     item: { category, index, clusterId: cluster.id } as ClusterDragItem,
     collect: (monitor) => ({ isDragging: monitor.isDragging() }),
   }), [category, index, cluster.id]);
 
-  /* Drop target for reordering clusters */
   const [{ isOver }, drop] = useDrop(() => ({
     accept: DND_TYPES.CLUSTER,
     hover: (item: ClusterDragItem) => {
@@ -461,7 +444,6 @@ function ClusterRow({
     collect: (monitor) => ({ isOver: monitor.isOver() }),
   }), [category, index, onReorder]);
 
-  /* Drop target for receiving skills from other clusters */
   const [{ isSkillOver }, skillDrop] = useDrop(() => ({
     accept: DND_TYPES.CLUSTER_SKILL,
     drop: (item: SkillDragItem) => {
@@ -473,7 +455,6 @@ function ClusterRow({
     collect: (monitor) => ({ isSkillOver: monitor.isOver() && monitor.canDrop() }),
   }), [category, cluster.id, onMoveSkill]);
 
-  // Combine refs
   const combinedRef = useCallback((node: HTMLDivElement | null) => {
     dragPreview(node);
     drop(node);
@@ -492,17 +473,14 @@ function ClusterRow({
       } ${isOver ? 'border-brand-blue bg-brand-blue/5' : ''
       } ${isSkillOver ? 'ring-2 ring-brand-blue/40 bg-brand-blue/10' : ''}`}
     >
-      {/* Accent strip on expanded state */}
       {expanded && (
         <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-gradient-to-b from-brand-blue/60 via-brand-blue/40 to-transparent" />
       )}
 
-      {/* Collapsed header */}
       <div {...clickableProps}
         className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-3 cursor-pointer transition-all duration-200 ${expanded ? 'hover:bg-brand-blue/[0.04]' : 'hover:bg-brand-blue/[0.025]'}`}
         onClick={() => onToggleExpand(cluster.id)}
       >
-        {/* Hide drag handle when read-only (flexible finalized) */}
         {!isReadOnly && (
           <div ref={drag as unknown as React.Ref<HTMLDivElement>} className="hidden sm:block cursor-grab active:cursor-grabbing p-0.5 opacity-30 hover:opacity-70 transition-opacity">
             <GripVertical className="w-4 h-4 text-gray-500" />
@@ -564,10 +542,8 @@ function ClusterRow({
         </div>
       </div>
 
-      {/* Expanded content */}
       {expanded && (
         <div className="px-3 sm:px-4 pb-4 pt-2 space-y-3 border-t border-brand-blue/10 relative">
-          {/* Cluster name + Priority side-by-side for compactness */}
           <div className="tf-grid-3">
             <div className="sm:col-span-2">
               <label className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">Cluster Name</label>
@@ -666,7 +642,6 @@ function ClusterRow({
   );
 }
 
-/* ── Category Section (MTH or NTH) ── */
 function CategorySection({
   title,
   icon,
@@ -829,10 +804,8 @@ function CategorySection({
 
   return (
     <div className="relative bg-white rounded-2xl border border-gray-200/70 ring-1 ring-black/[0.02] shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(59,130,246,0.08)] overflow-hidden">
-      {/* Subtle ambient gradient on top edge */}
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-brand-blue/30 to-transparent" />
 
-      {/* Header */}
       <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-gray-100/80 bg-gradient-to-br from-slate-50/80 via-white to-brand-blue/[0.02]">
         <div className="flex items-start gap-3 min-w-0">
           <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-brand-blue/15 to-brand-blue/5 ring-1 ring-brand-blue/15 text-brand-blue shadow-sm shadow-brand-blue/10 flex-shrink-0">
@@ -885,7 +858,6 @@ function CategorySection({
       {!collapsed && (
       <>
 
-      {/* ── Pool section: unified Skills (Commands color-coded inline) ── */}
       {(() => {
         // Show only recruiter-typed (main) entries. Auto-derived sub-skills
         // from /expand-skills are intentionally hidden here per spec.
@@ -1032,7 +1004,6 @@ function CategorySection({
         );
       })()}
 
-      {/* Cluster list */}
       <div className="p-4 space-y-2.5">
         {clusters.length === 0 ? (
           <div className="py-10 px-4 text-center border-2 border-dashed border-brand-blue/20 rounded-xl bg-gradient-to-br from-brand-blue/5 via-white to-brand-cyan/5">
@@ -1071,9 +1042,6 @@ function CategorySection({
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Main Component                                                          */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 export default function AIInterviewClusters() {
   const router = useWizardRouter();
@@ -1101,12 +1069,10 @@ export default function AIInterviewClusters() {
   const inviteOriginQuery = inviteOrigin?.query ?? '';
   const originParam = (fromJobDetails ? '&from=job-details' : '') + inviteOriginQuery;
 
-  /* Loading / saving states */
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  /* Config from server */
   const [config, setConfig] = useState<AIInterviewResponse | null>(null);
   const clusterJdLocations = useJdLocations(config?.jd_id);
   const clusterJdExperience = useJdExperience(config?.jd_id, config?.jd_experience_level);
@@ -1121,7 +1087,6 @@ export default function AIInterviewClusters() {
       ? `/recruitment/job-details?id=${encodeURIComponent(config.jd_id)}`
       : '/recruitment/ai-interviews';
 
-  /* Cluster state */
   const [mthClusters, setMthClusters] = useState<Cluster[]>([]);
   const [nthClusters, setNthClusters] = useState<Cluster[]>([]);
 
@@ -1143,7 +1108,6 @@ export default function AIInterviewClusters() {
   // Question Distribution panel — collapsed by default; expands on click
   const [showQuestionDistribution, setShowQuestionDistribution] = useState(false);
 
-  /* Time / mode */
   const [isFixed, setIsFixed] = useState(true);
   const [fixedMthMin, setFixedMthMin] = useState<number>(30);
   const [fixedNthMin, setFixedNthMin] = useState<number>(0);
@@ -1154,22 +1118,18 @@ export default function AIInterviewClusters() {
 
   const timedAllocation = getTimedModeAllocation(nthEnabled, hrEnabled);
 
-  /* UI state */
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  /* Flexible mode state */
   const [isFlexible, setIsFlexible] = useState(false);
   const [isFinalized, setIsFinalized] = useState(false);
   const [jdDescription, setJdDescription] = useState('');
 
-  /* Skill importance weights */
   const [skillWeights, setSkillWeights] = useState<Record<string, 'high' | 'medium' | 'low'>>({});
 
   const setSkillWeight = useCallback((skill: string, w: 'high' | 'medium' | 'low') => {
     setSkillWeights(prev => ({ ...prev, [skill]: w }));
   }, []);
 
-  /* ── Parse skill entries from round config ── */
   const toSkillEntries = useCallback((names: string[], comments?: Record<string, string>, types?: Record<string, string>): SkillEntry[] => {
     // Build a normalized lookup so the recruiter's saved type survives the
     // LLM's name normalization on regeneration (e.g. "Database design" vs
@@ -1183,7 +1143,6 @@ export default function AIInterviewClusters() {
     }
     const lookupType = (n: string): SkillType => {
       const key = n.toLowerCase().trim();
-      // Exact match
       const exact = typeByNorm.get(key);
       if (exact) return exact;
       // Try matching by stripping parenthetical detail: "Database design (PostgreSQL, ...)" → "database design"
@@ -1237,7 +1196,6 @@ export default function AIInterviewClusters() {
     return () => cancelAnimationFrame(frame);
   }, [generating]);
 
-  /* ── Load draft ── */
   useEffect(() => {
     if (!id) {
       setLoading(false);
@@ -1269,13 +1227,11 @@ export default function AIInterviewClusters() {
         }
         setConfig(draft);
 
-        // Parse rounds_config for skills
         const rounds = draft.rounds_config ?? [];
         const mthRound = rounds.find(r => r.type === 'must_have_skills' || r.type === 'must_have' || r.type === 'must-have');
         const nthRound = rounds.find(r => r.type === 'nice_to_have_skills' || r.type === 'nice_to_have' || r.type === 'nice-to-have');
         const hrRound = rounds.find(r => r.type === 'hr');
 
-        // Parse special_instructions
         let si: Record<string, any> = {};
         try {
           si = JSON.parse(draft.special_instructions || '{}');
@@ -1463,7 +1419,6 @@ export default function AIInterviewClusters() {
         if (initialExpandIds.length > 0) {
           setExpandedIds(new Set(initialExpandIds));
         }
-        // Restore skill weights
         if (si.skill_weights) {
           setSkillWeights(si.skill_weights as Record<string, 'high' | 'medium' | 'low'>);
         }
@@ -1505,7 +1460,6 @@ export default function AIInterviewClusters() {
   /* Only while this step is open does the service stage this config's saves. */
   useEffect(() => () => clearStaging(id), [id]);
 
-  /* ── Cluster management ── */
   const toggleExpand = useCallback((clusterId: string) => {
     setExpandedIds(prev => {
       const next = new Set(prev);
@@ -1637,7 +1591,6 @@ export default function AIInterviewClusters() {
     setExpandedIds(prev => new Set(prev).add(newCluster.id));
   }, [mthMaxClusters, nthMaxClusters, mthClusters, nthClusters]);
 
-  /* ── Skill pool management ── */
   const addSkillToCategory = useCallback((category: 'mth' | 'nth', skillName: string) => {
     const trimmed = skillName.trim();
     if (!trimmed) return;
@@ -1671,10 +1624,8 @@ export default function AIInterviewClusters() {
         return;
       }
     }
-    // Remove from skills list
     if (category === 'mth') {
       setMthSkills(prev => prev.filter(s => s.name !== skillName));
-      // Also remove from all MTH clusters
       setMthClusters(prev => prev.map(c => ({
         ...c,
         skills: c.skills.filter(s => s.toLowerCase() !== skillName.toLowerCase()),
@@ -2096,7 +2047,6 @@ export default function AIInterviewClusters() {
             preserveSkillNames: !allowMerge,
             mthParentGroups,
             nthParentGroups: nthEnabled ? nthParentGroups : undefined,
-            // Per-skill type so refine keeps Commands separate.
             mthSkillTypes: mthTypesMap,
             nthSkillTypes: nthTypesMap,
             // Real time-budget signals so the LLM judges capacity against
@@ -2104,7 +2054,6 @@ export default function AIInterviewClusters() {
             perQuestionSeconds: _perQSeconds,
             mthTimeMin: fixedMthMin,
             nthTimeMin: nthEnabled ? fixedNthMin : 0,
-            // Same domain context as generate-clusters.
             jdId: config?.jd_id || undefined,
             // AIU99 AC 2 — the recruiter's own lists, captured before expansion
             // ran. Without these the backend can only judge the topped-up list
@@ -2145,7 +2094,6 @@ export default function AIInterviewClusters() {
             reportCapacityToRecruiter(refineResult.capacity);
           }
         } catch (refineErr) {
-          // Non-fatal — keep raw generated clusters
           console.error('[CLUSTER-DEBUG] /refine-clusters FAILED — keeping raw generate output', refineErr);
         }
       } else {
@@ -2628,7 +2576,6 @@ export default function AIInterviewClusters() {
     // Only heal a config that was already generated — leave a fresh, never-
     // generated config to the autogen path / the recruiter's Generate click.
     if (mthClusters.length === 0 && nthClusters.length === 0) return;
-    // Need input skills to expand from.
     if (mthSkills.length === 0 && nthSkills.length === 0) return;
 
     const mthFloor = timedAllocation.mthQuestions ?? 0;
@@ -2676,7 +2623,6 @@ export default function AIInterviewClusters() {
   }, [loading, generating, config, id, isFlexible, isFinalized, nthEnabled,
       mthClusters.length, nthClusters.length, mthSkills.length, nthSkills.length]);
 
-  /* ── Save & Navigate ── */
   /** Build updated rounds_config with topics/topic_weights from clusters */
   const buildUpdatedRoundsConfig = () => {
     // Priority 1-5 → weight (higher priority = higher weight for time allocation)
@@ -2953,7 +2899,6 @@ export default function AIInterviewClusters() {
     );
   };
 
-  /* Flexible mode: re-open finalized clusters for editing */
   const handleReopenClusters = async () => {
     if (!config || !id) return;
     setIsFinalized(false);
@@ -2985,7 +2930,6 @@ export default function AIInterviewClusters() {
       if (isFlexible) {
         si.flexible_finalized = isFinalized;
       }
-      // A draft saved here reopens here, not on Configure.
       si.wizard_step = CURRENT_STEP;
       await aiInterviewService.update(id, {
         special_instructions: JSON.stringify(si),
@@ -3052,7 +2996,6 @@ export default function AIInterviewClusters() {
       !!id && (!!config?.has_pending_edits || hasPendingThisVisit(id) || isUnsavedVersion(id) || isDirty()),
   });
 
-  /* ── Validation computed values (only meaningful when clusters exist) ── */
   const activeNthClusters = nthEnabled ? nthClusters : [];
   const hasClusters = mthClusters.length > 0 || activeNthClusters.length > 0;
   // Case-insensitive matching: LLM may return skill names with different casing
@@ -3067,7 +3010,6 @@ export default function AIInterviewClusters() {
   const emptyClusters = [...mthClusters, ...activeNthClusters].filter(c => c.skills.length === 0);
   const hasIssues = unassignedMth.length > 0 || unassignedNth.length > 0 || emptyClusters.length > 0;
 
-  /* ── Loading state ── */
   if (loading) {
     // Neutral-gray skeleton mirroring the clusters editor: breadcrumb, step
     // indicator, header (icon + title + subtitle), then the two category
@@ -3077,7 +3019,6 @@ export default function AIInterviewClusters() {
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-            {/* Breadcrumb */}
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-3" />
@@ -3086,7 +3027,6 @@ export default function AIInterviewClusters() {
               <Skeleton className="h-3 w-28" />
             </div>
 
-            {/* Step indicator */}
             <div className="flex items-center justify-center sm:justify-start gap-3 mb-6">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -3096,7 +3036,6 @@ export default function AIInterviewClusters() {
               ))}
             </div>
 
-            {/* Header: icon + title + subtitle */}
             <div className="flex items-center gap-3 mb-6">
               <Skeleton className="h-11 w-11 rounded-xl shrink-0" />
               <div className="space-y-2 min-w-0 flex-1">
@@ -3105,11 +3044,9 @@ export default function AIInterviewClusters() {
               </div>
             </div>
 
-            {/* Category section cards */}
             <div className="space-y-5">
               {Array.from({ length: 2 }).map((_, s) => (
                 <div key={s} className="tf-panel overflow-hidden">
-                  {/* Section header */}
                   <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50">
                     <div className="flex items-center gap-3">
                       <Skeleton className="h-9 w-9 rounded-xl" />
@@ -3119,7 +3056,6 @@ export default function AIInterviewClusters() {
                       </div>
                     </div>
                   </div>
-                  {/* Skills pool */}
                   <div className="px-4 pt-4 pb-3 border-b border-gray-100">
                     <Skeleton className="h-3 w-16 mb-3" />
                     <div className="flex flex-wrap gap-1.5">
@@ -3128,7 +3064,6 @@ export default function AIInterviewClusters() {
                       ))}
                     </div>
                   </div>
-                  {/* Cluster rows */}
                   <div className="p-4 space-y-2.5">
                     {Array.from({ length: 2 }).map((_, i) => (
                       <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 px-3.5 py-3">
@@ -3196,7 +3131,6 @@ export default function AIInterviewClusters() {
                   : [
                       { label: 'Dashboard', href: '/dashboard' },
                       { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-                      // Name the JD whose clusters are being edited.
                       { label: config?.jd_title || config?.position || 'Clusters' },
                     ]
               }
@@ -3212,9 +3146,7 @@ export default function AIInterviewClusters() {
             onStepClick={(step) => { if (step === 2) handleBack(); }}
           />
 
-          {/* Header */}
           <div className="mb-6">
-            {/* Header row */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -3259,7 +3191,6 @@ export default function AIInterviewClusters() {
                           _jdPoolSeen.add(k);
                           jdPoolClean.push(t);
                         }
-                        // Filter empty + sort by priority desc.
                         const sorted = [...clusters]
                           .filter(c => (c.skills?.length ?? 0) > 0)
                           .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
@@ -3302,7 +3233,6 @@ export default function AIInterviewClusters() {
                             if (allocations[i] === 0 && skillCounts[i] > 0) allocations[i] = 1;
                           }
                         }
-                        // Reconcile to total qCount.
                         let diff = qCount - allocations.reduce((a, b) => a + b, 0);
                         // Over-allocated → trim from the cluster with the largest slack first.
                         while (diff < 0) {
@@ -3498,7 +3428,6 @@ export default function AIInterviewClusters() {
                         }
                         const remixPriDesc = [...remixByPri.keys()].sort((a, b) => b - a);
                         const usedSecRemix = new Set<string>();
-                        // Wipe existing secondaries.
                         for (const r of out) r.secondaries = [];
                         // Pass 1: OTHER-priority skills first.
                         for (const r of out) {
@@ -3542,7 +3471,6 @@ export default function AIInterviewClusters() {
                             usedSecRemix.add(u.name.toLowerCase());
                           }
                         }
-                        // Round-robin Q order by primary priority.
                         const remixGroups = new Map<number, DistRow[]>();
                         for (const r of out) {
                           const arr = remixGroups.get(r.priority) ?? [];
@@ -3680,7 +3608,6 @@ export default function AIInterviewClusters() {
               <div className="flex items-center gap-2 flex-shrink-0 [&>button]:w-full sm:[&>button]:w-auto">
                 {/* Skill Importance toggle REMOVED — per-skill High/Med/Low
                     selection is no longer surfaced on the cluster page. */}
-                {/* Hide regenerate when flexible mode clusters are finalized */}
                 {!(isFlexible && isFinalized) && (
                   <Button
                     variant="primary"
@@ -3702,7 +3629,6 @@ export default function AIInterviewClusters() {
             </div>
           </div>
 
-          {/* ── Two-column layout: main content + config summary sidebar ── */}
           {/* Stretching columns, so the sticky summary can travel the whole
               height of the content beside it — see the Preview step. */}
           <div className="flex gap-6 items-stretch">
@@ -3754,7 +3680,6 @@ export default function AIInterviewClusters() {
             </div>
           )}
 
-          {/* Generating state within the content area */}
           {generating && <ClusterGeneratingState />}
 
           {!generating && (() => {
@@ -3820,7 +3745,6 @@ export default function AIInterviewClusters() {
                 parentGroups={mthParentGroupsState}
               />
 
-              {/* Nice-To-Have Section */}
               {nthEnabled && (
                 <CategorySection
                   title="Nice-To-Have Skills"
@@ -3862,7 +3786,6 @@ export default function AIInterviewClusters() {
               it can be re-enabled by flipping the guard if the requirement changes.
           */}
           {false && isFixed && (mthClusters.length > 0 || (nthEnabled && nthClusters.length > 0)) && (() => {
-            // Deterministic distribution — mirrors backend _fallback_distribute.
             type DistRow = { q: number; primary: string; secondaries: string[]; cluster: string; priority: number };
             // Local preview: distributes skills round-robin across Qs (primaries)
             // and spreads ALL remaining unused skills as secondaries on Qs of
@@ -4064,7 +3987,6 @@ export default function AIInterviewClusters() {
 
             return (
               <div className="mt-6">
-                {/* Collapsed card — click to expand */}
                 {!showQuestionDistribution ? (
                   <button
                     type="button"
@@ -4155,7 +4077,6 @@ export default function AIInterviewClusters() {
               want a per-cluster minute breakdown shown on the cluster page. */}
           </div>{/* closes flex-1 min-w-0 main content */}
 
-          {/* ── Configuration Summary sidebar ── */}
           <div className="hidden lg:block w-64 xl:w-72 flex-shrink-0">
             <div className="tf-card-soft p-4 sticky top-6 max-h-[calc(100dvh-8rem)] overflow-y-auto scrollbar-auto-hide">
               <div className="mb-4">
@@ -4166,7 +4087,6 @@ export default function AIInterviewClusters() {
                 />
               </div>
 
-              {/* Job Details */}
               {config && (
                 <div className="border border-gray-100 rounded-lg overflow-hidden mb-4">
                   <div className="px-3 py-2 bg-gray-50 border-b border-gray-100">
@@ -4211,7 +4131,6 @@ export default function AIInterviewClusters() {
                 </div>
               )}
 
-              {/* Question Budget + Clusters */}
               {isFixed && (
                 <div className="border border-gray-100 rounded-lg overflow-hidden mb-4">
                   <div className="px-3 py-2 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
@@ -4300,7 +4219,6 @@ export default function AIInterviewClusters() {
 
           </div>{/* closes two-column flex */}
 
-            {/* ── Wizard actions ── */}
             {/* In normal flow at the end of the page (not sticky), matching
                 the Configure step. */}
             <div className="mt-6 pt-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -4352,7 +4270,6 @@ export default function AIInterviewClusters() {
       {/* "Being edited by X" - View only / Take over (see InterviewEditLockGate). */}
       <InterviewEditLockGate configId={id} />
 
-      {/* ── Leave prompt ── */}
       <WizardLeavePrompt
         target={leaveGuard.leaveTarget}
         onStay={leaveGuard.cancelLeave}

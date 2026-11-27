@@ -68,7 +68,6 @@ export function TermsHeroStage() {
       <div className="ths-shadow" aria-hidden="true" />
 
       <div ref={sceneRef} className="ths-scene [--ths-scale:.86] max-xl:[--ths-scale:.8] max-sm:[--ths-scale:.68] max-sm:[--ths-tilt-x:3deg] max-sm:[--ths-tilt-y:-5deg] max-xs:[--ths-scale:.6]" aria-hidden="true">
-        {/* the agreement */}
         <div className="ths-doc">
           <div className="ths-doc-head">
             <span className="ths-doc-ico">
@@ -118,7 +117,6 @@ export function TermsHeroStage() {
           </div>
         </div>
 
-        {/* the stamp */}
         <div className="ths-stamp">
           <span className="ths-ring" />
           <div className="ths-stamp-face">
@@ -129,7 +127,6 @@ export function TermsHeroStage() {
           </div>
         </div>
 
-        {/* last updated */}
         <span className="ths-chip left-[270px] max-sm:left-[250px]">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
             <rect x="2.2" y="3.2" width="11.6" height="10.6" rx="2" stroke="currentColor" strokeWidth="1.3" />

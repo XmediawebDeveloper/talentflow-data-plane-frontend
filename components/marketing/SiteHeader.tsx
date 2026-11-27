@@ -153,7 +153,6 @@ export function SiteHeader() {
       gsap.set(marker, to);
       gsap.to(marker, { autoAlpha: 1, duration: reduce ? 0 : 0.2, ease: "power2.out" });
     } else {
-      // Glide between items.
       gsap.to(marker, { ...to, autoAlpha: 1, duration: 0.35, ease: "power3.out" });
     }
   };

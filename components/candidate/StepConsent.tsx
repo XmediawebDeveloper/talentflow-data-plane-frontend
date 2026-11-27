@@ -185,11 +185,9 @@ export default function StepConsent({
 
   const handleCheckboxClick = useCallback(() => {
     if (consentAccepted) {
-      // uncheck — deselect all
       setConsentAccepted(false);
       setConsents({ consent_video: false, consent_audio: false, consent_biometric: false, consent_ai_analysis: false, consent_terms: false });
     } else {
-      // check — select all, no modal
       setConsentAccepted(true);
       setConsents(ALL_CONSENTS);
       revealNextAction();
@@ -257,10 +255,8 @@ export default function StepConsent({
   return (
     <div className="w-full space-y-6">
 
-      {/* ── Two-column layout: details (left) + action panel (right) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
 
-        {/* ═══════════ LEFT COLUMN ═══════════ */}
         <div className="space-y-6 min-w-0">
 
           {/* Role card — the job, then every fact about it and about the
@@ -331,7 +327,6 @@ export default function StepConsent({
             </div>
           </div>
 
-          {/* JD Description */}
           {jdDescription && (
             <div ref={jdRef} className="bg-brand-sky/40 dark:bg-brand-blue/10 border border-brand-blue/15 rounded-xl overflow-hidden">
               <div className="px-5 py-3 border-b border-brand-blue/10 flex items-center gap-2">
@@ -389,13 +384,11 @@ export default function StepConsent({
           )}
         </div>
 
-        {/* ═══════════ RIGHT COLUMN — action panel ═══════════ */}
         {/* Sticky below the pinned header + stepper (not under it). On short
             laptops the panel scrolls inside itself, so Proceed is always
             reachable without scrolling the whole JD first. */}
         <div className="tf-panel lg:sticky lg:top-[calc(var(--tf-sticky-h,0px)+24px)] lg:max-h-[calc(100dvh-var(--tf-sticky-h,0px)-48px)] lg:overflow-y-auto overflow-hidden min-w-0">
 
-          {/* Before You Begin */}
           <div className="p-5">
             <div className="flex items-start gap-3 mb-4">
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-orange/10 text-brand-orange flex-shrink-0">
@@ -466,7 +459,6 @@ export default function StepConsent({
             </div>
           )}
 
-          {/* Consent acceptance */}
           <div className="px-5 pb-5 pt-5 border-t border-gray-100">
             <div className={`rounded-xl p-4 transition-colors ${consentAccepted ? 'bg-success-subtle/40 border border-success-line' : 'bg-brand-blue/5 border border-brand-blue/15'}`}>
               {/* The whole row toggles consent (not just the 20px box), by
@@ -519,7 +511,6 @@ export default function StepConsent({
             </div>
           </div>
 
-          {/* Proceed button */}
           <div ref={proceedRef} className="px-5 pb-5">
             <Button
               type="button"
@@ -559,7 +550,6 @@ export default function StepConsent({
             className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] flex flex-col"
           >
 
-            {/* Modal header */}
             <div className="flex items-start justify-between gap-4 px-5 sm:px-7 pt-6 pb-4 flex-shrink-0">
               <div className="min-w-0">
                 <h2 id="consent-modal-title" className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Privacy &amp; Consent</h2>

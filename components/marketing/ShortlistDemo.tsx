@@ -143,7 +143,6 @@ export function ShortlistDemo() {
               );
           });
 
-          // 2. Re-sort by match.
           tl.call(setStatus(STATUS.ranking), [], ">0.15");
           tl.to(rows, {
             y: (i: number) => shiftFor(i),
@@ -169,7 +168,6 @@ export function ShortlistDemo() {
           timeline.current = tl;
 
           if (context.conditions?.reduced) {
-            // The finished shortlist, still.
             tl.progress(1, true);
             APPLICANTS.forEach((applicant, i) => {
               scores[i].textContent = String(applicant.score);
@@ -200,7 +198,6 @@ export function ShortlistDemo() {
           tl.to({}, { duration: 0.5 });
           tl.repeat(-1);
 
-          // The pile behind the panel breathes slowly.
           const sheets = gsap.utils.toArray<HTMLElement>("[data-sheet]", el);
           const amb = gsap.timeline({ repeat: -1, yoyo: true, defaults: { ease: "sine.inOut", duration: 3.2 } });
           amb.to(sheets[0], { rotate: 1.8, y: -5 }, 0).to(sheets[1], { rotate: -1.4, y: -3 }, 0);

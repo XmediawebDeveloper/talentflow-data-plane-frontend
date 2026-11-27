@@ -153,7 +153,6 @@ export default function SupportDesk() {
             <p className="mt-1 tf-body-secondary">{subtitle}</p>
           </div>
 
-          {/* Areas · view switch */}
           {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
           <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
             <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
@@ -186,7 +185,6 @@ export default function SupportDesk() {
             <>
               <DeskArea key={tab} scope={tab} view={view} userId={user.id} openTicketId={ticketLink} />
 
-              {/* Help — Knowledge Base + contact details */}
               {tab === 'support' && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900 md:flex-row md:items-center">
                   <span className="flex items-center gap-2 font-medium text-gray-800 dark:text-slate-200"><BookOpen className="h-4 w-4 text-brand-blue" />Knowledge base <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold uppercase text-gray-600 dark:bg-slate-700 dark:text-slate-300">Coming soon</span></span>

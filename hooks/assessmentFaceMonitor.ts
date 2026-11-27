@@ -205,13 +205,11 @@ export function createAssessmentFaceMonitor(
   let lastIdentityAt = 0;
   let lastFaceCount = 1;
 
-  // gaze episode state
   let gazeAwayCount = 0;
   let gazeRestoredCount = 0;
   let gazeOnScreen = true;
   let gazeEpisodeStartedAt = 0;
 
-  // identity state
   let identityBaseline: Float32Array | null = options.identityBaseline ?? null;
   let identityMismatches = 0;
   const bootstrap: Float32Array[] = [];

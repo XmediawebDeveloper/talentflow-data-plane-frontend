@@ -69,7 +69,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
   return (
     <ModalA11y><div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 py-4 sm:py-6 border-b border-gray-200 bg-gradient-to-r from-brand-blue/5 to-white">
           <div className="min-w-0">
             <h2 className="text-lg sm:text-xl lg:text-2xl text-gray-900 mb-0.5 sm:mb-1">Upload History</h2>
@@ -84,7 +83,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
           </IconButton>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-gray-50">
           {filteredRecords.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full py-10 sm:py-16">
@@ -107,7 +105,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                     onClick={() => setSelectedRecord(record)}
                     className="tf-panel p-4 sm:p-6 hover:border-brand-blue/30 hover:shadow-lg transition-all cursor-pointer"
                   >
-                    {/* Header Row */}
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between mb-4 sm:mb-5 gap-3 sm:gap-4">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2.5 sm:gap-3 mb-1.5 sm:mb-2">
@@ -146,7 +143,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
 
                     {/* Stats Grid - 6 Status Cards */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
-                      {/* Completed */}
                       <div className="bg-gradient-to-br from-green-50 to-green-100/50 border border-green-200 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-green-500 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -157,7 +153,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                         <div className="text-lg sm:text-xl lg:text-2xl text-green-700">{record.completed}</div>
                       </div>
 
-                      {/* Pending */}
                       <div className="bg-gradient-to-br from-brand-blue/5 to-brand-blue/10 border border-brand-blue/20 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-brand-blue rounded-lg flex items-center justify-center flex-shrink-0">
@@ -168,7 +163,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                         <div className="text-lg sm:text-xl lg:text-2xl text-brand-blue">{record.pending}</div>
                       </div>
 
-                      {/* Error */}
                       <div className="bg-gradient-to-br from-red-50 to-red-100/50 border border-red-200 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-red-500 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -179,7 +173,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                         <div className="text-lg sm:text-xl lg:text-2xl text-red-700">{record.errors}</div>
                       </div>
 
-                      {/* Duplicate */}
                       <div className="bg-gradient-to-br from-brand-cyan/5 to-brand-cyan/10 border border-brand-cyan/20 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-brand-cyan rounded-lg flex items-center justify-center flex-shrink-0">
@@ -190,7 +183,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                         <div className="text-lg sm:text-xl lg:text-2xl text-brand-cyan">{record.duplicated}</div>
                       </div>
 
-                      {/* Versioned */}
                       <div className="bg-gradient-to-br from-brand-blue-2/5 to-brand-blue-2/10 border border-brand-blue-2/20 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-brand-blue-2 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -201,7 +193,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                         <div className="text-lg sm:text-xl lg:text-2xl text-brand-blue-2">{record.versioned}</div>
                       </div>
 
-                      {/* Total Files */}
                       <div className="bg-gradient-to-br from-gray-50 to-gray-100/50 border border-gray-300 rounded-lg p-2.5 sm:p-3 lg:p-4">
                         <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 bg-gray-600 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -213,7 +204,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                       </div>
                     </div>
 
-                    {/* Progress Bar */}
                     <div className="mt-3 sm:mt-5">
                       <div className="flex items-center justify-between tf-meta mb-1.5 sm:mb-2">
                         <span>Upload Progress</span>
@@ -231,7 +221,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                       </div>
                     </div>
 
-                    {/* Click to view hint */}
                     <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-gray-200">
                       <p className="tf-meta text-center">
                         Click to view detailed file-by-file status
@@ -244,7 +233,6 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
           )}
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-200 px-4 sm:px-6 lg:px-8 py-3 sm:py-5 bg-white">
           <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 sm:gap-0">
             <p className="tf-body-secondary text-center sm:text-left">

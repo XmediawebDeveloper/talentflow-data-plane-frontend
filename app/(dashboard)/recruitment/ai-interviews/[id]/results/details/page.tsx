@@ -16,7 +16,6 @@ function CandidateResultsSkeleton() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 flex items-center gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-3 w-3" />
@@ -25,7 +24,6 @@ function CandidateResultsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Header: icon + title + subtitle + action buttons */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
             <div className="flex items-center gap-3">
               <Skeleton className="h-11 w-11 rounded-full shrink-0" />
@@ -40,14 +38,12 @@ function CandidateResultsSkeleton() {
             </div>
           </div>
 
-          {/* Tab bar */}
           <div className="flex gap-2 border-b border-gray-100 pb-3 mb-6 overflow-hidden">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-8 w-28 rounded-lg" />
             ))}
           </div>
 
-          {/* Section cards */}
           <div className="space-y-6">
             {Array.from({ length: 3 }).map((_, card) => (
               <div key={card} className="tf-panel p-5 sm:p-6">

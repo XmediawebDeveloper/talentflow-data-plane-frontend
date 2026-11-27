@@ -52,7 +52,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   const [auditTrail, setAuditTrail] = useState<ConsentAuditLog[]>([]);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  // Filters
   const [featureFilter, setFeatureFilter] = useState<string>(defaultFeature);
 
   /* JD ID and Assessment Version, for the Assessments page's copy of this
@@ -114,7 +113,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
      refreshes the rows underneath a toolbar that stays put. */
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
 
-  // Pagination
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(showAssessmentColumns ? 10 : 20);
 
@@ -239,7 +237,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
 
   return (
     <div className="tf-card-soft">
-      {/* Header */}
       <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-gray-200">
         {/* `gap-3` + `min-w-0` + `shrink-0`, which this row did without while
             the subtitle was "340 consent records". It is a full sentence now,
@@ -599,7 +596,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
         />
       )}
 
-      {/* Detail Modal */}
       {selectedLog && showAuditTrail && (
         <ModalA11y><div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
@@ -669,7 +665,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                   </div>
                 </div>
 
-                {/* Audit Trail */}
                 <div className="mt-4 sm:mt-6">
                   <h4 className="tf-row-name sm:text-base mb-2 sm:mb-3">Audit Trail</h4>
                   <div className="space-y-2">

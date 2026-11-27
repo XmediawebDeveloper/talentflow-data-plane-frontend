@@ -38,14 +38,12 @@ export function formatDateTimeIST(
     timeZone: INDIA_TIMEZONE, // IST = UTC+5:30
   };
 
-  // Date options
   if (options?.includeDate !== false) {
     formatOptions.year = 'numeric';
     formatOptions.month = 'short';
     formatOptions.day = 'numeric';
   }
 
-  // Time options
   if (options?.includeTime !== false) {
     formatOptions.hour = '2-digit';
     formatOptions.minute = '2-digit';
@@ -58,7 +56,6 @@ export function formatDateTimeIST(
 
   const formatted = date.toLocaleString('en-US', formatOptions);
 
-  // Add timezone suffix if requested
   if (options?.includeTimezone) {
     return `${formatted} IST`;
   }

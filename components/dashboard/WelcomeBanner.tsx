@@ -125,18 +125,14 @@ export default function WelcomeBanner({ user, tenant }: WelcomeBannerProps) {
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 sm:p-6 lg:p-7 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10">
-      {/* Premium ambient glows â€” brand palette */}
       <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
       <div className="pointer-events-none absolute right-0 top-0 h-40 w-40 rounded-full bg-white/5 blur-2xl" />
-      {/* Subtle dot grid texture */}
       <div className="pointer-events-none absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
 
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Left: Avatar + Greeting */}
         <div className="block sm:flex sm:items-center sm:gap-4">
           <div className="relative inline-flex">
-            {/* Gradient ring â€” brand palette */}
             <div className="absolute inset-0 rounded-full bg-gradient-to-br from-brand-cyan via-brand-teal to-brand-orange opacity-80 blur-[2px]" />
             <NameAvatar name={user?.name} fallback={user?.email} size="xl" className="relative bg-white dark:bg-white dark:text-brand-blue" />
           </div>
@@ -170,7 +166,6 @@ export default function WelcomeBanner({ user, tenant }: WelcomeBannerProps) {
           </div>
         </div>
 
-        {/* Right: Date/Time + Last Login */}
         <div className="flex flex-col items-start gap-1.5 text-sm text-white/80 sm:items-end">
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 backdrop-blur-sm px-2.5 py-1 ring-1 ring-white/15 text-sm">
             <CalendarDays className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-brand-orange" />

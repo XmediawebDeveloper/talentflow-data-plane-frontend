@@ -3,24 +3,20 @@
  * Export all services for easy imports
  */
 
-// Base API
 export {
   default as api,
   setTokens,
   getTokens,
   clearTokens,
   handleApiError,
-  // Permission version helpers
   getPermissionVersion,
   setPermissionVersion,
   clearPermissionVersion,
 } from './api';
 
-// Auth
 export { authService, isTwoFactorRequired } from './authService';
 export type { User, LoginRequest, LoginResponse, TwoFactorRequiredResponse, LoginResult } from './authService';
 
-// Job Descriptions
 export { jdService } from './jdService';
 export type {
   JDCreate,
@@ -31,7 +27,6 @@ export type {
   JDLocation,
 } from './jdService';
 
-// Resumes & Folders
 export { resumeService, folderService } from './resumeService';
 export type {
   Resume,
@@ -41,7 +36,6 @@ export type {
   Folder,
 } from './resumeService';
 
-// AI Talent Match
 export { aiMatchService } from './aiMatchService';
 export type {
   // AIMatchResponse removed: no such type is declared in ./aiMatchService (the closest is
@@ -51,7 +45,6 @@ export type {
   AIMatchSessionListResponse,
 } from './aiMatchService';
 
-// Resume Scoring
 export { scoringService } from './scoringService';
 export type {
   ScoringResponse,
@@ -59,7 +52,6 @@ export type {
   ScoredResumeListResponse,
 } from './scoringService';
 
-// Assessments
 export { assessmentService, candidateAssessmentService } from './assessmentService';
 export type {
   AssessmentCreate,
@@ -69,14 +61,12 @@ export type {
   InvitationResponse,
   AssessmentAttemptResponse,
   AssessmentResultsListResponse,
-  // New API types
   AssessmentStatsResponse,
   AssessmentCloneRequest,
   AssessmentCloneResponse,
   ExportFormat,
   AuditLogResponse,
   AuditTrailListResponse,
-  // Combined Audit Trail types
   AuditActivityCategory,
   AuditActivityType,
   CombinedAuditActivity,
@@ -86,12 +76,10 @@ export type {
   RefundAction,
   RefundProcessRequest,
   RefundProcessResponse,
-  // Detailed Result types
   DetailedResultResponse,
   ProctoringStats,
 } from './assessmentService';
 
-// User Management
 export { userService } from './userService';
 export type {
   ApiUser,
@@ -100,7 +88,6 @@ export type {
   UpdateUserRequest,
 } from './userService';
 
-// Team Management
 export { default as teamService } from './teamService';
 export type {
   Team,
@@ -110,7 +97,6 @@ export type {
   UpdateTeamRequest,
 } from './teamService';
 
-// Master Data
 export { masterDataService } from './masterDataService';
 export type {
   ExperienceLevel,
@@ -139,7 +125,6 @@ export type {
   ViewerAccessResponse,
 } from './featurePermissionService';
 
-// RBAC Service
 export { default as rbacService } from './rbacService';
 
 // Unit Pool Service (UN01)
@@ -159,7 +144,6 @@ export type {
   InitializePoolRequest,
 } from './unitPoolService';
 
-// Internal Support Tickets
 export { internalTicketService } from './internalTicketService';
 export type {
   InternalTicket,
@@ -175,7 +159,6 @@ export type {
   InternalTicketFilterParams,
 } from './internalTicketService';
 
-// Audit Verification
 export { auditVerificationService } from './auditVerificationService';
 export type {
   VerificationStatus,
@@ -187,7 +170,6 @@ export type {
   PendingVerification,
 } from './auditVerificationService';
 
-// Candidate Assessment (Public)
 export { candidateService } from './candidateService';
 export type {
   AssessmentInfo,
@@ -212,7 +194,6 @@ export type {
   ProctorEventResponse,
 } from './candidateService';
 
-// AI Interview
 export { aiInterviewService } from './aiInterviewService';
 export type {
   AIInterviewCreate,

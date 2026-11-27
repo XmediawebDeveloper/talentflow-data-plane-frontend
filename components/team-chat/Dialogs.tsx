@@ -42,7 +42,6 @@ function IconPicker({ value, onChange }: { value: TeamIcon; onChange: (v: TeamIc
 
 const matches = (p: Person, q: string) => `${p.name} ${p.email} ${p.roleName}`.toLowerCase().includes(q.trim().toLowerCase());
 
-/* ── Members ── */
 export function MembersDialog({ c, me, people, open, onClose, onAdd, onRemove, onToggleAdmin, hideAdminToggle }: {
   c: Conversation; me: Person; people: Person[]; open: boolean; onClose: () => void;
   onAdd: (ids: string[]) => void; onRemove: (id: string) => void; onToggleAdmin: (id: string) => void;
@@ -118,7 +117,6 @@ export function MembersDialog({ c, me, people, open, onClose, onAdd, onRemove, o
   );
 }
 
-/* ── Create team ── */
 export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreate, showIcon = true }: {
   open: boolean; onClose: () => void; me: Person; people: Person[];
   /** Live chat: the API keeps no team icon. */
@@ -175,7 +173,6 @@ export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreat
   );
 }
 
-/* ── Team details (+ rename / description for team admins) ── */
 export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, onFiles, onArchive, nameTaken, onSave, showIcon = true, hideArchive }: {
   c: Conversation; me: Person; open: boolean; onClose: () => void;
   /** Live chat: no team icon / archive in the API. */
@@ -248,7 +245,6 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
   );
 }
 
-/* ── Contact profile ── */
 export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversation; me: Person; open: boolean; onClose: () => void; onFiles: () => void }) {
   const p = otherOf(c, me.id);
   const seen = lastSeenLabel(p, me.id);
@@ -268,7 +264,6 @@ export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversati
   return (
     <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="sm" density="compact" closeButton ariaLabel={`${p.name} — contact profile`} title="Contact profile">
       <div className="space-y-5">
-        {/* Who */}
         <div className="flex flex-col items-center pt-1 text-center">
           <span className="relative inline-flex">
             <NameAvatar name={p.name} userId={p.id} src={p.avatarUrl} size="lg" className="h-20 w-20 text-2xl" />
@@ -278,7 +273,6 @@ export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversati
           <p className={`mt-0.5 text-xs font-medium ${online ? 'text-emerald-600' : 'text-gray-500'}`}>{seen}</p>
         </div>
 
-        {/* Quick actions — side by side */}
         <div className="grid grid-cols-4 gap-1 border-y border-gray-100 py-3 dark:border-slate-800">
           {quick.map(a => {
             const body = <><span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue transition-colors motion-reduce:transition-none group-hover:bg-brand-blue group-hover:text-white" aria-hidden="true">{a.icon}</span><span>{a.label}</span></>;
@@ -288,7 +282,6 @@ export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversati
           })}
         </div>
 
-        {/* Details — labelled rows */}
         <dl className="divide-y divide-gray-100 overflow-hidden rounded-2xl bg-gray-50 dark:divide-slate-800 dark:bg-slate-800/50">
           {[
             { label: 'Email', value: p.email || '—', icon: <Mail className="h-4 w-4" /> },
@@ -310,7 +303,6 @@ export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversati
   );
 }
 
-/* ── Forward ── */
 export function ForwardDialog({ open, onClose, message, conversations, me, onForward }: {
   open: boolean; onClose: () => void; message: Message | null; conversations: Conversation[]; me: Person; onForward: (ids: string[]) => void;
 }) {
@@ -340,7 +332,6 @@ export function ForwardDialog({ open, onClose, message, conversations, me, onFor
   );
 }
 
-/* ── New direct message (User Management users only) ── */
 export function NewDirectDialog({ open, onClose, me, people, onStart, subtitle = 'Start a private chat with an active user from User Management.' }: {
   open: boolean; onClose: () => void; me: Person; people: Person[]; onStart: (personId: string) => void;
   subtitle?: string;
@@ -366,7 +357,6 @@ export function NewDirectDialog({ open, onClose, me, people, onStart, subtitle =
   );
 }
 
-/* ── Pinned messages ── */
 export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
   c: Conversation; me: Person; open: boolean; onClose: () => void; onJump: (id: string) => void; onUnpin: (id: string) => void;
 }) {
@@ -395,7 +385,6 @@ export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
   );
 }
 
-/* ── Shared files ── */
 export function FilesDialog({ c, me, open, onClose, onOpenFile }: { c: Conversation; me: Person; open: boolean; onClose: () => void; onOpenFile: (a: Attachment) => void }) {
   const files = c.messages.flatMap(m => (m.deleted ? [] : (m.attachments ?? []).map(a => ({ a, m }))));
   const images = files.filter(f => f.a.kind === 'image');

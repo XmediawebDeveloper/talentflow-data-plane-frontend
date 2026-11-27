@@ -14,7 +14,6 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1
 const STORAGE_KEY = 'talentflow_pending_verifications';
 const MAX_PENDING = 500;
 
-// --- Types ---
 
 export type VerificationStatus = 'MATCH' | 'MISMATCH' | 'NOT_FOUND' | 'PENDING' | 'ERROR';
 
@@ -25,7 +24,6 @@ export interface ExpectedAuditEntry {
   user_id?: string;
   user_email?: string;
   timestamp: string; // ISO string
-  // Session tracking fields (Audit Logs & Error Codes doc)
   error_origin?: 'TENANT' | 'SYSTEM' | 'NONE';
   error_code?: string;
   module_type?: string;
@@ -96,7 +94,6 @@ const OPERATION_MAP: Record<string, string> = {
   session_interrupted: 'session_interrupted',
 };
 
-// --- Helpers ---
 
 const getAccessToken = (): string | null => {
   if (typeof window === 'undefined') return null;
@@ -109,7 +106,6 @@ const generateId = (): string => {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-// --- Service ---
 
 /**
  * Fetch audit logs from GET /audits with filters
@@ -189,12 +185,10 @@ function compareEntries(expected: ExpectedAuditEntry, actual: ActualAuditLog): F
     }
   }
 
-  // Compare error_origin if expected
   if (expected.error_origin && actual.error_origin && expected.error_origin !== actual.error_origin) {
     mismatches.push({ field: 'error_origin', expected: expected.error_origin, actual: actual.error_origin });
   }
 
-  // Compare error_code if expected
   if (expected.error_code && actual.error_code && expected.error_code !== actual.error_code) {
     mismatches.push({ field: 'error_code', expected: expected.error_code, actual: actual.error_code });
   }
@@ -256,14 +250,12 @@ async function verifySingleEntry(
             verifiedAt: new Date().toISOString(),
           };
         }
-        // Track the entry with fewest mismatches
         if (!bestMatch || mismatches.length < bestMismatches.length) {
           bestMatch = log;
           bestMismatches = mismatches;
         }
       }
 
-      // If we found entries but all had mismatches
       if (bestMatch) {
         return {
           status: 'MISMATCH',
@@ -324,7 +316,6 @@ async function runReconciliation(entries: ExpectedAuditEntry[]): Promise<Reconci
   };
 }
 
-// --- localStorage Management ---
 
 function loadPendingVerifications(): PendingVerification[] {
   if (typeof window === 'undefined') return [];
@@ -356,7 +347,6 @@ function storePendingVerification(expected: ExpectedAuditEntry): PendingVerifica
 
   entries.push(entry);
 
-  // Prune oldest if over limit
   if (entries.length > MAX_PENDING) {
     entries.splice(0, entries.length - MAX_PENDING);
   }
@@ -389,7 +379,6 @@ async function verifyAllPending(
     const result = await verifySingleEntry(unverified[i].expected);
     results.push(result);
 
-    // Update the entry in-place
     const idx = entries.findIndex(e => e.id === unverified[i].id);
     if (idx !== -1) {
       entries[idx].verified = true;

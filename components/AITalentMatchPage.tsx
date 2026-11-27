@@ -236,7 +236,6 @@ function MatchTableSkeleton({ cols, rows = 6 }: { cols: string[]; rows?: number 
   return (
     <div className="tf-panel overflow-hidden">
       <div className="overflow-x-auto">
-        {/* Header */}
         <div
           className="grid gap-4 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/60 px-4 py-3"
           style={gridStyle}
@@ -245,7 +244,6 @@ function MatchTableSkeleton({ cols, rows = 6 }: { cols: string[]; rows?: number 
             <Skeleton key={i} className={`h-3 ${w}`} />
           ))}
         </div>
-        {/* Rows */}
         <div className="divide-y divide-gray-100 dark:divide-slate-800">
           {Array.from({ length: rows }).map((_, r) => (
             <div key={r} className="grid items-center gap-4 px-4 py-4" style={gridStyle}>
@@ -384,7 +382,6 @@ const RESULTS_FILTER_CONTROL_CLASS =
   'w-full px-3 py-2 text-sm text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-blue/40 bg-white dark:bg-slate-900';
 /* FilterSelect trigger sized like a full-width px-3 py-2 field. */
 const FIELD_SELECT_CLASS = 'w-full sm:w-full px-3 sm:pl-3 sm:pr-3 py-2 sm:py-2 rounded-lg sm:rounded-lg';
-/* FilterSelect trigger matching RESULTS_FILTER_CONTROL_CLASS. */
 const RESULTS_FILTER_SELECT_CLASS = `${FIELD_SELECT_CLASS} rounded-md sm:rounded-md border-gray-300 dark:text-slate-100`;
 
 function matchBandForRating(rating: number): 'exact' | 'partial' | 'no_match' {
@@ -624,7 +621,6 @@ export default function AITalentMatchPage({
   const [filterRatingBand, setFilterRatingBand] = useState<'all' | 'exact' | 'partial' | 'no_match'>('all');
   // Results page: Scored / Not Scored, against `scoredResumeIds`.
   const [filterScored, setFilterScored] = useState<'all' | 'scored' | 'not_scored'>('all');
-  // Results page More Filters panel.
   const [showResultsFilters, setShowResultsFilters] = useState(false);
   // Results page List / Grid, same switch Resume Scoring uses.
   const [resultsDisplayMode, setResultsDisplayMode] = useState<ListDisplayMode>('list');
@@ -650,12 +646,10 @@ export default function AITalentMatchPage({
   };
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
-  // Additional filters
   const [filterExperienceMin, setFilterExperienceMin] = useState<number | ''>('');
   const [filterExperienceMax, setFilterExperienceMax] = useState<number | ''>('');
   const [sortBy, setSortBy] = useState<'rank' | 'name' | 'score' | 'experience'>('rank'); // Sort by highest rating first (DevRMS style)
 
-  // Pagination state for match results
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
@@ -675,7 +669,6 @@ export default function AITalentMatchPage({
 
   // Helper function to format uploaded by name (avoid showing UUIDs)
   const formatUploadedBy = (name?: string, id?: string) => {
-    // Check if uploadedByName exists and is not a UUID
     if (name && !name.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
       return name;
     }
@@ -945,7 +938,6 @@ export default function AITalentMatchPage({
      Resume Scoring's View by Job. */
   const [selectedJobKeys, setSelectedJobKeys] = useState<Set<string>>(new Set());
   const [partialJobRows, setPartialJobRows] = useState<Record<string, string[]>>({});
-  // Job rows opened inline onto their candidates.
   const [expandedJobKeys, setExpandedJobKeys] = useState<Set<string>>(new Set());
   // Per job row: how its inline candidate table is sorted (Rating ↓ until a header is clicked).
   const [jobCandSortByJob, setJobCandSortByJob] = useState<Record<string, JobCandSort>>({});
@@ -1617,12 +1609,10 @@ export default function AITalentMatchPage({
   }, [historySortBy, historySortOrder]);
   const [showHistoryFilters, setShowHistoryFilters] = useState(false);
   
-  // Matching progress
   const [showMatchingPanel, setShowMatchingPanel] = useState(false);
   const [matchedCandidates, setMatchedCandidates] = useState<MatchedCandidateWithVersions[]>([]);
   const [matchError, setMatchError] = useState<string | null>(null);
   
-  // Versions modal
   const [selectedVersionsCandidate, setSelectedVersionsCandidate] = useState<MatchedCandidateWithVersions | null>(null);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [realVersionsData, setRealVersionsData] = useState<any[]>([]);
@@ -1814,7 +1804,6 @@ export default function AITalentMatchPage({
   const myScoringBatches = useRef<Set<string>>(new Set());
   const [scoredRefreshTick, setScoredRefreshTick] = useState(0);
 
-  // Version selection for scoring (single candidate)
   const [showVersionSelectForScoring, setShowVersionSelectForScoring] = useState(false);
   const [scoringCandidate, setScoringCandidate] = useState<MatchedCandidateWithVersions | null>(null);
   const [scoringVersions, setScoringVersions] = useState<any[]>([]);
@@ -1828,7 +1817,6 @@ export default function AITalentMatchPage({
   // those tiles on their loading skeleton forever.
   const [failedHistorySessionIds, setFailedHistorySessionIds] = useState<Set<string>>(new Set());
 
-  // Scored resume IDs for current JD
   const [scoredResumeIds, setScoredResumeIds] = useState<Set<string>>(new Set());
   // Scored resume IDs across all JDs — used by the cross-job candidate roll-up.
   const [allScoredResumeIds, setAllScoredResumeIds] = useState<Set<string>>(new Set());
@@ -2189,14 +2177,12 @@ export default function AITalentMatchPage({
     hydrateSelectedHistory();
   }, [viewMode, selectedHistoryItem, selectedJob, matchedCandidates.length, matchHistory, knownSessions, historyCandidatesById]);
 
-  // Handle attachments click - fetch real versions
   const handleAttachmentsClick = async (candidate: MatchedCandidateWithVersions) => {
     if (!candidate.resumeId) {
       toast.error('Resume ID not found');
       return;
     }
 
-    // Show modal with loading state
     setSelectedVersionsCandidate(candidate);
     setLoadingVersions(true);
     setRealVersionsData([]);
@@ -2220,7 +2206,6 @@ export default function AITalentMatchPage({
           file_size_kb: null,
         }];
       } else {
-        // Sort by version descending so latest is first
         versions.sort((a: any, b: any) => (b.version || 0) - (a.version || 0));
       }
 
@@ -2242,7 +2227,6 @@ export default function AITalentMatchPage({
     }
   };
 
-  // Handle URL params and sessionStorage for job selection
   useEffect(() => {
     // Skip if we're in an active matching session
     if (isMatchingInProgress.current) return;
@@ -2252,11 +2236,9 @@ export default function AITalentMatchPage({
       return;
     }
 
-    // First check URL params (for refresh persistence)
     const urlJdId = searchParams.get('jdId');
     const urlView = searchParams.get('view');
 
-    // Then check sessionStorage (for navigation from JD page)
     const sessionJobId = sessionStorage.getItem('preselectedJobId');
     const showResultsOnly = sessionStorage.getItem('showResultsOnly') === 'true';
 
@@ -2287,13 +2269,11 @@ export default function AITalentMatchPage({
       return;
     }
 
-    // Clear sessionStorage if we used it
     if (sessionJobId) {
       sessionStorage.removeItem('preselectedJobId');
       sessionStorage.removeItem('showResultsOnly');
     }
 
-    // Set the selected job
     handledUrlKeyRef.current = urlKey;
     setSelectedJob(preselectedJobId);
 
@@ -2332,7 +2312,6 @@ export default function AITalentMatchPage({
         setMatchedCandidates(prev => prev.length > 0 ? prev : []);
       }
 
-      // Update URL to persist state on refresh
       if (!urlJdId) {
         updateUrlParams({ jdId: preselectedJobId, view: 'results' });
       }
@@ -2340,12 +2319,10 @@ export default function AITalentMatchPage({
       // User clicked "AI Talent Match" - ALWAYS run new match (ignore history)
       setViewMode('new');
 
-      // Update URL to persist state on refresh
       if (!urlJdId) {
         updateUrlParams({ jdId: preselectedJobId, view: 'matching' });
       }
 
-      // Trigger matching panel immediately
       setTimeout(() => {
         setShowMatchingPanel(true);
       }, 300);
@@ -2367,12 +2344,10 @@ export default function AITalentMatchPage({
     // Mark that we're in an active matching session to prevent URL effect interference
     isMatchingInProgress.current = true;
 
-    // Set the selected job if provided
     if (jobId && jobId !== selectedJob) {
       setSelectedJob(jobId);
     }
 
-    // Update URL to show matching in progress
     updateUrlParams({ jdId: jobToMatch, view: 'matching' });
 
     /* The URL-driven effect above would normally flip viewMode to 'matching'
@@ -2389,7 +2364,6 @@ export default function AITalentMatchPage({
     setMatchError(null);
     setViewMode('matching');
 
-    // Show matching progress panel
     setShowMatchingPanel(true);
   };
 
@@ -2410,7 +2384,6 @@ export default function AITalentMatchPage({
     setMatchError(null);
     setViewMode('results');
 
-    // Update URL to show results view
     updateUrlParams({ jdId: selectedJob, view: 'results' });
 
     // Clear matching flag after a longer delay to allow state and URL to fully settle
@@ -2422,7 +2395,6 @@ export default function AITalentMatchPage({
     // A match run is free — no units are charged, here or by the backend.
     // Units are used only when matched resumes are scored.
 
-    // Save to history
     if (selectedJobData) {
       const newMatchHistory: MatchHistory = {
         id: Date.now().toString(),
@@ -2547,7 +2519,6 @@ export default function AITalentMatchPage({
         console.warn('[AITalentMatch] checkExistingScores failed, scoring all:', checkError);
       }
 
-      // Get candidate names for progress display
       const newSelected = selected.filter(c => newResumeIds.includes(c.resumeId));
       const resumeItems = newSelected.map(c => ({
         resumeId: c.resumeId,
@@ -2838,7 +2809,6 @@ export default function AITalentMatchPage({
       // A deleted resume's placeholder is shown as its own greyed row after the list, never
       // as an actionable result.
       if (candidate.resumeDeleted) return false;
-      // Existing filters
       const matchesThreshold = filterRatingBand === 'all' ||
         matchBandForRating(toMatchRating(candidate.matchScore)) === filterRatingBand;
       // One search box covers name, title, email, phone, location and skills
@@ -2857,7 +2827,6 @@ export default function AITalentMatchPage({
         (!!candidate.location && candidate.location.toLowerCase().includes(query)) ||
         candidate.skills.some(skill => skill.toLowerCase().includes(query));
 
-      // Experience filter
       const candidateExp = candidate.experience ? parseFloat(candidate.experience) : 0;
       const matchesExperienceMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
       const matchesExperienceMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
@@ -2868,7 +2837,6 @@ export default function AITalentMatchPage({
       return matchesThreshold && matchesSearch && matchesScored && matchesExperienceMin && matchesExperienceMax;
     });
 
-    // Sort by selected option
     const sorted = [...filtered];
     switch (sortBy) {
       case 'rank':
@@ -2892,7 +2860,6 @@ export default function AITalentMatchPage({
     return sorted;
   };
 
-  // Memoized filtered candidates for pagination calculations
   const filteredCandidatesMemo = useMemo(() => getFilteredCandidates(), [
     viewMode, matchedCandidates, selectedHistoryItem, filterRatingBand, searchQuery,
     filterScored, scoredResumeIds, filterExperienceMin, filterExperienceMax, sortBy
@@ -2912,11 +2879,9 @@ export default function AITalentMatchPage({
     [viewMode, matchedCandidates, selectedHistoryItem, searchQuery],
   );
 
-  // Calculate pagination values
   const totalFilteredCandidates = filteredCandidatesMemo.length;
   const totalPages = Math.ceil(totalFilteredCandidates / itemsPerPage);
 
-  // Get paginated candidates - maintains ranking order across pages
   const getPaginatedCandidates = (): MatchedCandidateWithVersions[] => {
     const startIndex = (currentPage - 1) * itemsPerPage;
     const endIndex = startIndex + itemsPerPage;
@@ -2928,14 +2893,11 @@ export default function AITalentMatchPage({
     setCurrentPage(1);
   }, [searchQuery, filterRatingBand, filterScored, filterExperienceMin, filterExperienceMax, sortBy, selectedHistoryItem, viewMode]);
 
-  // Handle page change
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
-    // Scroll to top of results
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Handle items per page change
   const handleItemsPerPageChange = (newItemsPerPage: number) => {
     setItemsPerPage(newItemsPerPage);
     setCurrentPage(1); // Reset to first page when changing page size
@@ -3174,7 +3136,6 @@ export default function AITalentMatchPage({
     );
   }
 
-  // View: History List
   if (viewMode === 'history') {
     // "Match by Candidate" must count unique people, not resume matches — a
     // candidate re-scored across jobs (or re-uploaded under a new resumeId)
@@ -3218,7 +3179,6 @@ export default function AITalentMatchPage({
                 setCandidateSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'));
               } else {
                 setCandidateSortBy(key);
-                // Names A→Z first; counts and dates highest / newest first.
                 setCandidateSortOrder(key === 'name' ? 'asc' : 'desc');
               }
             }}
@@ -3406,7 +3366,6 @@ export default function AITalentMatchPage({
         candidates,
         inviteGate: inviteGateFor(kind),
         openOn: 'talent-match',
-        // Invitations went out: clear the All Resumes selection.
         onSent: () => clearAllResumeSelection(),
       });
     };
@@ -3443,7 +3402,6 @@ export default function AITalentMatchPage({
           // numeric-aware so JD-9 sorts before JD-10
           ? String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' })
           : (va as number) - (vb as number);
-        // Ties: newest match first.
         return diff * sign || new Date(b.matchedAt).getTime() - new Date(a.matchedAt).getTime();
       });
     };
@@ -3515,7 +3473,6 @@ export default function AITalentMatchPage({
     // The server already applied the pill and paged: this is the page.
     const bandHistory = sortedHistory;
     const pageHistory = sortedHistory;
-    // A run that matched nobody has nothing to tick.
     const pageJobKeys = pageHistory.filter(item => (item.totalMatches || 0) > 0).map(item => item.id);
     // Select all = every job matching the filters (selectAllMatchingJobs).
     const jobKeys = Array.from(selectedJobKeys);
@@ -3587,7 +3544,6 @@ export default function AITalentMatchPage({
       exportClearRef.current = null;
     };
 
-    /* ---- View by Candidates selection (Resume Scoring's) ---- */
     /** One matched job's ⋮ items under a candidate — Preview Resume, Score
      *  Resume / View Scorecard, the invites. Shared by the List view's inner
      *  table and the Grid view's opened card, so both offer the same. */
@@ -3614,7 +3570,6 @@ export default function AITalentMatchPage({
           <span className={MENU_ITEM_SCALE_CLASS}>Preview Resume</span>
         </DropdownMenuItem>
         {jobScoreId ? (
-          /* Already scored for this job — open that scorecard. */
           <DropdownMenuItem
             className={actionsMenuItemClass}
             onSelect={() => openScoreDetail(job.jobId, job.jobTitle, jobScoreId, candScoreNav)}
@@ -4072,7 +4027,6 @@ export default function AITalentMatchPage({
         {/* The candidate roll-up is an in-page view on this same route, so the
             trail stays at the module level — no extra step is added. */}
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Talent Match' }]} />
-        {/* Header — shared PageHeader (User Management uniform) */}
         <PageHeader
           // Same icon as the dashboard's AI Talent Match card.
           icon={<Sparkles className="h-5 w-5 text-brand-orange-deep" />}
@@ -4111,7 +4065,6 @@ export default function AITalentMatchPage({
           }
         />
 
-        {/* Stats Cards */}
         {/* Default 4-column grid (same as /recruitment/job-openings) keeps the
             cards at the standard width instead of stretching them to half-page. */}
         {/* Stats cards (SHOW_STAT_CARDS) — the Job Descriptions / Resume
@@ -4223,7 +4176,6 @@ export default function AITalentMatchPage({
           );
         })()}
 
-        {/* ── Match by Candidate (in-page) ───────────────────────────────── */}
         {historyPageView === 'candidates' && (
           /* No card around the view: it sat inside the page panel with the
              bordered job/candidate cards inside it — a frame in a frame.
@@ -5937,7 +5889,6 @@ export default function AITalentMatchPage({
             className="mb-0"
           >
             {/* Phones sort from the Sort menu in row 2 (PhoneSortMenu). */}
-            {/* Always shown, an empty list included. */}
             {(
               <div className="tf-jobs-sort contents">
               <SortByControl
@@ -6148,7 +6099,6 @@ export default function AITalentMatchPage({
           {renderBulkActionsRow(jobViewSelectedRows, selectedJobCount, { one: 'job', many: 'jobs' }, jobViewSelectionLoading, clearJobSelection, 'job')}
         </div>
 
-        {/* History List */}
         {bandHistory.length > 0 ? (() => {
           /* One page of jobs computed once, then rendered as cards (below xl,
              and in Grid mode) or the User-Management-uniform table (List at xl+).
@@ -6186,7 +6136,6 @@ export default function AITalentMatchPage({
                   } else if (candSort.key === 'experience') {
                     const ea = experienceYears(a.experience);
                     const eb = experienceYears(b.experience);
-                    // No experience on file sorts last, whichever way.
                     if (ea === null || eb === null) {
                       if (ea !== eb) return ea === null ? 1 : -1;
                     } else {
@@ -6197,7 +6146,6 @@ export default function AITalentMatchPage({
                   } else {
                     diff = (a.matchScore ?? 0) - (b.matchScore ?? 0);
                   }
-                  // Ties: best match first, then name.
                   return diff * candSortSign
                     || (b.matchScore ?? 0) - (a.matchScore ?? 0)
                     || (a.name || '').localeCompare(b.name || '');
@@ -6302,7 +6250,6 @@ export default function AITalentMatchPage({
                 const archivedLocked = !!c.isArchived;
                 return (
                 <div className="inline-flex items-center gap-1.5">
-                {/* ▾ — the score, inline (scored candidates only). */}
                 {scored ? (
                   <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
                     type="button"
@@ -6896,7 +6843,6 @@ export default function AITalentMatchPage({
                           { id: 'partial' as const, label: 'Rating 9 – 7', count: tally.partial, Icon: MinusCircle, tone: 'warning' as const },
                           { id: 'no_match' as const, label: 'Below 7', count: tally.no_match, Icon: XCircle, tone: 'danger' as const },
                         ]).map(({ id, label, count, Icon, tone }) => {
-                          // Under a rating pill the others are muted.
                           const muted = !!candidateRatingBand && id !== candidateRatingBand;
                           return (
                             <MobileStatChip key={id} tone={muted ? 'neutral' : tone} icon={<Icon />} className={`tf-verdict-chip${muted ? ' opacity-60' : ''}`}>
@@ -6927,7 +6873,6 @@ export default function AITalentMatchPage({
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
                         </button>
                       )}
-                      {/* Version history — switched OFF (SHOW_VERSIONS_PANEL). */}
                       {SHOW_VERSIONS_PANEL && (matchSessionCounts[historyKey] || 0) > 1 && (
                         <button
                           type="button"
@@ -7930,7 +7875,6 @@ export default function AITalentMatchPage({
     );
   }
 
-  // View: Results (After Matching)
   if (viewMode === 'results') {
     const filteredCandidates = filteredCandidatesMemo;
     const paginatedCandidates = getPaginatedCandidates();
@@ -8207,7 +8151,6 @@ export default function AITalentMatchPage({
             ) : undefined}
           />
 
-          {/* SaaS Header */}
           {/* Title block and actions sit side by side only from lg: at tablet
               width the two buttons beside it truncated the job name to two
               words and wrapped "New AI Match" onto two lines. */}
@@ -8546,14 +8489,12 @@ export default function AITalentMatchPage({
                           title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
                           onSelect={(e) => {
                             if (!canRunScoring || jobLock) { e.preventDefault(); return; }
-                            // Clear the ticks once the batch has started.
                             void handleSubmitToScoring(undefined, undefined, () => setSelectedCandidates([]));
                           }}
                         >
                           <ClipboardList className="w-4 h-4 text-menu-icon-score" />
                           <span className={MENU_ITEM_SCALE_CLASS}>Score Resumes</span>
                         </DropdownMenuItem>
-                        {/* Export — the ticked candidates. */}
                         <DropdownMenuItem
                           className={`${actionsMenuItemClass} ${!canExport ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
                           aria-disabled={!canExport || undefined}
@@ -8616,7 +8557,6 @@ export default function AITalentMatchPage({
           </div>
           )}
 
-          {/* Candidates List */}
           <div>
           {isLoadingResultsFromHistory ? (
             /* Selected-job candidates: select, Matched Rating, Candidate Name,
@@ -9019,7 +8959,6 @@ export default function AITalentMatchPage({
                       selectionActive={selectedCandidates.length > 0}
                       className="top-5 left-5"
                     />
-                    {/* Header: select seal · avatar · name/email · rating */}
                     <div className="flex items-start gap-3 pl-7">
                       <NameAvatar name={candidate.name} fallback={candidate.email} size="lg" />
                       <div className="min-w-0 flex-1 pt-0.5">
@@ -9038,7 +8977,6 @@ export default function AITalentMatchPage({
                       </div>
                     </div>
 
-                    {/* Job */}
                     <div className="mt-4 flex items-center gap-2 min-w-0">
                       <span className="tf-meta truncate" title={resultsJobTitle}>
                         {resultsJobTitle || '-'}
@@ -9050,7 +8988,6 @@ export default function AITalentMatchPage({
                       )}
                     </div>
 
-                    {/* Contact + experience, one per line */}
                     <div className="mt-3 space-y-2 tf-meta">
                       <div className="flex items-center gap-2 min-w-0">
                         <Phone className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500 flex-shrink-0" />
@@ -9066,7 +9003,6 @@ export default function AITalentMatchPage({
                       </div>
                     </div>
 
-                    {/* Skills */}
                     <div className="mt-4 flex flex-wrap gap-1.5 min-h-[1.5rem]">
                       <SkillsList
                         skills={candidate.skills}
@@ -9289,7 +9225,6 @@ export default function AITalentMatchPage({
     );
   }
 
-  // View: New Match (Job Selection)
   return (
     <>
 
@@ -9304,7 +9239,6 @@ export default function AITalentMatchPage({
         onBack={onBack}
       />
       
-      {/* AI Matching Progress Panel */}
       {showMatchingPanel && selectedJob && (
         <AITalentMatchProgressPanel
           jobTitle={selectedJobData?.title || 'Job Description'}
@@ -9319,7 +9253,6 @@ export default function AITalentMatchPage({
         />
       )}
       
-      {/* Resume Versions Modal */}
       {selectedVersionsCandidate && (
         <ResumeVersionsModal
           candidate={selectedVersionsCandidate}
@@ -9347,7 +9280,6 @@ export default function AITalentMatchPage({
       {scoringReviewDialog}
 
 
-      {/* Version Selection Modal for Scoring (single candidate) */}
       {showVersionSelectForScoring && scoringCandidate && (
         <ResumeVersionsModal
           candidate={scoringCandidate}
@@ -9360,7 +9292,6 @@ export default function AITalentMatchPage({
             setScoringVersions([]);
           }}
           onSelectVersion={async (version) => {
-            // Score with selected version
             const jobId = selectedJob || selectedHistoryItem?.jobId;
             if (!jobId || !scoringCandidate) return;
 

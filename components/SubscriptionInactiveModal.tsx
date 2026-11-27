@@ -78,7 +78,6 @@ export default function SubscriptionInactiveModal() {
     router.push('/subscription/current-plan');
   };
 
-  // Determine title and message based on status
   const isSuspended = errorDetails?.status === 'SUSPENDED';
   const isExpired = errorDetails?.status === 'EXPIRED';
 
@@ -87,18 +86,13 @@ export default function SubscriptionInactiveModal() {
 
   return (
     <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
 
-      {/* Modal */}
       <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
 
-        {/* Top colored banner */}
         <div className={`h-1.5 ${isSuspended ? 'bg-red-500' : 'bg-brand-orange'} shrink-0`} />
 
-        {/* Header Section */}
         <div className="pt-7 pb-2 px-6 sm:px-8 text-center shrink-0">
-          {/* Icon */}
           <div className={`mx-auto w-16 h-16 sm:w-20 sm:h-20 ${isSuspended ? 'bg-red-100 ring-1 ring-red-200' : 'bg-brand-orange/10 ring-1 ring-brand-orange/15'} rounded-full flex items-center justify-center mb-4`}>
             {isSuspended ? (
               <svg className="w-8 h-8 sm:w-10 sm:h-10 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -111,12 +105,10 @@ export default function SubscriptionInactiveModal() {
             )}
           </div>
 
-          {/* Title */}
           <h2 className={`text-lg sm:text-xl font-semibold mb-2 ${isSuspended ? 'text-red-700' : 'text-brand-orange-deep'}`}>
             {isSuspended ? 'Account Suspended' : isExpired ? 'Subscription Expired' : 'Subscription Inactive'}
           </h2>
 
-          {/* Subtitle */}
           <p className="tf-body-secondary">
             {isSuspended
               ? 'Your account access has been temporarily restricted.'
@@ -127,10 +119,8 @@ export default function SubscriptionInactiveModal() {
           </p>
         </div>
 
-        {/* Body */}
         <div className="px-6 sm:px-8 pb-6 flex-1 overflow-y-auto">
 
-          {/* Suspension Reason Card */}
           {isSuspended && errorDetails?.reason && (
             <div className="mt-4 mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded-lg ring-1 ring-red-100">
               <div className="flex items-start gap-3">
@@ -151,7 +141,6 @@ export default function SubscriptionInactiveModal() {
             </div>
           )}
 
-          {/* Suspended Date */}
           {isSuspended && errorDetails?.suspended_at && (
             <div className="flex items-center justify-center gap-2 tf-body-muted mb-4">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -163,7 +152,6 @@ export default function SubscriptionInactiveModal() {
             </div>
           )}
 
-          {/* Help Text */}
           <div className="bg-slate-50 dark:bg-slate-950 rounded-lg p-3 sm:p-4 mb-5 border border-gray-100 dark:border-slate-700/60">
             <p className="tf-body-secondary text-center">
               {isSuspended
@@ -173,7 +161,6 @@ export default function SubscriptionInactiveModal() {
             </p>
           </div>
 
-          {/* Action Buttons */}
           <div className="flex flex-col gap-2.5">
             {isExpired ? (
               <button
@@ -209,7 +196,6 @@ export default function SubscriptionInactiveModal() {
           </div>
         </div>
 
-        {/* Footer with Support Email */}
         {errorDetails?.support_email && (
           <div className="px-6 sm:px-8 py-3 bg-slate-50 dark:bg-slate-950 border-t border-gray-100 dark:border-slate-700/60 shrink-0">
             <div className="flex items-center justify-center gap-2 text-sm">

@@ -17,7 +17,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import FilterSelect from '@/components/ui/filter-select';
 import { useAuth } from '@/components/providers/AuthProvider';
 
-// Unit type labels for display
 const UNIT_TYPE_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
   RS: {
     label: 'Resume Scoring',
@@ -72,7 +71,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
 
     try {
       if (teamId) {
-        // Fetch single team usage
         const data = await teamService.getTeamUsage(teamId, selectedDays);
         setSingleTeamUsage(data);
       } else if (isTenantAdmin) {
@@ -106,7 +104,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
     setExpandedTeamId(expandedTeamId === id ? null : id);
   };
 
-  // Billing Manager: No access
   if (isBillingManager) {
     return (
       <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6 text-center">
@@ -123,7 +120,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
   if (isLoading) {
     return (
       <div className="space-y-6">
-        {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Skeleton className="w-10 h-10 rounded-lg" />
@@ -135,11 +131,9 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
           <Skeleton className="h-9 w-40 rounded-lg" />
         </div>
 
-        {/* Teams list */}
         <div className="space-y-6">
           {Array.from({ length: 2 }).map((_, i) => (
             <div key={i} className="tf-card-soft overflow-hidden">
-              {/* Team header bar */}
               <div className="bg-white border-b border-gray-100 px-6 py-4">
                 <div className="flex items-center justify-between">
                   <div className="space-y-2">
@@ -149,7 +143,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
                   <Skeleton className="w-10 h-10 rounded-lg" />
                 </div>
               </div>
-              {/* Usage stats grid */}
               <div className="p-6">
                 <div className="tf-grid-2">
                   {Array.from({ length: 4 }).map((_, j) => (
@@ -192,11 +185,9 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
     );
   }
 
-  // Render single team usage
   if (singleTeamUsage) {
     return (
       <div className="space-y-6">
-        {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center">
@@ -214,7 +205,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
           <DaysPicker selectedDays={selectedDays} onChange={setSelectedDays} />
         </div>
 
-        {/* Usage Stats */}
         <TeamUsageCard
           team={singleTeamUsage}
           isExpanded={expandedTeamId === singleTeamUsage.team_id}
@@ -226,13 +216,11 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
     );
   }
 
-  // Render all teams (Owner) or my teams
   const teamsData = allTeamsUsage?.teams || myTeamsUsage?.teams || [];
   const reportingScope = allTeamsUsage?.reporting_scope || myTeamsUsage?.reporting_scope || '';
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-gray-800 rounded-lg flex items-center justify-center">
@@ -250,7 +238,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
         <DaysPicker selectedDays={selectedDays} onChange={setSelectedDays} />
       </div>
 
-      {/* Teams List */}
       {teamsData.length > 0 ? (
         <div className="space-y-6">
           {teamsData.map((team) => (
@@ -277,7 +264,6 @@ export default function TeamUsageSummaryComponent({ userRole, teamId }: TeamUsag
   );
 }
 
-// Days picker component
 function DaysPicker({ selectedDays, onChange }: { selectedDays: number; onChange: (days: number) => void }) {
   return (
     <div className="flex items-center gap-2">
@@ -300,7 +286,6 @@ function DaysPicker({ selectedDays, onChange }: { selectedDays: number; onChange
   );
 }
 
-// Team usage card component with expandable member usage
 function TeamUsageCard({
   team,
   isExpanded,
@@ -324,7 +309,6 @@ function TeamUsageCard({
 
   return (
     <div className="tf-card-soft overflow-hidden">
-      {/* Team Header */}
       <div className="bg-gray-800 px-6 py-4 text-white">
         <div className="flex items-center justify-between">
           <div>
@@ -349,11 +333,9 @@ function TeamUsageCard({
         </div>
       </div>
 
-      {/* Usage Stats */}
       <div className="p-6">
         {hasData || hasCreationData ? (
           <div className="space-y-4">
-            {/* Unit Consumption */}
             {hasData && (
               <div className="tf-grid-2">
                 {Object.entries(team.by_type).map(([unitType, usage]) => {
@@ -384,7 +366,6 @@ function TeamUsageCard({
               </div>
             )}
 
-            {/* Creation Activity */}
             {hasCreationData && (
               <>
                 <div className="border-t border-gray-200 pt-3">
@@ -425,7 +406,6 @@ function TeamUsageCard({
         )}
       </div>
 
-      {/* Expandable Member Usage */}
       {isExpanded && showMemberUsage && (
         <div className="border-t border-gray-200 p-6 bg-gray-50">
           <TeamMemberUsage

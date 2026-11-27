@@ -107,7 +107,6 @@ const WARNING_MESSAGES: Record<ProctoringEventType, string> = {
   object_detection_unavailable: '',
 };
 
-// Severity mapping — Minor / Moderate / Severe
 const EVENT_SEVERITY: Record<ProctoringEventType, 'minor' | 'moderate' | 'severe'> = {
   // Minor (1 pt) — low-friction accidental events
   tab_switch:               'minor',

@@ -9,13 +9,10 @@
 
 import api, { dispatchUnitsConsumed, handleUnauthorized, getAccessToken as getSessionAccessToken } from './api';
 
-// Use backend API - no direct Admin API calls
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
-// Quota type codes
 export type QuotaType = 'RU' | 'RS' | 'AS' | 'AIU' | 'storage_gb';
 
-// Quota type descriptions for display
 export const QUOTA_TYPE_LABELS: Record<QuotaType, string> = {
   'RU': 'Resume Storage',
   'RS': 'Resume Scoring',
@@ -24,7 +21,6 @@ export const QUOTA_TYPE_LABELS: Record<QuotaType, string> = {
   'storage_gb': 'Storage (GB)',
 };
 
-// Session data for session-based operations (AS/AIU)
 export interface SessionData {
   error_origin?: 'TENANT' | 'SYSTEM' | 'NONE';
   error_code?: string;
@@ -33,7 +29,6 @@ export interface SessionData {
   session_end_time?: string;
 }
 
-// Request body interface
 export interface RecordUsageRequest {
   quota_type: QuotaType;
   amount?: number;           // Default: 1
@@ -42,7 +37,6 @@ export interface RecordUsageRequest {
   user_id?: string;          // User who performed the action (for audit logging)
   user_email?: string;       // User email (for audit logging)
   metadata?: Record<string, any>;  // Additional context
-  // Session tracking fields (Audit Logs & Error Codes doc)
   error_origin?: 'TENANT' | 'SYSTEM' | 'NONE';
   error_code?: string;
   session_start_time?: string;
@@ -50,7 +44,6 @@ export interface RecordUsageRequest {
   session_end_time?: string;
 }
 
-// Response interface
 export interface RecordUsageResponse {
   status: 'success' | 'error';
   message?: string;
@@ -84,7 +77,6 @@ const getCurrentUser = (): { user_id?: string; user_email?: string } => {
       return { user_id: user.id, user_email: user.email };
     }
   } catch {
-    // Ignore parse errors
   }
   return {};
 };
@@ -131,7 +123,6 @@ export async function recordUsage(request: RecordUsageRequest): Promise<RecordUs
       user_email: request.user_email || userInfo.user_email,
     };
 
-    // Call backend proxy endpoint (which calls Admin API)
     const response = await fetch(`${API_URL}/usage/record`, {
       method: 'POST',
       headers: {
@@ -150,10 +141,8 @@ export async function recordUsage(request: RecordUsageRequest): Promise<RecordUs
     const data = await response.json();
 
     if (response.ok) {
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
 
-      // Auto-queue pending audit verification (non-blocking)
       try {
         const { auditVerificationService } = await import('./auditVerificationService');
         auditVerificationService.storePendingVerification({
@@ -189,7 +178,6 @@ export async function recordUsage(request: RecordUsageRequest): Promise<RecordUs
  * Convenience methods for specific quota types
  */
 
-// Resume Upload
 export async function recordResumeUpload(resourceId?: string, metadata?: Record<string, any>): Promise<RecordUsageResponse> {
   return recordUsage({
     quota_type: 'RU',
@@ -199,7 +187,6 @@ export async function recordResumeUpload(resourceId?: string, metadata?: Record<
   });
 }
 
-// Resume Scoring
 export async function recordResumeScoring(resourceId?: string, metadata?: Record<string, any>): Promise<RecordUsageResponse> {
   return recordUsage({
     quota_type: 'RS',
@@ -209,7 +196,6 @@ export async function recordResumeScoring(resourceId?: string, metadata?: Record
   });
 }
 
-// Assessment
 export async function recordAssessment(resourceId?: string, metadata?: Record<string, any>, sessionData?: SessionData): Promise<RecordUsageResponse> {
   return recordUsage({
     quota_type: 'AS',
@@ -220,7 +206,6 @@ export async function recordAssessment(resourceId?: string, metadata?: Record<st
   });
 }
 
-// AI Interview
 export async function recordAIInterview(resourceId?: string, metadata?: Record<string, any>, sessionData?: SessionData): Promise<RecordUsageResponse> {
   return recordUsage({
     quota_type: 'AIU',
@@ -231,7 +216,6 @@ export async function recordAIInterview(resourceId?: string, metadata?: Record<s
   });
 }
 
-// Storage usage
 export async function recordStorageUsage(amountGb: number, resourceId?: string, metadata?: Record<string, any>): Promise<RecordUsageResponse> {
   return recordUsage({
     quota_type: 'storage_gb',
@@ -242,7 +226,6 @@ export async function recordStorageUsage(amountGb: number, resourceId?: string, 
   });
 }
 
-// Quota status response interface
 export interface QuotaInfo {
   subscription: {
     limit: number | string;

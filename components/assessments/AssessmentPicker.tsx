@@ -134,7 +134,6 @@ export default function AssessmentPicker({
     typeof a.version === 'number' ? a.version : parseAssessmentTitle(a.title || '').version;
   const jobNameOf = (a: PickerAssessment) => a.jd_title || cleanTitleOf(a) || 'Untitled assessment';
 
-  /* Newest first, like the Assessments list. */
   const sorted = useMemo(
     () => assessments
       .slice()
@@ -676,7 +675,6 @@ export default function AssessmentPicker({
             };
             return (
               <div key={jobKey} {...clickableProps}
-                /* Clicking the card opens its versions. */
                 onClick={toggleExpanded}
                 aria-disabled={lockReason ? true : undefined}
                 title={lockReason ?? undefined}
@@ -691,7 +689,6 @@ export default function AssessmentPicker({
                 }`}
               >
                 <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
-                  {/* Identity */}
                   <div className="flex items-center gap-2.5 min-w-0 @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
                     <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
                       <Briefcase className="h-4 w-4 text-brand-blue" />
@@ -703,7 +700,6 @@ export default function AssessmentPicker({
                     {jobBadge(a)}
                   </div>
 
-                  {/* Status */}
                   <div className="flex-shrink-0 @4xl/ai-row:w-[104px]">
                     <span className="tf-badge gap-1.5 ring-1 bg-success-subtle text-success ring-success-line">
                       <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
@@ -711,7 +707,6 @@ export default function AssessmentPicker({
                     </span>
                   </div>
 
-                  {/* Metrics */}
                   <div className="tf-grid-stats @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
                     {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                       <div key={key} className="min-w-0 sm:px-3 sm:border-l sm:border-gray-100 dark:sm:border-slate-700/60 sm:first:border-l-0 sm:first:pl-0">
@@ -724,7 +719,6 @@ export default function AssessmentPicker({
                     ))}
                   </div>
 
-                  {/* View Versions toggle */}
                   <div
                     className="flex items-center flex-wrap gap-2 flex-shrink-0 self-start @4xl/ai-row:self-auto @4xl/ai-row:ml-auto"
                     onClick={(e) => e.stopPropagation()}
@@ -746,7 +740,6 @@ export default function AssessmentPicker({
                         <ChevronDown className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                       </button>
                     ) : (
-                      /* No job behind this assessment — pick it directly. */
                       <button
                         type="button"
                         onClick={() => toggle(a)}
@@ -789,7 +782,6 @@ export default function AssessmentPicker({
                         if (multiple) toggle(picked);
                         else onSelect?.(picked);
                       }}
-                      /* Same preview as the Ungrouped eye. */
                       onViewAssessment={(child) =>
                         setPreviewAssessment(assessments.find((x) => x.id === child.id) ?? null)
                       }

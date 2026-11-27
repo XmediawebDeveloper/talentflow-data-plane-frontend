@@ -34,7 +34,6 @@ import { IconButton } from '@/components/ui/icon-button';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
-// --- Types ---
 
 type DisputeStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 
@@ -59,7 +58,6 @@ interface UnitDispute {
   record?: DisputeRecord | null;
 }
 
-// --- Constants ---
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -127,7 +125,6 @@ const itemTitle = (d: UnitDispute) => {
 const candidateLine = (d: UnitDispute) =>
   [d.record?.candidate_email, d.record?.candidate_cid].filter(Boolean).join(' · ');
 
-// --- Component ---
 
 /**
  * The Unit Disputes screen, shared by Subscription → Unit Disputes (full page)
@@ -149,7 +146,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const [selectedDispute, setSelectedDispute] = useState<UnitDispute | null>(null);
   const [showFileModal, setShowFileModal] = useState(false);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -229,7 +225,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
 
-  // --- Computed ---
 
   const stats = useMemo(() => ({
     total: disputes.length,
@@ -300,7 +295,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     [filteredDisputes, currentPage, itemsPerPage],
   );
 
-  // --- Actions ---
 
   const copyRef = (id: string) => {
     navigator.clipboard.writeText(shortRef(id)).then(() => toast.success('Reference copied'));
@@ -429,7 +423,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     </button>
   );
 
-  // --- Render ---
 
   const body = (
       <>
@@ -496,7 +489,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
         {pageView === 'list' && (
           <>
-        {/* Filters */}
         <div className="tf-card-soft mb-6 p-4 sm:p-5">
           {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 6 in one row on wide screens */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
@@ -555,7 +547,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
         )}
 
-        {/* Loading — mirrors the table columns */}
         {loading && (
           <div className="tf-panel overflow-hidden">
             <div className="divide-y divide-gray-100">
@@ -697,7 +688,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </>
         )}
 
-        {/* Dispute details (read-only) */}
         <AppModal
           open={!!selectedDispute}
           onCancel={() => setSelectedDispute(null)}

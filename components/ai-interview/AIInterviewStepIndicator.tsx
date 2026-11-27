@@ -81,7 +81,6 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
             const isLast = i === AI_INTERVIEW_STEPS.length - 1;
             const isClickable = !!onStepClick && !isCurrent && !!clickableSteps?.includes(stepNum);
 
-            /* Circle + inline label. */
             const pillContent = (
               <>
                 <div className="relative">
@@ -127,7 +126,6 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
 
             return (
               <div key={label} className={`flex items-center gap-2 sm:gap-3 lg:gap-4 min-w-0 ${isLast ? 'flex-none' : 'flex-1 lg:flex-none'}`}>
-                {/* Step pill: circle + inline label */}
                 {/* shrink-0 (deepak): the pill keeps its size while the
                     connector flexes; clickable steps (staging) go through the
                     page's own safe navigation. */}

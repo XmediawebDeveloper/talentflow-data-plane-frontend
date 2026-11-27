@@ -178,13 +178,11 @@ interface JobsListingProps {
   /** Every selected job is in use: show the row Delete's "Cannot Delete"
    *  popup for them (a toast is the fallback when not given). */
   onAllJobsInUse?: (jobs: Job[]) => void;
-  // Quota information for showing limit reached message
   quotaInfo?: {
     remaining: number;
     limit: number;
     used: number;
   };
-  // Initial status filter from URL
   initialStatusFilter?: string;
   // Land straight on the full jobs list instead of the stat-tile overview, showing
   // every job. Set when the caller's intent is explicitly "show me all the jobs" —
@@ -371,7 +369,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     return () => ro.disconnect();
   }, [methodTrack, creationMethodFilter]);
 
-  // Sync status filter with URL parameter changes
   useEffect(() => {
     if (initialStatusFilter) {
       search.setFilter('status', initialStatusFilter);
@@ -412,7 +409,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const bulkActionsRef = useRef<HTMLDivElement | null>(null);
   
 
-  // Sort and Bulk Actions states
   const [sortBy, setSortBy] = useState<JobSortBy>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedJobs, setSelectedJobs] = useState<Set<string>>(new Set());
@@ -424,11 +420,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // Dropdown for the single Select All control (current page / all pages / clear).
   const [showSelectMenu, setShowSelectMenu] = useState(false);
 
-  // NEW: Pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  // Quota modal state
   const [showQuotaModal, setShowQuotaModal] = useState(false);
   const [listScrollRequest, setListScrollRequest] = useState(0);
 
@@ -645,7 +639,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     return job ? withOverride(job) : undefined;
   };
 
-  // Bulk action handlers
   /* The single Select All control offers these scopes through its dropdown:
      - current page: add the jobs visible on the active page (count tracks the
        Show: N per-page value);
@@ -1036,7 +1029,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     setShowBulkActions(false);
   };
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = () => {
       if (activeDropdown) {
@@ -1163,7 +1155,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // fresh "Create" should not carry the previous filter selection back.
   const handleCreateNewJob = () => {
     if (onCreateNewDisabled) {
-      // Locked: tooltip only (no toast).
       return;
     }
     if (quotaInfo && quotaInfo.remaining <= 0) {
@@ -1177,7 +1168,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     onCreateNew();
   };
 
-  // NEW: Pagination logic
   const totalPages = Math.ceil(totalMatching / itemsPerPage);
 
   /* Whether every matching job (across all pages) is selected — drives the
@@ -1247,7 +1237,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           type="button"
           onClick={() => {
             if (!allowed) {
-              // Locked: tooltip only (no toast).
               return;
             }
             if (eligible === 0 || bulkStatusBusy) return;
@@ -1323,7 +1312,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb barRef={breadcrumbRef} className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Job Descriptions' }]} />
-        {/* SaaS Header */}
         <div className="mb-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
             <div className="flex items-start gap-3">
@@ -1346,7 +1334,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               {(configHref || onCreateNew) && (
                 <div className="flex w-full flex-row items-center gap-2 sm:w-auto sm:justify-end">
                   {configHref && configDisabled && (
-                    // Permission-locked: same Button, greyed out, tooltip only.
                     <Button
                       variant="secondary"
                       size="md"
@@ -1535,7 +1522,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             }
           />
 
-          {/* More Filters Panel (collapsible) */}
           {showAdvancedFilters && (
             <div className="mb-3 pt-3 border-t border-brand-blue/10">
               {/* All five filters on one row on desktop (grid-cols-5), falling
@@ -1771,7 +1757,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       // clamped to the viewport, keeping it on-screen on every
                       // size instead of running off the left edge.
                       <div className="absolute top-full left-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
-                        {/* Which versions the status actions below change. */}
                         {hasStatusActions && (
                           <div className="px-3 pt-1 pb-3 mb-2 border-b border-gray-200">
                             <div className="text-xs font-medium text-gray-500 mb-1.5">Apply status changes to</div>
@@ -1849,7 +1834,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                         <button
                           onClick={() => {
                             if (!canExportJd) {
-                              // Locked: tooltip only (no toast).
                               return;
                             }
                             handleBulkExport();
@@ -1867,7 +1851,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                           <button
                             onClick={() => {
                               if (!canDeleteJd) {
-                                // Locked: tooltip only (no toast).
                                 return;
                               }
                               void handleBulkDelete();
@@ -1903,7 +1886,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               </StickyBulkBar>
             )}
 
-            {/* Status tabs */}
             <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="Job status">
             {['all', 'Published', 'Draft', 'Disabled', 'Archived'].map((status) => (
               <button
@@ -1967,7 +1949,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
             {/* Phones: one "Sort" button that opens a menu — the fields, then the order
                 (worded for the field). From sm the inline Sort control above is used. */}
-            {/* Always shown, an empty list included. */}
             {(
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -2014,7 +1995,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         {(paged.loading || !listStateRestored) && currentJobs.length === 0 ? (
           <JobsListLoading />
         ) : currentJobs.length > 0 ? (
-            // List View
             <div className="space-y-3">
               {currentJobs.map(job => {
                 const versionKey = job.job_id || job.id;
@@ -2087,7 +2067,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               return;
                             }
                             if (!canUpdateJd) {
-                              // Locked: tooltip only (no toast).
                               return;
                             }
                             onEditJob(job);
@@ -2111,7 +2090,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       <Eye className="w-3.5 h-3.5" />
                     </IconButton>
 
-                    {/* Three-dot Menu */}
                     <div className="relative">
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so
                           all three row actions share one border, background,
@@ -2128,7 +2106,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       </IconButton>
                       {activeDropdown === job.id && (
                         <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
-                          {/* View Applicants - Hide for Draft */}
                           {job.status.toLowerCase() !== 'draft' && (
                             <button
                               onClick={(e) => {
@@ -2183,7 +2160,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Score Resumes</span>
                             </button>
                           )}
-                          {/* Create / Send — Published and Republished jobs. */}
                           {job.status === 'Published' && CREATE_SEND_ITEMS.map(({ kind, label, Icon, tone }) => {
                             const denied = createSendDenied(kind);
                             return (
@@ -2208,13 +2184,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               </button>
                             );
                           })}
-                          {/* Disable Job for Published */}
                           {job.status === 'Published' && onDisableJob && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!canDisableJd) {
-                                  // Locked: tooltip only (no toast).
                                   return;
                                 }
                                 requestDisableJob(job);
@@ -2227,13 +2201,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Disable Job</span>
                             </button>
                           )}
-                          {/* Re-enable JD for Disabled */}
                           {job.status === 'Disabled' && onRepublishJob && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!canUpdateJd) {
-                                  // Locked: tooltip only (no toast).
                                   return;
                                 }
                                 onRepublishJob(job);
@@ -2255,7 +2227,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!canArchiveJd) {
-                                  // Locked: tooltip only (no toast).
                                   return;
                                 }
                                 onArchiveJob(job);
@@ -2269,13 +2240,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Archive Job</span>
                             </button>
                           )}
-                          {/* Unarchive Job */}
                           {job.status === 'Archived' && onUnarchiveJob && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!canArchiveJd) {
-                                  // Locked: tooltip only (no toast).
                                   return;
                                 }
                                 onUnarchiveJob(job);
@@ -2289,13 +2258,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                             </button>
                           )}
-                          {/* Delete Job */}
                           {onDeleteJob && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!canDeleteJd) {
-                                  // Locked: tooltip only (no toast).
                                   return;
                                 }
                                 onDeleteJob(job);
@@ -2411,7 +2378,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                         <JobOpeningDatesGrid job={job} />
                       </div>
                       </div>
-                      {/* Edit / View / ⋮ — stacked in the top-right corner. */}
                       <div className="tf-jd-card-actions [&>div]:!ml-0 [&>div]:!flex-col [&>div]:!gap-1.5">{rowActions}</div>
                       </div>
 
@@ -2624,7 +2590,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                   table. versionJob keeps every remaining action
                                   scoped to this version's own id. */}
                               <DropdownMenuContent align="end" className="w-52">
-                                {/* View Applicants - Hide for Draft */}
                                 {versionJob.status.toLowerCase() !== 'draft' && (
                                   <DropdownMenuItem onSelect={() => (onViewApplicants || onViewJob)(versionJob)} className={viewVersionsMenuItemClass}>
                                     <Users className="w-4 h-4 text-menu-icon-secondary" />
@@ -2694,13 +2659,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     </DropdownMenuItem>
                                   );
                                 })}
-                                {/* Disable Job for Published */}
                                 {versionJob.status === 'Published' && onDisableJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
                                       if (!canDisableJd) {
                                         e.preventDefault();
-                                        // Locked: tooltip only (no toast).
                                         return;
                                       }
                                       requestDisableJob(versionJob);
@@ -2713,13 +2676,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     <span className={MENU_ITEM_SCALE_CLASS}>Disable Job</span>
                                   </DropdownMenuItem>
                                 )}
-                                {/* Re-enable JD for Disabled */}
                                 {versionJob.status === 'Disabled' && onRepublishJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
                                       if (!canUpdateJd) {
                                         e.preventDefault();
-                                        // Locked: tooltip only (no toast).
                                         return;
                                       }
                                       onRepublishJob(versionJob);
@@ -2739,7 +2700,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     onSelect={(e) => {
                                       if (!canArchiveJd) {
                                         e.preventDefault();
-                                        // Locked: tooltip only (no toast).
                                         return;
                                       }
                                       onArchiveJob(versionJob);
@@ -2752,13 +2712,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     <span className={MENU_ITEM_SCALE_CLASS}>Archive Job</span>
                                   </DropdownMenuItem>
                                 )}
-                                {/* Unarchive Job */}
                                 {versionJob.status === 'Archived' && onUnarchiveJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
                                       if (!canArchiveJd) {
                                         e.preventDefault();
-                                        // Locked: tooltip only (no toast).
                                         return;
                                       }
                                       onUnarchiveJob(versionJob);
@@ -2771,13 +2729,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                                   </DropdownMenuItem>
                                 )}
-                                {/* Delete Job */}
                                 {onDeleteJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
                                       if (!canDeleteJd) {
                                         e.preventDefault();
-                                        // Locked: tooltip only (no toast).
                                         return;
                                       }
                                       onDeleteJob(versionJob);
@@ -2801,7 +2757,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               })}
             </div>
         ) : (
-          // Empty State
           <IllustratedEmptyState
             illustration={searchQuery || activeFiltersCount > 0 ? <NoJobsFoundIllustration /> : <NoJobsIllustration />}
             title={searchQuery || activeFiltersCount > 0 ? 'No jobs found' : 'No jobs yet'}
@@ -2821,11 +2776,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           </IllustratedEmptyState>
         )}
 
-        {/* Pagination Controls */}
         {totalMatching > 5 && (
           <div className="tf-card p-3 sm:p-4 mt-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-0">
-              {/* Left: Items per page selector and showing info */}
               <div className="flex flex-wrap items-center max-sm:justify-center max-sm:text-center gap-3 sm:gap-4">
                 <div className="flex items-center gap-2">
                   <span className="tf-body-secondary">Show:</span>
@@ -2846,9 +2799,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 </span>
               </div>
 
-              {/* Right: Page navigation */}
               <div className="flex items-center justify-center sm:justify-end gap-2 sm:gap-3">
-                {/* Go to page */}
                 <div className="flex items-center gap-1.5">
                   <span className="tf-body-secondary whitespace-nowrap">Go to</span>
                   <input
@@ -2869,7 +2820,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   />
                 </div>
 
-                {/* Previous Button */}
                 <IconButton bare label="Previous page"
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1}
@@ -2878,12 +2828,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </IconButton>
 
-                {/* Current / total */}
                 <span className="tf-label px-1 whitespace-nowrap">
                   <span className="text-brand-blue font-semibold">{currentPage}</span> / {totalPages}
                 </span>
 
-                {/* Next Button */}
                 <IconButton bare label="Next page"
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage === totalPages}
@@ -2930,7 +2878,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         isLoading={bulkDeleting}
       />
 
-      {/* AI Match Modal */}
       {showAIMatchModal && selectedJobForAIMatch && (
         <AITalentMatchProgressPanel
           // jobId is required and feeds aiMatchService.run(jobId, ...); it was never
@@ -2945,11 +2892,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         />
       )}
 
-      {/* Quota Exceeded Modal */}
       {showQuotaModal && (
         <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full shadow-2xl shadow-brand-blue/10 max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            {/* Header */}
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-lg tracking-tight">Insufficient Units</h3>
               <IconButton bare label="Close"
@@ -2960,7 +2905,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               </IconButton>
             </div>
 
-            {/* Body */}
             <div className="px-5 py-4 overflow-y-auto flex-1">
               <div className="text-center">
                 <div className="w-12 h-12 bg-destructive-subtle ring-1 ring-destructive-line rounded-full flex items-center justify-center mx-auto mb-3">
@@ -2972,7 +2916,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               </div>
             </div>
 
-            {/* Footer */}
             <div className="px-5 py-4 border-t border-gray-100 flex flex-col sm:flex-row gap-2 justify-center shrink-0">
               <Button
                 variant="primary"

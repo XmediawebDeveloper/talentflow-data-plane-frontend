@@ -5,7 +5,6 @@
 
 import api from './api';
 
-// Types
 export interface ExperienceLevel {
   id: number;
   code: string;
@@ -75,15 +74,12 @@ export interface ListResponse<T> {
   total: number;
 }
 
-// Master Data Service
 export const masterDataService = {
-  // Get all master data (for dropdowns)
   async getAll(): Promise<MasterDataResponse> {
     const response = await api.get<MasterDataResponse>('/master-data/all');
     return response.data;
   },
 
-  // Experience Levels
   async listExperienceLevels(includeInactive = false): Promise<ListResponse<ExperienceLevel>> {
     const response = await api.get<ListResponse<ExperienceLevel>>('/master-data/experience-levels', {
       params: { include_inactive: includeInactive },
@@ -105,7 +101,6 @@ export const masterDataService = {
     await api.delete(`/master-data/experience-levels/${id}`);
   },
 
-  // Education Levels
   async listEducationLevels(includeInactive = false): Promise<ListResponse<EducationLevel>> {
     const response = await api.get<ListResponse<EducationLevel>>('/master-data/education-levels', {
       params: { include_inactive: includeInactive },
@@ -127,7 +122,6 @@ export const masterDataService = {
     await api.delete(`/master-data/education-levels/${id}`);
   },
 
-  // Industry Types
   async listIndustryTypes(includeInactive = false): Promise<ListResponse<IndustryType>> {
     const response = await api.get<ListResponse<IndustryType>>('/master-data/industry-types', {
       params: { include_inactive: includeInactive },

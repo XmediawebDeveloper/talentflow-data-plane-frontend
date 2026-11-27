@@ -43,7 +43,6 @@ export function InviteWays() {
         ))}
       </RevealGroup>
 
-      {/* Invite tracking, as a status rail */}
       <RevealGroup y={20}>
         <div
           data-reveal

@@ -113,7 +113,6 @@ export default function SkillsList({
 
       {popover && (
         <>
-          {/* Backdrop — click anywhere to close. */}
           <div
             className="fixed inset-0 z-[100]"
             onClick={(e) => {

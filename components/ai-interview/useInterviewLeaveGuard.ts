@@ -107,7 +107,6 @@ export function useInterviewLeaveGuard({
     return () => window.removeEventListener('popstate', handlePopState);
   }, [active, embedded]);
 
-  /* In-app links and breadcrumbs. */
   useEffect(() => {
     if (!active) return;
     const handleClick = (e: MouseEvent) => {

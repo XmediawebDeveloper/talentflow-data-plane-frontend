@@ -16,7 +16,6 @@ interface SidebarProps {
   onClose?: () => void;  // Close mobile menu
 }
 
-// Paths allowed even when subscription is expired
 const SUBSCRIPTION_ALLOWED_PATHS = [
   '/subscription/current-plan',
   '/subscription/payment-methods',
@@ -67,7 +66,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
     }
   }, []);
 
-  // Debug: Log user permissions on sidebar render
   console.log('[SIDEBAR] Role:', user?.role, 'Permissions:', user?.permissions, 'ForceRender:', forceRender);
 
   /**
@@ -82,11 +80,9 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
    * This ensures users ONLY see menus for permissions explicitly granted to them.
    */
 
-  // Check if user has a specific permission
   const hasPermission = (permission?: string): boolean => {
     if (!permission) return true;
 
-    // tenant_admin bypasses all permission checks
     if (isTenantAdmin) return true;
 
     // For all other roles, check ONLY explicitly assigned permissions
@@ -102,7 +98,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
 
   // Check if user has ANY of the specified permissions (for grouped checks)
   const hasAnyPermission = (permissions: string[]): boolean => {
-    // tenant_admin bypasses all permission checks
     if (isTenantAdmin) return true;
 
     // For all other roles, check ONLY explicitly assigned permissions
@@ -119,19 +114,15 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
   // Dashboard menu grid stay in sync — see lib/navigation/menuSections.ts.
   const allSections: NavSection[] = buildMenuSections(isTenantAdmin);
 
-  // Filter sections and items based on permissions
   const filterSections = (sections: NavSection[]): NavSection[] => {
     return sections.map(section => {
-      // Filter items within section
       const filteredItems = section.items.filter(item => {
-        // adminOnly items - only show to tenant_admin
         if (item.adminOnly && !isTenantAdmin) return false;
 
         // internalUserOnly items - show to everyone EXCEPT tenant_admin
         // This is for internal help desk where users raise tickets to their admin
         if (item.internalUserOnly && isTenantAdmin) return false;
 
-        // Check permissions array (granular - show if ANY match)
         if (item.permissions && item.permissions.length > 0) {
           return hasAnyPermission(item.permissions);
         }
@@ -144,9 +135,7 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
 
       return { ...section, items: filteredItems };
     }).filter(section => {
-      // Remove empty sections
       if (section.items.length === 0) return false;
-      // Check section-level admin requirement
       if (section.adminOnly && !isTenantAdmin) return false;
       return true;
     });
@@ -175,7 +164,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
 
   return (
     <aside className="relative w-64 sm:w-72 lg:w-64 bg-white border-r border-gray-100 flex flex-col shadow-xl lg:shadow-sm h-[100dvh]">
-      {/* Logo + Close Button */}
       <div className="h-14 sm:h-16 lg:h-[72px] px-4 border-b border-gray-100 flex items-center justify-between shrink-0">
         <Link href="/dashboard" prefetch={false} className="flex items-center justify-center flex-1">
          <img
@@ -184,7 +172,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
               className="h-8 sm:h-10 w-auto"
             />
         </Link>
-        {/* Close button for mobile */}
         {onClose && (
           <IconButton bare label="Close menu"
             onClick={onClose}
@@ -197,18 +184,15 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
         )}
       </div>
 
-      {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-4 min-h-0 scrollbar-auto-hide">
         {visibleSections.map((section) => (
           <div key={section.id} className="mb-5 px-3">
-            {/* Section Header */}
             <div className="px-3 pb-2">
               <span className="text-2xs font-semibold text-gray-500 uppercase tracking-[0.1em]">
                 {section.label}
               </span>
             </div>
 
-            {/* Section Items */}
             <div className="space-y-1">
               {section.items.map((item) => {
                 // CRITICAL: Suspended accounts can ONLY access current-plan page
@@ -271,7 +255,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
                     prefetch={false}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => {
-                      // Close mobile menu when nav item is clicked
                       if (onClose) {
                         setTimeout(() => onClose(), 150);
                       }
@@ -292,7 +275,6 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
         ))}
       </nav>
 
-      {/* Footer */}
       <div className="px-4 py-3 border-t border-gray-100 shrink-0">
         <p className="text-2xs text-gray-500 text-center font-medium tracking-wide">
           {tenant?.name || 'TalentFlow'} <span className="opacity-60">·</span> v1.0

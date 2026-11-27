@@ -109,7 +109,6 @@ export default function StepIdentity({
   const [liveFaceStatus, setLiveFaceStatus] = useState<'checking' | 'ok' | 'none' | 'multiple' | 'off_oval' | 'unavailable'>('checking');
   const liveDetectBusyRef = useRef(false);
 
-  // OTP states
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState<string[]>(['', '', '', '', '', '']);
   const [otpVerified, setOtpVerified] = useState(false);
@@ -714,7 +713,6 @@ export default function StepIdentity({
     }, 1000);
   }, [cameraError, capturePhoto]);
 
-  // Double-click guard for photo Continue (see handleConfirmAndSubmit).
   const submittedRef = useRef(false);
 
   const handleRetake = useCallback(() => {
@@ -798,7 +796,6 @@ export default function StepIdentity({
     />
   );
 
-  // ── Privacy card ──
   const privacyCard = (
     <div className="bg-brand-blue/5 border border-brand-blue/15 rounded-xl p-4 flex items-start gap-3">
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white border border-brand-blue/20 text-brand-blue flex-shrink-0">
@@ -814,7 +811,6 @@ export default function StepIdentity({
     </div>
   );
 
-  // ── PHASE A: Form ──
   if (phase === 'form') {
     return (
       <div className="w-full max-w-6xl mx-auto space-y-6">
@@ -943,7 +939,6 @@ export default function StepIdentity({
                     <div className="flex items-center gap-3">
                       {resendCooldown > 0 ? (
                         <>
-                          {/* Circular countdown */}
                           <div className="relative flex-shrink-0 w-10 h-10">
                             <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
                               <circle cx="18" cy="18" r="15" fill="none" stroke="color-mix(in srgb, var(--color-brand-blue) 15%, transparent)" strokeWidth="3" />
@@ -998,7 +993,6 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Send failed (before the cells exist). */}
               {otpError && !(otpSent && !otpVerified) && (
                 <div ref={otpErrorRef} role="alert" className="flex items-center gap-2 text-destructive text-sm">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" /> {otpError}
@@ -1035,7 +1029,6 @@ export default function StepIdentity({
     );
   }
 
-  // ── PHASES B-E: Live Photo Capture ──
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6">
       {progressStepper}
@@ -1051,7 +1044,6 @@ export default function StepIdentity({
 
         <div className="p-3 sm:p-4">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-4 sm:gap-5">
-            {/* Left: Video feed */}
             {/* 4:3 on phones; 16:9 from `md`, the webcam's own shape, at the
                 SAME height the 4:3 box had — the cap is the same height budget
                 (viewport height less the chrome) times 16/9 instead of 4/3, so
@@ -1121,7 +1113,6 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Countdown overlay */}
               {phase === 'countdown' && (
                 <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center">
                   <span className="text-7xl font-bold text-white drop-shadow-lg">{countdown}</span>
@@ -1139,7 +1130,6 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Status badges */}
               {phase !== 'captured' && !cameraError && (
                 <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full">
                   <span className="w-2 h-2 bg-success rounded-full animate-pulse" />
@@ -1173,7 +1163,6 @@ export default function StepIdentity({
               </div>
             </div>
 
-            {/* Right: Instructions / status */}
             <div className="h-full flex flex-col gap-4">
               {/* "How it works" — stays visible across the whole capture flow so
                   each step's badge can pop into a tick the moment it's actually

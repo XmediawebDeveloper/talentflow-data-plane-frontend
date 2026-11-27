@@ -102,7 +102,6 @@ const QuotaContext = createContext<QuotaContextType>({
 // Cache duration in milliseconds (30 seconds)
 const CACHE_DURATION = 30000;
 
-// Plan tier ordering for upgrade/downgrade detection
 const TIER_ORDER: Record<string, number> = {
   starter: 1,
   professional: 2,
@@ -136,10 +135,8 @@ export function QuotaProvider({ children }: { children: React.ReactNode }) {
   const lastFetchTimeRef = useRef<number | null>(null);
   const quotaDataRef = useRef<QuotaData | null>(null);
 
-  // Track previous plan for change detection
   const prevPlanRef = useRef<{ name?: string; tier?: string } | null>(null);
 
-  // Update refs when state changes
   useEffect(() => {
     lastFetchTimeRef.current = lastFetchTime;
     quotaDataRef.current = quotaData;
@@ -227,7 +224,6 @@ export function QuotaProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Update previous plan ref
       prevPlanRef.current = { name: newPlanName, tier: newPlanTier };
 
       networkRetriedRef.current = false;
@@ -261,7 +257,6 @@ export function QuotaProvider({ children }: { children: React.ReactNode }) {
       console.error('[QuotaContext] Error fetching quota:', statusCode, err);
 
       if (statusCode === 401) {
-        // Session expired - logout user
         handleUnauthorized();
         return;
       }
@@ -299,7 +294,6 @@ export function QuotaProvider({ children }: { children: React.ReactNode }) {
     }
   }, []); // ← FIX: Empty dependency array to prevent recreation
 
-  // Initial fetch on mount
   useEffect(() => {
     fetchQuotaData();
   }, []);

@@ -1161,7 +1161,6 @@ export default function AIInterviewInviteTable({
                 )}
               </div>
 
-              {/* Same inline action buttons as the mobile card. */}
               {actions.length > 0 && (
                 <div className="flex items-center gap-1 flex-wrap mt-auto">
                   {actions.map(({ key, label, Icon, run, disabled, title, destructive, busy }) => (
@@ -1188,7 +1187,6 @@ export default function AIInterviewInviteTable({
       </div>
       ) : (
       <>
-      {/* ── Mobile cards ──────────────────────────────────────────────── */}
       <div className="tf-record-list lg:hidden flex-1 min-h-0 overflow-y-auto">
         {invitations.map((inv: any) => {
           const score = displayInviteScore(inv);
@@ -1344,7 +1342,6 @@ export default function AIInterviewInviteTable({
         })}
       </div>
 
-      {/* ── Desktop table ─────────────────────────────────────────────── */}
       {/* Outer border on the scroll shell rather than the table: the shell is what
           stays put, so a border on the table itself would scroll away with the
           content. tf-table-shell--fill + flex-1/min-h-0 makes this shell the one
@@ -1529,7 +1526,6 @@ export default function AIInterviewInviteTable({
                     ? (
                       <span className="inline-flex items-center gap-1.5">
                         <VersionPill kind="job" version={jobVersion ?? inv._jd_version} />
-                        {/* Only a Disabled / Archived job version gets its status. */}
                         {jobLockKindOf(inv._jd_status) && <JobVersionStatusPill status={jobLockKindOf(inv._jd_status)!} />}
                       </span>
                     )

@@ -159,7 +159,6 @@ export default function JobOpeningsPage() {
     },
   );
 
-  // Sync filter with URL parameter
   useEffect(() => {
     const statusFromUrl = searchParams.get('status') as FilterStatus | null;
     if (statusFromUrl && ['published', 'draft', 'closed', 'disabled', 'archived'].includes(statusFromUrl)) {
@@ -169,11 +168,9 @@ export default function JobOpeningsPage() {
     }
   }, [searchParams]);
 
-  // Handle deep link to specific JD from notifications
   useEffect(() => {
     const jdIdFromUrl = searchParams.get('jd_id');
     if (jdIdFromUrl) {
-      // Navigate to the job details page
       router.replace(`/recruitment/job-details?id=${jdIdFromUrl}`);
     }
   }, [searchParams, router]);
@@ -340,12 +337,10 @@ export default function JobOpeningsPage() {
 
   const handlePublishJob = async (job: Job) => {
     try {
-      // Use publish endpoint which tracks quota/units
       await jdService.publish(job.id);
       markVersionStatus(job.id, 'published');
       toast.success(formatJobActionMessage(job, 'published'));
     } catch (error: any) {
-      // Check if this is a quota exceeded error
       const quotaError = error?.response?.data?.detail;
       if (quotaError && (quotaError.error === 'QUOTA_EXHAUSTED' || quotaError.error === 'QUOTA_INSUFFICIENT')) {
         toast.error('Job publishing quota exhausted. Please upgrade your plan.');
@@ -856,7 +851,6 @@ export default function JobOpeningsPage() {
               shared Button (secondary + primary, px-6), slotted into Radix's own
               Cancel / Action so closing and initial focus are unchanged. */}
           <AlertDialogFooter className="mt-5 gap-3">
-            {/* Cancel just dismisses (onOpenChange above) — nothing is deleted. */}
             <AlertDialogPrimitive.Cancel asChild>
               <Button variant="secondary" className="px-6">Cancel</Button>
             </AlertDialogPrimitive.Cancel>

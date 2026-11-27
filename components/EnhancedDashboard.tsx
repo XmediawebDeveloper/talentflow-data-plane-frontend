@@ -129,18 +129,15 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
   const hasFetchedQuotaStatus = useRef(false);
   const hasFetchedActivity = useRef(false);
 
-  // Permission checks
   const canCreateJD = hasPermission('canCreateJD') || isTenantAdminRole;
   const canUpdateJD = hasPermission('canUpdateJD') || isTenantAdminRole;
   const canUploadResumes = hasPermission('canUploadResumes') || isTenantAdminRole;
   const canViewResumes = hasPermission('canViewResumes') || isTenantAdminRole;
 
 
-  // Fetch JDs and calculate stats
   useEffect(() => {
     // Skip if already fetched (check both ref and module cache)
     if (hasFetchedDashboardData.current || dashboardCache.dashboardFetched) {
-      // Restore from cache if available
       if (dashboardCache.dashboardData) {
         setPublishedJDs(dashboardCache.dashboardData.publishedJDs || []);
         setDraftJDs(dashboardCache.dashboardData.draftJDs || []);
@@ -154,7 +151,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
     const controller = new AbortController();
 
     const fetchDashboardData = async () => {
-      // Double-check before making API calls
       if (hasFetchedDashboardData.current || dashboardCache.dashboardFetched) return;
       hasFetchedDashboardData.current = true;
       dashboardCache.dashboardFetched = true;
@@ -215,7 +211,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           }
         }
 
-        // Calculate JD status counts
         const statusCounts = {
           published: 0,
           draft: 0,
@@ -233,13 +228,11 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
 
         setJdStatusCounts(statusCounts);
 
-        // Calculate total scored resumes
         const totalScored = allJDs.reduce(
           (sum, jd) => sum + (jd.scored_resumes_count || 0),
           0
         );
 
-        // Calculate total assessments
         const totalAssessments = allJDs.reduce(
           (sum, jd) => sum + (jd.assessments_count || 0),
           0
@@ -259,7 +252,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         };
         setStats(newStats);
 
-        // Save to cache
         dashboardCache.dashboardData = {
           publishedJDs: publishedResponse.items || [],
           draftJDs: draftResponse.items || [],
@@ -337,7 +329,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           const data = responseData.data || responseData;
           const quotasMap = data.quotas || {};
 
-          // Map quota_type to display names
           const quotaTypeToModule: Record<string, string> = {
             'RU': 'Resume Storage',
             'RS': 'Resume Scoring',
@@ -348,13 +339,10 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
             'max_seats': 'Max Users',
           };
 
-          // Preferred order for display
           const preferredOrder = ['max_jobs', 'RU', 'AS', 'AIU'];
 
-          // Get all quota types from API response
           const allQuotaTypes = Object.keys(quotasMap);
 
-          // Sort: preferred order first, then any remaining
           const sortedQuotaTypes = [
             ...preferredOrder.filter(qt => allQuotaTypes.includes(qt)),
             ...allQuotaTypes.filter(qt => !preferredOrder.includes(qt))
@@ -401,7 +389,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               quotas: quotasList,
             };
             setQuotaStatusData(quotaData);
-            // Save to cache
             dashboardCache.quotaData = quotaData;
           }
         } else {
@@ -533,10 +520,8 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
   return (
     <div className="tf-page">
       <div className="tf-page-pad space-y-6 w-full max-w-[1400px] mx-auto">
-      {/* Welcome Banner */}
       <WelcomeBanner user={user} tenant={tenant} />
 
-      {/* JD Status Boxes */}
       <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -564,7 +549,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </CardHeader>
         <CardContent>
           <div className="tf-grid-4">
-            {/* Published JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-success-line bg-gradient-to-br from-green-50 to-green-50/40 hover:border-success-line hover:shadow-md hover:shadow-green-100 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=published')}
@@ -583,7 +567,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Draft JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-brand-orange/20 bg-gradient-to-br from-brand-orange/10 to-brand-orange/5 hover:border-brand-orange/40 hover:shadow-md hover:shadow-brand-orange/10 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=draft')}
@@ -602,7 +585,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Disabled JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-destructive-line bg-gradient-to-br from-red-50 to-red-50/40 hover:border-destructive-line hover:shadow-md hover:shadow-red-100 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=disabled')}
@@ -621,7 +603,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Archived JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white hover:border-gray-300 hover:shadow-md hover:shadow-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:hover:border-gray-600 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=archived')}
@@ -643,7 +624,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </CardContent>
       </Card>
 
-      {/* Insights — line + bar charts */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Activity trend (last 7 days) */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
@@ -731,7 +711,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           </CardContent>
         </Card>
 
-        {/* Jobs by status */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -809,9 +788,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </Card>
       </div>
 
-      {/* Main Content Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Published Jobs */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2.5 tf-section-title">
@@ -912,7 +889,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           </CardContent>
         </Card>
 
-        {/* Draft Jobs */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2.5 tf-section-title">
@@ -1063,7 +1039,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </Card>
       )}
 
-      {/* Recent Activity */}
       <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] overflow-hidden">
         <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50">
           <div className="min-w-0">

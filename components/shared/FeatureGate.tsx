@@ -46,7 +46,6 @@ export default function FeatureGate({
     );
   }
 
-  // Feature is available, render children
   if (effectiveAvailable) {
     return <>{children}</>;
   }

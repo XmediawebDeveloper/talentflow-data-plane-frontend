@@ -121,7 +121,6 @@ export default function StepJDReview({
   const mustHaveSkills = jdMustHaveSkills?.length ? jdMustHaveSkills : null;
   const niceToHaveSkills = jdNiceToHaveSkills?.length ? jdNiceToHaveSkills : null;
 
-  // Build experience string
   let experienceStr = '';
   if (jdExperienceMin != null && jdExperienceMax != null) {
     experienceStr = `${jdExperienceMin} - ${jdExperienceMax} years`;
@@ -131,7 +130,6 @@ export default function StepJDReview({
     experienceStr = `Up to ${jdExperienceMax} years`;
   }
 
-  // Collect quick info items (only non-null)
   const quickInfo: Array<{ icon: IconComponent; label: string; value: string }> = [];
   if (jdDepartment) quickInfo.push({ icon: Building2, label: 'Department', value: jdDepartment });
   if (jdLocation) quickInfo.push({ icon: MapPin, label: 'Location', value: jdLocation });
@@ -141,7 +139,6 @@ export default function StepJDReview({
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8 space-y-8">
-      {/* Page Heading */}
       <div className="text-center">
         <span className="tf-badge gap-1.5 bg-blue-100 text-blue-700">
           <FileText className="w-3.5 h-3.5" />
@@ -155,9 +152,7 @@ export default function StepJDReview({
         </p>
       </div>
 
-      {/* Main Card */}
       <div className="w-full">
-        {/* Gradient Header with Job Title */}
         <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-t-xl px-4 sm:px-6 py-5 text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center flex-shrink-0">
@@ -176,9 +171,7 @@ export default function StepJDReview({
           </div>
         </div>
 
-        {/* Card Body */}
         <div className="bg-white border border-gray-200 border-t-0 rounded-b-xl p-6 space-y-6">
-          {/* Badge Row */}
           {badges.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {badges.map((badge) => (
@@ -192,7 +185,6 @@ export default function StepJDReview({
             </div>
           )}
 
-          {/* Interview Info Boxes */}
           <div className="tf-grid-3">
             <div className="rounded-xl p-4 bg-purple-50 border border-purple-200">
               <p className="tf-meta uppercase tracking-wide">Interview Type</p>
@@ -244,7 +236,6 @@ export default function StepJDReview({
             </div>
           )}
 
-          {/* Full Job Description */}
           {jdDescription && (
             <div>
               <div className="flex items-center gap-2 mb-3">
@@ -301,7 +292,6 @@ export default function StepJDReview({
             </div>
           )}
 
-          {/* Nice-to-Have Skills */}
           {niceToHaveSkills && (
             <div>
               <div className="flex items-center gap-2 mb-3">

@@ -48,7 +48,6 @@ import { assessmentRefundTarget, type DisputeTarget } from '@/components/subscri
  * surrounding column markup.
  */
 
-/* ── Status helpers ──────────────────────────────────────────────────── */
 
 /** Effective status, falling back to timestamp signals in case the status
  *  field is stale — ported verbatim from TrackInvitesModal's
@@ -632,7 +631,6 @@ export function buildInvitationRowActions(inv: any, opts: {
   return actions;
 }
 
-/* ── Presentational: desktop kebab + mobile inline buttons ─────────────── */
 
 export function InvitationActionsMenu({ actions, extraItems, className }: {
   actions: RowAction[];
@@ -712,7 +710,6 @@ export function ViewFullHistoryLink({ onClick, compact }: { onClick: () => void;
   );
 }
 
-/* ── Drop-in dialogs ─────────────────────────────────────────────────── */
 
 /** Edit a revoked invitation's name/email, then resend in one step. */
 export function EditInvitationModal({ target, onClose, getAssessmentId, onSaved }: {

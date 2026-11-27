@@ -52,7 +52,6 @@ export default function DowngradeWarningModal({
   const hasOverages = overages.length > 0;
   const hasNearLimitWarnings = nearLimitQuotas.length > 0;
 
-  // Get icon for quota type
   const getQuotaIcon = (quotaType: string) => {
     switch (quotaType) {
       case 'resume_storage':
@@ -64,7 +63,6 @@ export default function DowngradeWarningModal({
     }
   };
 
-  // Get action link for quota type
   const getActionLink = (quotaType: string) => {
     switch (quotaType) {
       case 'resume_storage':
@@ -98,7 +96,6 @@ export default function DowngradeWarningModal({
   return (
     <ModalA11y><div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm dark:bg-black/70 sm:items-center sm:p-4">
       <div className="relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl dark:bg-slate-900 sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-2xl tf-round-edges">
-        {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-slate-700/60 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warning-subtle text-warning sm:h-10 sm:w-10">
@@ -115,7 +112,6 @@ export default function DowngradeWarningModal({
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:space-y-5 sm:px-6 sm:py-5">
           {hasOverages ? (
             <>
@@ -133,7 +129,6 @@ export default function DowngradeWarningModal({
                 </div>
               </div>
 
-              {/* Quota Overages */}
               <div className="space-y-3">
                 <h4 className="tf-eyebrow">
                   Usage Overages
@@ -205,7 +200,6 @@ export default function DowngradeWarningModal({
                 </div>
               </div>
 
-              {/* Action Steps */}
               <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700 sm:p-4">
                 <h4 className="mb-2 flex items-center gap-2 tf-row-title">
                   <Info className="h-4 w-4 text-brand-blue" />
@@ -236,7 +230,6 @@ export default function DowngradeWarningModal({
             </>
           ) : (
             <>
-              {/* No Overages - Standard Downgrade Confirmation */}
               <div className="flex items-start gap-3 rounded-xl bg-gray-50 p-3 dark:bg-slate-800/50 sm:p-4">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />
                 <div className="min-w-0">
@@ -264,7 +257,6 @@ export default function DowngradeWarningModal({
                 ))}
               </ul>
 
-              {/* Near Limit Warnings - Show when approaching quota limits */}
               {hasNearLimitWarnings && (
                 <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700 sm:p-4">
                   <div className="mb-3 flex items-start gap-3">
@@ -295,7 +287,6 @@ export default function DowngradeWarningModal({
                           <Stat label="Remaining" value={quota.remaining} />
                         </div>
 
-                        {/* Progress bar */}
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
                           <div
                             className={`h-full rounded-full transition-all ${
@@ -324,7 +315,6 @@ export default function DowngradeWarningModal({
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-100 px-4 py-3 dark:border-slate-700/60 sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-6">
           <button
             type="button"

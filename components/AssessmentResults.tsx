@@ -341,7 +341,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setPageView('list');
   };
 
-  // Assessment details (which rounds are enabled)
   const [assessmentDetails, setAssessmentDetails] = useState<AssessmentDetails | null>(null);
 
   // Round-based filtering with dropdown options (HR removed - only Tech and Coding)
@@ -350,10 +349,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     coding?: 'all' | 'pass' | 'fail' | '50-70' | '70-90' | '90+';
   }>({});
 
-  // Pass/Fail filter
   const [passFailFilter, setPassFailFilter] = useState<'all' | 'pass' | 'fail'>('all');
 
-  // Date range filter (submitted/completed date)
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   /* Embedded in Job Details the date fields are not offered, so a range
@@ -367,7 +364,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   // The toolbar's More Filters panel, which holds every filter.
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
-  // Export format modal state
   const [showExportModal, setShowExportModal] = useState(false);
   /** The row whose Timeline "View History" is open. */
   const [historyFor, setHistoryFor] = useState<CandidateResult | null>(null);
@@ -393,7 +389,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     enabled: boolean;
   }
 
-  // Dynamic columns based on assessment details
   const getDefaultColumns = (): ColumnConfig[] => {
     /* The order the table draws its columns in, so the column picker lists
        them the same way — the order every Results/Tracking table shares: who
@@ -437,7 +432,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
 
   const [columns, setColumns] = useState<ColumnConfig[]>([]);
 
-  // Update columns when assessmentDetails changes
   useEffect(() => {
     const newDefaultColumns = getDefaultColumns();
     if (typeof window !== 'undefined') {
@@ -510,7 +504,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     );
   })();
 
-  // Fetch assessment details to determine enabled rounds
   useEffect(() => {
     const fetchAssessmentDetails = async () => {
       try {
@@ -712,7 +705,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
            `assessmentVersionByAssessmentId`. Only set where the record carries
            one: a missing version is reported as a dash rather than as v1. */
         const assessmentVersionById = new Map<string, number>();
-        /* And their titles, for the Assessment selector. */
         const assessmentTitleById = new Map<string, string>();
         responses.forEach((response, index) => {
           for (const row of (response.items || [])) {
@@ -1070,13 +1062,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       const silent = silentRefreshRef.current;
       silentRefreshRef.current = false;
       try {
-        // Build server-side filter parameters
         const params: any = {
           page: 1,
           page_size: RESULTS_FETCH_PAGE_SIZE,
         };
 
-        // Add server-supported filters
         if (searchQuery.trim()) {
           params.search = searchQuery.trim();
         }
@@ -1093,7 +1083,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
            the four counts stay put while the rows below narrow — and it makes a
            card click instant, since there is nothing to refetch. */
 
-        // Pass/Fail filter (convert to score filter)
         if (passFailFilter === 'pass') {
           params.passed = true;
         } else if (passFailFilter === 'fail') {
@@ -1126,9 +1115,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           setCandidateResults([]);
           setApiStats({ completed_count: 0, in_progress_count: 0, pending_count: 0, average_score: null });
         } else {
-          // Map API response to component format
           const mapped: CandidateResult[] = responses.flatMap(({ id: sourceAssessmentId, response }) => (response?.items ?? []).map((item: any) => {
-            // Determine status: attempt status + scoring status
             const scoringStatus: string = item.scoring_status || 'pending';
             let status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending' = 'Completed';
             if (item.status === 'pending') {
@@ -1155,7 +1142,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             const coding_score = scoringDone && item.coding_score != null ? toOneDecimalScore(item.coding_score) : undefined;
             const hr_score = scoringDone && item.hr_score != null ? toOneDecimalScore(item.hr_score) : undefined;
 
-            // Format duration properly
             let duration = '-';
             if (item.time_spent_seconds && item.time_spent_seconds > 0) {
               const minutes = Math.floor(item.time_spent_seconds / 60);
@@ -1280,7 +1266,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             retry: () => setRefreshTick((t) => t + 1),
           });
         }
-        // Keep empty results on error
         setCandidateResults([]);
       } finally {
         if (requestId === resultsRequestRef.current) {
@@ -1337,7 +1322,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     return canDownloadPDF && candidate.status === 'Completed' && candidate.scoring_status === 'completed';
   };
 
-  // Handle delete result
   const handleDeleteResult = async (resultId: string, candidateName: string) => {
     if (!await dialog.confirm({
       title: 'Delete Result',
@@ -1354,9 +1338,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       const deletedCandidate = candidateResults.find(c => c.id === resultId);
       // The row's own assessment — rows can span the job's versions.
       await assessmentService.deleteResult(deletedCandidate?.assessmentId ?? assessmentId, resultId);
-      // Remove from local state
       setCandidateResults(prev => prev.filter(c => c.id !== resultId));
-      // Update stats
       if (deletedCandidate) {
         setApiStats(prev => ({
           ...prev,
@@ -1374,7 +1356,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     }
   };
 
-  // Handle row selection
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
       // The rows on screen — the header checkbox is checked against this page.
@@ -1407,7 +1388,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       // The row's own assessment — rows can span the job's versions.
       const blob = await assessmentService.exportPDF(candidate.assessmentId, candidateId);
 
-      // Create download link
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -1475,7 +1455,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       for (const [sourceAssessmentId, resultIds] of byAssessment) {
         const blob = await assessmentService.exportResultsBulkPDFs(sourceAssessmentId, resultIds);
 
-        // Create download link
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -1563,13 +1542,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   };
 
 
-  // Export all filtered results
   const handleExportAllFiltered = async (columnIds: string[]) => {
     if (isExporting || !canExportAssessments) return;
     setIsExporting(true);
     const _toastId = toast.loading('Preparing export of all filtered results…');
     try {
-      // Build filters object
       const filters: ExportFilters = {};
       if (searchQuery.trim()) filters.search = searchQuery.trim();
       if (statusFilter !== 'all') filters.status_filter = statusFilter.toLowerCase().replace(' ', '_');
@@ -1703,7 +1680,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setCurrentPage(1);
   }, [searchQuery, statusFilter, passFailFilter, roundFilters, dateFrom, dateTo, selectedJobVersion, selectedAssessmentId, selectedAssessmentVersion]);
 
-  // Use API results only (no mock data)
   const displayResults = candidateResults;
   /* Actions › Create / Send Assessment | AI Interview: the ticked candidates
      (one per email) into the invite popup — the host's (Job Details), else
@@ -1737,7 +1713,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     onTotalItemsChangeRef.current?.(total);
   });
 
-  // Loading state
   if (isLoading) {
     return <AssessmentResultsSkeleton />;
   }
@@ -1785,7 +1760,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       // Check if candidate meets ALL specified round filters (HR removed - only Tech and Coding)
       let meetsAllFilters = true;
 
-      // Check Technical round filter
       if (roundFilters.technical !== undefined && roundFilters.technical !== 'all') {
         const techScore = candidate.tech_score;
         if (techScore === undefined) {
@@ -1806,7 +1780,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         }
       }
 
-      // Check Coding round filter
       if (roundFilters.coding !== undefined && roundFilters.coding !== 'all') {
         const codingScore = candidate.coding_score;
         if (codingScore === undefined) {
@@ -2483,7 +2456,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                Candidates → Sort by → More Filters → List / Grid, as on AI
                Talent Match. */
             leadingActions={portaled ? (
-              /* Status is in More Filters here (see filterFields). */
               resultsSortControl
             ) : (
               /* Result inline with Search, as Location / Industry are on the

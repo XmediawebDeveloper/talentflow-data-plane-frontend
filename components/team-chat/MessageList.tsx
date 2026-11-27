@@ -144,7 +144,6 @@ const MessageList = forwardRef<HTMLDivElement, {
   return (
     <div ref={ref} onScroll={e => { const el = e.currentTarget; onScroll(el.scrollHeight - el.scrollTop - el.clientHeight < 80); }}
       className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 @min-[768px]:px-5" aria-live="polite">
-      {/* New messages flash once in the accent colour. */}
       <style>{'@keyframes chat-fresh{0%{background-color:color-mix(in srgb,var(--brand-blue) 16%,transparent)}100%{background-color:transparent}}'}</style>
       {messages.length === 0 && (
         <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
@@ -173,7 +172,6 @@ const MessageList = forwardRef<HTMLDivElement, {
           </div>
         );
 
-        /* System notice — centred. */
         if (m.authorId === 'system') {
           return (
             <div key={m.id}>
@@ -223,7 +221,6 @@ const MessageList = forwardRef<HTMLDivElement, {
               {!mine && <span className="w-8 shrink-0">{first && <Avatar person={author} size="sm" />}</span>}
 
               <div className={`flex min-w-0 max-w-[82%] flex-col @min-[768px]:max-w-[72%] ${mine ? 'items-end' : 'items-start'}`}>
-                {/* Sender line — teams show who; everyone shows when. */}
                 {first && !mine && (
                   <span className="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-xs">
                     {c.kind === 'team' && <span className="font-semibold text-gray-900 dark:text-slate-100">{author.name}</span>}
@@ -354,7 +351,6 @@ const MessageList = forwardRef<HTMLDivElement, {
         );
       })}
 
-      {/* Typing */}
       {(c.typingIds ?? []).filter(id => id !== me.id).length > 0 && !find && (() => {
         const who = personById(c.typingIds!.find(id => id !== me.id)!);
         return (

@@ -69,9 +69,6 @@ import {
 } from '@/lib/skillDuplicates';
 import { IconButton } from '@/components/ui/icon-button';
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Step indicator constants                                               */
-/* ─────────────────────────────────────────────────────────────────────── */
 const CURRENT_STEP = 2 as const;
 
 /* The languages the AI interviewer can run an interview in. English is the
@@ -91,9 +88,6 @@ const ADDITIONAL_SETTING_TABS: { key: AdditionalSettingTab; label: string; short
     : []),
 ];
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Types                                                                  */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 type InterviewMode = 'fixed' | 'flexible';
 type SkillType = 'Skill' | 'Command';
@@ -127,9 +121,6 @@ interface CategoryConfig {
   enabled: boolean;
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Constants                                                               */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 const DEFAULT_PCT = { mth: 70, nth: 20, hr: 10 } as const; // scoring weights (MOM §default)
 
@@ -171,7 +162,6 @@ function redistributeFlexPct(
     Math.round(values[1] * scale),
     Math.round(values[2] * scale),
   ];
-  // Fix rounding error by adjusting MHS (always enabled)
   scaled[0] += 100 - scaled.reduce((s, v) => s + v, 0);
   return scaled;
 }
@@ -387,9 +377,6 @@ const SUPPORTED_LANGUAGES = [
 // Any legacy 1-5 values from the AI cluster generator are normalized via
 // getPriorityLabel() so this component never has to know the underlying scale.
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Sub-components                                                          */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 function PriorityBadge({ p }: { p: number }) {
   const { label, color } = getPriorityLabel(p);
@@ -400,9 +387,6 @@ function PriorityBadge({ p }: { p: number }) {
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Skill section (MTH or NTH)                                             */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 interface SkillSectionProps {
   title: string;
@@ -456,7 +440,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
   // hideClustersView: clusters are kept in state for save integrity but not rendered here
   const hasClusters = !hideClustersView && config.clusters.length > 0;
 
-  // Find skills not assigned to any cluster
   const assignedSkillSet = new Set(config.clusters.flatMap(c => c.skills.map(s => s.toLowerCase())));
   const unclusteredSkills = config.skills.filter(s => !assignedSkillSet.has(s.name.toLowerCase()));
   // Skill-name normalisation + the duplicate matcher now live in
@@ -474,7 +457,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
   };
 
   const removeSkill = (name: string) => {
-    // Also remove from clusters
     const updatedClusters = config.clusters.map(c => ({
       ...c,
       skills: c.skills.filter(s => s.toLowerCase() !== name.toLowerCase()),
@@ -608,7 +590,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
               { value: 'Command', label: 'Command' },
             ]}
           />
-          {/* Flexible mode: move skill to the other category */}
           {mode === 'flexible' && onMoveSkill && !isLocked && (
             <IconButton bare label={category === 'mth' ? 'Move to Nice-to-Have' : 'Move to Must-Have'}
               onClick={() => onMoveSkill(skill.name)}
@@ -803,7 +784,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
         </div>
         )}
 
-        {/* ── Clustered view: skills grouped by cluster topic ── */}
         {hasClusters && (
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -828,7 +808,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
 
                   return (
                     <div key={cluster.id} className="border border-gray-100 rounded-lg overflow-hidden ring-1 ring-black/[0.02]">
-                      {/* Cluster header */}
                       <button
                         onClick={() => toggleCluster(cluster.id)}
                         className="w-full flex items-center gap-2 px-3 py-2.5 bg-slate-50 hover:bg-brand-blue/5 transition-colors text-left"
@@ -842,7 +821,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
                         <span className="tf-micro-hint">{clusterSkills.length} skill{clusterSkills.length !== 1 ? 's' : ''}</span>
                       </button>
 
-                      {/* Cluster body */}
                       {!isCollapsed && (
                         <div className="px-3 py-2.5 space-y-1.5 border-t border-gray-100">
                           {cluster.reason && (
@@ -858,7 +836,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
                   );
                 })}
 
-              {/* Unclustered skills */}
               {unclusteredSkills.length > 0 && (
                 <div className="border border-dashed border-brand-orange/40 rounded-lg overflow-hidden">
                   <div className="flex items-center gap-2 px-3 py-2.5 bg-brand-orange/5">
@@ -895,7 +872,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
 
       </div>
 
-      {/* Delete skill confirmation */}
       <ConfirmationDialog
         isOpen={!!skillToDelete}
         onClose={() => setSkillToDelete(null)}
@@ -909,9 +885,6 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  HR Section                                                              */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 interface HRSectionProps {
   mode: InterviewMode;
@@ -1120,7 +1093,6 @@ function HRSection({
       {enabled && (
         <div className="p-4 space-y-3">
 
-          {/* Question bank selection — both modes */}
           <>
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
@@ -1138,7 +1110,6 @@ function HRSection({
               </span>
             </div>
 
-            {/* Limit reached banner */}
             {atLimit && (
               <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-advice-positive-bg border border-advice-positive/25">
                 <AlertCircle className="w-3.5 h-3.5 text-advice-positive flex-shrink-0 mt-0.5" />
@@ -1371,7 +1342,6 @@ function HRSection({
             </button>
           )}
 
-          {/* Info */}
           <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-brand-orange/5 via-white to-brand-orange/5 border border-brand-orange/20 ring-1 ring-brand-orange/10 shadow-sm shadow-brand-orange/5">
             <Info className="w-3.5 h-3.5 text-brand-orange flex-shrink-0 mt-0.5" />
             <p className="text-2xs text-brand-orange-deep">
@@ -1385,9 +1355,6 @@ function HRSection({
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Main component                                                          */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 export default function AIInterviewConfig() {
   const router = useWizardRouter();
@@ -1520,7 +1487,6 @@ export default function AIInterviewConfig() {
   /* Step indicator pins below the sticky breadcrumb rather than under it. */
   const [breadcrumbBarRef, breadcrumbHeight] = useBreadcrumbOffset();
 
-  /* Interview mode */
   const [mode, setMode] = useState<InterviewMode>('fixed');
   /* Buffer time toggle (flexible mode only): adds 5 min to 30 min base */
   const [bufferEnabled, setBufferEnabled] = useState(false);
@@ -1529,7 +1495,6 @@ export default function AIInterviewConfig() {
   /* Speech-to-Text model used to transcribe the candidate (both modes) */
   const [sttModel, setSttModel] = useState<string>(DEFAULT_STT_MODEL);
 
-  /* Category configs */
   const [mth, setMth] = useState<CategoryConfig>({
     skills: [], clusters: [], percentage: DEFAULT_PCT.mth, enabled: true,
   });
@@ -1551,20 +1516,17 @@ export default function AIInterviewConfig() {
   // selects the same question are unaffected.
   const [hrQuestionTypeOverrides, setHrQuestionTypeOverrides] = useState<Record<string, 'text' | 'yes_no'>>({});
 
-  /* Other settings */
   const [recordingEnabled, setRecordingEnabled] = useState(true);
   const [environmentVerificationEnabled, setEnvironmentVerificationEnabled] = useState(false);
   const [availableLanguages, setAvailableLanguages] = useState<string[]>(['English']);
   const [languageInput, setLanguageInput] = useState('');
 
-  /* Introduction video (optional) */
   const [introVideoFile, setIntroVideoFile] = useState<File | null>(null);
   const [introVideoUrl, setIntroVideoUrl] = useState<string>('');
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [videoMode, setVideoMode] = useState<'upload' | 'record'>('upload');
   /* Highlights the drop zone while a file is being dragged over it. */
   const [videoDragActive, setVideoDragActive] = useState(false);
-  /* Which of the Additional Settings panels is open. */
   const [additionalTab, setAdditionalTab] = useState<AdditionalSettingTab>('video');
   /* The JD opens in a dialog from its card rather than on its own page:
      reading it is a check made WHILE configuring, and leaving drops the form. */
@@ -1573,7 +1535,6 @@ export default function AIInterviewConfig() {
   const [showVideoPreview, setShowVideoPreview] = useState(false);
   const [videoPreviewSrc, setVideoPreviewSrc] = useState<string>('');
 
-  /* Recording state */
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string>('');
@@ -1652,7 +1613,6 @@ export default function AIInterviewConfig() {
     }, 1000);
   }, [stopCamera, stopRecordingAndSave]);
 
-  // Cleanup camera on unmount or mode change
   useEffect(() => {
     return () => {
       stopCamera();
@@ -1660,7 +1620,6 @@ export default function AIInterviewConfig() {
     };
   }, [stopCamera]);
 
-  /* Action states */
   const [savingDraft, setSavingDraft] = useState(false);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
@@ -1676,7 +1635,6 @@ export default function AIInterviewConfig() {
   // produce two checkpoint rows.
   const exitCheckpointedRef = useRef(false);
 
-  /* ── Load JD + restore draft if one exists ── */
   useEffect(() => {
     if (!jdId) { router.replace('/recruitment/ai-interviews/jd-selection'); return; }
     const loadJD = async () => {
@@ -1911,7 +1869,6 @@ export default function AIInterviewConfig() {
         };
 
         if (existingDraft?.rounds_config?.length) {
-          // Restore state from saved draft
           const mthRound = existingDraft.rounds_config.find((r: AIInterviewRoundConfig) => r.type === 'must_have_skills');
           const nthRound = existingDraft.rounds_config.find((r: AIInterviewRoundConfig) => r.type === 'nice_to_have_skills');
           const hrRound  = existingDraft.rounds_config.find((r: AIInterviewRoundConfig) => r.type === 'hr');
@@ -1927,7 +1884,6 @@ export default function AIInterviewConfig() {
               loadedSiRef.current = parsedSi;
             }
           } catch {
-            // Malformed special_instructions — non-critical, treat as empty
           }
           // Resolve which list to display as "main" (recruiter-typed) skills:
           //   1. Use saved si.mth_main_skills when present and not obviously polluted.
@@ -2092,17 +2048,14 @@ export default function AIInterviewConfig() {
             const mthTypes: Record<string, string> = parsed.skill_types?.mth || {};
             const nthTypes: Record<string, string> = parsed.skill_types?.nth || {};
 
-            // Restore per-question time limit
             if (parsed.per_question_seconds) {
               setPerQuestionSeconds(Number(parsed.per_question_seconds));
             }
 
-            // Restore Speech-to-Text model selection
             if (parsed.stt_model) {
               setSttModel(String(parsed.stt_model));
             }
 
-            // Restore buffer time toggle
             if (parsed.buffer_enabled !== undefined) {
               setBufferEnabled(Boolean(parsed.buffer_enabled));
             }
@@ -2115,7 +2068,6 @@ export default function AIInterviewConfig() {
               setNth(prev => ({ ...prev, clusters: parsed.nth_clusters }));
             }
 
-            // Restore comments and types onto skills
             if (Object.keys(mthComments).length || Object.keys(mthTypes).length) {
               setMth(prev => ({
                 ...prev,
@@ -2266,7 +2218,6 @@ export default function AIInterviewConfig() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingJd, jdId, mth.skills.length, nth.skills.length]);
 
-  /* ── Fetch HR question bank on mount ── */
   /* `reuseRecent` on arrival — the same 30 s entry the HR Question Bank page
      and the Assessment wizard read (one key), so a visit moments after either
      shows the bank without asking again. Any write (e.g. adding a question)
@@ -2287,7 +2238,6 @@ export default function AIInterviewConfig() {
     }).catch(() => {/* non-critical */});
   }, []);
 
-  /* ── Navigation guards ── */
   useEffect(() => {
     /* In the popup the browser's history belongs to the page behind it. */
     if (!selectedJd || embedded) return;
@@ -2356,7 +2306,6 @@ export default function AIInterviewConfig() {
      prompt on Back to JD / breadcrumbs / browser Back, and the browser's own
      "Leave site?" warning on reload or tab close (below). */
 
-  /* ── Derived values ── */
   const nthAvailable = nth.skills.length > 0 || nth.enabled;
 
   /** Flexible mode: skills are never locked on the configure page — cluster editing
@@ -2377,7 +2326,6 @@ export default function AIInterviewConfig() {
     if (!skill) return;
 
     if (!nth.enabled) {
-      // Auto-enable NHS and redistribute scoring weights
       const [newMthPct, newNthPct, newHrPct] = redistributeFlexPct(
         mth.percentage, true, nth.percentage, hrEnabled, hrPct,
       );
@@ -2516,7 +2464,6 @@ export default function AIInterviewConfig() {
     hr: timedAllocation.hrQuestions,
   };
 
-  /* ── Video handlers ── */
   const handleVideoUpload = async (file: File, skipDurationCheck = false) => {
     setVideoDurationError('');
     // Validate video duration (max 1 minute) — skip for recorded videos (timer already enforces limit)
@@ -2573,7 +2520,6 @@ export default function AIInterviewConfig() {
     setIntroVideoUrl('');
   };
 
-  /* ── Build rounds config for API ── */
   const buildRounds = (
     isDraft = false,
     overrides?: { mth?: SkillEntry[]; nth?: SkillEntry[] },
@@ -2607,7 +2553,6 @@ export default function AIInterviewConfig() {
     const mthMainUnchanged = mainUnchanged(mthSkillsSrc, loadedSiRef.current.mth_main_skills);
     const nthMainUnchanged = mainUnchanged(nthSkillsSrc, loadedSiRef.current.nth_main_skills);
 
-    // MTH round
     {
       const jdSet = new Set((selectedJd?.must_have_skills || []).map(s => s.toLowerCase()));
       let jdSkills = mthSkillsSrc.filter(s => jdSet.has(s.name.toLowerCase())).map(s => s.name);
@@ -2644,7 +2589,6 @@ export default function AIInterviewConfig() {
       });
     }
 
-    // NTH round
     if (nth.enabled) {
       const jdSet = new Set((selectedJd?.nice_to_have_skills || []).map(s => s.toLowerCase()));
       let jdSkills = nthSkillsSrc.filter(s => jdSet.has(s.name.toLowerCase())).map(s => s.name);
@@ -2680,9 +2624,7 @@ export default function AIInterviewConfig() {
       });
     }
 
-    // HR round — always first (introduction, background, cultural fit)
     if (hrEnabled) {
-      // Build selected question objects (in selection order)
       const selectedHrQuestions = hrSelectedIds
         .map(id => hrBankQuestions.find(q => q.id === id))
         .filter(Boolean)
@@ -2711,7 +2653,6 @@ export default function AIInterviewConfig() {
     return rounds;
   };
 
-  /* Cluster config as JSON for special_instructions */
   const buildClusterJson = () => JSON.stringify({
     // The step this save was made from — a draft reopens here (see
     // aiInterviewDraftResume), even when clusters were generated earlier.
@@ -2764,7 +2705,6 @@ export default function AIInterviewConfig() {
     },
   });
 
-  /* ── Save / Publish ── */
   const saveDraft = async (
     silent = false,
     overrides?: { mth?: SkillEntry[]; nth?: SkillEntry[] },
@@ -2879,7 +2819,6 @@ export default function AIInterviewConfig() {
       toast.error(`Please select at least ${HR_MIN_QUESTIONS} HR questions (${hrSelectedIds.length} selected).`);
       return;
     }
-    // Timed mode: also enforce exact count from allocation
     const hrRequiredCount = mode === 'fixed' ? (timedAllocation.hrQuestions ?? 0) : 0;
     if (mode === 'fixed' && hrEnabled && hrRequiredCount > 0 && hrSelectedIds.length !== hrRequiredCount) {
       toast.error(`Please select exactly ${hrRequiredCount} HR question${hrRequiredCount !== 1 ? 's' : ''} (${hrSelectedIds.length} selected).`);
@@ -3283,7 +3222,6 @@ export default function AIInterviewConfig() {
         await aiInterviewService.delete(existingDraftIdRef.current);
         existingDraftIdRef.current = null;
       } catch {
-        // Silent — leaving is what was asked for.
       }
     } else {
       await checkpointExit();
@@ -3313,9 +3251,6 @@ export default function AIInterviewConfig() {
 
   if (!selectedJd) return null;
 
-  /* ─────────────────────────────────────────────────────────────────── */
-  /*  Render                                                             */
-  /* ─────────────────────────────────────────────────────────────────── */
 
   return (
     <main className="tf-page" onPointerDownCapture={markEditStart} onKeyDownCapture={markEditStart}>
@@ -3358,7 +3293,6 @@ export default function AIInterviewConfig() {
             and the JD card below names the record — the banner repeated all
             three and pushed the first real control below the fold. */}
 
-        {/* Step indicators */}
         {/* Progress only on this step: the one step behind it is Select JD,
             which is changed with the Change JD button (it can lose work), and
             steps ahead are reached with Continue, which checks the form. */}
@@ -3417,10 +3351,8 @@ export default function AIInterviewConfig() {
             side from 1280px. */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
 
-          {/* ── Left: main config ── */}
           <div className="xl:col-span-2 space-y-5 min-w-0">
 
-            {/* ── Interview Mode + Make Clusters ── */}
             <div className="tf-card-soft p-4 space-y-4">
               <div>
                 <SectionHeader
@@ -3513,7 +3445,6 @@ export default function AIInterviewConfig() {
                   })}
                 </div>
 
-                {/* Buffer Time toggle — only in conversational mode */}
                 {mode === 'flexible' && (
                   <div className="flex items-center justify-between gap-3 pt-3 border-t border-gray-100">
                     <div className="min-w-0">
@@ -3548,7 +3479,6 @@ export default function AIInterviewConfig() {
               </div>
             </div>
 
-            {/* ── Speech-to-Text Model ── */}
             <div className="tf-card-soft p-4 space-y-3">
               <SectionHeader
                 icon={Mic}
@@ -3579,7 +3509,6 @@ export default function AIInterviewConfig() {
               </div>
             </div>
 
-            {/* ── MTH ── */}
             <SkillSection
               title="Must-To-Have Skills"
               subtitle="The required skills for this role — the AI builds its technical questions from these."
@@ -3598,7 +3527,6 @@ export default function AIInterviewConfig() {
               hideClustersView
             />
 
-            {/* ── NTH ── */}
             <div className="tf-card-soft">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3 border-b border-gray-100">
                 <div className="flex flex-1 items-start gap-2.5 min-w-0 sm:min-w-[12rem]">
@@ -3671,7 +3599,6 @@ export default function AIInterviewConfig() {
               )}
             </div>
 
-            {/* ── HR ── */}
             <HRSection
               mode={mode}
               enabled={hrEnabled}
@@ -3887,7 +3814,6 @@ export default function AIInterviewConfig() {
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        {/* Camera preview */}
                         <div className="relative rounded-lg overflow-hidden border border-gray-200 bg-black aspect-video">
                           <video
                             ref={videoPreviewRef}
@@ -3905,7 +3831,6 @@ export default function AIInterviewConfig() {
                             />
                           )}
 
-                          {/* Timer overlay */}
                           {isRecording && (
                             <div className="absolute top-2 right-2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/60 backdrop-blur-sm">
                               <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" />
@@ -3915,7 +3840,6 @@ export default function AIInterviewConfig() {
                             </div>
                           )}
 
-                          {/* Remaining time bar */}
                           {isRecording && (
                             <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-700">
                               <div
@@ -3925,7 +3849,6 @@ export default function AIInterviewConfig() {
                             </div>
                           )}
 
-                          {/* Camera not started overlay */}
                           {!cameraReady && !recordedPreviewUrl && !cameraError && (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900">
                               <Camera className="w-8 h-8 text-gray-500 mb-2" />
@@ -3933,7 +3856,6 @@ export default function AIInterviewConfig() {
                             </div>
                           )}
 
-                          {/* Camera error */}
                           {cameraError && (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900">
                               <AlertCircle className="w-6 h-6 text-destructive mb-1" />
@@ -3942,7 +3864,6 @@ export default function AIInterviewConfig() {
                           )}
                         </div>
 
-                        {/* Controls */}
                         <div className="flex items-center justify-center gap-2">
                           {!cameraReady && !isRecording && !recordedPreviewUrl && (
                             <button
@@ -4052,7 +3973,6 @@ export default function AIInterviewConfig() {
           {/* ── Right: Summary sidebar ── (full width under the settings on tablets) */}
           <div className="space-y-4 min-w-0">
 
-            {/* Weightage distribution */}
             <div className="tf-card-soft p-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto scrollbar-auto-hide">
               <div className="mb-4">
                 <SectionHeader
@@ -4062,7 +3982,6 @@ export default function AIInterviewConfig() {
                 />
               </div>
 
-              {/* Job Details */}
               <div className="border border-gray-100 rounded-lg overflow-hidden mb-4 ring-1 ring-black/[0.02]">
                 <div className="px-3 py-2 bg-gray-50 border-b border-gray-100">
                   <span className="text-xs font-medium text-brand-blue">Job Details</span>
@@ -4142,7 +4061,6 @@ export default function AIInterviewConfig() {
                 </div>
               </div>
 
-              {/* Fixed mode: question budget + time allocation (combined) */}
               {mode === 'fixed' && (
                 <div className="space-y-3 mb-4">
                   <div className="border border-gray-100 rounded-lg overflow-hidden ring-1 ring-black/[0.02]">
@@ -4190,7 +4108,6 @@ export default function AIInterviewConfig() {
                 </div>
               )}
 
-              {/* Flexible mode: weight distribution + time allocation */}
               {mode === 'flexible' && (
                 <div className="space-y-3 mb-4">
                   <div className="space-y-2">
@@ -4400,7 +4317,6 @@ export default function AIInterviewConfig() {
         })()}
       </div>
 
-      {/* Video Preview Dialog */}
       <Dialog open={showVideoPreview} onOpenChange={setShowVideoPreview}>
         <DialogContent className="sm:max-w-2xl p-0 overflow-hidden">
           <DialogHeader className="px-4 pt-4 pb-2 bg-gray-50 border-b border-gray-100">
@@ -4430,7 +4346,6 @@ export default function AIInterviewConfig() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Job description, in place ── */}
       {jdViewOpen && jdId && (
         <WizardLayer>
           <JDFullViewModal

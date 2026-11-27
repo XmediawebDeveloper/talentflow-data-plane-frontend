@@ -81,7 +81,6 @@ export default function DeleteRecordModal({
             This action cannot be undone.
           </p>
 
-          {/* Job details */}
           <div className="mt-5 text-left rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/60 px-3 sm:px-4 py-3.5 flex items-start gap-3 sm:gap-4">
             <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-lg bg-info-subtle flex items-center justify-center">
               <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-brand-blue dark:text-blue-400" />

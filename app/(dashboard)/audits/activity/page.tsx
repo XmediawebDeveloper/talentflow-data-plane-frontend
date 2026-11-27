@@ -69,7 +69,6 @@ interface AuditLog {
   entity_id: string | null;
   details: Record<string, any>;
   ip_address: string | null;
-  // Session tracking fields
   session_start_time: string | null;
   interruption_time: string | null;
   session_end_time: string | null;
@@ -262,7 +261,6 @@ export default function ActivityLogsPage() {
     await exportRows(format, keep.map(i => ACTIVITY_EXPORT_COLUMNS[i]), all.map(r => keep.map(i => r[i])), `activity-log-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Activity Log' });
   };
 
-  // Group logs by date
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pagedLogs = filteredLogs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -358,7 +356,6 @@ export default function ActivityLogsPage() {
           )}
         </div>
 
-        {/* Tab navigation — segmented control */}
         <section className="mb-5">
           <div role="tablist" aria-label="Activity tabs" className="relative inline-flex w-full max-w-xs max-sm:max-w-none rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-800/50 p-1">
             <span
@@ -416,11 +413,9 @@ export default function ActivityLogsPage() {
           </section>
         )}
 
-        {/* Timeline */}
         {activeTab === 'activity' && (
         <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:ease-out">
 
-        {/* Search + action filter chips */}
         {logs.length > 0 && (
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">
@@ -538,7 +533,6 @@ export default function ActivityLogsPage() {
           <div className="space-y-6">
             {Object.entries(groupedLogs).map(([date, dayLogs]) => (
               <div key={date}>
-                {/* Date divider */}
                 <div className="mb-3 flex items-center gap-2 px-1">
                   <Calendar className="h-3.5 w-3.5 shrink-0 text-brand-blue" />
                   <h3 className="tf-eyebrow">{date}</h3>
@@ -546,7 +540,6 @@ export default function ActivityLogsPage() {
                   <span className="tf-badge bg-gray-100 dark:bg-slate-800 tf-micro-hint tabular-nums">{dayLogs.length}</span>
                 </div>
 
-                {/* Activity cards */}
                 <div className="space-y-2.5">
                   {dayLogs.map((log) => {
                     const ActionIcon = getActionIcon(log.action);
@@ -559,12 +552,10 @@ export default function ActivityLogsPage() {
                         className="group tf-card-soft p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:border-brand-blue/20 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                       >
                         <div className="flex items-start gap-2.5 sm:gap-4">
-                          {/* Action icon tile — soft tinted */}
                           <span className={`flex h-10 w-10 max-sm:h-8 max-sm:w-8 shrink-0 items-center justify-center rounded-xl max-sm:rounded-lg ring-1 ${tone.tile}`}>
                             <ActionIcon className={`h-5 w-5 max-sm:h-4 max-sm:w-4 ${tone.icon}`} />
                           </span>
 
-                          {/* Content */}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
@@ -587,7 +578,6 @@ export default function ActivityLogsPage() {
                                 </p>
                               </div>
 
-                              {/* Timestamp */}
                               <Tooltip content={`${formatISTDate(log.created_at)} · ${formatISTTime(log.created_at)}`}>
                                 <div
                                   tabIndex={0}
@@ -606,7 +596,6 @@ export default function ActivityLogsPage() {
                               </Tooltip>
                             </div>
 
-                            {/* Details preview */}
                             {log.details && (log.details.name || log.details.email || log.details.title) && (
                               <div className="mt-2 flex flex-wrap gap-x-4 max-sm:gap-x-3 gap-y-0.5 tf-meta break-all">
                                 {log.details.name && (
@@ -621,7 +610,6 @@ export default function ActivityLogsPage() {
                               </div>
                             )}
 
-                            {/* View details / Open the record */}
                             {(Object.keys(log.details || {}).length > 0 || log.entity_id || log.user_email || entityHref(log.entity_type, log.entity_id)) && (
                               <div className="mt-2 flex flex-wrap items-center gap-3">
                                 <button
@@ -662,7 +650,6 @@ export default function ActivityLogsPage() {
                               </dl>
                             )}
 
-                            {/* Metadata chips — IP + session indicators */}
                             {(log.ip_address || log.total_session_duration != null || (log.error_origin && log.error_origin !== 'NONE') || log.refund_flag === 'YES') && (
                               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                 {log.ip_address && (
@@ -702,7 +689,6 @@ export default function ActivityLogsPage() {
           </div>
         )}
 
-        {/* Pagination footer */}
         {filteredLogs.length > 0 && (
           <div className="mt-6 overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 shadow-sm shadow-brand-blue/5 [&>div]:border-t-0">
             <Pagination

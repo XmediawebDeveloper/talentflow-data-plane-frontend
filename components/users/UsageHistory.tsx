@@ -120,7 +120,6 @@ function UsageTableSkeleton({ cols, rows = 8 }: { cols: string[]; rows?: number 
   const gridStyle = { gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` };
   return (
     <>
-    {/* Below lg: card skeletons, matching the card layout */}
     <div className="divide-y divide-gray-100 lg:hidden">
       {Array.from({ length: 4 }).map((_, r) => (
         <div key={r} className="space-y-2.5 px-3 py-3 sm:px-4">
@@ -163,7 +162,6 @@ function UsageTableSkeleton({ cols, rows = 8 }: { cols: string[]; rows?: number 
   );
 }
 
-// ─── Constants ─────────────────────────────────────────────────────────────
 
 const PAGE_SIZE = 10;
 
@@ -214,7 +212,6 @@ type UnitKey = 'RS' | 'AS' | 'AIU' | 'RU';
 const ALL_TIME_START = '2000-01-01';
 const UNIT_KEYS: UnitKey[] = ['RU', 'RS', 'AS', 'AIU'];
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 function formatDateForInput(d: Date): string {
   return d.toISOString().split('T')[0];
@@ -231,7 +228,6 @@ function getBarColor(pct: number): string {
   return 'bg-gradient-to-r from-brand-blue to-brand-cyan';
 }
 
-// ─── Sub-components ─────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_CONFIG[status] ?? { label: status, color: 'text-gray-600', bg: 'bg-gray-100' };
@@ -267,7 +263,6 @@ function UnitTypeBadge({ type }: { type: string }) {
   );
 }
 
-// ─── Analytics Cards ─────────────────────────────────────────────────────────
 
 function AnalyticsCards({
   pools,
@@ -418,7 +413,6 @@ function AnalyticsCards({
         );
       })}
 
-      {/* Max Users card */}
       {(() => {
         const isUnlimited = userLimits ? userLimits.max_users === -1 : false;
         const pct = userLimits && !isUnlimited ? Math.min(100, Math.round(userLimits.usage_percentage)) : 0;
@@ -468,7 +462,6 @@ function AnalyticsCards({
   );
 }
 
-// ─── Feature-Wise Tab ─────────────────────────────────────────────────────────
 
 function FeatureWiseTab({
   items,
@@ -628,7 +621,6 @@ function FeatureWiseTab({
   );
 }
 
-// ─── User-Wise Tab ─────────────────────────────────────────────────────────
 
 function UserWiseTab({
   data,
@@ -865,7 +857,6 @@ function UserWiseTab({
           </tfoot>
         </table>
       </div>
-      {/* How this table relates to the cards above. */}
       <div className="mx-4 my-3 flex gap-2.5 rounded-lg border border-brand-blue/15 bg-brand-blue/[0.04] px-3 py-2.5 text-xs text-gray-600 dark:border-blue-400/20 dark:bg-blue-400/[0.06] dark:text-slate-300">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" aria-hidden="true" />
         <div className="space-y-1">
@@ -887,7 +878,6 @@ function UserWiseTab({
   );
 }
 
-// ─── Team-Wise Tab ─────────────────────────────────────────────────────────
 
 function TeamWiseTab({
   teamsData,
@@ -921,7 +911,6 @@ function TeamWiseTab({
   const tableSort = { ...sort, toggleSort: handleSort };
 
   if (isLoading) {
-    // #, Team, RU, RS, AS, AIU — units only.
     return <UsageTableSkeleton cols={['w-6', 'w-28', 'w-14', 'w-14', 'w-14', 'w-14']} />;
   }
 
@@ -1229,7 +1218,6 @@ function InlineTeamMembersUsage({
         <span className="tf-badge shrink-0 text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20">{members.length} user{members.length !== 1 ? 's' : ''}</span>
       </div>
 
-      {/* Below lg: one row per member */}
       <MobileRecordList className={`p-3 ${PHONE_CARD_TEXT}`}>
         {members.map((member) => {
           const values = {
@@ -1327,7 +1315,6 @@ function InlineTeamMembersUsage({
   );
 }
 
-// ─── Refunds & Adjustments Tab ─────────────────────────────────────────────
 
 function RefundsTab({
   items,
@@ -1361,7 +1348,6 @@ function RefundsTab({
   };
 
   if (isLoading) {
-    // Type, Feature, Units, Before, After, Actor, Reason, Date.
     return <UsageTableSkeleton cols={['w-16', 'w-20', 'w-12', 'w-14', 'w-14', 'w-24', 'w-28', 'w-20']} />;
   }
 
@@ -1475,7 +1461,6 @@ function RefundsTab({
   );
 }
 
-// ─── Main Component ─────────────────────────────────────────────────────────
 
 export default function UsageHistory() {
   const { user, isTenantAdmin } = useAuth();
@@ -1486,10 +1471,8 @@ export default function UsageHistory() {
   );
   const defaultEndDate = useMemo(() => formatDateForInput(today), [today]);
 
-  // Tabs
   const [activeTab, setActiveTab] = useState<TabId>('user');
 
-  // Filters
   const [startDateInput, setStartDateInput] = useState<string>('');
   const [endDateInput, setEndDateInput] = useState<string>('');
   // Default = the cards' period, so the table adds up to the cards on arrival.
@@ -1499,13 +1482,11 @@ export default function UsageHistory() {
   const [filterUnitType] = useState<UnitType | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
-  // Pagination per tab
   const [featurePage, setFeaturePage] = useState(1);
   const [userPage, setUserPage] = useState(1);
   const [teamPage, setTeamPage] = useState(1);
   const [refundsPage, setRefundsPage] = useState(1);
 
-  // Data
   const [pools, setPools] = useState<AllPoolsResponse | null>(null);
   const [consumptionItems, setConsumptionItems] = useState<ConsumptionLogEntry[]>([]);
   const [consumptionTotal, setConsumptionTotal] = useState(0);
@@ -1522,17 +1503,14 @@ export default function UsageHistory() {
   const [subscriptionUnits, setSubscriptionUnits] = useState<SubscriptionUnits | null>(null);
   const [userLimits, setUserLimits] = useState<UserLimitsResponse | null>(null);
 
-  // Loading states
   const [isLoadingPools, setIsLoadingPools] = useState(true);
   const [isLoadingConsumption, setIsLoadingConsumption] = useState(true);
   const [isLoadingTeams, setIsLoadingTeams] = useState(true);
   const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Rows per page, shared by the four tabs.
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
 
-  // Export
   const [showExportModal, setShowExportModal] = useState(false);
 
   /* Bumped by every loadConsumption / loadPoolData run, so only the latest
@@ -1600,7 +1578,6 @@ export default function UsageHistory() {
     );
   }
 
-  // ── Load pool status ──────────────────────────────────────────────────────
   /* None of these depend on the date range, so they load once (and on
      Refresh). GET /unit-pool/usage-summary used to ride along with the range
      as a dependency: the billing period arriving moved the range and re-ran all
@@ -1631,7 +1608,6 @@ export default function UsageHistory() {
     }
   }, []);
 
-  // ── Load consumption history ───────────────────────────────────────────────
   const loadConsumption = useCallback(async (page: number, mode: 'feature' | 'user' = 'feature') => {
     const seq = ++consumptionSeqRef.current;
     const isStale = () => seq !== consumptionSeqRef.current;
@@ -1681,7 +1657,6 @@ export default function UsageHistory() {
     }
   }, [usersRangeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Load teams data ────────────────────────────────────────────────────────
   const loadTeams = useCallback(async () => {
     setIsLoadingTeams(true);
     try {
@@ -1699,7 +1674,6 @@ export default function UsageHistory() {
     }
   }, [teamRangeStart, teamRangeEnd, quickPeriod]);
 
-  // ── Load adjustments ────────────────────────────────────────────────────────
   const [adjustmentsUnavailable, setAdjustmentsUnavailable] = useState(false);
 
   const loadAdjustments = useCallback(async (page: number) => {
@@ -1726,9 +1700,7 @@ export default function UsageHistory() {
     }
   }, [user?.tenantId, filterUnitType, pageSize]);
 
-  // ── Effects ────────────────────────────────────────────────────────────────
 
-  // Pool status — once on mount (see loadPoolData)
   useEffect(() => {
     loadPoolData({ reuseRecent: true });
   }, [loadPoolData]);
@@ -1760,12 +1732,10 @@ export default function UsageHistory() {
     }
   }, [quickPeriod, billingPeriod, startDateInput, defaultEndDate]);
 
-  // Teams
   useEffect(() => {
     if (activeTab === 'team') loadTeams();
   }, [loadTeams, activeTab]);
 
-  // Adjustments — reset page when deps change
   useEffect(() => {
     setRefundsPage(1);
   }, [activeTab, filterUnitType, dateStart, dateEnd, pageSize]);
@@ -1774,7 +1744,6 @@ export default function UsageHistory() {
     if (activeTab === 'refunds') loadAdjustments(refundsPage);
   }, [loadAdjustments, refundsPage, activeTab]);
 
-  // ── Refresh ────────────────────────────────────────────────────────────────
   const handleRefresh = async () => {
     setIsRefreshing(true);
     await Promise.all([
@@ -1832,7 +1801,6 @@ export default function UsageHistory() {
           t.team_name || '', ...unitCols.map((k) => t.by_type[k]?.net_consumed ?? t.by_type[k]?.total_consumed ?? 0), t.jds_created, t.assessments_created, t.seats_used,
         ]);
       } else if (user?.tenantId) {
-        // Every adjustment, not just the page on screen.
         const all = await unitPoolService.getAdjustmentHistory(user.tenantId, {
           unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
           limit: 10000,
@@ -1866,7 +1834,6 @@ export default function UsageHistory() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef} className="space-y-6">
-      {/* ── Page Header ── */}
       <PageHeader
         icon={<TrendingDown className="h-5 w-5" />}
         title="Usage History"
@@ -1883,7 +1850,6 @@ export default function UsageHistory() {
               title="Refresh"
               className="max-sm:gap-0 max-sm:px-3"
             >
-              {/* Icon-only on phones */}
               <span className="hidden sm:inline">Refresh</span>
             </Button>
             <Button
@@ -1897,7 +1863,6 @@ export default function UsageHistory() {
         }
       />
 
-      {/* ── Feature Analytics Cards ── */}
       <AnalyticsCards
         pools={isLoadingPools ? null : pools}
         subscriptionUnits={subscriptionUnits}
@@ -1929,13 +1894,11 @@ export default function UsageHistory() {
         </div>
       )}
 
-      {/* ── Filters + view toggle + table: one card ── */}
       <div className="tf-card-soft overflow-hidden">
         {/* Toolbar: the view toggle on its own row (four tabs, too wide to
             share a row with the filters), the filters under it. */}
         <div className="flex flex-col gap-2.5 border-b border-gray-200 px-3 py-3 sm:gap-3 sm:px-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
-            {/* Quick Period */}
             <label className="flex items-center gap-2 tf-label">
               Period
               <FilterSelect
@@ -1980,7 +1943,6 @@ export default function UsageHistory() {
               />
             </label>
 
-            {/* Date Range */}
             <div className="grid grid-cols-2 gap-2 tf-label sm:flex sm:items-center">
               <span className="hidden sm:inline">From</span>
               <DateField
@@ -2001,7 +1963,6 @@ export default function UsageHistory() {
               />
             </div>
 
-            {/* Status */}
             {(activeTab === 'feature') && (
               <label className="flex items-center gap-2 tf-label">
                 Status
@@ -2095,7 +2056,6 @@ export default function UsageHistory() {
           </div>
         </div>
 
-        {/* Tab content */}
         <div>
           {activeTab === 'feature' && (
             <FeatureWiseTab
@@ -2154,7 +2114,6 @@ export default function UsageHistory() {
         <p className="pt-1">All dashboard access and exports are audit-logged with your Tenant ID, User ID, and timestamp in compliance with platform policies.</p>
       </div>
 
-      {/* ── Export Modal — follows the open tab ── */}
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}

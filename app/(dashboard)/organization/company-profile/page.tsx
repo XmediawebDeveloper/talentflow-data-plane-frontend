@@ -523,7 +523,6 @@ export default function CompanyProfilePage() {
     setIsLocating(true);
     try {
       const found = await lookupCurrentAddress();
-      // Only overwrite fields the lookup actually returned.
       setCompanyData((prev) => ({
         ...prev,
         ...Object.fromEntries(Object.entries(found).filter(([, v]) => v)),
@@ -573,7 +572,6 @@ export default function CompanyProfilePage() {
     return <PageSkeleton variant="form" showStats={false} />;
   }
 
-  // ── Derived display values ──
   const industryLabel = companyData.industry === '__other__' ? '' : companyData.industry;
   const initials =
     companyData.name
@@ -593,7 +591,6 @@ export default function CompanyProfilePage() {
     companyData.country,
   ].filter(Boolean);
 
-  // Profile completeness — every editable detail counts once.
   const completenessKeys: (keyof typeof companyData)[] = [
     'name', 'website', 'email', 'phone', 'industry', 'size', 'founded',
     'description', 'address', 'city', 'state', 'country', 'zipCode',
@@ -668,10 +665,8 @@ export default function CompanyProfilePage() {
           </div>
         ) : (
         <>
-        {/* ── Hero: identity + completeness (live preview while editing) ── */}
         {/* Phones: flat (no card frame) — the details below are a list, not boxes. */}
         <section className="relative mb-5 overflow-hidden sm:mb-6 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-6 sm:shadow-sm sm:dark:border-slate-700/60 sm:dark:bg-slate-900">
-          {/* Subtle dot grid for depth */}
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 hidden opacity-40 sm:block dark:opacity-20"
@@ -724,7 +719,6 @@ export default function CompanyProfilePage() {
               </div>
             </div>
 
-            {/* Completeness */}
             <div className="w-full border-t border-gray-100 pt-3 dark:border-slate-800 sm:rounded-xl sm:border sm:border-gray-200/80 sm:bg-slate-50/80 sm:p-4 lg:w-80 sm:dark:border-slate-700 sm:dark:bg-slate-800/60">
               <div className="mb-2 flex items-center justify-between">
                 <span className="tf-caption">Profile completeness</span>
@@ -770,7 +764,6 @@ export default function CompanyProfilePage() {
         </section>
 
         {isEditing ? (
-          /* ── Edit mode: the form ── */
           <div className="space-y-4 sm:space-y-5">
             {adminUpdatedWhileEditing && (
               <div className="flex flex-col gap-2 rounded-xl border border-warning-line bg-warning-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -903,7 +896,6 @@ export default function CompanyProfilePage() {
                 <p className="text-sm font-medium text-destructive">{error}</p>
               </div>
             )}
-            {/* Form actions — part of the page, not a card */}
             <div className="flex items-center justify-between gap-3 pt-1">
               <p className="hidden tf-meta sm:block">
                 Fields marked <span className="text-destructive">*</span> are required.
@@ -926,7 +918,6 @@ export default function CompanyProfilePage() {
             </div>
           </div>
         ) : (
-          /* ── View mode: read-only details ── */
           <>
           {/* Phones: grouped list (label above, rows with dividers) instead of cards */}
           <div className="space-y-5 sm:hidden">
@@ -1171,7 +1162,6 @@ export default function CompanyProfilePage() {
   );
 }
 
-// ── Presentational helpers ──
 
 /** Country picker (flag + dial code) + number, capped at the country's max length. */
 function PhoneField({

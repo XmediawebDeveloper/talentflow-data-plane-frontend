@@ -286,7 +286,6 @@ export function MobileEnvironmentVerificationPortal({ token }: MobileEnvironment
     panNextResolveRef.current = null;
   };
 
-  // ── Screen alignment ──
   const alignCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const alignIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const alignPassStreakRef = useRef(0);
@@ -318,7 +317,6 @@ export function MobileEnvironmentVerificationPortal({ token }: MobileEnvironment
   const recordClickedRef = useRef(false); // guards against double-clicks (req #5/F)
   const [recordClicked, setRecordClicked] = useState(false);
 
-  // ── Voice activity detection — see VAD_* constants above. ──
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const vadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1130,7 +1128,6 @@ export function MobileEnvironmentVerificationPortal({ token }: MobileEnvironment
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            {/* Step 1 */}
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 [@media(max-height:420px)]:p-2 flex flex-col gap-2 [@media(max-height:420px)]:gap-1">
               <div className="flex items-start gap-2">
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-blue text-white text-xs font-bold flex items-center justify-center">1</span>
@@ -1156,7 +1153,6 @@ export function MobileEnvironmentVerificationPortal({ token }: MobileEnvironment
               </div>
             </div>
 
-            {/* Step 2 */}
             <div className="rounded-xl border border-white/10 bg-white/5 p-3 [@media(max-height:420px)]:p-2 flex flex-col gap-2 [@media(max-height:420px)]:gap-1">
               <div className="flex items-start gap-2">
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-brand-blue text-white text-xs font-bold flex items-center justify-center">2</span>

@@ -115,7 +115,6 @@ interface CandidateResultsViewProps {
 const TAB_KEYS = ['overview', 'eval', 'evaluation', 'eval_report', 'eval_dashboard', 'sentiment', 'qa', 'recording', 'transcript', 'coverage', 'violations', 'skill_breakdown', 'question_analysis', 'example_scenarios', 'verification', 'viewjd'] as const;
 type TabKey = typeof TAB_KEYS[number];
 
-/* ─── Proctoring helpers ─────────────────────────────────────────── */
 interface ViolationRecord {
   event_type: string;
   severity: string; // 'minor' | 'moderate' | 'severe' (legacy: 'low'|'medium'|'high')
@@ -131,7 +130,6 @@ function normaliseSeverity(raw?: string): 'minor' | 'moderate' | 'severe' {
   return 'minor';
 }
 
-// Point weights per severity
 const SEV_WEIGHT: Record<'minor' | 'moderate' | 'severe', number> = { minor: 1, moderate: 2, severe: 3 };
 
 interface RiskThresholds { low: number; medium: number }
@@ -213,7 +211,6 @@ function formatVideoOffset(ts?: string, startTs?: string) {
   return `${mm}:${String(ss).padStart(2, '0')}`;
 }
 
-/* ─── Recording sub-tab component ───────────────────────────────────────── */
 function VideoPane({
   label,
   hasFile,
@@ -448,7 +445,6 @@ function RecordingTabContent({
         </button>
       </div>
 
-      {/* Split layout: video left, info right */}
       <div className="tf-grid-3">
         {/* Keyed on the view so the incoming recording fades in. */}
         <div key={recView} className="lg:col-span-2 space-y-2 animate-in fade-in duration-300 motion-reduce:animate-none">
@@ -510,7 +506,6 @@ function RecordingTabContent({
               <Download className="w-4 h-4" /> Download Recording
             </a>
           )}
-          {/* Shortcut hint for the question timeline (VideoWithDuration). */}
           {(markers ?? []).some(m => m.kind !== 'violation') && (
             <div className="flex items-center justify-center gap-1 whitespace-nowrap tf-meta">
               <kbd className="rounded border border-gray-300 bg-white px-1 py-px font-sans text-2xs font-semibold text-gray-600 shadow-[0_1px_0_#e5e7eb]">Ctrl</kbd>+<kbd className="rounded border border-gray-300 bg-white px-1 py-px font-sans text-2xs font-semibold text-gray-600 shadow-[0_1px_0_#e5e7eb]">←</kbd>/<kbd className="rounded border border-gray-300 bg-white px-1 py-px font-sans text-2xs font-semibold text-gray-600 shadow-[0_1px_0_#e5e7eb]">→</kbd>
@@ -568,7 +563,6 @@ function diffWords(raw: string, corrected: string): { raw: DiffPart[]; corrected
   const aWords = a.filter(t => /\S/.test(t));
   const bWords = b.filter(t => /\S/.test(t));
   const dp = lcs(a, b);
-  // Walk LCS to mark changed tokens
   const rawParts: DiffPart[] = [];
   const corrParts: DiffPart[] = [];
   let i = a.length, j = b.length;
@@ -683,7 +677,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   const [violationThresholds, setViolationThresholds] = useState<ViolationCountThresholds>(DEFAULT_VIOLATION_THRESHOLDS);
   const [showThresholdEditor, setShowThresholdEditor] = useState(false);
 
-  // Load saved thresholds from proctoring settings on mount
   useEffect(() => {
     import('@/lib/services/proctoringService').then(({ proctoringService }) => {
       proctoringService.getSettings().then(s => {
@@ -793,7 +786,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     return () => { cancelled = true; };
   }, [activeTab, liveSession.recording_file_path, liveSession.id, videoBlobUrl]);
 
-  // Fetch screen recording when recording tab is active
   useEffect(() => {
     if (activeTab !== 'recording' || !liveSession.screen_recording_file_path || screenBlobUrl || screenError) return;
     let cancelled = false;
@@ -863,7 +855,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     }
   };
 
-  // Fetch identity photo if available
   useEffect(() => {
     if (!interview.identity_photo_path || identityPhotoUrl || identityPhotoError) return;
     let cancelled = false;
@@ -1090,7 +1081,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       .filter(s => !prevSet.has(s.toLowerCase()));
     if (newSkills.length === 0) return;
 
-    // Map new skills → which clusters they belong to
     const allClusters = [
       ...clusterConfig.mth.map(c => ({ ...c, section: 'mth' })),
       ...clusterConfig.nth.map(c => ({ ...c, section: 'nth' })),
@@ -1649,7 +1639,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // Legacy inline violations UI retained (disabled) for quick rollback; superseded by IntegrityCheckTab.
   const showLegacyViolations = false;
 
-  // Severity-based weighted score and breakdown
   const severityStats = useMemo(() => {
     let minor = 0, moderate = 0, severe = 0, score = 0;
     violations.forEach(v => {
@@ -1663,7 +1652,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   }, [violations]);
   const risk = getRiskLevelWeighted(severityStats.score, riskThresholds);
 
-  // Count by event type
   const violationCounts = useMemo(() => {
     const map: Record<string, number> = {};
     violations.forEach(v => { map[v.event_type] = (map[v.event_type] ?? 0) + 1; });
@@ -1899,7 +1887,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     const evalStage = Math.min(EVAL_STAGES.length - 1, Math.floor(evalElapsedSec / 20));
     return (
     <div className="flex flex-col items-center justify-center py-24 tf-loader-center">
-      {/* Same static spinner as the cluster-generation screen. */}
       <div className="w-16 h-16 rounded-full bg-brand-blue/5 ring-1 ring-brand-blue/10 flex items-center justify-center mx-auto mb-6">
         <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
       </div>
@@ -2168,7 +2155,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
       <div>
         <div className="w-full">
-          {/* Candidate header banner */}
           {/* `relative overflow-hidden`: on sm+ the photo is absolutely
               positioned against this banner's left / top / bottom border and
               clipped to its rounded corners — so it can be large without the
@@ -2355,7 +2341,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   </span>
                 </HoverTooltip>
               ) : resolvedResumeId ? (
-                // A resume exists: hovering previews it, clicking opens it.
                 <ResumeHoverPreview resumeId={resolvedResumeId}>
                   <ViewResumeButton onClick={handleViewResume} loading={isLoadingResume} className="flex-shrink-0" />
                 </ResumeHoverPreview>
@@ -2404,7 +2389,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             </div>
           </div>
 
-        {/* Evaluation pending banner */}
         {evaluationPending && (
           <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-brand-blue/5 border border-brand-blue/20 ring-1 ring-brand-blue/10 rounded-xl text-sm text-brand-blue shadow-sm shadow-brand-blue/5">
             <Loader2 className="w-4 h-4 text-brand-blue animate-spin flex-shrink-0" />
@@ -2544,7 +2528,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
           // banner that implies something went wrong.
           if (isCompleted) return null;
 
-          // Auto-close reasons we want to surface prominently.
           const lower = rawReason.toLowerCase();
           let title = 'Interview auto-closed';
           let detail = rawReason;
@@ -2710,7 +2693,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               </div>
             )}
 
-            {/* Overview Tab — candidate profile + performance summary (new design) */}
             {!evaluationPending && activeTab === 'overview' && (() => {
               const placeholderMsg = getPlaceholderMessage('overview');
               if (placeholderMsg) return renderPlaceholder(placeholderMsg);
@@ -2835,7 +2817,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         </div>
                       </div>
 
-                      {/* Emotion per turn */}
                       <div>
                         <h3 className="tf-row-title mb-3 tracking-tight">Emotion per Turn</h3>
                         <div className="flex flex-wrap gap-2">
@@ -2850,7 +2831,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         </div>
                       </div>
 
-                      {/* Summary stats */}
                       {sentimentSummary.total_turns_analyzed != null && (
                         <div>
                           <h3 className="tf-row-title mb-3 tracking-tight">Summary Statistics</h3>
@@ -2890,7 +2870,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               )
             )}
 
-            {/* Q&A Tab */}
             {!evaluationPending && activeTab === 'qa' && (
               placeholderMsg ? renderPlaceholder(placeholderMsg) : (() => {
                 // Prefer question_history (richer — has round_type, response_type, timestamp)
@@ -3045,7 +3024,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                 if (groups.length === 0) return renderPlaceholder('No Q&A data available');
 
-                // ── Q&A export helpers ────────────────────────────────────
                 const qaBaseName = `qa_${interview.candidate_name || 'candidate'}_${liveSession.id.slice(0, 8)}`.replace(/\s+/g, '_');
                 const candidateNameLabel = interview.candidate_name || 'Candidate';
                 // Partial banner ONLY for a genuine early-end: a real
@@ -3223,7 +3201,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   );
                 };
 
-                // ── Build skill → priority/cluster lookup from clusterConfig ──
                 const skillPriority: Record<string, number> = {};
                 const skillCluster: Record<string, string> = {};
                 [...clusterConfig.mth, ...clusterConfig.nth].forEach((c: any) => {
@@ -3259,7 +3236,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   (evalsByQ[q] = evalsByQ[q] || []).push(e);
                 });
 
-                // ── Group questions by section (mth / nth / hr) ──
                 type GroupT = typeof groups[number];
                 const mthGroups: GroupT[] = [];
                 const nthGroups: GroupT[] = [];
@@ -3432,7 +3408,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                       {isExpanded && (
                         <div className="px-4 pb-4 space-y-4 border-t border-gray-100">
-                          {/* Candidate Answer */}
                           <div className="pt-4">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                               <div className="tf-caption uppercase tracking-wider">Candidate Answer</div>
@@ -3443,7 +3418,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             </div>
                           </div>
 
-                          {/* AI Analysis Summary */}
                           {aiSummary && (
                             <div className="bg-brand-blue/5 ring-1 ring-brand-blue/15 rounded-lg p-3">
                               <div className="flex items-center gap-1.5 mb-1">
@@ -3454,7 +3428,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             </div>
                           )}
 
-                          {/* Skill Scoring Breakdown */}
                           {skillsForQ.length > 0 && !isSkipped && (
                             <div>
                               <div className="tf-caption uppercase tracking-wider mb-2">Skill Scoring Breakdown</div>
@@ -3488,7 +3461,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             </div>
                           )}
 
-                          {/* Weighted Formula */}
                           {skillsForQ.length > 0 && !isSkipped && totalW > 0 && (
                             <div className="bg-brand-blue/5 ring-1 ring-dashed ring-brand-blue/30 rounded-lg p-3">
                               <div className="text-xs font-semibold text-brand-blue mb-1.5">Weighted Calculation Formula</div>
@@ -3499,11 +3471,9 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             </div>
                           )}
 
-                          {/* Clarifications + Follow-ups */}
                           {renderClarifications(item, cardKey)}
                           {renderFollowUps(g.followUps, cardKey)}
 
-                          {/* View Full Transcript */}
                           <div className="flex justify-center pt-1">
                             <button
                               onClick={(e) => { e.stopPropagation(); setActiveTab('transcript'); }}
@@ -3519,7 +3489,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   );
                 };
 
-                // ── HR card (no scoring — answer only) ──
                 const renderHRCard = (g: GroupT, idx: number) => {
                   const item = g.main;
                   const cardKey = `hr-${idx}-${item.question_number ?? idx}`;
@@ -3606,7 +3575,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         This interview ended early. The scores below are for attended questions only; no final pass/fail or overall match score is generated here.
                       </div>
                     )}
-                    {/* Export toolbar */}
                     <div className="flex justify-end relative">
                       <Button
                         variant="primary"
@@ -3873,7 +3841,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     }
                   }
                 }
-                // Also detect by shared question_number (timed mode)
                 for (let _i = 1; _i < _chatQh.length; _i++) {
                   const cur = _chatQh[_i];
                   const prv = _chatQh[_i - 1];
@@ -4147,7 +4114,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     return;
                   }
 
-                  // TXT — details block, then each bubble in order.
                   const width = Math.max(...details.map(([l]) => l.length));
                   const rule = '='.repeat(60);
                   const text = [
@@ -4175,7 +4141,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                 return (
                   <div className="w-full">
-                    {/* Header with view toggle */}
                     {/* Phones: smaller avatars / text, and the controls take a
                         full line of their own under the names. */}
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 sm:mb-4 sm:pb-3 border-b border-gray-100">
@@ -4603,7 +4568,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                       return (
                         <div className="space-y-3 animate-in fade-in duration-300 motion-reduce:animate-none">
-                          {/* Toolbar — Expand all (Question + Raw Transcript), then Export */}
                           <div className="flex justify-end items-center gap-2 relative">
                             <Button
                               variant="secondary"
@@ -4794,7 +4758,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 );
               })()
             )}
-            {/* Evaluation Tab */}
             {!evaluationPending && activeTab === 'evaluation' && (
               <EvaluationTab
                 sessionId={liveSession.id}
@@ -4980,7 +4943,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               const evalPlaceholder = getPlaceholderMessage();
               if (evalPlaceholder) return renderPlaceholder(evalPlaceholder);
 
-              // No evaluation data at all
               if (!eval_.capability_score && !eval_.cluster_insights?.length && !eval_.section_scores) {
                 return renderPlaceholder('Evaluation data not yet available — the AI evaluator may still be processing this interview');
               }
@@ -5011,7 +4973,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 return 'text-orange-600';
               };
 
-              // Group clusters by category
               const mthClusters = clusterInsights.filter(c => c.category === 'mth');
               const nthClusters = clusterInsights.filter(c => c.category === 'nth');
               const hrClusters  = clusterInsights.filter(c => c.category === 'hr');
@@ -5025,7 +4986,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               return (
                 <div className="space-y-6">
 
-                  {/* ── Final Score Banner ── */}
                   <div className="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
                     <div className="flex items-center justify-between bg-gray-900 text-white px-6 py-5">
                       <div className="flex items-center gap-3">
@@ -5040,7 +5000,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         <div className="tf-hint mt-1">out of 100</div>
                       </div>
                     </div>
-                    {/* Score bar */}
                     <div className="h-2 bg-gray-100">
                       <div
                         className={`h-2 transition-all duration-700 ${capScore >= 80 ? 'bg-success' : capScore >= 60 ? 'bg-blue-500' : capScore >= 40 ? 'bg-warning' : 'bg-orange-400'}`}
@@ -5049,7 +5008,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                   </div>
 
-                  {/* ── Section Score Cards ── */}
                   {Object.keys(sectionScores).length > 0 && (
                     <div className="tf-grid-3">
                       {(['mth', 'nth', 'hr'] as const).map(key => {
@@ -5083,13 +5041,11 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                   )}
 
-                  {/* ── Cluster Breakdown by Section ── */}
                   {sectionOrder.map(({ key, clusters, color }) => {
                     const sec = sectionScores[key];
                     const sectionLabel = sec?.section_name || (key === 'mth' ? 'Must Have Skills' : key === 'nth' ? 'Nice to Have Skills' : 'HR');
                     return (
                       <div key={key} className="space-y-3">
-                        {/* Section header */}
                         <div className="flex items-center gap-2">
                           <Target className="w-4 h-4 text-gray-600" />
                           <h3 className="tf-row-title">{sectionLabel}</h3>
@@ -5104,7 +5060,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                           const bc = bandColor(cluster.band);
                           return (
                             <div key={cluster.cluster_name} className={`rounded-xl border ${bc.border} overflow-hidden`}>
-                              {/* Cluster header */}
                               <div className={`flex items-center justify-between px-4 py-3 ${bc.bg}`}>
                                 <div className="flex items-center gap-2 min-w-0">
                                   <TrendingUp className={`w-4 h-4 flex-shrink-0 ${bc.text}`} />
@@ -5120,12 +5075,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                                 </div>
                               </div>
 
-                              {/* Cluster progress bar */}
                               <div className="h-1 bg-gray-100">
                                 <div className={`h-1 ${bc.bar}`} style={{ width: `${cluster.band_score ?? 0}%` }} />
                               </div>
 
-                              {/* Skills table */}
                               {cluster.skill_scores && cluster.skill_scores.length > 0 && (
                                 <div className="divide-y divide-gray-50 bg-white">
                                   {cluster.skill_scores.map((ss, si) => {
@@ -5166,7 +5119,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               );
             })()}
 
-            {/* Integrity Check (violations) tab — recruiter-friendly redesign */}
             {!evaluationPending && activeTab === 'violations' && (
               <IntegrityCheckTab
                 violations={violations}
@@ -5188,7 +5140,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             {showLegacyViolations && (
               <div className="space-y-6">
 
-                {/* Total Violations Banner */}
                 <div className={`rounded-xl border ${risk.bg} ${risk.border} ring-1 ring-black/[0.02] shadow-sm overflow-hidden`}>
                   <div className="flex items-center justify-between px-4 py-3">
                     <div className="flex items-center gap-3">
@@ -5220,7 +5171,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                   </div>
 
-                  {/* Threshold Editor — configures per-box risk levels */}
                   {showThresholdEditor && (
                     <div className="px-4 pb-3 border-t border-gray-200 pt-3 bg-white/60 backdrop-blur-sm">
                       <p className="tf-caption mb-2 tracking-tight">Configure Per-Violation Risk Thresholds</p>
@@ -5313,7 +5263,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   );
                 })()}
 
-                {/* Event Log Table */}
                 <div>
                   <h3 className="tf-row-title mb-3 tracking-tight">Event Log</h3>
                   {groupedViolations.length === 0 ? (
@@ -5460,7 +5409,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         })}
                       </MobileRecordList>
 
-                      {/* Pagination — shared ListPagination (consistent with other pages) */}
                       <ListPagination
                         currentPage={safeViolationPage}
                         itemsPerPage={violationsPerPage}

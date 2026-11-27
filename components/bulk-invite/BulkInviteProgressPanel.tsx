@@ -257,7 +257,6 @@ export default function BulkInviteProgressPanel({
 
   const copyAllLinks = async () => {
     if (!job) return;
-    // Every sent row with a link, across pages.
     const all: string[] = [];
     for (let p = 1; p <= 200; p += 1) {
       const res = await bulkInviteService.results(job.job_id, { status: 'sent', page: p, page_size: 200 });
@@ -375,7 +374,6 @@ export default function BulkInviteProgressPanel({
 
   return (
     <div className={compact ? 'space-y-3' : 'space-y-4'}>
-      {/* Status + progress */}
       <div className="rounded-xl border border-gray-200 dark:border-slate-700 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -571,7 +569,6 @@ export default function BulkInviteProgressPanel({
         ) : undefined}
       />
 
-      {/* Table */}
       {/* A whole page shows at once (no scroll box of its own); the popup
           around it scrolls, and a page change brings the table's top back. */}
       <div ref={listRef} className="rounded-xl border border-gray-200 dark:border-slate-700 overflow-x-auto overflow-y-hidden scroll-mt-4">
@@ -684,7 +681,6 @@ export default function BulkInviteProgressPanel({
                 </span>
                 <span className={`mt-1 max-sm:mt-0 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
               </span>
-              {/* Send For — what this send invites to */}
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
                 {isInterviewSend
                   ? <Video className="w-3.5 h-3.5 shrink-0 text-brand-cyan" aria-hidden="true" />
@@ -705,7 +701,6 @@ export default function BulkInviteProgressPanel({
                   <InviteSourceValue inv={{ invite_source: r.resume_id ? 'resume' : 'email' }} iconClassName="w-3.5 h-3.5" />
                 </span>
               </span>
-              {/* Sent Date — when this candidate was processed */}
               <span className="text-xs">
                 {(() => {
                   const w = sentWhen(r.processed_at);
@@ -717,7 +712,6 @@ export default function BulkInviteProgressPanel({
                   ) : <span className="text-gray-400">—</span>;
                 })()}
               </span>
-              {/* Actions */}
               <div className={`flex items-center gap-1.5 sm:justify-end ${phoneCopy ? 'max-sm:absolute max-sm:top-2 max-sm:right-3' : 'max-sm:ml-auto'}`}>
                 {isSent ? (
                   r.link ? (
@@ -801,7 +795,6 @@ export default function BulkInviteProgressPanel({
         />
       </div>
 
-      {/* Send again confirm — how many, and the units. */}
       {(() => {
         const n = confirmSendAgain?.n ?? 0;
         const available = units.availableUnits;

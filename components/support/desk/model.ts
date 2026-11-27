@@ -54,7 +54,6 @@ export interface Stats {
   unassigned?: number;
 }
 
-/* ── Labels ── */
 export const SUPPORT_CATEGORIES = [
   { value: 'resume-upload', label: 'Resume Upload Issues' },
   { value: 'job-posting', label: 'Job Posting' },
@@ -110,7 +109,6 @@ export const can = {
   sort: (s: Scope) => s !== 'requests',
 };
 
-/* ── Mapping ── */
 const asStatus = (s: string): Status => (s === 'in_progress' ? 'in-progress' : (s as Status));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -201,7 +199,6 @@ function fromInternal(t: InternalTicket, scope: 'team' | 'requests', meId?: stri
   };
 }
 
-/* ── API ── */
 export interface ListQuery {
   page: number;
   pageSize: number;

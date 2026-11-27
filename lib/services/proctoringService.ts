@@ -5,7 +5,6 @@
 
 import api from './api';
 
-// Types
 export interface ProctoringSettings {
   id: string;
   tenant_id: string;
@@ -59,7 +58,6 @@ export interface ProctoringEvent {
   reviewed_at?: string;
   review_notes?: string;
   created_at: string;
-  // Context fields
   candidate_name?: string;
   candidate_email?: string;
   assessment_title?: string;
@@ -128,7 +126,6 @@ export interface GetEventsParams {
   page_size?: number;
 }
 
-// Service
 export interface AssessmentShareBarCheck {
   index: number;
   checked_at: string | null;

@@ -104,7 +104,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  // Form state
   const [formData, setFormData] = useState({
     code: '',
     label: '',
@@ -132,7 +131,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
      agree on which page of it you are looking at. */
   const rootRef = useScrollRestoration<HTMLElement>(persistenceKey, !loading && !embedded);
 
-  // Fetch data
   useEffect(() => {
     fetchData();
     setCurrentPage(1);
@@ -397,7 +395,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
           { label: type === 'experience' ? 'Experience Levels' : type === 'education' ? 'Education Levels' : 'Industry Types' },
         ]}
       />
-      {/* SaaS Hero Header */}
       <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
         <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
@@ -440,7 +437,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const body = (
     <>
       {header}
-      {/* Table (phones: cards below, once there are rows) */}
       <div className={`tf-card overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
         {loading ? (
           <div className="overflow-x-auto tf-table-shell">
@@ -706,7 +702,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         itemLabel={itemLabel}
       />
 
-      {/* Create/Edit Modal */}
       {showModal && (
         <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-[95vw] sm:max-w-md rounded-3xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

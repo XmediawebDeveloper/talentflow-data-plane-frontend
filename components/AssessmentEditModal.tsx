@@ -62,7 +62,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
 
     setIsSaving(true);
     try {
-      // Map status to API format
       const statusMap: { [key: string]: string } = {
         'Draft': 'draft',
         'Active': 'published',
@@ -70,7 +69,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
         'Archived': 'archived'
       };
 
-      // Determine the status to save
       const statusToSave = saveAsDraft ? 'Draft' : editedAssessment.status;
 
       // Parse duration - extract number from string like "30 min"
@@ -90,7 +88,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
         duration_minutes: durationMinutes,
       };
 
-      // Only include optional fields if they have values
       if (editedAssessment.description !== undefined) {
         updateData.description = editedAssessment.description;
       }
@@ -116,7 +113,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
         updateData.proctoring_enabled = editedAssessment.proctoring_enabled;
       }
 
-      // Include status
       if (statusToSave) {
         updateData.status = statusMap[statusToSave] || statusToSave.toLowerCase();
       }
@@ -175,7 +171,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -197,9 +192,7 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
           </IconButton>
         </div>
 
-        {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6">
-          {/* Basic Information */}
           <div className="mb-6">
             <h3 className="text-base sm:text-lg text-gray-900 dark:text-slate-50 tracking-tight mb-4 flex items-center gap-2">
               <FileText className="w-5 h-5 text-brand-blue flex-shrink-0" />
@@ -207,7 +200,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
             </h3>
 
             <div className="space-y-4">
-              {/* Title */}
               <div>
                 <label className="block tf-body mb-2">
                   Assessment Title <span className="text-destructive">*</span>
@@ -232,7 +224,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
                 )}
               </div>
 
-              {/* Duration and Questions */}
               <div className="tf-grid-2">
                 <div>
                   <label className="block tf-body mb-2">
@@ -272,7 +263,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
                 </div>
               </div>
 
-              {/* Type and Status */}
               <div className="tf-grid-2">
                 <div>
                   <label className="block tf-body mb-2">Type</label>
@@ -310,7 +300,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
             </div>
           </div>
 
-          {/* Sections */}
           <div className="mb-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-base sm:text-lg text-gray-900 dark:text-slate-50 tracking-tight flex items-center gap-2 min-w-0">
@@ -412,7 +401,6 @@ export default function AssessmentEditModal({ isOpen, onClose, assessment, onSav
           </div>
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 bg-slate-50 dark:bg-slate-950 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 flex-shrink-0">
           <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
             <Button

@@ -247,7 +247,6 @@ export default function PlanChangeReviewModal() {
 
     if (!confirmed) return;
 
-    // Show a reason input via a prompt
     const reason = window.prompt('Please provide a reason for rejecting the plan changes:');
     if (!reason || !reason.trim()) {
       await dialog.showWarning('Rejection Cancelled', 'A reason is required to reject plan changes.');
@@ -270,7 +269,6 @@ export default function PlanChangeReviewModal() {
   return (
     <ModalA11y><div className="fixed inset-0 z-[88] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
@@ -291,7 +289,6 @@ export default function PlanChangeReviewModal() {
           )}
         </div>
 
-        {/* Urgency bar */}
         {daysRemaining !== null && (
           <div className={`${urgencyColor.bg} border-b ${urgencyColor.border} px-6 py-3 flex items-center gap-2 shrink-0`}>
             <Clock className={`w-4 h-4 ${urgencyColor.icon} flex-shrink-0`} />
@@ -302,14 +299,12 @@ export default function PlanChangeReviewModal() {
           </div>
         )}
 
-        {/* Notification message */}
         {currentChange.notification_message && (
           <div className="bg-gray-50 border-b border-gray-200 px-6 py-3 shrink-0">
             <p className="tf-body">{currentChange.notification_message}</p>
           </div>
         )}
 
-        {/* Changes summary - scrollable */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {!hasChanges && (
             <p className="tf-body-muted text-center py-8">No detailed change information available.</p>
@@ -331,7 +326,6 @@ export default function PlanChangeReviewModal() {
             <FeatureBadges features={summary.features_added} type="added" />
           )}
 
-          {/* Impact explanation */}
           <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">
             <h4 className="tf-row-title">What happens next?</h4>
             <div className="space-y-1.5 tf-meta">
@@ -347,7 +341,6 @@ export default function PlanChangeReviewModal() {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
           <button
             onClick={handleAccept}

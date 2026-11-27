@@ -31,7 +31,6 @@ import { canOpenDevice } from '@/lib/utils/mediaDeviceProbe';
 import { revealAfterPaint, stickyOffset, candidateScrollBehavior } from '@/lib/utils/candidateScroll';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 
-// ── Component props ──────────────────────────────────────────────────────────
 
 interface StepSamplePracticeProps {
   token: string;
@@ -49,7 +48,6 @@ interface StepSamplePracticeProps {
   };
 }
 
-// ── Practice question ────────────────────────────────────────────────────────
 
 // Spoken/shown greeting that plays BEFORE the practice question. It sets
 // expectations clearly: this is only a practice/test run for the candidate to
@@ -58,7 +56,6 @@ interface StepSamplePracticeProps {
 const PRACTICE_GREETING =
   "Hi, this is Bina. Welcome — this is just a practice session. Before the real interview begins, let's make sure everything is working correctly, especially your microphone and camera. Go ahead and answer the practice question, and check that you can be seen and heard clearly. Don't worry — this practice is only for you to test yourself and nothing is stored in our database.";
 
-// The actual practice question, asked AFTER the greeting.
 const PRACTICE_QUESTION =
   'Whenever you are ready, please briefly introduce yourself — your name, background, and what excites you about this role.';
 
@@ -185,7 +182,6 @@ const PRACTICE_TOUR_STEPS: TourStep[] = [
   { id: 'next', title: 'Move on with Next', body: 'When you have finished, click Next. Like the real interview it moves to the next question — here, one quick Yes / No question — and then you are ready to start.' },
 ];
 
-// ── Helper: pick a good SpeechSynthesis voice ────────────────────────────────
 
 // ── Leaving the practice: make sure the browser voice is really silent ───────
 // One cancel() is not always enough. Chrome's network "Google …" voices (the
@@ -373,7 +369,6 @@ function PracticeTour({
   );
 }
 
-// ── Component ────────────────────────────────────────────────────────────────
 
 export default function StepSamplePractice({
   token,
@@ -383,7 +378,6 @@ export default function StepSamplePractice({
   faceVerification,
   candidateName,
 }: StepSamplePracticeProps) {
-  // ── State ────────────────────────────────────────────────────────────────
 
   const [micReady, setMicReady] = useState(false);
   // Value no longer read (the Play-question button was removed); keep the setter.
@@ -475,7 +469,6 @@ export default function StepSamplePractice({
   // Dismissible so the candidate can scroll back through the practice thread.
   const [showStartPopup, setShowStartPopup] = useState(false);
 
-  // ── Refs ─────────────────────────────────────────────────────────────────
 
   // Chat thread scroll container — auto-scrolled to the bottom as new content
   // appears (Bina speaks → Your turn → transcript → sign-off).
@@ -579,7 +572,6 @@ export default function StepSamplePractice({
   const recordingStartTimeRef = useRef<number | null>(null);
   const elapsedIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // ── Webcam + mic setup on mount ──────────────────────────────────────────
 
   useEffect(() => {
     let cancelled = false;
@@ -636,7 +628,6 @@ export default function StepSamplePractice({
           return;  // no audio track → nothing to analyse below
         }
 
-        // Audio analyser for level meter
         const AudioContextImpl: typeof AudioContext =
           window.AudioContext || (window as any).webkitAudioContext;
         const audioCtx = new AudioContextImpl();
@@ -801,7 +792,6 @@ export default function StepSamplePractice({
         mediaStreamRef.current = null;
       }
       window.speechSynthesis?.cancel();
-      // Stop face verification when leaving this step
       faceVerification?.stopVerification();
     };
   }, []);
@@ -1278,7 +1268,6 @@ export default function StepSamplePractice({
     periodicTranscriptionRef.current = setInterval(kickOff, 2500);
   }, [requestPeriodicTranscript]);
 
-  // ── Live transcription (Web Speech API) ──────────────────────────────────
 
   // `resume` = continuing the same answer after a mid-answer Repeat: keep the
   // text recognised so far instead of starting over.
@@ -1385,14 +1374,12 @@ export default function StepSamplePractice({
     setHasLiveTranscript(false);
   }, [stopPeriodicTranscription]);
 
-  // ── Recording + transcription ─────────────────────────────────────────────
 
   const stopRecordingAndTranscribe = useCallback(async () => {
     if (!mediaRecorderRef.current || mediaRecorderRef.current.state === 'inactive') return;
 
     setIsRecording(false);
 
-    // Compute and store how long the recording lasted
     const durationMs = recordingStartTimeRef.current !== null
       ? Date.now() - recordingStartTimeRef.current
       : 0;
@@ -1412,7 +1399,6 @@ export default function StepSamplePractice({
     const browserTranscript = webSpeechFinalRef.current.trim() || liveTranscriptRef.current.trim();
     setLiveTranscript('');
 
-    // Stop audio recorder
     await new Promise<void>((resolve) => {
       const mr = mediaRecorderRef.current!;
       mr.onstop = () => resolve();
@@ -1599,7 +1585,6 @@ export default function StepSamplePractice({
     transcriptActivityAtRef.current = 0;
     setRecordedDurationSeconds(null);
 
-    // Track recording start time for duration calculation
     recordingStartTimeRef.current = Date.now();
     setRecordingElapsed(0);
     if (elapsedIntervalRef.current) clearInterval(elapsedIntervalRef.current);
@@ -1787,7 +1772,6 @@ export default function StepSamplePractice({
     setTimeout(() => { if (!window.speechSynthesis?.speaking && !playingClipRef.current) setAutoSpeakBlocked(true); }, 2000);
   }, [started, speakQuestion]);
 
-  // ── Derived ───────────────────────────────────────────────────────────────
 
   // Show live transcript while recording, final transcript when done
   const displayAnswer = isRecording
@@ -2080,8 +2064,6 @@ export default function StepSamplePractice({
   // candidate can start the interview at any time, or skip the practice step.
 
 
-  // ── Render ────────────────────────────────────────────────────────────────
-
   return (
     <div className="space-y-4">
       {/* Medium-speed blink used by the PRACTICE SESSION label and the
@@ -2093,7 +2075,6 @@ export default function StepSamplePractice({
         }
         .tf-blink { animation: tf-blink 1.4s ease-in-out infinite; }
       `}</style>
-      {/* Header */}
       <div className="text-center space-y-1">
         <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 text-sm font-medium">
           <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
@@ -2137,7 +2118,6 @@ export default function StepSamplePractice({
               </div>
             </div>
             <div className="flex items-center gap-2 @2xl:gap-3 shrink-0">
-              {/* PRACTICE — where the live interview shows LIVE. */}
               <div className="tf-blink flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-gray-900">
                 <span className="w-2 h-2 rounded-full bg-gray-900" />
                 <span className="text-xs font-bold">PRACTICE</span>
@@ -2168,7 +2148,6 @@ export default function StepSamplePractice({
                 <LogOut className="w-4 h-4" />
                 <span className="hidden @md:inline">End</span>
               </button>
-              {/* Optional — the real interview runs fullscreen. */}
               <button
                 type="button"
                 onClick={toggleFullscreen}
@@ -2221,9 +2200,7 @@ export default function StepSamplePractice({
             chat scrolls inside it ([:fullscreen_&] = inside the fullscreen
             panel). */}
         <div className="grid grid-cols-1 md:grid-cols-5 lg:grid-cols-3 gap-0 [:fullscreen_&]:flex-1 [:fullscreen_&]:min-h-0">
-        {/* ── Left: Bina avatar (top) + your webcam (bottom) ── */}
         <div className="md:col-span-2 lg:col-span-1 flex flex-col bg-[var(--raw-0a1020)] [:fullscreen_&]:min-h-0 [:fullscreen_&]:overflow-y-auto">
-          {/* Bina avatar */}
           {/* Inset card with rounded corners, matching the webcam frame (live parity). */}
           <div data-tour="linda" className="relative flex-1 flex flex-col items-center justify-center p-5 gap-2.5 mx-3 mt-3 rounded-xl bg-white/[0.04] overflow-hidden" style={{ minHeight: '220px' }}>
             <div className="absolute top-3 left-3 flex items-center gap-1.5">
@@ -2315,7 +2292,6 @@ export default function StepSamplePractice({
           </div>
         </div>
 
-        {/* ── Right: chat thread + controls ── */}
         {/* Inset card with rounded corners, matching the webcam frame (live parity). */}
         <div ref={chatCardRef} className="relative md:col-span-3 lg:col-span-2 flex flex-col bg-white m-3 rounded-xl overflow-hidden [:fullscreen_&]:min-h-0" style={{ minHeight: '360px' }}>
           {/* Pre-turn "Get ready to answer" 3-2-1 — same as the live interview
@@ -2479,7 +2455,6 @@ export default function StepSamplePractice({
                         </div>
                       </>
                     ) : isTranscribing ? (
-                      // Processing: candidate finished, transcript in flight.
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -2680,7 +2655,6 @@ export default function StepSamplePractice({
                         </div>
                       </>
                     ) : isTranscribing ? (
-                      // Processing: candidate finished, transcript in flight.
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -2873,7 +2847,6 @@ export default function StepSamplePractice({
         )}
       </div>{/* end outer dark panel */}
 
-      {/* Footer Navigation */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end pt-2">
         <div className="flex flex-col w-full sm:w-auto items-stretch sm:items-end gap-1.5">
           {isRecording && (

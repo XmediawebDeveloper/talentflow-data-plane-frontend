@@ -335,7 +335,6 @@ export default function ActivitiesOverviewModal({
           </div>
 
 
-          {/* pills */}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
             {PILLS.map(x => (
               <button key={x.k} type="button" role="tab" aria-selected={pill === x.k} className={pillCls(pill === x.k)} onClick={() => { setPill(x.k); reset(); }}>
@@ -346,7 +345,6 @@ export default function ActivitiesOverviewModal({
             ))}
           </div>
 
-          {/* toolbar */}
           <div className="flex flex-wrap items-center gap-2">
             {canSelect && (
               <label className={`inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] pl-[11px] pr-3 text-sm ${manageable.length ? '' : 'opacity-50'}`}>
@@ -387,7 +385,6 @@ export default function ActivitiesOverviewModal({
             )}
           </div>
 
-          {/* Jobs → day → send / run */}
           {pageJobs.length === 0 && (loading || loadingOlder) ? (
             /* Job cards, as bars, while the history (or "Load more") is read. */
             <div className="space-y-2" role="status" aria-label="Loading jobs">
@@ -432,7 +429,6 @@ export default function ActivitiesOverviewModal({
             />
           )}
 
-          {/* History window */}
           {(olderCount > 0 || olderAvailable || showOlder) && (
             <div className="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-xs text-gray-600 dark:text-slate-300">
               {showOlder ? (

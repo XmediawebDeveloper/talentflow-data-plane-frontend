@@ -197,7 +197,6 @@ function QuestionBankPreview() {
   );
 }
 
-/* ------------------------------------------------------------------ */
 
 const FEATURES = [
   {
@@ -382,7 +381,6 @@ export function FeatureShowcase({
                 </span>
               </span>
 
-              {/* The description belongs to the open module only. */}
               <span
                 className={`hidden text-sm leading-relaxed text-slate-600 dark:text-slate-400 lg:block lg:pl-5 ${
                   selected ? "lg:mt-3" : "lg:h-0 lg:overflow-hidden"
@@ -396,7 +394,6 @@ export function FeatureShowcase({
       </div>
       </div>
 
-      {/* Artefact panel */}
       <div
         role="tabpanel"
         id={`feature-panel-${active.id}`}

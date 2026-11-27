@@ -44,7 +44,6 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
   const cellWidths = ['w-28', 'w-16', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
   return (
     <div>
-      {/* Desktop table — matches the real thead/tbody */}
       <div className="hidden lg:block overflow-hidden">
         <table className="w-full min-w-[1280px] table-auto">
           <thead className="[&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
@@ -82,7 +81,6 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
         </table>
       </div>
 
-      {/* Mobile cards — matches the real card layout */}
       <div className="lg:hidden space-y-3 py-3">
         {Array.from({ length: Math.min(rows, 4) }).map((_, i) => (
           <div key={i} className="tf-panel p-4 space-y-2">
@@ -111,7 +109,6 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
    Disable Job / Delete Job treatment for Archive and Delete here. */
 const resumeActionMenuItemClass = 'group w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700';
 const resumeActionMenuItemRedClass = 'group w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive';
-// Drag item type for resumes
 const RESUME_DRAG_TYPE = 'RESUME';
 
 /* Geometry for the portalled ⋮ menu — mirrors FolderTree's folder-actions
@@ -149,7 +146,6 @@ interface DragItem {
   ids: string[];
 }
 
-// Draggable row component
 interface DraggableResumeRowProps {
   resume: Resume;
   selectedResumes: string[];
@@ -313,7 +309,6 @@ interface ResumeTableProps {
   onPageItemsChange?: (ids: string[]) => void;
 }
 
-// Helper function to highlight matching text
 const highlightText = (text: string, query: string): React.ReactNode => {
   if (!query || !text) return text;
 
@@ -321,7 +316,6 @@ const highlightText = (text: string, query: string): React.ReactNode => {
   const keywords = query.toLowerCase().replace(/,/g, ' ').split(/\s+/).filter(k => k.length > 0);
   if (keywords.length === 0) return text;
 
-  // Create regex pattern for all keywords
   const escapedKeywords = keywords.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const pattern = new RegExp(`(${escapedKeywords.join('|')})`, 'gi');
 
@@ -412,7 +406,6 @@ export default function ResumeTable({
   /** Set while the version history is being fetched for the Files column. */
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
 
-  // NEW: Modal states for complete workflows
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMoveToFolderModal, setShowMoveToFolderModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -588,7 +581,6 @@ export default function ResumeTable({
     }
   };
 
-  // Pagination (skipped when parent handles pagination server-side)
   const {
     paginatedItems: paginatedItemsFromHook,
     currentPage,
@@ -643,7 +635,6 @@ export default function ResumeTable({
   const someSelected = !allSelected && selectableResumes.some(r => selectedResumes.includes(r.id));
 
 
-  // Handle showing version history - fetch versions from backend
   /* Always re-fetch, and keep the payload whole. The version comparison reads
      the parsed content of each version — skills, certifications, summary,
      title/company/location — and the row's own `versions` (plus the flattened
@@ -1329,7 +1320,6 @@ export default function ResumeTable({
         />
       )}
 
-      {/* Loading indicator while the version history is fetched */}
       {isLoadingVersions && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl p-6 flex items-center gap-3 shadow-xl shadow-brand-blue/20 ring-1 ring-brand-blue/10">
@@ -1339,7 +1329,6 @@ export default function ResumeTable({
         </div>
       )}
 
-      {/* Edit Details Modal */}
       {showEditModal && selectedResumeForAction && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
@@ -1452,7 +1441,6 @@ export default function ResumeTable({
       )}
 
 
-      {/* Archive Resume Modal */}
       {showArchiveModal && selectedResumeForAction && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

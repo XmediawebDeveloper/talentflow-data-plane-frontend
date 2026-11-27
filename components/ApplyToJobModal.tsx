@@ -100,7 +100,6 @@ export default function ApplyToJobModal({
   fixedJob,
   excludeDraftsOnly = false,
 }: ApplyToJobModalProps) {
-  // Default titles based on mode
   const defaultTitle =
     mode === 'assessment' ? 'Create AI Assessment'
     : mode === 'scoring' ? 'Resume Scoring'
@@ -175,7 +174,6 @@ export default function ApplyToJobModal({
         return;
       }
 
-      // Simulate API call
       setTimeout(() => {
         onApply(
           resumeIds,
@@ -196,7 +194,6 @@ export default function ApplyToJobModal({
           With the job fixed (AI Talent Match's Score Selected) there is no job
           list, only the candidates, so it is a step narrower. */}
       <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-2xl md:max-w-4xl ${fixedJob ? 'lg:max-w-4xl' : 'lg:max-w-6xl'} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col`}>
-        {/* Header */}
         <div className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -225,7 +222,6 @@ export default function ApplyToJobModal({
               Assessment / AI Interview dialogs. */}
         </div>
 
-        {/* Content */}
         <div ref={listRef} className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Candidates Selected — shared with every other flow that acts
               on a set of candidates, so they all read the same. */}
@@ -315,7 +311,6 @@ export default function ApplyToJobModal({
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-6 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 shrink-0">
           <div className="tf-body">
             {jobOnly

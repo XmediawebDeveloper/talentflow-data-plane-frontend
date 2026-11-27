@@ -253,7 +253,6 @@ export default function CodingRoundLanguageModal({
           </IconButton>
         </div>
 
-        {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pb-4 sm:pb-5 space-y-4">
           {/* THE BANNER — the one line that says which of the two states this
               is, in that state's own words. The JD's finding in brand blue
@@ -448,7 +447,6 @@ export default function CodingRoundLanguageModal({
           </div>
         </div>
 
-        {/* Actions */}
         <div className="flex-shrink-0 border-t border-gray-100 bg-slate-50 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <p className="tf-meta order-2 sm:order-1">
             Minimum 1 and maximum {maxLanguages} languages can be selected.

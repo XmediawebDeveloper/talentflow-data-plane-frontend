@@ -59,7 +59,6 @@ export default function ArchiveAIInterviewModal({
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl w-full animate-scale-in max-h-[calc(100dvh-2rem)] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
         <div className="px-5 sm:px-8 pt-7 sm:pt-8 pb-5 overflow-y-auto">
-          {/* Header: tinted disc + title */}
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 shrink-0 rounded-full bg-brand-orange/10 dark:bg-orange-500/15 flex items-center justify-center">
               <Archive className="w-6 h-6 text-brand-orange-deep dark:text-orange-300" />
@@ -74,7 +73,6 @@ export default function ArchiveAIInterviewModal({
             </div>
           </div>
 
-          {/* What will happen */}
           <div className="mt-5 rounded-xl border border-brand-orange/20 dark:border-orange-500/25 bg-brand-orange/[0.06] dark:bg-orange-500/10 px-4 py-3.5">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-brand-orange-deep dark:text-orange-300" />
@@ -90,7 +88,6 @@ export default function ArchiveAIInterviewModal({
             </ul>
           </div>
 
-          {/* What is being archived */}
           <div className="mt-4">
             <AIInterviewConfigSummaryCard
               title={title}

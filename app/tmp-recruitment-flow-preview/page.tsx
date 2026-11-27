@@ -15,7 +15,6 @@ import {
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
-/* ───────────────────────────── Mock data ───────────────────────────── */
 
 type Icon = ComponentType<{ className?: string }>;
 
@@ -57,7 +56,6 @@ const GLOSSARY: Record<string, string> = {
   Minimize: 'Hides the progress window. The work keeps running — find it any time in “Activity” at the bottom-right.',
 };
 
-/* ───────────────────────────── Small UI pieces ───────────────────────────── */
 
 function Term({ k, children }: { k: keyof typeof GLOSSARY; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -131,7 +129,6 @@ function Toggle({ on, onChange, label, desc, icon: I }: { on: boolean; onChange:
 
 const verdict = (s: number) => (s >= 80 ? { t: 'Strong match', c: 'tf-stat-chip-success' } : s >= 50 ? { t: 'Partial match', c: 'tf-stat-chip-warning' } : { t: 'Not a match', c: 'tf-stat-chip-danger' });
 
-/* ───────────────────────────── Job picker (shared) ───────────────────────────── */
 
 function JobPicker({ value, onPick, need }: { value: string | null; onPick: (id: string) => void; need: 'score' | 'assessment' | 'interview' }) {
   return (
@@ -159,7 +156,6 @@ function JobPicker({ value, onPick, need }: { value: string | null; onPick: (id:
   );
 }
 
-/* ───────────────────────────── Flows ───────────────────────────── */
 
 type FlowName = 'home' | 'score' | 'assessment' | 'interview' | 'invite';
 interface InviteSeed { target: 'assessment' | 'interview'; jobId: string; candidates: string[] }
@@ -457,7 +453,6 @@ function InviteFlow({ guide, seed, onSend, onCancel, onNeedCreate }: {
   );
 }
 
-/* ───────────────────────────── Progress window + Activity dock ───────────────────────────── */
 
 function ProgressWindow({ task, onMinimize, onClose, onNext }: { task: Task; onMinimize: () => void; onClose: () => void; onNext: (target: 'assessment' | 'interview') => void }) {
   const finished = task.done + task.failed >= task.total;
@@ -566,7 +561,6 @@ function ActivityDock({ tasks, onOpen, onClear }: { tasks: Task[]; onOpen: (id: 
   );
 }
 
-/* ───────────────────────────── Page ───────────────────────────── */
 
 export default function RecruitmentFlowPreview() {
   const [flow, setFlow] = useState<FlowName>('home');

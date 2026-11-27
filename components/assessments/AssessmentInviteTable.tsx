@@ -399,7 +399,6 @@ export default function AssessmentInviteTable({
                       </div>
                     </td>
                         <td className="tf-td align-top tf-meta hidden md:table-cell">
-                          {/* Same trail the Track Invites popup prints (timelineEvents). */}
                           <div className="space-y-1">
                             {timelineEvents(invitation).length === 0 ? (
                               <div className="flex items-center gap-2 whitespace-nowrap">

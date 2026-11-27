@@ -167,9 +167,6 @@ export const isHostOn = (codes: Set<string>, hostId: string): boolean => {
 
 export const moduleName = (id: string): string => MODULE_BY_ID[id]?.name ?? id;
 
-// ---------------------------------------------------------------------------
-// Turning codes on / off (always through permissionRules)
-// ---------------------------------------------------------------------------
 
 export const turnOn = (codes: Set<string>, add: string[]): Set<string> => withRequired([...codes, ...add]);
 
@@ -188,9 +185,7 @@ export const setModuleLevel = (codes: Set<string>, m: AccessModule, level: Acces
   return next;
 };
 
-// ---------------------------------------------------------------------------
 // Reading a module's level
-// ---------------------------------------------------------------------------
 
 export interface ModuleDescription {
   /** On (full) when the role has anything in the area, else none. */
@@ -241,9 +236,7 @@ export const moduleCount = (codes: Set<string>, m: AccessModule): [number, numbe
   return [all.filter((c) => codes.has(c)).length, all.length];
 };
 
-// ---------------------------------------------------------------------------
 // Quick Setup change: set one module, keep the others clean
-// ---------------------------------------------------------------------------
 
 export interface LevelChange { module: AccessModule; from: AccessLevel; to: AccessLevel }
 
@@ -325,11 +318,9 @@ export const applyQuickSetup = (
   return { codes: next, changed };
 };
 
-// ---------------------------------------------------------------------------
 // "Auto" areas: switched on because another area needs them (client rule,
 // 2026-11-10). They are marked, and turn off again once nothing that needed
 // them is on. Areas the admin set themselves are never turned off this way.
-// ---------------------------------------------------------------------------
 
 /** area id -> the area ids that needed it switched on. */
 export type AutoMap = Record<string, string[]>;

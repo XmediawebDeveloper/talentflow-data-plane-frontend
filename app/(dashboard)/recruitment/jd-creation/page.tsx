@@ -55,7 +55,6 @@ function resolveJDFlowReturnUrl(raw: string | null): string | null {
   return safeReturnUrl(raw);
 }
 
-// Error display component for pre-condition failures
 function AccessBlockedError({
   errorCode,
   errorMessage,
@@ -165,7 +164,6 @@ function AccessBlockedError({
           {errorMessage}
         </p>
 
-        {/* Show unit details if insufficient units */}
         {errorCode === 'INSUFFICIENT_UNITS' && accessCheck?.units && (
           <div className="bg-brand-blue/[0.04] dark:bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:ring-brand-blue/30 rounded-lg p-3 sm:p-4 mb-4 sm:mb-6 text-left">
             <p className="tf-label mb-2">Unit Availability:</p>
@@ -189,7 +187,6 @@ function AccessBlockedError({
           </div>
         )}
 
-        {/* Show job quota details if exceeded */}
         {errorCode === 'JOB_QUOTA_EXCEEDED' && accessCheck?.job_quota && (
           <div className="bg-brand-blue/[0.04] dark:bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:ring-brand-blue/30 rounded-lg p-4 mb-6 text-left">
             <p className="tf-label mb-2">Job Quota:</p>
@@ -308,7 +305,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
       </div>
     );
   } else if (resolved === 'publish') {
-    // Publish: published-success banner → published document body.
     content = (
       <div className="space-y-4 sm:space-y-6">
         <div className="flex items-center gap-4 rounded-xl bg-brand-cyan/10 p-4 sm:p-6">
@@ -363,7 +359,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
     <div className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
       <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 sm:mb-5 h-4 w-64 max-w-full rounded bg-gray-200 animate-pulse" />
 
           {/* 4-step indicator block (shared across all stages) */}
@@ -385,7 +380,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
             </div>
           </div>
 
-          {/* Stage-specific content */}
           {content}
         </div>
       </div>
@@ -485,7 +479,6 @@ function JDCreationContent() {
         setAccessCheck(result);
 
         if (!result.all_checks_passed) {
-          // Set the blocking error
           setAccessError({
             code: result.blocking_error_code || 'ACCESS_DENIED',
             message: result.blocking_error || 'You do not have access to create job descriptions.'
@@ -494,7 +487,6 @@ function JDCreationContent() {
           return;
         }
 
-        // Access granted - now fetch JD if editing
         if (jdId) {
           try {
             let jd = await jdService.get(jdId);
@@ -921,7 +913,6 @@ function JDCreationContent() {
     return <JDCreationSkeleton stage={stageFromUrl || 'create'} />;
   }
 
-  // Show error screen if access is blocked
   if (beingEdited) {
     const since = beingEdited.since ? new Date(beingEdited.since).toLocaleString() : null;
     const handleTakeOver = async () => {

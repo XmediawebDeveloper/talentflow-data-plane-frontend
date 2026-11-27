@@ -67,7 +67,6 @@ export function DownloadPdfsButton({
 
   const noneSelected = selectedCount === 0;
   return (
-    // Wrapper carries the tooltip — a disabled button shows none.
     <span title={!canDownloadReports ? AI_REPORT_DOWNLOAD_DENIED : noneSelected ? 'Select candidates to download their reports' : undefined} className="inline-flex">
       <Button
         variant="primary"
@@ -142,7 +141,6 @@ export default function ResultRowActions({ session, onView, hideView = false, re
         <Eye className="w-4 h-4" />
       </IconButton>
       )}
-      {/* Wrapper carries the tooltip — a disabled button shows none. */}
       <span title={downloadBlockedReason} className="inline-flex">
       <IconButton label="Download Report" tooltip={canDownload ? 'Download Report (PDF)' : undefined}
         variant="secondary"

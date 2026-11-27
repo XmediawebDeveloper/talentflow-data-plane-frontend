@@ -12,7 +12,6 @@ import { forceNavigate } from '@/lib/utils/forcedNavigation';
 import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
 
-// Helper to store/retrieve user from localStorage
 const USER_STORAGE_KEY = 'talentflow_user';
 const TENANT_STORAGE_KEY = 'talentflow_tenant';
 const LAST_LOGIN_KEY = 'talentflow_last_login';
@@ -61,7 +60,6 @@ const clearTenantFromStorage = () => {
   }
 };
 
-// Helper to check if token is expired
 const isTokenExpired = (): boolean => {
   if (typeof window === 'undefined') return false;
 
@@ -84,7 +82,6 @@ const isTokenExpired = (): boolean => {
   }
 };
 
-// RBAC Helper functions
 const isViewerRole = (role: UserRole): boolean => role === 'viewer';
 const isBillingManagerRole = (role: UserRole): boolean => role === 'billing_manager';
 const isTenantAdminRole = (role: UserRole): boolean => role === 'tenant_admin';
@@ -118,7 +115,6 @@ interface AuthContextType {
 // Exported for components that read the user optionally (no throw outside the provider).
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Map API feature flags to frontend format
 function mapApiFeatureFlagsToFeatureFlags(apiFlags?: ApiFeatureFlags): FeatureFlags | undefined {
   if (!apiFlags) return undefined;
   return {
@@ -157,7 +153,6 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
     // These permissions come DIRECTLY from the backend API response
     // No role-based defaults are applied here
     permissions: {
-      // Job Descriptions - Granular CRUD
       canReadJD: apiUser.permissions.can_view_jd, // Backend maps jd:read → can_view_jd
       canCreateJD: apiUser.permissions.can_create_jd,
       canUpdateJD: apiUser.permissions.can_update_jd,
@@ -165,18 +160,15 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
       canArchiveJD: apiUser.permissions.can_archive_jd,
       canDisableJD: apiUser.permissions.can_disable_jd,
       canManageJD: apiUser.permissions.can_manage_jd,
-      // Resumes - Granular CRUD
       canViewResumes: apiUser.permissions.can_view_resumes,
       canUploadResumes: apiUser.permissions.can_upload_resumes,
       canUpdateResumes: apiUser.permissions.can_update_resumes,
       canDeleteResumes: apiUser.permissions.can_delete_resumes,
-      // Resume Database - Granular CRUD
       canAccessInternalDB: apiUser.permissions.can_access_internal_db,
       canViewInternalDB: apiUser.permissions.can_view_internal_db,
       canCreateInternalDB: apiUser.permissions.can_create_internal_db,
       canUpdateInternalDB: apiUser.permissions.can_update_internal_db,
       canDeleteInternalDB: apiUser.permissions.can_delete_internal_db,
-      // Assessments - Granular CRUD
       canViewAssessments: apiUser.permissions.can_view_assessments,
       canCreateAssessments: apiUser.permissions.can_create_assessments,
       canUpdateAssessments: apiUser.permissions.can_update_assessments,
@@ -213,13 +205,11 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
       canViewBilling: apiUser.permissions.can_view_billing || (apiUser.permissions as any).can_view_billing_granular,
       canViewInvoices: apiUser.permissions.can_view_invoices || (apiUser.permissions as any).can_view_invoices_granular,
       canViewUsage: apiUser.permissions.can_view_usage || (apiUser.permissions as any).can_view_usage_granular,
-      // Granular billing section view permissions
       canViewCurrentPlan: apiUser.permissions.can_view_current_plan,
       canViewPaymentMethods: apiUser.permissions.can_view_payment_methods,
       canViewBillingHistory: apiUser.permissions.can_view_billing_history,
       canViewRefundHistory: apiUser.permissions.can_view_refund_history,
       canViewDisputeHistory: apiUser.permissions.can_view_dispute_history,
-      // Granular settings section view permissions
       canViewGeneralSettings: apiUser.permissions.can_view_general_settings,
       canViewPermissionsRoles: apiUser.permissions.can_view_permissions_roles,
       canViewRoles: apiUser.permissions.can_view_roles,
@@ -227,18 +217,15 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
       canViewBranding: apiUser.permissions.can_view_branding,
       canViewSecuritySettings: apiUser.permissions.can_view_security_settings,
       canViewSupport: (apiUser.permissions as any).can_view_support,
-      // Granular Action Permissions — Billing
       canUpgradePlan: apiUser.permissions.can_upgrade_plan,
       canExportUsage: apiUser.permissions.can_export_usage,
       canAddPaymentMethod: apiUser.permissions.can_add_payment_method,
       canEditPaymentMethod: apiUser.permissions.can_edit_payment_method,
       canDeletePaymentMethod: apiUser.permissions.can_delete_payment_method,
-      // Granular Action Permissions — Settings
       canManagePermissionsRoles: apiUser.permissions.can_manage_permissions_roles,
       canManageApiManagement: apiUser.permissions.can_manage_api_management,
       canManageBranding: apiUser.permissions.can_manage_branding,
       canManageSecuritySettings: apiUser.permissions.can_manage_security_settings,
-      // Teams
       canViewTeams: apiUser.permissions.can_view_teams,
       canCreateTeams: apiUser.permissions.can_create_teams,
       canUpdateTeams: apiUser.permissions.can_update_teams,
@@ -271,9 +258,7 @@ export function mapApiUserToUser(apiUser: ApiUser): User {
     // RBAC06: Feature flags
     featureFlags: mapApiFeatureFlagsToFeatureFlags(apiUser.feature_flags),
     enabledFeatures: apiUser.enabled_features,
-    // Tenant info
     tenantName: apiUser.tenant_name,
-    // Tenant status info (for suspension/expiry display)
     tenantStatus: apiUser.tenant_status,
     suspensionReason: apiUser.suspension_reason,
     suspensionNotes: apiUser.suspension_notes,
@@ -352,7 +337,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? { ...prev, userDisplayId: record.user_display_id }
           : prev));
       } catch {
-        /* No id badge. Nothing else depends on it. */
       }
     })();
 
@@ -371,34 +355,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // RBAC03: Billing access (tenant_admin or billing_manager)
   const canAccessBilling = isTenantAdmin || isBillingManager;
 
-  // User management (tenant_admin only)
   const canManageUsers = user?.permissions?.canManageUsers ?? false;
 
-  // Can modify data (not viewer, not suspended tenant)
   const canModifyData = !isReadOnlyRole && isAuthenticated;
 
   // RBAC06: Check if user has a specific feature enabled
   const hasFeature = useCallback((feature: keyof FeatureFlags): boolean => {
     if (!user) return false;
-    // Tenant admin has all features
     if (isTenantAdminRole(user.role)) return true;
-    // Viewer has no feature expansion
     if (isViewerRole(user.role)) return false;
-    // Check feature flags
     if (user.featureFlags) {
       return user.featureFlags[feature] ?? false;
     }
-    // Check enabled features list
     if (user.enabledFeatures) {
       return user.enabledFeatures.includes(feature);
     }
     return false;
   }, [user]);
 
-  // Check if user has a specific permission
   const hasPermission = useCallback((permission: keyof Permission): boolean => {
     if (!user || !user.permissions) return false;
-    // tenant_admin bypasses all permission checks — no restrictions
     if (isTenantAdminRole(user.role)) return true;
     return user.permissions[permission] ?? false;
   }, [user]);
@@ -410,7 +386,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return (user.permissionCodes ?? []).includes(code);
   }, [user]);
 
-  // Restore session on mount
   useEffect(() => {
     const restoreSession = async () => {
 
@@ -443,7 +418,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // "signed in" flag, so the checks below treat the user as signed out.
       await restoreSessionToken();
 
-      // First, try to restore from localStorage (fast path)
       const storedUser = getUserFromStorage();
       const storedTenant = getTenantFromStorage();
       // Fast flag check — no API call needed.
@@ -460,7 +434,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (storedUser && authService.isAuthenticated()) {
-        // Check if token is expired before restoring session
         if (isTokenExpired()) {
           console.log('[AUTH] Token expired, clearing session');
           clearTokens();
@@ -669,7 +642,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handlePermissionsUpdated = async () => {
       try {
-        // Fetch fresh user data with new permissions
         const apiUserData = await authService.getCurrentUser();
 
         // Admin deactivated this user → block via modal, don't apply new state.
@@ -728,7 +700,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let lastActivityTime = Date.now();
     let consecutiveIdleChecks = 0;
 
-    // Update last activity time on user interaction
     const updateActivity = () => {
       lastActivityTime = Date.now();
       consecutiveIdleChecks = 0;
@@ -739,7 +710,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    // Track user activity
     if (typeof window !== 'undefined') {
       window.addEventListener('mousemove', updateActivity);
       window.addEventListener('keydown', updateActivity);
@@ -802,7 +772,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (previousLogin) {
         userData.lastLogin = previousLogin;
       }
-      // Save current login time for next session
       localStorage.setItem(LAST_LOGIN_KEY, new Date().toISOString());
 
       // Store subdomain for later use by getLoginUrl() at logout time.
@@ -826,7 +795,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setUser(userData);
 
-    // Create tenant object from login response
     const tenantData: Tenant = {
       ...mockTenant, // Use mock as base for structure
       id: userData.tenantId,
@@ -873,7 +841,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearUserFromStorage();
     clearTenantFromStorage();
 
-    // ✅ PERMISSION CACHE FIX: Clear permission version on logout
     if (typeof window !== 'undefined') {
       localStorage.removeItem('permission_version');
       localStorage.removeItem('talentflow_subdomain');

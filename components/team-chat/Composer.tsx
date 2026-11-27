@@ -163,7 +163,6 @@ const Composer = forwardRef<ComposerHandle, {
   return (
     <div className="shrink-0 bg-white px-2.5 pb-2.5 pt-1.5 dark:bg-slate-900 @min-[768px]:px-4 @min-[768px]:pb-3">
       <div className="relative rounded-3xl border border-gray-200 bg-gray-50 shadow-sm transition-[background-color,border-color,box-shadow] duration-150 motion-reduce:transition-none focus-within:border-brand-blue/40 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-blue/10 dark:border-slate-700 dark:bg-slate-800/60 dark:focus-within:bg-slate-900">
-        {/* Reply / edit banner */}
         {(replyTo || editing) && (
           <div className="mx-3 flex items-start gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {editing ? <Pencil className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" /> : <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />}
@@ -175,7 +174,6 @@ const Composer = forwardRef<ComposerHandle, {
           </div>
         )}
 
-        {/* Attachments waiting to be sent */}
         {files.length > 0 && (
           <div className="mx-3 flex flex-wrap gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {files.map(f => (
@@ -191,7 +189,6 @@ const Composer = forwardRef<ComposerHandle, {
           </div>
         )}
 
-        {/* @mention suggestions */}
         {mention && suggestions.length > 0 && (
           <ul role="listbox" aria-label="Mention someone" className="absolute bottom-full left-2 z-20 mb-1 w-64 max-w-[calc(100%-1rem)] rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
             {suggestions.map((p, i) => (
@@ -214,7 +211,6 @@ const Composer = forwardRef<ComposerHandle, {
           </div>
         )}
 
-        {/* One line: emoji · attach · formatting · @mention · message · Send */}
         <div className="flex items-end gap-1 py-1.5 pl-2 pr-1.5">
           <div className="flex shrink-0 items-center gap-0.5 pb-0.5">
             <DropdownMenu>

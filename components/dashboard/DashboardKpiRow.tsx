@@ -19,7 +19,6 @@ interface Props {
   totalResumes: number | null;
   totalAssessments: number | null;
   totalInterviews: number | null;
-  // Context for subtitles
   draftJobs?: number | null;
   resumesThisWeek?: number | null;
   assessmentsCompleted?: number | null;

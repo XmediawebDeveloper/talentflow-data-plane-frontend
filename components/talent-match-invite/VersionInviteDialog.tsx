@@ -291,7 +291,6 @@ export default function VersionInviteDialog({
   const [quotaUnlimited, setQuotaUnlimited] = useState(false);
   /* Pick from lists: the picked rows or the filter — never the rows themselves. */
   const [serverSelection, setServerSelection] = useState<PickerSelection>(restore?.selection ?? pagePicks);
-  /* Added by email (typed / Excel). */
   const [extras, setExtras] = useState<BulkExtraCandidate[]>(restore?.extras ?? []);
   const [extraCounts, setExtraCounts] = useState<ExtraCounts>(() => {
     const excel = (restore?.extras ?? []).filter((x) => x.invite_source === 'Excel upload').length;
@@ -530,7 +529,6 @@ export default function VersionInviteDialog({
       createdBy: (detail as { created_by_name?: string } | undefined)?.created_by_name,
     };
   };
-  /* One JD version: the cards as before. */
   const cardsSpanJob = !showJobVerPicker && !jdId && !!jobWideVersions;
   const cardVersions = cardsSpanJob ? jobWideVersions! : listedVersions(kind, versions);
 
@@ -1369,7 +1367,6 @@ export default function VersionInviteDialog({
                 </p>
               </nav>
 
-              {/* The version being sent, pinned under the steps. */}
               {selected && (
                 <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-6 py-2.5 bg-brand-blue/[0.03] dark:bg-slate-800/40 border-b border-brand-blue/10 dark:border-slate-700/60">
                   <span className="min-w-0 flex flex-wrap items-center gap-2">
@@ -1772,7 +1769,6 @@ export default function VersionInviteDialog({
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
                 <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" aria-describedby="version-invite-confirm-desc" className="w-full max-w-md rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6 text-left max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-                  {/* Icon and title on one line. */}
                   <div className="flex items-center gap-3">
                     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 ring-1 ring-red-100 dark:ring-red-500/20">
                       <Trash2 className="h-5 w-5 text-red-600 dark:text-red-400" />

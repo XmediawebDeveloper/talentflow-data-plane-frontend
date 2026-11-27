@@ -29,7 +29,6 @@ const STYLEGUIDE = [
   ['14 · Do / Don\'t (§15)', 'PARTIAL', 'Some prohibitions checked via §3 (no full-page nav for small tasks, no multi-step wizard) — and flagged as violations.', 'Full §15 checklist pass pending (no page reload for forms, no hidden primary actions, no inconsistent placement, no mixing Scoring/Match/Assessment on one screen).'],
 ];
 
-// per-module page changes appendix
 const MODULES = [
   ['AI Talent Match', [['AI Talent Match', '/recruitment/ai-talent-match', 'Run AI Match CTAs → primary; icon actions → secondary; red "Reset" → secondary. Colors: 81 classes → tokens.']]],
   ['Assessments', [

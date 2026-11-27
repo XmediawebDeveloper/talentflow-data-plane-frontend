@@ -13,14 +13,12 @@ export function ScoringScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  // Format time as MM:SS
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Show different messages based on wait time
   const getMessage = () => {
     if (waitTime < 15) {
       return 'Processing your responses...';
@@ -43,7 +41,6 @@ export function ScoringScreen() {
   return (
     <div className="min-h-[100dvh] bg-gray-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-5 sm:p-8 max-w-lg w-full">
-        {/* Success Header */}
         <div className="text-center mb-8">
           <div className="w-20 h-20 bg-success-subtle rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-12 h-12 text-success" />
@@ -56,7 +53,6 @@ export function ScoringScreen() {
           </p>
         </div>
 
-        {/* Timer Display */}
         <div className="bg-brand-blue rounded-2xl p-4 sm:p-6 mb-6 text-white">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
@@ -69,7 +65,6 @@ export function ScoringScreen() {
             </div>
           </div>
 
-          {/* Animated Status */}
           <div className="flex items-center gap-3 mb-3">
             <div className="relative">
               <Loader2 className="w-6 h-6 animate-spin" />
@@ -78,7 +73,6 @@ export function ScoringScreen() {
             <span className="text-sm">{getMessage()}</span>
           </div>
 
-          {/* Progress Bar */}
           <div className="w-full bg-white/20 rounded-full h-2 overflow-hidden">
             <div
               className="h-full bg-white rounded-full transition-all duration-1000 ease-out"
@@ -91,7 +85,6 @@ export function ScoringScreen() {
           </div>
         </div>
 
-        {/* Status Steps */}
         <div className="space-y-3 mb-6">
           <div className={`flex items-center gap-3 ${waitTime >= 0 ? 'text-success' : 'text-gray-500'}`}>
             <div className={`w-6 h-6 rounded-full flex items-center justify-center ${waitTime >= 0 ? 'bg-success-subtle' : 'bg-gray-100'}`}>
@@ -119,7 +112,6 @@ export function ScoringScreen() {
           </div>
         </div>
 
-        {/* Info Message */}
         <div className="bg-warning-subtle border border-warning-line rounded-xl p-4">
           <p className="text-sm text-warning-strong">
             <strong>Please wait:</strong> Your responses are being evaluated to provide accurate scores and detailed feedback. This process typically takes 1-3 minutes.

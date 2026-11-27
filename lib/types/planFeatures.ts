@@ -1,4 +1,3 @@
-// The plan features
 export type PlanFeatureKey =
   | 'seats'           // Always included
   | 'resume_upload'   // Resume Storage (RU)
@@ -19,7 +18,6 @@ export const FEATURE_QUOTA_MAP: Partial<Record<PlanFeatureKey, string>> = {
   ai_interview: 'AIU',
 };
 
-// Metadata for display
 export const PLAN_FEATURE_METADATA: Record<PlanFeatureKey, { name: string; description: string; icon: string }> = {
   seats: { name: 'Seats', description: 'User seats management', icon: 'Users' },
   resume_upload: { name: 'Resume Storage', description: 'Upload and manage resumes', icon: 'Upload' },

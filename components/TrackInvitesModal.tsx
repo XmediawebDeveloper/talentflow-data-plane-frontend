@@ -216,7 +216,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const [assessmentVersionFilter, setAssessmentVersionFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [resultFilter, setResultFilter] = useState('');
-  // Email editing state
   /* Filters run over the merged list rather than being pushed to the API.
      Unlike the per-assessment tracker on the Assessments page, this popup
      aggregates every assessment attached to the JD, and the stat cards are
@@ -325,7 +324,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         return;
       }
 
-      // Fetch invitations for all assessments
       const allInvitations: any[] = [];
       for (const assessment of assessmentItems) {
         try {
@@ -771,7 +769,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
       {/* Height is content-driven with a viewport cap, not a fixed dvh, so a
           short list no longer stretches the dialog down a large monitor. */}
       <div className={`${TRACKER_DIALOG_PANEL_CLASS} ${guided ? TRACKER_LOOK_PANEL_CLASS : paginationBelowTable ? PAGED_PANEL_CLASS : ''}`}>
-        {/* Modal Header */}
         {/* Header — the AI Interview tracker's: solid icon tile, title, then
             JD ID · job name · job version. */}
         <div className="tf-tracker-header px-3 sm:px-6 py-2.5 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between flex-shrink-0">
@@ -1005,7 +1002,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
           </div>
         )}
 
-        {/* Invitations Table / Cards */}
         <div className={`px-2.5 sm:px-6 py-2.5 sm:py-4 flex flex-col ${paginationBelowTable ? 'flex-1' : 'overflow-hidden flex-1 min-h-0'}`}>
           {isLoading ? (
             /* Fills the body rather than sitting in a 200px box - see
@@ -1037,7 +1033,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
             </div>
           ) : (
             <>
-              {/* Mobile Card View */}
               <div className="tf-record-list lg:hidden flex-1 min-h-0 overflow-y-auto">
                 {visibleInvitations.map((invitation: any) => {
                   const effectiveStatus = getEffectiveStatus(invitation);
@@ -1164,7 +1159,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       {!reorderColumns && <th className={`text-left py-3 px-3 lg:px-4 tf-th whitespace-nowrap ${reorderColumns ? 'min-w-[14rem]' : ''}`}>Assessment</th>}
                       {!reorderColumns && <th className={`text-left py-3 px-3 lg:px-4 tf-th whitespace-nowrap ${reorderColumns ? 'min-w-[17rem]' : ''}`}>Timeline</th>}
                       <th className="text-left py-3 px-3 lg:px-4 tf-th whitespace-nowrap">Status</th>
-                      {/* guided: Timeline right after Status, then the scores. */}
                       {reorderColumns && <th className="text-left py-3 px-3 lg:px-4 tf-th whitespace-nowrap">Timeline</th>}
                       {invitations.some(inv => inv.assessment_technical_enabled) && (
                         <th className={`tf-th-cell text-center tf-th `}>Tech Score</th>
@@ -1416,7 +1410,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         </div>
         </div>
 
-        {/* Modal Footer */}
         {/* Footer — stacks on phones; First/Last drop out below sm, matching the
             Assessments and AI Interviews trackers. */}
         {/* guided: one footer row from sm — the pager, then Cancel / Invite More
@@ -1524,8 +1517,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         getAssessmentId={(inv) => inv.assessment_id}
       />
 
-      {/* Bulk resend confirmation — selected Expired/Failed candidates only. */}
-      {/* Row Resend — one candidate. */}
       <ResendLinkModal
         isOpen={!!resendTarget}
         kind="assessment"
@@ -1546,7 +1537,6 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         isLoading={isBulkResending}
       />
 
-      {/* Bulk revoke — selected Invited candidates only. */}
       <RevokeLinkModal
         isOpen={showBulkRevokeConfirm}
         kind="assessment"

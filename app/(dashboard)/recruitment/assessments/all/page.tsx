@@ -32,7 +32,6 @@ export default function AllAssessmentsPage() {
           <main className="tf-page">
             <div className="mx-auto w-full max-w-[1400px]">
               <div className="tf-page-sheet">
-                {/* Breadcrumb: Dashboard › Assessments › All Assessments */}
                 <div className="mb-4 md:mb-6 flex items-center gap-2">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-3" />
@@ -41,7 +40,6 @@ export default function AllAssessmentsPage() {
                   <Skeleton className="h-3 w-28" />
                 </div>
 
-                {/* Header: icon + title + subtitle */}
                 <div className="flex items-center gap-3 mb-5">
                   <Skeleton className="h-10 w-10 rounded-xl shrink-0" />
                   <div className="space-y-2">
@@ -52,7 +50,6 @@ export default function AllAssessmentsPage() {
 
                 {/* Table skeleton — 6 columns × 8 rows */}
                 <div className="rounded-xl border border-gray-100 overflow-hidden">
-                  {/* Toolbar */}
                   <div className="flex items-center justify-between gap-4 border-b border-gray-100 bg-gray-50 px-4 py-4">
                     <Skeleton className="h-9 w-64 rounded-lg" />
                     <div className="flex gap-2">
@@ -60,7 +57,6 @@ export default function AllAssessmentsPage() {
                       <Skeleton className="h-9 w-9 rounded-lg" />
                     </div>
                   </div>
-                  {/* Header row */}
                   <div
                     className="hidden md:grid border-b border-gray-100 px-4 py-3"
                     style={{ gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }}
@@ -69,7 +65,6 @@ export default function AllAssessmentsPage() {
                       <Skeleton key={i} className="h-3.5 w-20" />
                     ))}
                   </div>
-                  {/* Rows */}
                   <div className="divide-y divide-gray-100">
                     {Array.from({ length: 8 }).map((_, r) => (
                       <div

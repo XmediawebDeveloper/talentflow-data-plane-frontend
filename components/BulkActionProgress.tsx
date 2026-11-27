@@ -33,7 +33,6 @@ export default function BulkActionProgress({
   const isComplete = processingCount === 0 && pendingCount === 0;
 
   useEffect(() => {
-    // Auto-minimize after completion
     if (isComplete && successCount === items.length) {
       const timer = setTimeout(() => {
         setIsMinimized(true);
@@ -83,7 +82,6 @@ export default function BulkActionProgress({
 
   return (
     <div className="fixed bottom-4 right-4 bg-white rounded-lg shadow-xl border border-gray-200 w-96 z-50 animate-slide-up max-h-[600px] flex flex-col tf-round-edges">
-      {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200">
         <div className="flex items-center justify-between">
           <h3 className="text-gray-900">{title}</h3>
@@ -102,7 +100,6 @@ export default function BulkActionProgress({
           </div>
         </div>
 
-        {/* Progress Bar */}
         <div className="mt-4">
           <div className="flex items-center justify-between mb-2">
             <span className="tf-body-secondary">
@@ -120,7 +117,6 @@ export default function BulkActionProgress({
           </div>
         </div>
 
-        {/* Summary */}
         <div className="flex items-center gap-4 mt-3 text-xs">
           {successCount > 0 && (
             <div className="flex items-center gap-1.5 text-green-600">
@@ -143,13 +139,11 @@ export default function BulkActionProgress({
         </div>
       </div>
 
-      {/* Items List */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
         <div className="space-y-3">
           {items.map((item) => (
             <div key={item.id} className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 flex-1 min-w-0">
-                {/* Status Icon */}
                 <div className="flex-shrink-0 mt-0.5">
                   {item.status === 'success' && (
                     <CheckCircle className="w-4 h-4 text-green-600" />
@@ -165,7 +159,6 @@ export default function BulkActionProgress({
                   )}
                 </div>
 
-                {/* Item Details */}
                 <div className="flex-1 min-w-0">
                   <p className="tf-body truncate">{item.name}</p>
                   {item.error && (
@@ -194,7 +187,6 @@ export default function BulkActionProgress({
         </div>
       </div>
 
-      {/* Footer */}
       {isComplete && (
         <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
           <button

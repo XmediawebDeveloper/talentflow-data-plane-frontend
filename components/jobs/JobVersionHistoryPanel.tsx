@@ -714,7 +714,6 @@ export default function JobVersionHistoryPanel({
                         </Link>
                       )}
                     </td>
-                    {/* Status is JD detail too — dropped under hideJdDetails. */}
                     {!hideJdDetails && (
                     <td className="tf-td whitespace-nowrap">
                       <div className="flex flex-col items-start gap-1">

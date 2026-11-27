@@ -334,7 +334,6 @@ export default function UserManagement() {
     setIsCreateModalOpen(true);
   }, [limits, isAtLimit, isTrial, canCreateUser, router]);
 
-  // Refresh trigger for SeatQuotaCard
   const [seatQuotaRefreshTrigger, setSeatQuotaRefreshTrigger] = useState(0);
   const [showAddSeatsModal, setShowAddSeatsModal] = useState(false);
 
@@ -367,7 +366,6 @@ export default function UserManagement() {
   const [newUser, setNewUser] = useState({ name: '', email: '' });
 
 
-  // Email validation states
   const [emailCheckResult, setEmailCheckResult] = useState<{
     error: string | null;
     available: boolean;
@@ -423,7 +421,6 @@ export default function UserManagement() {
     }
   }, [authLoading, currentUser?.id, currentUser?.role, authCanManageUsers, router]);
 
-  // Load users and roles
   useEffect(() => {
     if (hasFetched.current) return;
     hasFetched.current = true;
@@ -447,7 +444,6 @@ export default function UserManagement() {
         // A failed or unconfirmed sync doesn't count: retry on the next visit.
         if (!syncResult.success) resetUserSyncThrottle();
         if (syncResult.synced) {
-          // Synced — nothing to tell the user.
         } else if (syncResult.error === 'USER_LIMIT_EXCEEDED' && syncResult.upgrade_required) {
           console.warn(`[USER-SYNC] Plan limit exceeded: ${syncResult.message}`);
           toast.warning(
@@ -498,12 +494,10 @@ export default function UserManagement() {
   };
   // Email validation with debounce (500ms)
   const checkEmailAvailability = async (email: string) => {
-    // Clear previous timeout
     if (emailCheckTimeoutRef.current) {
       clearTimeout(emailCheckTimeoutRef.current);
     }
 
-    // Reset validation state
     setEmailCheckResult({ error: null, available: true });
     setEmailCheckedFor('');
     email = email.trim();
@@ -514,7 +508,6 @@ export default function UserManagement() {
       return;
     }
 
-    // Set loading state
     setIsCheckingEmail(true);
 
     // Debounce - wait 500ms after user stops typing
@@ -522,7 +515,6 @@ export default function UserManagement() {
       try {
         const result = await userService.checkEmailAvailability(email);
 
-        // Update validation result
         setEmailCheckResult({
           error: result.error,
           available: result.available,
@@ -530,7 +522,6 @@ export default function UserManagement() {
         if (result.available) setEmailCheckedFor(email);
       } catch (error) {
         console.error('Error checking email:', error);
-        // Show error to user
         setEmailCheckResult({
           error: 'Failed to validate email. Please try again.',
           available: false,
@@ -614,7 +605,6 @@ export default function UserManagement() {
     } catch (error: any) {
       console.error('Error loading users:', error);
       showErrorToast(error, "Couldn't load users", { id: 'users-load', retry: () => loadUsers() });
-      // A failed background refresh keeps the list on screen.
       if (!silent) setUsers([]); // Show empty state instead of mock data
     } finally {
       setIsLoading(false);
@@ -692,7 +682,6 @@ export default function UserManagement() {
       />
     ) : null;
 
-  // System / Custom role filter — beside the Role filter.
   const renderRoleTypeFilter = (className: string) =>
     hasRoleFilter ? (
       <FilterSelect
@@ -909,7 +898,6 @@ export default function UserManagement() {
   const isRowControl = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest('button, a, input, select, textarea, label, [role="switch"], [role="checkbox"], [role="menu"], [role="menuitem"]');
 
-  // Click-to-copy for emails and user IDs.
   const copyText = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -927,7 +915,6 @@ export default function UserManagement() {
       </span>
     ) : null;
 
-  // Reset to first page when search changes
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, roleFilter, roleTypeFilter]);
@@ -946,7 +933,6 @@ export default function UserManagement() {
       return;
     }
 
-    // Check email validation
     if (!emailCheckResult.available) {
       toast.error(emailCheckResult.error || 'Email validation failed');
       return;
@@ -981,7 +967,6 @@ export default function UserManagement() {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
 
-        // Handle user limit exceeded error
         if (errorData.detail?.error === 'USER_LIMIT_EXCEEDED') {
           showErrorToast(errorData, "Couldn't create user", {
             description: friendlyErrorMessage(errorData, 'User limit exceeded. Please upgrade your plan.'),
@@ -989,11 +974,9 @@ export default function UserManagement() {
           return;
         }
 
-        // Handle Pydantic validation errors (array format)
         if (Array.isArray(errorData.detail)) {
           const validationError = errorData.detail[0];
           if (validationError?.msg) {
-            // Show user-friendly error message
             if (validationError.msg.includes('email')) {
               toast.error('Invalid email address. Please check it and try again.');
             } else {
@@ -1005,7 +988,6 @@ export default function UserManagement() {
           return;
         }
 
-        // Handle other error formats
         showErrorToast({ ...errorData, status: response.status }, "Couldn't create user");
         return;
       }
@@ -1070,7 +1052,6 @@ export default function UserManagement() {
     setEmailCheckedFor('');
     setSelectedRoleId(null);
     setIsCreateModalOpen(false);
-    // Clear email validation state
     setEmailCheckResult({ error: null, available: true });
     setIsCheckingEmail(false);
     if (emailCheckTimeoutRef.current) {
@@ -1122,7 +1103,6 @@ export default function UserManagement() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        // Handle last admin deactivation blocked
         if (errorData.detail?.error === 'LAST_ADMIN_DEACTIVATION_BLOCKED') {
           showErrorToast(errorData, "Couldn't deactivate user", {
             description: friendlyErrorMessage(errorData, 'You cannot deactivate the last admin user.'),
@@ -1192,7 +1172,6 @@ export default function UserManagement() {
       if (!response.ok) {
         revert();
         const errorData = await response.json().catch(() => ({}));
-        // Handle specific errors
         const title = `Couldn't update ${userName}'s status`;
         if (errorData.detail?.error === 'USER_LIMIT_EXCEEDED') {
           showErrorToast(errorData, title, {
@@ -1526,7 +1505,6 @@ export default function UserManagement() {
     // Access is role-only: the save sends the role, never per-user permissions.
     const selectedRoleIdForSave = editSelectedRoleId;
 
-    // Build request body
     const requestBody: any = {
       name: editingUser.name,
       email: editingUser.email,
@@ -1596,7 +1574,6 @@ export default function UserManagement() {
           return;
         }
 
-        // DEBUG: Log error details
         console.error('='.repeat(80));
         console.error('[UPDATE USER ERROR] Update failed!');
         console.error('[UPDATE USER ERROR] Status:', response.status);
@@ -1827,7 +1804,6 @@ export default function UserManagement() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef}>
-      {/* Header */}
       <PageHeader
         icon={<UserCog className="h-5 w-5" />}
         title="User Management"
@@ -1971,7 +1947,6 @@ export default function UserManagement() {
 
         {pageView === 'list' && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:flex-nowrap sm:gap-3">
-            {/* Left: search + role filter */}
             <div className={`flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl ${hasRoleFilter ? 'basis-full sm:basis-auto' : ''}`}>
               <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
@@ -2469,7 +2444,6 @@ export default function UserManagement() {
                       <Check className="h-3.5 w-3.5" aria-hidden="true" /> Email is available
                     </p>
                   )}
-                  {/* Email validation feedback */}
                   {isCheckingEmail && (
                     <div className="mt-2 flex items-center gap-2 tf-body-muted">
                       <Loader2 className="w-4 h-4 animate-spin text-brand-blue" />
@@ -2483,7 +2457,6 @@ export default function UserManagement() {
                     </div>
                   )}
                 </div>
-                {/* Password is auto-generated — user receives invite email */}
                 <p className="flex items-start gap-1.5 tf-meta">
                   <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   A temporary password is emailed to them; they set a new one on first login.
@@ -2707,7 +2680,6 @@ export default function UserManagement() {
                         {directPwShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </IconButton>
                     </div>
-                    {/* Live rules — the same checks Set Password runs. */}
                     <ul className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2" aria-label="Password rules">
                       {([
                         ['8+ characters', directPw.length >= 8],

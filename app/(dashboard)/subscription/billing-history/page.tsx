@@ -50,11 +50,9 @@ const formatMoney = (amount: number, currency?: string) => {
   }
 };
 
-// Export columns (headers) for the two lists.
 const INVOICE_EXPORT_HEADERS = ['Invoice', 'Date', 'Description', 'Plan', 'Payment Method', 'Payment Reference', 'Amount (INR)', 'Tax (INR)', 'Status'];
 const ADDON_EXPORT_HEADERS = ['Invoice', 'Date', 'Add-on', 'Amount', 'Currency', 'Payment Status', 'Activation'];
 
-// Purchase History activation filter.
 const ACTIVATION_FILTERS = [
   { value: 'all', label: 'All Activation' },
   { value: 'activated', label: 'Activated' },
@@ -119,11 +117,9 @@ export default function BillingHistoryPage() {
   const [addonActivation, setAddonActivation] = useState<ActivationFilter>('all');
   const [addonDateFrom, setAddonDateFrom] = useState('');
   const [addonDateTo, setAddonDateTo] = useState('');
-  // Which list the Export popup writes.
   const [exportTarget, setExportTarget] = useState<'invoices' | 'purchases' | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
-  // Pagination state
   const [invoicePage, setInvoicePage] = useState(1);
   const [invoicePageSize, setInvoicePageSize] = useState(10);
   const [addonPage, setAddonPage] = useState(1);
@@ -137,7 +133,6 @@ export default function BillingHistoryPage() {
   // Issue-date range for the Invoices list, as 'YYYY-MM-DD' ('' = open-ended).
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  // null keeps the order the API returned.
   const [invoiceSort, setInvoiceSort] = useState<{ key: 'date' | 'amount'; dir: 'asc' | 'desc' } | null>(null);
   // Which table the list view shows — formal invoices or add-on purchase history.
   const [billingTab, setBillingTab] = useState<'invoices' | 'purchases' | 'reports'>('invoices');
@@ -412,7 +407,6 @@ export default function BillingHistoryPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Billing History' }]} />
 
-        {/* Header — title + actions (matches Payment Disputes) */}
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="tf-page-title">Billing History</h1>
@@ -566,7 +560,6 @@ export default function BillingHistoryPage() {
 
             {billingTab === 'invoices' && (
               <>
-            {/* Search + filters */}
             <div className="mb-5 flex flex-col gap-3 tf-card-soft p-4 sm:p-5 xl:flex-row xl:flex-wrap xl:items-center">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -607,7 +600,6 @@ export default function BillingHistoryPage() {
               </div>
             </div>
 
-        {/* Error State */}
         {error && (
           <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
@@ -630,7 +622,6 @@ export default function BillingHistoryPage() {
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
-                {/* Header */}
                 <div className="grid grid-cols-[200px_160px_minmax(0,1fr)_160px_130px_100px_100px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-20" />
@@ -640,7 +631,6 @@ export default function BillingHistoryPage() {
                   <Skeleton className="mx-auto h-3 w-14" />
                   <Skeleton className="ml-auto h-3 w-14" />
                 </div>
-                {/* Rows */}
                 <div className="divide-y divide-gray-100">
                   {Array.from({ length: 6 }).map((_, r) => (
                     <div key={r} className="grid grid-cols-[200px_160px_minmax(0,1fr)_160px_130px_100px_100px] items-center gap-4 px-4 py-4">
@@ -668,7 +658,6 @@ export default function BillingHistoryPage() {
           </div>
         )}
 
-        {/* Empty State */}
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length === 0 && (
           <div className="tf-card-soft p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -690,7 +679,6 @@ export default function BillingHistoryPage() {
           </div>
         )}
 
-        {/* Invoices Table */}
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
           <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
             {/* Phone: one card per invoice instead of a sideways-scrolling table */}
@@ -837,7 +825,6 @@ export default function BillingHistoryPage() {
           </div>
         )}
 
-        {/* Invoices Pagination */}
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
           <ListPagination
             currentPage={invoicePage}
@@ -884,7 +871,6 @@ export default function BillingHistoryPage() {
                 </div>
               ) : addonTransactions.length > 0 ? (
               <>
-            {/* Search + filters */}
             <div className="mb-5 flex flex-col gap-3 tf-card-soft p-4 sm:p-5 xl:flex-row xl:flex-wrap xl:items-center">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />

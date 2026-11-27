@@ -139,7 +139,6 @@ export default function PaymentMethodsPage() {
     return null;
   };
 
-  // Fetch payment methods on mount
   useEffect(() => {
     fetchPaymentMethods();
   }, []);
@@ -378,7 +377,6 @@ export default function PaymentMethodsPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Payment Methods' }]} />
 
-        {/* Header — title + add button (matches Refund History) */}
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="tf-page-title">Payment Methods</h1>
@@ -422,7 +420,6 @@ export default function PaymentMethodsPage() {
           </div>
         )}
 
-        {/* Empty State */}
         {!loading && paymentMethods.length === 0 && (
           <div className="tf-card-soft p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -449,7 +446,6 @@ export default function PaymentMethodsPage() {
           </div>
         )}
 
-        {/* Payment Methods List */}
         {!loading && paymentMethods.length > 0 && (
           <div className="tf-grid-3">
             {paymentMethods.map((method) => (
@@ -463,7 +459,6 @@ export default function PaymentMethodsPage() {
                     method.is_default ? 'ring-2 ring-brand-teal ring-offset-2 ring-offset-white dark:ring-offset-slate-900' : 'ring-1 ring-black/5'
                   }`}
                 >
-                  {/* soft light shapes for depth */}
                   <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-white/10" />
                   <div className="pointer-events-none absolute -bottom-20 -left-10 h-48 w-48 rounded-full bg-white/[0.06]" />
 
@@ -486,7 +481,6 @@ export default function PaymentMethodsPage() {
                       )}
                     </div>
 
-                    {/* masked number */}
                     <p className="font-mono text-lg tracking-[0.18em] text-white drop-shadow-sm sm:text-xl" aria-label={`${method.card_type} ending in ${method.card_last_four}`}>
                       •••• •••• •••• {method.card_last_four}
                     </p>
@@ -512,7 +506,6 @@ export default function PaymentMethodsPage() {
                   </div>
                 </div>
 
-                {/* actions under the card */}
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate tf-body-muted">
                     {[method.billing_city, method.billing_zip].filter(Boolean).join(' · ') || method.card_type}
@@ -560,7 +553,6 @@ export default function PaymentMethodsPage() {
           </div>
         )}
 
-        {/* Secure Payments Info */}
         <div className="tf-card-soft mt-8 p-5 sm:p-6">
           <div className="flex items-start gap-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15 shadow-sm shadow-brand-teal/10">
@@ -581,7 +573,6 @@ export default function PaymentMethodsPage() {
       {showAddModal && canAdd && (
         <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
           <div className="max-h-[90dvh] flex flex-col w-full max-w-[95vw] sm:max-w-2xl overflow-hidden rounded-3xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            {/* Modal Header */}
             <div className="flex-shrink-0 relative overflow-hidden bg-brand-blue px-5 py-4 text-white sm:px-6">
               <div className="pointer-events-none absolute -top-10 right-0 h-32 w-32 rounded-full bg-white/10 blur-3xl" />
               <div className="relative flex items-start justify-between gap-3">
@@ -603,13 +594,10 @@ export default function PaymentMethodsPage() {
               </div>
             </div>
 
-            {/* Modal Body */}
             <div className="flex-1 min-h-0 space-y-5 overflow-y-auto p-5 sm:p-6">
-              {/* Card Information */}
               <div className="space-y-4">
                 <h3 className="tf-eyebrow tracking-[0.16em]">Card Information</h3>
 
-                {/* Cardholder Name */}
                 <label className="block">
                   <span className="mb-2 block tf-label">
                     Cardholder Name <span className="text-brand-orange">*</span>
@@ -628,7 +616,6 @@ export default function PaymentMethodsPage() {
                   )}
                 </label>
 
-                {/* Card Number */}
                 <label className="block">
                   <span className="mb-2 block tf-label">
                     Card Number <span className="text-brand-orange">*</span>
@@ -651,7 +638,6 @@ export default function PaymentMethodsPage() {
                   )}
                 </label>
 
-                {/* Expiry and CVV */}
                 <div className="tf-grid-3">
                   <label className="block">
                     <span className="mb-2 block tf-label">
@@ -710,7 +696,6 @@ export default function PaymentMethodsPage() {
                 </div>
               </div>
 
-              {/* Billing Address (Optional) */}
               <div className="space-y-4 border-t border-gray-100 dark:border-slate-700/60 pt-5">
                 <div className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-brand-blue" />
@@ -774,7 +759,6 @@ export default function PaymentMethodsPage() {
                 </label>
               </div>
 
-              {/* Set as Default */}
               <label
                 htmlFor="setAsDefault"
                 className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-all ${
@@ -794,7 +778,6 @@ export default function PaymentMethodsPage() {
               </label>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex flex-col items-stretch justify-end gap-2 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-800/50 px-5 py-4 sm:flex-row sm:items-center sm:gap-3 sm:px-6">
               <button
                 onClick={handleSubmit}

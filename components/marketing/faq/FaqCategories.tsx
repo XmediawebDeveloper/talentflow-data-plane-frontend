@@ -72,7 +72,6 @@ export function FaqCategories() {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.55fr)_minmax(0,1.45fr)] lg:gap-16">
-      {/* Category nav */}
       <nav
         aria-label="FAQ categories"
         className="sticky top-14 z-20 -mx-4 border-b border-slate-900/[0.07] bg-mkt-canvas/90 px-4 py-2.5 backdrop-blur-md dark:border-white/[0.08] sm:top-16 sm:-mx-6 sm:px-6 lg:top-28 lg:mx-0 lg:self-start lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
@@ -110,7 +109,6 @@ export function FaqCategories() {
           })}
         </ul>
 
-        {/* Contact path, always beside the questions on desktop */}
         <div className="mt-8 hidden rounded-[20px] border border-slate-900/[0.08] bg-mkt-surface p-5 dark:border-white/10 lg:block">
           <p className={`${DISPLAY} text-base font-bold tracking-[-0.02em] text-mkt-ink`}>
             Can&apos;t find your answer?
@@ -124,7 +122,6 @@ export function FaqCategories() {
         </div>
       </nav>
 
-      {/* Categories */}
       <div className="space-y-9 sm:space-y-16">
         {FAQ_CATEGORIES.map((category) => {
           const Icon = ICONS[category.id];
