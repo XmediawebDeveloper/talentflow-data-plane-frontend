@@ -14,9 +14,6 @@ import { Button } from '@/components/ui/button';
 import { APP_MODAL_WIDTH, MODAL_FOOTER_BUTTON_CLASS, MODAL_FOOTER_ROW_CLASS } from '@/components/ui/app-modal';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /** `delete` is its own variant (not reusing `error`) so a destructive confirm
  *  always gets the trash-in-a-circle treatment, while `error` stays free for
@@ -72,9 +69,6 @@ interface GlobalDialogContextType {
   showInfo: (title: string, message: string) => Promise<void>;
 }
 
-// ---------------------------------------------------------------------------
-// Variant config
-// ---------------------------------------------------------------------------
 
 const variantConfig: Record<
   DialogVariant,
@@ -123,9 +117,6 @@ const variantConfig: Record<
   },
 };
 
-// ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
 
 const GlobalDialogContext = createContext<GlobalDialogContextType | undefined>(
   undefined,
@@ -139,9 +130,6 @@ export function useGlobalDialog() {
   return ctx;
 }
 
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
 
 const initialState: DialogState = {
   open: false,
@@ -158,10 +146,8 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<DialogState>(initialState);
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Focus the primary button when dialog opens
   useEffect(() => {
     if (dialog.open) {
-      // Small delay to let the DOM render
       const id = setTimeout(() => {
         confirmBtnRef.current?.focus();
       }, 50);
@@ -169,7 +155,6 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
     }
   }, [dialog.open]);
 
-  // Close on Escape
   useEffect(() => {
     if (!dialog.open) return;
     const handler = (e: KeyboardEvent) => {
@@ -274,17 +259,14 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      {/* ---- Dialog Render ---- */}
       {dialog.open && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
             onClick={() => handleClose(false)}
             aria-hidden="true"
           />
 
-          {/* Dialog */}
           <ModalA11y closeOnEscape={false}><div
             role="alertdialog"
             aria-modal="true"
@@ -299,14 +281,12 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
               {/* No top-right X — the dialog is dismissed via the Cancel button
                   (confirm-style), the OK button (alerts), the backdrop, or Esc. */}
               <div className={dialog.compact ? 'p-4 pt-5 sm:p-5 sm:pt-6' : 'p-4 pt-6 sm:p-6 sm:pt-8'}>
-                {/* Icon */}
                 <div
                   className={`${dialog.compact ? 'w-12 h-12 mb-3' : 'w-16 h-16 mb-4'} ${config.iconBg} rounded-full flex items-center justify-center mx-auto`}
                 >
                   <Icon className={`${dialog.compact ? 'w-5 h-5' : 'w-7 h-7'} ${config.iconColor}`} />
                 </div>
 
-                {/* Title */}
                 <h3
                   id="global-dialog-title"
                   className={`${dialog.compact ? 'text-base sm:text-lg mb-1' : 'text-xl sm:text-2xl mb-2'} font-bold text-gray-900 dark:text-gray-100 text-center leading-snug`}
@@ -314,7 +294,6 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
                   {dialog.title}
                 </h3>
 
-                {/* Message */}
                 <p
                   id="global-dialog-desc"
                   className={`tf-body-secondary text-center whitespace-pre-line mb-4 ${dialog.compact ? '!text-[0.8125rem]' : ''}`}

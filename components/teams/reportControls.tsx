@@ -11,7 +11,6 @@ import { useQuota } from '@/contexts/QuotaContext';
  * so switching tabs keeps the range you picked (they used to reset each other).
  */
 
-// ─── Dates (IST, YYYY-MM-DD) ──────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;
 export const todayIST = () => toISODateIST(new Date());
@@ -39,7 +38,6 @@ export const RANGE_PRESETS: RangePreset[] = [
   { id: 'last-month', label: 'Last month', range: () => ({ from: monthBoundsIST(-1).first, to: monthBoundsIST(-1).last }) },
 ];
 
-// ─── Session-backed state ─────────────────────────────────────────────────────
 
 /* v2: only a range the user picked is saved now (the default is no longer
    written), so ranges auto-saved under the old key — the 30-day default — are
@@ -177,7 +175,6 @@ export function useTeamReportRange() {
  *  so a separate Actions view added nothing. Kept as a type for the formatters. */
 export type Measure = 'actions' | 'units';
 
-// ─── Unit stat cards ──────────────────────────────────────────────────────────
 
 /** Grid for the unit / team stat cards (Team Usage, Analytics, the Teams tab). No
  *  half-empty rows below lg:
@@ -246,7 +243,6 @@ export function UnitStatCard({ label, value, icon: Icon, strong = false, loading
   );
 }
 
-// ─── Controls ─────────────────────────────────────────────────────────────────
 
 export function RangePresets({ activeId, onPick, presets = RANGE_PRESETS, className = '' }: {
   activeId?: string;
@@ -306,8 +302,6 @@ export function UnitRulesHelp({ className = '' }: { className?: string }) {
   );
 }
 
-
-// ─── Reporting scope badge ────────────────────────────────────────────────────
 
 /**
  * Says whose usage the tab is showing, so nobody mistakes their own team's

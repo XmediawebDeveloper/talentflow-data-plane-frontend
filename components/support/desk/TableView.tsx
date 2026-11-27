@@ -63,7 +63,6 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
 
   return (
     <div className="space-y-4">
-      {/* KPI cards — each one filters the table */}
       {/* Phones: the 5th card spans the row instead of sitting alone at half width. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {kpis.map(k => {
@@ -91,7 +90,6 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
             className="mb-0 sm:[&_.tf-tb-controls>*]:!flex-none"
             searchValue={f.q}
             onSearchChange={q => setFilters({ ...f, q })}
-            // useDesk debounces the query itself.
             searchDebounceMs={0}
             searchPlaceholder="Search ticket ID, title…"
             // A fixed-width search; the filters sit right after it instead of in a panel.

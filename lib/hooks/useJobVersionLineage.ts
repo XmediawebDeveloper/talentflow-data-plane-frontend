@@ -283,7 +283,6 @@ export function useJobVersionLineage(): JobVersionLineage {
           });
         })
         .catch(() => {
-          /* Batch endpoint unavailable (older backend, transient failure). */
           wanted.forEach((t) => void fetchOne(t));
         });
     },

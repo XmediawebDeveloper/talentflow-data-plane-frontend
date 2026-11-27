@@ -23,10 +23,8 @@ export function exportToCSV<T extends Record<string, any>>(
     return;
   }
 
-  // Build header row
   const headers = columns.map((col) => `"${col.header}"`).join(',');
 
-  // Build data rows
   const rows = data.map((item) => {
     return columns
       .map((col) => {
@@ -34,7 +32,6 @@ export function exportToCSV<T extends Record<string, any>>(
         if (col.formatter) {
           value = col.formatter(value);
         }
-        // Escape quotes and wrap in quotes
         if (value === null || value === undefined) {
           return '""';
         }

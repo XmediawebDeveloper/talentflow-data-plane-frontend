@@ -132,7 +132,6 @@ export default function JDOverviewSections({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Complete Job Description */}
       <div className={`${CARD} overflow-hidden`}>
         <div className="p-4 sm:p-5">
           {jd.description ? (

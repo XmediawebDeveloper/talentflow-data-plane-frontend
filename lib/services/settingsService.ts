@@ -5,9 +5,6 @@
 
 import api, { handleApiError } from './api';
 
-// ========================================================================
-// Types
-// ========================================================================
 
 export interface UserProfile {
   id: string;
@@ -36,7 +33,6 @@ export interface UserProfileUpdate {
 export interface UserSettings {
   id?: string;
   user_id: string;
-  // Notification Settings
   email_new_applicant: boolean;
   email_assessment_complete: boolean;
   email_interview_scheduled: boolean;
@@ -48,25 +44,21 @@ export interface UserSettings {
   push_candidate_viewed: boolean;
   weekly_digest: boolean;
   monthly_report: boolean;
-  // Job Preferences
   auto_save_jd: boolean;
   default_job_type: string;
   default_location: string;
   require_assessment: boolean;
   auto_publish: boolean;
   default_expiry_days: number;
-  // Workflow Preferences
   auto_screen_resumes: boolean;
   ai_assistance: boolean;
   bulk_action_confirmation: boolean;
   show_advanced_filters: boolean;
   default_sort_order: string;
-  // Privacy Settings
   profile_visibility: string;
   show_email: boolean;
   show_phone: boolean;
   show_activity_status: boolean;
-  // Appearance Settings
   theme: string;
   language: string;
   date_format: string;
@@ -75,13 +67,11 @@ export interface UserSettings {
   // Security Settings
   two_factor_enabled: boolean;
   session_timeout_minutes: number;
-  // Timestamps
   created_at?: string;
   updated_at?: string;
 }
 
 export interface UserSettingsUpdate {
-  // Notification Settings
   email_new_applicant?: boolean;
   email_assessment_complete?: boolean;
   email_interview_scheduled?: boolean;
@@ -93,25 +83,21 @@ export interface UserSettingsUpdate {
   push_candidate_viewed?: boolean;
   weekly_digest?: boolean;
   monthly_report?: boolean;
-  // Job Preferences
   auto_save_jd?: boolean;
   default_job_type?: string;
   default_location?: string;
   require_assessment?: boolean;
   auto_publish?: boolean;
   default_expiry_days?: number;
-  // Workflow Preferences
   auto_screen_resumes?: boolean;
   ai_assistance?: boolean;
   bulk_action_confirmation?: boolean;
   show_advanced_filters?: boolean;
   default_sort_order?: string;
-  // Privacy Settings
   profile_visibility?: string;
   show_email?: boolean;
   show_phone?: boolean;
   show_activity_status?: boolean;
-  // Appearance Settings
   theme?: string;
   language?: string;
   date_format?: string;
@@ -215,9 +201,6 @@ export interface Enable2FAResponse {
   message: string;
 }
 
-// ========================================================================
-// User Settings API
-// ========================================================================
 
 export const userSettingsApi = {
   /**
@@ -324,9 +307,6 @@ export const userSettingsApi = {
   },
 };
 
-// ========================================================================
-// Sessions API
-// ========================================================================
 
 export const sessionsApi = {
   /**
@@ -366,9 +346,6 @@ export const sessionsApi = {
   },
 };
 
-// ========================================================================
-// API Keys API
-// ========================================================================
 
 export const apiKeysApi = {
   /**
@@ -420,9 +397,6 @@ export const apiKeysApi = {
   },
 };
 
-// ========================================================================
-// Integrations API
-// ========================================================================
 
 export const integrationsApi = {
   /**
@@ -475,9 +449,6 @@ export const integrationsApi = {
   },
 };
 
-// ========================================================================
-// Branding API
-// ========================================================================
 
 export const brandingApi = {
   /**
@@ -542,9 +513,6 @@ export const brandingApi = {
   },
 };
 
-// ========================================================================
-// Export all
-// ========================================================================
 
 export default {
   userSettings: userSettingsApi,

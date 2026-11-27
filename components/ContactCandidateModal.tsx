@@ -64,7 +64,6 @@ export default function ContactCandidateModal({
 
   const handleSendEmail = () => {
     setIsSending(true);
-    // Simulate sending email
     setTimeout(() => {
       setIsSending(false);
       toast.success(`Email sent successfully to ${candidateEmail}`);
@@ -93,7 +92,6 @@ export default function ContactCandidateModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col">
-        {/* Header */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -111,7 +109,6 @@ export default function ContactCandidateModal({
           </IconButton>
         </div>
 
-        {/* Contact Method Tabs */}
         <div className="border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 flex-shrink-0">
           <div data-sliding-tabs className="relative flex px-4 sm:px-6 overflow-x-auto">
             <button
@@ -151,12 +148,9 @@ export default function ContactCandidateModal({
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
-          {/* Email Form */}
           {contactMethod === 'email' && (
             <div className="space-y-4">
-              {/* Email Template Selection */}
               <div>
                 <label className="block tf-label mb-2">
                   Email Template
@@ -175,7 +169,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Recipient */}
               <div>
                 <label className="block tf-label mb-2">
                   To
@@ -185,7 +178,6 @@ export default function ContactCandidateModal({
                 </div>
               </div>
 
-              {/* Subject */}
               <div>
                 <label className="block tf-label mb-2">
                   Subject
@@ -199,7 +191,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Body */}
               <div>
                 <label className="block tf-label mb-2">
                   Message
@@ -215,10 +206,8 @@ export default function ContactCandidateModal({
             </div>
           )}
 
-          {/* Phone Call Form */}
           {contactMethod === 'phone' && (
             <div className="space-y-4">
-              {/* Phone Number */}
               <div className="bg-brand-blue/5 ring-1 ring-brand-blue/15 rounded-lg p-4">
                 <div className="flex items-center gap-3 mb-2">
                   <Phone className="w-5 h-5 text-brand-blue" />
@@ -227,7 +216,6 @@ export default function ContactCandidateModal({
                 <div className="text-xl font-semibold text-gray-900 dark:text-slate-50">{candidatePhone}</div>
               </div>
 
-              {/* Call Notes */}
               <div>
                 <label className="block tf-label mb-2">
                   Call Notes (Optional)
@@ -241,7 +229,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Tips */}
               <div className="bg-brand-orange/5 ring-1 ring-brand-orange/20 rounded-lg p-4">
                 <h4 className="tf-row-title mb-2">Call Tips</h4>
                 <ul className="space-y-1 tf-body">
@@ -254,10 +241,8 @@ export default function ContactCandidateModal({
             </div>
           )}
 
-          {/* Schedule Interview Form */}
           {contactMethod === 'schedule' && (
             <div className="space-y-4">
-              {/* Interview Details */}
               <div className="bg-brand-blue/5 ring-1 ring-brand-blue/15 rounded-lg p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Calendar className="w-5 h-5 text-brand-blue" />
@@ -271,7 +256,6 @@ export default function ContactCandidateModal({
                 </div>
               </div>
 
-              {/* Date Selection */}
               <div>
                 <label className="block tf-label mb-2">
                   Interview Date
@@ -284,7 +268,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Time Selection */}
               <div>
                 <label className="block tf-label mb-2">
                   Interview Time
@@ -297,7 +280,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Interview Type */}
               <div>
                 <label className="block tf-label mb-2">
                   Interview Type
@@ -316,7 +298,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Additional Notes */}
               <div>
                 <label className="block tf-label mb-2">
                   Additional Notes
@@ -328,7 +309,6 @@ export default function ContactCandidateModal({
                 />
               </div>
 
-              {/* Auto-send email confirmation */}
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -344,7 +324,6 @@ export default function ContactCandidateModal({
           )}
         </div>
 
-        {/* Footer Actions */}
         <div className="border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 px-4 sm:px-6 py-3 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 flex-shrink-0">
           {contactMethod === 'email' && (
             <button

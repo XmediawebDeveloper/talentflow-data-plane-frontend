@@ -90,7 +90,6 @@ export default function DemoPage() {
     return () => window.clearTimeout(id);
   }, [emailValue]);
 
-  // Check a field when the visitor leaves it
   const checkField = (key: keyof FormData) => () =>
     setFieldErrors((prev) => ({ ...prev, [key]: validateForm(formData)[key] }));
 
@@ -147,7 +146,6 @@ export default function DemoPage() {
         <div
           className={`${SHELL} relative grid grid-cols-1 items-center gap-10 pb-12 pt-9 sm:pb-24 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:pb-28`}
         >
-          {/* Pitch */}
           <div>
             <PageTitle
               lines={["See TalentFlow", "in action"]}
@@ -175,7 +173,6 @@ export default function DemoPage() {
             </RevealGroup>
           </div>
 
-          {/* Booking form */}
           <RevealGroup immediate delay={0.35} y={40}>
             <div
               data-reveal

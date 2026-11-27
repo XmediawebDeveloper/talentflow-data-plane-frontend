@@ -55,7 +55,6 @@ function useSingleInterviewTab(token: string): TabRole {
     const becomeOwner = () => {
       if (disposed) return;
       setRole('owner');
-      // A duplicate tab asks the owner to come forward.
       if (channel) {
         channel.onmessage = (e) => {
           if (e.data === 'focus-request') {
@@ -68,11 +67,9 @@ function useSingleInterviewTab(token: string): TabRole {
     locks.request(lockName, { ifAvailable: true }, async (lock) => {
       if (lock) { becomeOwner(); await hold(); return; }
       if (disposed) return;
-      // Already open in another tab of this browser.
       setRole('duplicate');
       channel?.postMessage('focus-request');
       try { window.close(); } catch { /* not script-opened — notice stays */ }
-      // Take over once the owning tab is gone.
       locks.request(lockName, async () => { becomeOwner(); await hold(); }).catch(() => {});
     }).catch(() => { if (!disposed) setRole('owner'); });
 

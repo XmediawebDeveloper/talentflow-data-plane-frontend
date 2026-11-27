@@ -15,7 +15,6 @@ export function TimelineView({ data }: { data: DashboardData }) {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
       <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-2xl p-8 border-2 border-blue-200 dark:border-blue-800">
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div>
@@ -39,7 +38,6 @@ export function TimelineView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* Timeline */}
       <div className="tf-card-soft p-8">
         <h2 className="text-2xl font-bold mb-2">Question & Response Breakdown</h2>
         <p className="tf-body-muted mb-8">Chronological flow with skills assessed at each step</p>

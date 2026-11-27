@@ -43,7 +43,6 @@ interface UnitAdjustmentModalProps {
 
 type AdjustmentMode = 'add' | 'deduct' | 'set';
 
-// Icons for each unit type
 const UNIT_TYPE_ICONS: Record<UnitType, IconComponent> = {
   RS: ClipboardList,
   AS: ClipboardCheck,
@@ -64,7 +63,6 @@ export default function UnitAdjustmentModal({
   const [history, setHistory] = useState<AdjustmentLogEntry[]>([]);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Form state
   const [selectedType, setSelectedType] = useState<UnitType>('RS');
   const [mode, setMode] = useState<AdjustmentMode>('add');
   const [amount, setAmount] = useState<number>(0);
@@ -132,14 +130,12 @@ export default function UnitAdjustmentModal({
         );
       }
 
-      // Reset form
       setAmount(0);
       setReason('');
       setNotes('');
       setReferenceType('');
       setReferenceId('');
 
-      // Reload data
       await loadData();
       onUpdate?.();
     } catch (error: any) {
@@ -165,7 +161,6 @@ export default function UnitAdjustmentModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] flex flex-col">
-        {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between shrink-0">
           <div>
             <h2 className="tf-section-title">
@@ -201,14 +196,12 @@ export default function UnitAdjustmentModal({
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-12 tf-loader-center tf-loader-center--compact">
               <Loader2 className="w-8 h-8 animate-spin text-gray-500 dark:text-slate-500" />
             </div>
           ) : showHistory ? (
-            /* History View */
             <div>
               <h3 className="font-medium text-gray-900 dark:text-slate-50 mb-4">Adjustment History</h3>
               {history.length === 0 ? (
@@ -268,9 +261,7 @@ export default function UnitAdjustmentModal({
               )}
             </div>
           ) : (
-            /* Adjustment Form */
             <>
-              {/* Current Balances */}
               <div className="mb-6">
                 <h3 className="tf-label mb-3">Current Balances</h3>
                 <div className="grid grid-cols-3 gap-3">
@@ -307,7 +298,6 @@ export default function UnitAdjustmentModal({
                 </div>
               </div>
 
-              {/* Adjustment Mode */}
               <div className="mb-4">
                 <label className="block tf-label mb-2">
                   Adjustment Type
@@ -348,7 +338,6 @@ export default function UnitAdjustmentModal({
                 </div>
               </div>
 
-              {/* Amount */}
               <div className="mb-4">
                 <label className="block tf-label mb-2">
                   {mode === 'set' ? 'New Balance' : 'Amount'}
@@ -393,7 +382,6 @@ export default function UnitAdjustmentModal({
                 />
               </div>
 
-              {/* Notes (Optional) */}
               <div className="mb-4">
                 <label className="block tf-label mb-2">
                   Additional Notes
@@ -408,7 +396,6 @@ export default function UnitAdjustmentModal({
                 />
               </div>
 
-              {/* Reference (Optional) */}
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
                   <label className="block tf-label mb-2">
@@ -442,7 +429,6 @@ export default function UnitAdjustmentModal({
                 </div>
               </div>
 
-              {/* Info */}
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <div className="flex gap-2">
                   <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
@@ -455,7 +441,6 @@ export default function UnitAdjustmentModal({
           )}
         </div>
 
-        {/* Footer */}
         {!showHistory && (
           <div className="px-6 py-4 border-t border-gray-200 dark:border-slate-700 flex items-center justify-end gap-3 shrink-0">
             <button

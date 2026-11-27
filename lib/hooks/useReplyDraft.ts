@@ -38,7 +38,6 @@ export function useReplyDraft(key: string | null, value: string, setValue: (v: s
       if (value.trim()) localStorage.setItem(REPLY_DRAFT_PREFIX + key, value);
       else localStorage.removeItem(REPLY_DRAFT_PREFIX + key);
     } catch {
-      /* storage unavailable — drafts are best effort */
     }
   }, [key, value, loadedFor]);
 }

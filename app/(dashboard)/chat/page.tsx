@@ -128,7 +128,6 @@ export default function TeamChatPage() {
   const { user: currentUser } = useAuth();
   const dialog = useGlobalDialog();
 
-  /* ── Live data ── */
   const [channels, setChannels] = useState<Channel[]>([]);
   const [directMessages, setDirectMessages] = useState<Channel[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
@@ -154,7 +153,6 @@ export default function TeamChatPage() {
     if (!isLoading) window.dispatchEvent(new CustomEvent('chatUnreadChanged', { detail: totalUnread }));
   }, [totalUnread, isLoading]);
 
-  /* ── UI state ── */
   const [section, setSection] = useState<NavSection>('all');
   const [query, setQuery] = useState('');
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
@@ -241,7 +239,6 @@ export default function TeamChatPage() {
     typingStopTimerRef.current = setTimeout(stopTyping, 3000);
   };
 
-  /* ── Selection ── */
   const isSelecting = selected.size > 0;
   const clearSelection = () => setSelected(new Set());
   const toggleSelect = (id: string) => {
@@ -253,7 +250,6 @@ export default function TeamChatPage() {
     });
     setReactFor(null);
   };
-  // Esc clears the selection.
   useEffect(() => {
     if (!isSelecting) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(new Set()); };
@@ -933,13 +929,11 @@ export default function TeamChatPage() {
   const handleAddReaction = async (messageId: string, emoji: string) => {
     const me = currentUser?.id;
     const myName = currentUser?.name || 'You';
-    // Already mine → this click takes it back.
     const alreadyMine = !!me && !!messages
       .find((m) => m.id === messageId)
       ?.reactions.find((r) => r.emoji === emoji)
       ?.user_ids?.includes(me);
     const channelId = selectedChannel?.id;
-    // Optimistic: toggle my reaction in place.
     if (me) {
       setMessages((prev) =>
         prev.map((m) => {
@@ -1024,7 +1018,6 @@ export default function TeamChatPage() {
     }
   };
 
-  /* ── Teams & people ── */
   const handleCreateTeam = async (input: { name: string; description: string; memberIds: string[] }) => {
     setOpenDialog(null);
     try {
@@ -1244,7 +1237,6 @@ export default function TeamChatPage() {
   };
   const conversations = allChannels.map(toConversation);
   const people = [...peopleMap.values()];
-  // The shared components look people up by id.
   registerPeople(people);
 
   const active = selectedChannel ? conversations.find((c) => c.id === selectedChannel.id) ?? null : null;
@@ -1369,7 +1361,6 @@ export default function TeamChatPage() {
           <div className="@min-[768px]:hidden"><ChatNav variant="bottom" section={section} onChange={(s) => { setSection(s); setMobileView('list'); }} unread={counts} hide={HIDDEN_SECTIONS} /></div>
         </div>
 
-        {/* Conversation */}
         <section
           className={`${mobileView === 'chat' ? 'flex' : 'hidden'} relative min-w-0 flex-1 flex-col bg-slate-50/60 dark:bg-slate-950/40 @min-[768px]:flex`}
           onDragOver={(e) => { if (active) { e.preventDefault(); setDragOver(true); } }}

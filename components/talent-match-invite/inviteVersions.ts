@@ -104,7 +104,6 @@ export interface InviteVersion {
   revoked?: boolean;
 }
 
-/* ── Loading ─────────────────────────────────────────────────────────── */
 
 const stripVersionSuffix = (title: string) => title.replace(/\s*-\s*Version\s+\d+\s*$/i, '').trim();
 
@@ -164,7 +163,6 @@ export async function loadAssessmentVersions(jdId: string): Promise<InviteVersio
         status,
         statusLabel: STATUS_LABEL[status],
         createdAt: a.created_at,
-        // The assessment list does not return a question count.
         questions: null,
         durationMinutes: a.duration_minutes ?? null,
         invitations: a.invitations_count ?? 0,
@@ -262,7 +260,6 @@ export async function loadJobAssessmentVersions(jdId: string): Promise<InviteVer
 export const loadVersions = (kind: InviteKind, jdId: string) =>
   kind === 'assessment' ? loadAssessmentVersions(jdId) : loadInterviewVersions(jdId);
 
-/* ── The cap and the create rules ───────────────────────────────────── */
 
 export interface VersionPermissions {
   canCreate: boolean;
@@ -337,7 +334,6 @@ export async function duplicateVersion(source: InviteVersion): Promise<string> {
   return (await aiInterviewService.clone(source.id)).cloned_id;
 }
 
-/* ── Version actions (the ⋯ menu) ───────────────────────────────────── */
 
 export type VersionAction = 'view' | 'edit' | 'publish' | 'duplicate' | 'pause' | 'archive' | 'unarchive' | 'delete';
 
@@ -559,7 +555,6 @@ export async function versionHref(v: InviteVersion, action: 'view' | 'edit', jdT
   return v.status === 'draft' ? resolveAIInterviewDraftResumeHref(v.id, v.jdId) : aiInterviewConfigureHref(v.id, v.jdId);
 }
 
-/* ── Sending ─────────────────────────────────────────────────────────── */
 
 /** Where a candidate in the popup came from: the Job Details tab that opened it. */
 export type InviteCandidateSource =
@@ -603,7 +598,6 @@ export interface InviteCandidate {
   score?: { percent: number; matchStatus: string } | 'unscored';
 }
 
-/* ── Browse all assessments ──────────────────────────────────────────── */
 
 /**
  * "Browse all assessments instead": every ACTIVE assessment across all jobs —

@@ -103,7 +103,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
     ];
   }, [quotaData]);
 
-  // Top consumers (mock)
   const topConsumers = [
     { name: 'Priya Sharma', team: 'Engineering Hiring', credits: 482, color: 'bg-brand-blue' },
     { name: 'Arjun Verma', team: 'Sales Hiring', credits: 364, color: 'bg-brand-cyan' },
@@ -111,7 +110,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
     { name: 'Karthik R.', team: 'Engineering Hiring', credits: 175, color: 'bg-brand-orange' },
   ];
 
-  // Mock invoices
   const invoices = [
     { id: 'INV-2026-04', date: '2026-04-01', amount: 5600, status: 'paid' },
     { id: 'INV-2026-03', date: '2026-03-01', amount: 5200, status: 'paid' },
@@ -139,9 +137,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
           <WelcomeBanner user={user} tenant={tenant} />
         </div>
 
-        {/* Top row: Invoice + Plan card */}
         <div className="tf-grid-3 mb-6">
-          {/* Current invoice — prominent */}
           <div className="lg:col-span-2 relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal text-white p-6 shadow-lg shadow-brand-blue/20">
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-cyan/30 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-20 -left-10 h-56 w-56 rounded-full bg-brand-orange/15 blur-3xl" />
@@ -165,7 +161,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={() => router.push('/subscription/billing-history')}
-                  className="px-5 py-2.5 bg-white text-brand-blue rounded-xl text-sm font-semibold hover:bg-white/90 transition-colors inline-flex items-center gap-2"
+                  className="px-5 py-2.5 bg-white text-brand-blue rounded-xl text-sm font-semibold hover:bg-white/90 dark:hover:bg-[var(--surface-hover)] transition-colors inline-flex items-center gap-2"
                 >
                   <CreditCard className="w-4 h-4" />
                   Pay now
@@ -181,7 +177,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
             </div>
           </div>
 
-          {/* Plan card */}
           <div className="tf-card-soft p-6">
             <div className="flex items-start justify-between mb-4">
               <div className="w-11 h-11 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -221,7 +216,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
           </div>
         </div>
 
-        {/* Projected exhaustion alert */}
         {projectedExhaustion && projectedExhaustion.daysLeft < 30 && (
           <div className="bg-gradient-to-br from-brand-orange/10 via-white to-brand-orange/5 border border-brand-orange/20 rounded-2xl p-5 mb-6">
             <div className="flex items-start gap-4">
@@ -295,7 +289,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
           </div>
         </div>
 
-        {/* Spend trend + Top consumers */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2 p-6">
             <div className="flex items-center justify-between mb-4">
@@ -374,7 +367,6 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
           </div>
         </div>
 
-        {/* Invoice history */}
         <div className="tf-card-soft mb-6">
           <div className="flex items-center justify-between p-6 border-b border-gray-100">
             <div>
@@ -401,7 +393,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {invoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-gray-50/60 transition-colors">
+                  <tr key={inv.id} className="hover:bg-gray-50/60 dark:hover:bg-[var(--surface-hover)] transition-colors">
                     <td className="tf-td tf-row-name">{inv.id}</td>
                     <td className="tf-td tf-body-secondary">{formatISTDate(inv.date)}</td>
                     <td className="tf-td tf-body text-right tabular-nums">${inv.amount.toLocaleString()}</td>

@@ -303,21 +303,18 @@ export interface ScoredResume {
   education?: string | Array<{ degree?: string; institution?: string }>;
   // Certifications: simple string list or structured objects with a name field.
   certifications?: Array<string | { name?: string }>;
-  // Version info
   version?: number;
   resumeVersion?: number;
   // The JD's own version at scoring time (distinct from the resume's own
   // version above) — only meaningful in the cross-job "All Candidates" list,
   // where the same job title can repeat once per JD version.
   jobVersion?: number;
-  // Source and status fields
   source?: 'my-resumes' | 'database' | string;
   status?: 'completed' | 'failed' | 'processing' | 'queued' | string;
   // The underlying resume was archived after being scored — Invite/Score
   // must be blocked for it, same rule every other resume action follows.
   isArchived?: boolean;
   errorReason?: string;
-  // Real scoring data from API
   aiSummary?: string;
   strengths?: string[];
   gaps?: string[];
@@ -1006,7 +1003,6 @@ Best regards`);
   const selectedResumes = onSelectResume ? externalSelectedResumes : internalSelectedResumes;
   const setSelectedResumes = onSelectResume ?
     (ids: string[] | ((prev: string[]) => string[])) => {
-      // No-op when using external control
     } : setInternalSelectedResumes;
   const [showFilters, setShowFilters] = useState(false);
   const [internalDisplayMode, setInternalDisplayMode] = useState<ListDisplayMode>('list');
@@ -1180,9 +1176,7 @@ Best regards`);
   // JD ID filter can never disagree.
   const rowJobCode = (resume: ScoredResume): string => resume.jobCode || jobCode || '';
 
-  // Filtering logic
   const filteredResumes = resumes.filter(resume => {
-    // Search filter
     const matchesSearch =
       resume.candidateName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       resume.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1217,7 +1211,6 @@ Best regards`);
       }
     }
 
-    // Recruiter filter
     const matchesRecruiter = filterRecruiter === 'all' || resume.scoredBy === filterRecruiter;
 
     /* Job title / JD version. Both compared as strings against the option
@@ -1588,7 +1581,6 @@ Best regards`);
     if (onSelectAll) {
       onSelectAll(allVisibleSelected ? [] : visibleIds);
     } else if (onSelectResume) {
-      // External control without onSelectAll - toggle each item
       filteredResumes.forEach(resume => {
         const isSelected = selectedResumes.includes(resume.id);
         if (allVisibleSelected ? isSelected : !isSelected) onSelectResume(resume.id);
@@ -1669,7 +1661,6 @@ Best regards`);
       return;  // ✅ BLOCK export
     }
 
-    // Selection valid - proceed with export
     setShowExportModal(true);
   };
 
@@ -2145,7 +2136,7 @@ Best regards`);
         </DropdownMenuSubTrigger>
         {/* w-64 with the "Create / Send …" labels (onOpenInviteDialog) — the
             width the selection Actions menu gives the same two labels. */}
-        <DropdownMenuSubContent className={`${onOpenInviteDialog ? 'w-64' : 'w-44'} max-w-[calc(100vw-1rem)] !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+        <DropdownMenuSubContent className={`${onOpenInviteDialog ? 'w-64' : 'w-44'} max-w-[calc(100vw-1rem)] !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
           {renderInviteMenuItems(resume)}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
@@ -2351,7 +2342,6 @@ Best regards`);
 
     return (
       <div aria-busy="true" aria-label="Loading scored resumes">
-        {/* Desktop: the real table header, skeleton body rows. */}
         <div className="hidden lg:block tf-card overflow-hidden">
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full table-auto">
@@ -2381,7 +2371,6 @@ Best regards`);
           </div>
         </div>
 
-        {/* Below lg: record-card shaped placeholders. */}
         <div className="lg:hidden space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="tf-panel p-4 space-y-3">
@@ -2556,7 +2545,7 @@ Best regards`);
           <ChevronDown className="w-4 h-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+      <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
         {/* Light grey header strip: how many the actions run on. */}
         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
           {(isGrouped ? new Set(effectiveSelectedRows.map(candidateGroupKey)).size : effectiveSelectedRows.length).toLocaleString()} selected
@@ -2707,7 +2696,6 @@ Best regards`);
               ? (
                 <>
                   {(() => {
-                  // Grouped: counted in candidates; flat: in rows.
                   const pageRows = isGrouped ? paginatedGroups.flatMap((g) => g.rows) : paginatedResumes;
                   const selectedCount = isGrouped
                     ? new Set(effectiveSelectedRows.map(candidateGroupKey)).size
@@ -2843,7 +2831,6 @@ Best regards`);
           </StickyBulkBar>
         )}
 
-        {/* Advanced Filters */}
         {showFilters && (
           /* mt-3 is the gap under the toolbar. The wrapper's space-y-3 can't
              give it: in Tailwind v4 space-y is a margin-BOTTOM on the toolbar
@@ -3117,7 +3104,7 @@ Best regards`);
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                     >
                       {renderRowMenuItems(resume, groupRows)}
                     </DropdownMenuContent>
@@ -3396,7 +3383,7 @@ Best regards`);
                                   <MoreVertical className="w-4 h-4 text-gray-600" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+                              <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
                                 {renderRowMenuItems(row)}
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -3560,7 +3547,7 @@ Best regards`);
                                 <MoreVertical className="w-4 h-4 text-gray-600" />
                               </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                               {renderActionsMenuItems(primary, rows)}
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -3627,7 +3614,7 @@ Best regards`);
                                               <MoreVertical className="w-4 h-4 text-gray-600" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+                                          <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
                                             {renderRowMenuItems(row)}
                                           </DropdownMenuContent>
                                         </DropdownMenu>
@@ -3727,7 +3714,7 @@ Best regards`);
                           <MoreVertical className="w-4 h-4 text-gray-600" />
                         </IconButton>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                         {renderActionsMenuItems(primary, rows)}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -3775,7 +3762,7 @@ Best regards`);
                                   <MoreVertical className="w-4 h-4 text-gray-600 dark:text-slate-300" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                              <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                 {renderActionsMenuItems(row)}
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -3905,7 +3892,7 @@ Best regards`);
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                     >
                       {renderRowMenuItems(resume)}
                     </DropdownMenuContent>
@@ -4104,7 +4091,7 @@ Best regards`);
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
-                  className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                  className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                 >
                   {renderRowMenuItems(resume)}
                 </DropdownMenuContent>

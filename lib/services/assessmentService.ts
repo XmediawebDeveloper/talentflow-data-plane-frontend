@@ -113,15 +113,12 @@ export interface AssessmentResponse {
   invitations_count: number;
   completed_count: number;
   passed_count: number;
-  // Aggregate metrics computed from completed attempts
   average_score?: number;
   pass_rate?: number;
-  // Versioning / sequencing
   jd_version?: number;        // Version of the JD at the time of assessment creation
   sequence_number?: number;   // Position of this assessment within the JD's assessment list
   // Proctoring configuration (controlled in AssessmentUpdate, surfaced here for UI)
   proctoring_enabled?: boolean;
-  // JD-extracted metadata snapshot (Assessment Info tab)
   jd_experience_level?: string | null;
   jd_complexity?: string | null;
   jd_primary_domain?: string | null;
@@ -361,7 +358,6 @@ export interface AssessmentInvitationListResponse {
   revoked: number;
 }
 
-// Detailed result response (for recruiter view)
 export interface QuestionEvaluation {
   question_id: string;
   round_type: string;
@@ -438,7 +434,6 @@ export interface QuestionEvaluation {
   // Numeric percentage score per question (0-100). Populated by candidate-facing
   // summary endpoints; recruiter view may rely on points_earned/points_possible.
   score?: number;
-  // Problem statement extras for coding rounds.
   constraints?: string | null;
   explanation?: string | null;
 }
@@ -525,7 +520,6 @@ export interface DetailedResultResponse {
   };
 }
 
-// ==================== NEW API INTERFACES ====================
 
 /** The list's server-side filters — the SAME set GET /assessments,
  *  /assessments/stats and /assessments/ids read (one backend filter builder),
@@ -582,7 +576,6 @@ const compactParams = <T extends object>(params: T): Partial<T> =>
     Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''),
   ) as Partial<T>;
 
-// 1. Stats Summary
 export interface AssessmentStatsResponse {
   total_assessments: number;
   /** Distinct jobs (JD lineages) with at least one assessment. */
@@ -611,7 +604,6 @@ export interface AssessmentStatsResponse {
   invited_assessments?: number;
 }
 
-// 2. Clone Assessment
 export interface AssessmentCloneRequest {
   new_title?: string;
 }
@@ -623,10 +615,8 @@ export interface AssessmentCloneResponse {
   message: string;
 }
 
-// 3. Export Results
 export type ExportFormat = 'csv' | 'excel' | 'json';
 
-// 4. Audit Trail
 export interface AuditLogResponse {
   id: string;
   tenant_id: string;
@@ -746,7 +736,6 @@ export interface CombinedAuditTrailResponse {
   candidates_not_started: number;
 }
 
-// 5. Refund Request
 export interface RefundRequestCreate {
   reason: string;
 }
@@ -759,7 +748,6 @@ export interface RefundRequestResponse {
   message: string;
 }
 
-// 6. Refund Process
 export type RefundAction = 'approve' | 'reject';
 
 export interface RefundProcessRequest {
@@ -994,7 +982,6 @@ export const assessmentService = {
           frontend_url: frontendUrl
         }
       );
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
       return response.data;
     } catch (error) {
@@ -1029,7 +1016,6 @@ export const assessmentService = {
           expiry_days: data.expiry_days ?? 1,
         }
       );
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
       return response.data;
     } catch (error) {
@@ -1306,7 +1292,6 @@ export const assessmentService = {
     }
   },
 
-  // ==================== NEW API METHODS ====================
 
   /**
    * 1. Get assessment stats for dashboard
@@ -1554,13 +1539,11 @@ export const assessmentService = {
     try {
       const params: any = { format, include_details: includeDetails };
 
-      // Include enabled columns if provided
       if (columns && columns.length > 0) {
         params.columns = columns.join(',');
         console.log('[EXPORT API] Exporting columns:', params.columns);
       }
 
-      // Include filters if provided
       if (filters) {
         if (filters.search) params.search = filters.search;
         if (filters.status_filter) params.status_filter = filters.status_filter;
@@ -1571,7 +1554,6 @@ export const assessmentService = {
         console.log('[EXPORT API] Applying filters:', filters);
       }
 
-      // Include sorting if provided
       if (sorting) {
         if (sorting.sort_by) params.sort_by = sorting.sort_by;
         if (sorting.sort_order) params.sort_order = sorting.sort_order;
@@ -1893,7 +1875,6 @@ function candidateAttemptHeaders(invitationToken: string): Record<string, string
   return headers;
 }
 
-// Candidate-facing services (public)
 export const candidateAssessmentService = {
   /**
    * Get assessment info (before starting)

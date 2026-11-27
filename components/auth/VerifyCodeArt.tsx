@@ -25,14 +25,12 @@ export default function VerifyCodeArt() {
         <path className="fp-code" d="M45 20l1 2.6 2.6 1-2.6 1L45 27l-1-2.4-2.6-1 2.6-1z" />
         <path className="fp-code" d="M55 20l1 2.6 2.6 1-2.6 1L55 27l-1-2.4-2.6-1 2.6-1z" />
 
-        {/* Envelope */}
         <g clipPath="url(#tf-vc-envelope)">
           <rect className="fp-env-back" x="14" y="30" width="62" height="42" />
           <path className="fp-env-front" d="M14 76 45 34 76 76z" />
         </g>
         <path className="fp-env-flap" d="M14 34 45 12 76 34" />
 
-        {/* Paper plane and its trail */}
         <path className="fp-plane" d="M100 30l-16 7.4 6.4 2.2 2.2 6.4z" />
         <path className="fp-swirl" d="M82 52c6 3.4 10.4 2.2 13-2" />
         <circle className="fp-swirl-ring" cx="88" cy="60" r="3.4" />

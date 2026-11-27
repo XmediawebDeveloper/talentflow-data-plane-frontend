@@ -64,7 +64,6 @@ export function EvaluationBreakdown({
       </div>
 
       <div className="space-y-6">
-        {/* STEP 1 — Skill Scoring */}
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">1</span>
@@ -75,7 +74,6 @@ export function EvaluationBreakdown({
           </p>
         </div>
 
-        {/* STEP 2 — Cluster Score */}
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">2</span>
@@ -91,7 +89,6 @@ export function EvaluationBreakdown({
           </div>
         </div>
 
-        {/* STEP 3 — Category Score */}
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">3</span>
@@ -124,7 +121,6 @@ export function EvaluationBreakdown({
               </div>
             )}
 
-            {/* Nice-to-Have */}
             {nthItems.length > 0 && (
               <div className="p-4 rounded-lg bg-amber-50 border border-amber-200">
                 <div className="text-xs text-amber-700 mb-2 uppercase tracking-wider font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>
@@ -148,7 +144,6 @@ export function EvaluationBreakdown({
           </div>
         </div>
 
-        {/* STEP 4 — Final Score Weight Distribution */}
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">4</span>
@@ -192,7 +187,6 @@ export function EvaluationBreakdown({
           </details>
         </div>
 
-        {/* STEP 5 — Final Score Calculation */}
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">5</span>

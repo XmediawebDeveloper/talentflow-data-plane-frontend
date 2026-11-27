@@ -8,7 +8,6 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Hero */}
           <section className="tf-panel relative mb-4 sm:mb-6 overflow-hidden p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -19,13 +18,11 @@ export default function Loading() {
               </div>
             </div>
           </section>
-          {/* Category filter chips */}
           <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-9 w-20 rounded-lg" />
             ))}
           </div>
-          {/* Integration cards grid */}
           <div className="tf-grid-2">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="tf-panel p-4 sm:p-6">

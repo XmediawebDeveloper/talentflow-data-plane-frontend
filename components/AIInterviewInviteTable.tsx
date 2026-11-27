@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Mail, Play, CheckCircle, Clock, Ban, Copy, Loader2, Users, Eye, Pencil, Check,
   MoreVertical, Monitor, History, XCircle, FileText, Timer, ChevronDown,
-  KeyRound, ScanFace, Mic, Languages, GraduationCap, AlertTriangle, RefreshCw,
+  KeyRound, ScanFace, Mic, Languages, GraduationCap, AlertTriangle, RefreshCw, Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
@@ -31,6 +31,7 @@ import {
 import { useAuth } from '@/components/providers/AuthProvider';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund, aiInterviewRefundTarget, AI_UNIT_USED_STATUSES } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * The candidate list for an AI interview's invite tracker.
@@ -849,6 +850,8 @@ export default function AIInterviewInviteTable({
      buttons on the mobile card — so the two can't drift apart. */
   // Row ⋮ › View Resume (Via Resume invites): the result page's resume lookup and preview popup.
   const resumePreview = useInviteResumePreview();
+  // Row ⋮ › Request unit refund: a started interview used a unit (billing RBAC, greyed without it).
+  const unitRefund = useUnitRefund();
 
   const rowActions = (inv: any): RowAction[] => {
     const actions: RowAction[] = [];
@@ -924,6 +927,17 @@ export default function AIInterviewInviteTable({
         busy: revokingId === inv.id,
         ...lockedProps,
         ...noInviteProps,
+      });
+    }
+    if (AI_UNIT_USED_STATUSES.has(inv.status) && inv.candidate_email) {
+      actions.push({
+        key: 'refund',
+        label: 'Request unit refund',
+        Icon: Shield,
+        run: () => unitRefund.request(aiInterviewRefundTarget(inv)),
+        disabled: !unitRefund.canFile,
+        title: unitRefund.deniedReason || 'Ask for the unit back if the interview failed because of a platform problem',
+        iconClassName: 'text-gray-500',
       });
     }
     return actions;
@@ -1147,7 +1161,6 @@ export default function AIInterviewInviteTable({
                 )}
               </div>
 
-              {/* Same inline action buttons as the mobile card. */}
               {actions.length > 0 && (
                 <div className="flex items-center gap-1 flex-wrap mt-auto">
                   {actions.map(({ key, label, Icon, run, disabled, title, destructive, busy }) => (
@@ -1174,7 +1187,6 @@ export default function AIInterviewInviteTable({
       </div>
       ) : (
       <>
-      {/* ── Mobile cards ──────────────────────────────────────────────── */}
       <div className="tf-record-list lg:hidden flex-1 min-h-0 overflow-y-auto">
         {invitations.map((inv: any) => {
           const score = displayInviteScore(inv);
@@ -1330,7 +1342,6 @@ export default function AIInterviewInviteTable({
         })}
       </div>
 
-      {/* ── Desktop table ─────────────────────────────────────────────── */}
       {/* Outer border on the scroll shell rather than the table: the shell is what
           stays put, so a border on the table itself would scroll away with the
           content. tf-table-shell--fill + flex-1/min-h-0 makes this shell the one
@@ -1515,7 +1526,6 @@ export default function AIInterviewInviteTable({
                     ? (
                       <span className="inline-flex items-center gap-1.5">
                         <VersionPill kind="job" version={jobVersion ?? inv._jd_version} />
-                        {/* Only a Disabled / Archived job version gets its status. */}
                         {jobLockKindOf(inv._jd_status) && <JobVersionStatusPill status={jobLockKindOf(inv._jd_status)!} />}
                       </span>
                     )
@@ -1629,6 +1639,7 @@ export default function AIInterviewInviteTable({
         />
       )}
       {resumePreview.modal}
+      {unitRefund.modal}
     </>
   );
 }

@@ -190,7 +190,6 @@ function foreignDisplayTrack(stream: MediaStream | null | undefined): MediaStrea
   return null;
 }
 
-// ── Attempt bus ─────────────────────────────────────────────────────────────
 
 /** Which channel the attempt came through. Drives the coverage matrix. */
 export type ScreenRecordingVector =
@@ -286,7 +285,6 @@ export function isDesktopCaptureConstraint(constraints?: MediaStreamConstraints)
   return probe((constraints as any).video) || probe((constraints as any).audio);
 }
 
-// ── The guard install ───────────────────────────────────────────────────────
 
 type Uninstall = () => void;
 

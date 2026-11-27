@@ -87,7 +87,6 @@ export default function IntegrationsPage() {
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
-            {/* Hero */}
             <section className="tf-panel relative mb-4 sm:mb-6 overflow-hidden p-4 sm:p-6">
               <div className="flex items-start gap-3">
                 <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -98,13 +97,11 @@ export default function IntegrationsPage() {
                 </div>
               </div>
             </section>
-            {/* Category filter chips */}
             <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
               {Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-20 rounded-lg" />
               ))}
             </div>
-            {/* Integration cards grid */}
             <div className="tf-grid-2">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-panel p-4 sm:p-6">
@@ -134,7 +131,6 @@ export default function IntegrationsPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Integrations' }]} />
 
-        {/* SaaS Hero Header */}
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex items-start gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -151,7 +147,6 @@ export default function IntegrationsPage() {
           </div>
         </section>
 
-        {/* Category Filter */}
         <div className="flex flex-wrap gap-2 mb-4 sm:mb-6 overflow-x-auto scrollbar-hide">
           {categories.map((category) => (
             <button
@@ -168,7 +163,6 @@ export default function IntegrationsPage() {
           ))}
         </div>
 
-        {/* Integrations Grid */}
         <div className="tf-grid-2">
           {filteredIntegrations.length === 0 ? (
             <div className="md:col-span-2 tf-card-soft p-10 text-center">
@@ -247,7 +241,6 @@ export default function IntegrationsPage() {
           )}
         </div>
 
-        {/* Request Integration */}
         <div className="mt-6 sm:mt-8 tf-card-soft p-4 sm:p-6 text-center">
           <h3 className="tf-section-title mb-1.5">Need a different integration?</h3>
           <p className="tf-body-muted mb-4">

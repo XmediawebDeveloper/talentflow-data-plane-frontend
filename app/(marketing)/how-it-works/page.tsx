@@ -69,7 +69,6 @@ export default function HowItWorksPage() {
         }
       />
 
-      {/* The process */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <RevealHeading text="Six steps, one platform" className={H2} />
@@ -85,7 +84,6 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      {/* What each stage produces */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] bg-mkt-surface dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <RevealHeading text="See what each stage produces" className={H2} />
@@ -100,21 +98,18 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      {/* Inviting */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <InviteWays />
         </div>
       </section>
 
-      {/* Candidate experience */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] bg-mkt-surface dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <CandidateSide />
         </div>
       </section>
 
-      {/* Units */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <UnitRules />

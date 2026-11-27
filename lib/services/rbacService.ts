@@ -19,9 +19,6 @@ import {
 
 const RBAC_BASE_URL = '/rbac';
 
-// ============================================
-// Permission APIs
-// ============================================
 
 export async function getPermissions(module?: string): Promise<{
   permissions: Permission[];
@@ -59,9 +56,6 @@ export async function getPermissionModules(): Promise<Record<string, string>> {
   return response.data;
 }
 
-// ============================================
-// Role APIs
-// ============================================
 
 /**
  * Role names are always shown and saved in CAPITALS (client rule 2026-10-17),
@@ -157,9 +151,6 @@ export async function deleteRole(roleId: number): Promise<void> {
   }
 }
 
-// ============================================
-// User Role APIs
-// ============================================
 
 export async function getUserRoles(userId: string): Promise<UserRolesResponse> {
   const response = await api.get(`${RBAC_BASE_URL}/users/${userId}/roles`);
@@ -179,9 +170,6 @@ export async function assignUserRoles(
   }
 }
 
-// ============================================
-// Permission Check APIs
-// ============================================
 
 export async function getMyPermissions(): Promise<{
   user_id: string;
@@ -203,9 +191,6 @@ export async function checkPermissions(
   return response.data;
 }
 
-// ============================================
-// Audit Log APIs
-// ============================================
 
 export async function getAuditLogs(params: {
   page?: number;
@@ -223,9 +208,6 @@ export async function getAuditLogs(params: {
   return response.data;
 }
 
-// ============================================
-// Helper Functions
-// ============================================
 
 /**
  * Check if user has a specific permission
@@ -263,7 +245,6 @@ export async function hasAllPermissions(permissionCodes: string[]): Promise<bool
   }
 }
 
-// Export as default object for convenience
 const rbacService = {
   getPermissions,
   getPermissionsCached,

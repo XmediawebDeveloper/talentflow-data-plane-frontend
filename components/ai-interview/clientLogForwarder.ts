@@ -27,7 +27,6 @@ const ALLOW_PREFIXES = [
   '[FaceVerification]',  // identity check: per-check distance / unverifiable reason (~1 line per 30s)
   '[INTERVIEW_FACE_DETECTION]', // gaze baseline (screen geometry) + one line per looking-away episode with its angles
 ];
-// Connection diagnostics that may not carry a known prefix.
 const CONN_SUBSTR = ['close code', 'WebSocket', 'Connection lost', 'onclose', 'WS closed', 'reconnect'];
 // PII / noise guard — never forward lines that could contain the candidate's
 // spoken words or answer text.
@@ -84,7 +83,6 @@ function capture(level: 'log' | 'warn' | 'error', args: unknown[]): void {
       if (buffer.length > MAX_BUFFER) buffer.splice(0, buffer.length - MAX_BUFFER);
     }
   } catch {
-    /* ignore */
   } finally {
     inCapture = false;
   }
@@ -147,7 +145,6 @@ export function flushClientLogBeacon(): void {
       body: JSON.stringify({ lines: batch }),
     }).catch(() => { /* best-effort logging channel */ });
   } catch {
-    /* ignore */
   }
 }
 

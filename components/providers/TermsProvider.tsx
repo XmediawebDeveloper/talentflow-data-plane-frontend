@@ -91,7 +91,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
       const dismissed = sessionStorage.getItem(DISMISS_KEY);
       if (dismissed === 'true') setReminderDismissed(true);
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 
@@ -100,7 +99,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
       const results = await Promise.allSettled(
         ALL_DOCUMENT_TYPES.map(async (docType) => {
           const status = await termsService.getAcceptanceStatus(false, docType);
-          // Only fetch content if acceptance is actually needed
           if (!status.has_accepted_current && status.current_terms_id) {
             const content = await termsService.getCurrentTerms(docType);
             return { documentType: docType, status, content };
@@ -163,7 +161,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
 
   const urgency = deriveUrgency(daysRemaining);
 
-  // Always show the first pending document
   const currentDoc = pendingDocuments[0] ?? null;
   const currentTerms = currentDoc?.content ?? null;
   const currentDocumentType = currentDoc?.documentType ?? null;
@@ -178,7 +175,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
     if (!currentDoc) return false;
     try {
       await termsService.acceptTerms(currentDoc.content.id, currentDoc.documentType);
-      // Invalidate cache for this doc type
       await termsService.getAcceptanceStatus(true, currentDoc.documentType);
 
       setPendingDocuments((prev) => {
@@ -201,7 +197,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.setItem(DISMISS_KEY, 'true');
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 

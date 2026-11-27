@@ -10,7 +10,6 @@ export default function Loading() {
         <div className="tf-page-sheet space-y-6">
           <Skeleton className="h-4 w-64 mb-4 md:mb-6" />
 
-          {/* Hero */}
           <section className="rounded-2xl border border-gray-100 bg-gray-50 p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -22,7 +21,6 @@ export default function Loading() {
             </div>
           </section>
 
-          {/* Table */}
           <div className="tf-panel overflow-hidden">
             <div className="flex items-center gap-3 border-b border-gray-100 bg-gray-50 px-5 py-4 sm:px-6">
               <Skeleton className="h-10 w-10 rounded-xl" />

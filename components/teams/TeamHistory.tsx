@@ -85,7 +85,6 @@ function dayLabel(iso: string) {
   return formatISTDate(iso);
 }
 
-// ─── "What changed" for TEAM_UPDATED ──────────────────────────────────────────
 
 type Change = { field: string; from?: string; to?: string };
 
@@ -179,7 +178,6 @@ function ChangeList({ changes }: { changes: Change[] }) {
   );
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
 
 interface TeamHistoryProps {
   /** Opens a team's details popup. Only for teams that still exist (see `openableTeamIds`). */
@@ -193,7 +191,6 @@ interface TeamHistoryProps {
 }
 
 export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId = null, onInitialTeamApplied }: TeamHistoryProps = {}) {
-  // Server-paged list (the normal view).
   const [serverItems, setItems] = useState<TeamHistoryEntry[]>([]);
   const [serverTotal, setTotal] = useState(0);
   const [serverLoading, setLoading] = useState(true);
@@ -391,7 +388,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
     void fetchBatch();
   }, [fetchBatch]);
 
-  // The batch also refreshes the chip counts.
   const refreshAll = () => {
     void fetchHistory();
     void fetchBatch();
@@ -784,7 +780,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2 self-end lg:self-auto">
-            {/* Timeline / Table — phones always get the timeline. */}
             <div role="group" aria-label="History view" className="hidden rounded-lg bg-white p-0.5 ring-1 ring-gray-200 dark:bg-slate-900 dark:ring-slate-700 sm:inline-flex">
               {([['timeline', 'Timeline', List], ['table', 'Table', Table2]] as const).map(([id, label, Icon]) => (
                 <button

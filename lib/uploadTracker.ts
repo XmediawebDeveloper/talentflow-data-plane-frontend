@@ -47,7 +47,6 @@ export function useTrackedUploadBatches(): string[] {
   return useSyncExternalStore(subscribe, () => trackedBatchIds, () => EMPTY);
 }
 
-/* Mounted Upload History hosts, most recent last. */
 type HostOpen = (batchIds: string[]) => void;
 const hosts: HostOpen[] = [];
 

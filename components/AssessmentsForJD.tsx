@@ -59,7 +59,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'active' | 'draft' | 'archived'>('all');
 
-  // Permissions
   const canCreateAssessments = hasPermission('canCreateAssessments');
   const canViewAssessments = hasPermission('canViewAssessments');
 
@@ -191,7 +190,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
   if (isLoading) {
     return (
       <div className="space-y-6">
-        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
@@ -203,7 +201,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
           <Skeleton className="h-10 w-44 rounded-lg" />
         </div>
 
-        {/* Tabs */}
         <div data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="flex items-center gap-1.5 sm:gap-2 pb-2.5 sm:pb-3 shrink-0">
@@ -214,7 +211,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
           <SlidingTabIndicator activeKey={activeTab} activeSelector=".tf-tab-line-active" className="" />
         </div>
 
-        {/* Assessments Table */}
         <div className="lg:hidden space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-28 w-full rounded-xl" />
@@ -376,7 +372,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 shrink-0 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -390,7 +385,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Create Assessment Button */}
           {canCreateAssessments && (
             <span className="inline-flex" title={assessmentLocked ? PLAN_LOCKED_MESSAGE : undefined}>
               <Button variant="primary" size="md" onClick={handleCreateAssessment} disabled={assessmentLocked} icon={<Plus className="w-4 h-4" />}>
@@ -401,7 +395,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         </div>
       </div>
 
-      {/* Tabs */}
       <div data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-100 overflow-x-auto scrollbar-hide">
         {[
           { id: 'all', label: 'All', count: stats.total },
@@ -431,7 +424,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         <SlidingTabIndicator activeKey={activeTab} activeSelector=".tf-tab-line-active" className="" />
       </div>
 
-      {/* Empty State */}
       {filteredAssessments.length === 0 && (
         <div className="text-center py-12 tf-card-soft">
           <div className="w-20 h-20 rounded-full bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center mx-auto mb-4">
@@ -455,7 +447,6 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
         </div>
       )}
 
-      {/* Assessments List */}
       {filteredAssessments.length > 0 && (
         <>
             <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>

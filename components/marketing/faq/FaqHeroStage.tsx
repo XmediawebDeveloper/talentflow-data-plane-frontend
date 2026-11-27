@@ -180,7 +180,6 @@ export function FaqHeroStage() {
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => io.disconnect();
 
-    // Gentle pointer tilt (desktop).
     let tx = 0, ty = 0, cx = 0, cy = 0;
     let frame: number | null = null;
     const tick = () => {

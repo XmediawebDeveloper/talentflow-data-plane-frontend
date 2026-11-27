@@ -99,7 +99,6 @@ function tenantUnavailable(isDocumentRequest: boolean): NextResponse {
 function isReservedSubdomain(sub: string): boolean {
   const s = (sub || '').toLowerCase();
   if (RESERVED_SUBDOMAINS.has(s)) return true;
-  // Regional / environment API hosts and internal services.
   return /^(api|internal)([-.]|$)/.test(s);
 }
 
@@ -174,7 +173,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // --- Extract tenant subdomain ---
   const { hostname, source: hostnameSource } = getRequestHostname(request);
   let tenantSubdomain: string | null = null;
   let isRealSubdomain = false; // true = from actual hostname (not ?org= dev param)
@@ -237,7 +235,6 @@ export async function proxy(request: NextRequest) {
     }
     return NextResponse.redirect(`https://${BASE_DOMAIN}`);
   }
-  // --- End subdomain extraction ---
 
   // --- Validate real subdomain against DB ---
   // Only for real hostnames (acme.talentflow.data.mo.vc), not the ?org= dev shortcut
@@ -264,7 +261,6 @@ export async function proxy(request: NextRequest) {
               );
               return NextResponse.next();
             }
-            // Subdomain not found → redirect to root domain
             console.log(
               `[MIDDLEWARE] Unknown subdomain "${tenantSubdomain}" on ${hostname} (${hostnameSource}), redirecting to root`
             );
@@ -277,13 +273,11 @@ export async function proxy(request: NextRequest) {
         }
         // Valid — the cache cookie is set below on the final response
       } catch (err) {
-        // Backend unreachable / timed out: fail closed.
         console.log('[MIDDLEWARE] Subdomain validation fetch error; refusing:', err instanceof Error ? err.name : 'error');
         return tenantUnavailable(isDocumentRequest);
       }
     }
   }
-  // --- End subdomain validation ---
 
   // Routing rules for auth pages:
   //   • Root domain  (talentflow.data.mo.vc / localhost without ?org=): /login  → /signup
@@ -361,12 +355,10 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Check if route is public
   const isPublicRoute = publicRoutes.some(route =>
     pathname === route || pathname.startsWith(`${route}/`)
   );
 
-  // Check if route is protected (requires authentication)
   const isProtectedRoute = protectedRoutes.some(route =>
     pathname === route || pathname.startsWith(`${route}/`)
   );
@@ -375,12 +367,10 @@ export async function proxy(request: NextRequest) {
   // /api/session (security sheet #5); scripts can't read either cookie.
   const token = hasSessionCookie(request) ? '1' : undefined;
 
-  // Diagnostic logging for cross-browser token debugging
   if (!isPublicRoute && isProtectedRoute && !token) {
     const userAgent = request.headers.get('user-agent') || 'unknown';
     const ua = userAgent.toLowerCase();
 
-    // Detect specific browsers
     const browserType = ua.includes('firefox') ? 'Firefox'
       : ua.includes('safari') && !ua.includes('chrome') ? 'Safari'
       : /iphone|ipad|ipod/.test(ua) ? 'iOS Safari'

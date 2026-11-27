@@ -16,7 +16,6 @@ import { IconButton } from '@/components/ui/icon-button';
  * tracker's own; these just draw what they are given.
  */
 
-/* ── Checkbox ─────────────────────────────────────────────────────────── */
 /** The app's native `tf-checkbox`, used by the Select All pill, its menu and
  *  the table alike. `some` draws the dash (part of the scope ticked). */
 export function TrackerCheckbox({ checked, some = false, ...rest }: { checked: boolean; some?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'checked'>) {
@@ -25,7 +24,6 @@ export function TrackerCheckbox({ checked, some = false, ...rest }: { checked: b
   return <input ref={ref} type="checkbox" className="tf-checkbox" checked={checked} {...rest} />;
 }
 
-/* ── Select All ───────────────────────────────────────────────────────── */
 /** One kind of row a bulk action takes — Invited (to revoke) or Expired (to
  *  resend). The page items tick one kind; "Select all pages" ticks both, and
  *  the bulk bar then offers each kind its own button (TrackerBulkBar). */
@@ -123,7 +121,6 @@ export function TrackerSelectAll({ selected, groups, onChange, allPages }: {
   );
 }
 
-/* ── Bulk bar ─────────────────────────────────────────────────────────── */
 /** Once something is ticked: the count, a Revoke button for its Invited rows
  *  and a Resend button for its Expired rows — each acting on its own rows, so
  *  a mixed selection (Select all pages) still has both actions — and Clear. */
@@ -190,7 +187,6 @@ export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onRe
   );
 }
 
-/* ── Status tabs ──────────────────────────────────────────────────────── */
 /* Each tab in its status chip's colour (InviteStatusChip): Invited blue, In
    Progress warning, Completed success, Expired brand orange, Terminated /
    Revoked red. Whole class names — Tailwind can't see built ones. */
@@ -267,7 +263,6 @@ export function TrackerTabHint({ tabs, active }: { tabs: TrackerTab[]; active: s
   );
 }
 
-/* ── Table cells ──────────────────────────────────────────────────────── */
 type TimelineEvent = { label: string; at: string; Icon: LucideIcon; tone: string };
 
 /** Timeline cell: each event's icon in its tone, the label, then the time in
@@ -313,7 +308,6 @@ export function TrackerScorePill({ value, pass, why }: { value: number | null; p
   );
 }
 
-/* ── Popup geometry ───────────────────────────────────────────────────── */
 /** The popup: a fixed height under the screen's (54rem at most), header,
  *  tabs and footer fixed, and only the middle scrolling. 93rem from 2xl so a
  *  1920×1080 screen at 100% / 125% fits the table without sideways scroll.

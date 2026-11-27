@@ -215,7 +215,6 @@ export default function JobInterviewVersionPicker({
                     {/* Its own job version, only when the cards span several —
                         the pair is what tells two "V1"s apart. */}
                     {spansJobVersions && c.jd_version ? <VersionPill kind="job" version={c.jd_version} /> : null}
-                    {/* The cyan version pill the assessment cards use. */}
                     <VersionPill kind="assessment" version={ivNum} />
                     {jdBadgeKind && <JobStatusBadge kind={jdBadgeKind} title={jdLock ?? undefined} />}
                     {c.id === latestActiveId && (
@@ -225,11 +224,9 @@ export default function JobInterviewVersionPicker({
                     )}
                   </div>
                   <div className="mt-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap tf-meta">
-                    {/* Created date with its time. */}
                     {c.created_at && (
                       <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{formatIST(c.created_at)}</span>
                     )}
-                    {/* Mode — Timed or Conversational. */}
                     <span className="inline-flex items-center gap-1"><Timer className="w-3.5 h-3.5" />{isFlexible ? 'Conversational' : 'Timed'}</span>
                     {/* The rounds themselves (HR / MHS / NHS …), not just a count. */}
                     {rounds.length > 0 && (
@@ -246,7 +243,6 @@ export default function JobInterviewVersionPicker({
                         ))}
                       </span>
                     )}
-                    {/* Duration — a conversational interview has no fixed length. */}
                     {!isFlexible && !!c.duration_minutes && (
                       <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{c.duration_minutes} mins</span>
                     )}

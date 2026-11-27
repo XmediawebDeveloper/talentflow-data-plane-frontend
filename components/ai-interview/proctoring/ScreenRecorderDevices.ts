@@ -34,7 +34,6 @@ interface DeviceSignature {
 }
 
 const RECORDER_DEVICE_SIGNATURES: DeviceSignature[] = [
-  // Virtual cameras shipped by recording / streaming suites
   { pattern: /obs[\s-]*(virtual)?[\s-]*cam/i, product: 'OBS Studio virtual camera' },
   { pattern: /streamlabs/i, product: 'Streamlabs' },
   { pattern: /xsplit|vcam/i, product: 'XSplit / VCam' },
@@ -45,14 +44,12 @@ const RECORDER_DEVICE_SIGNATURES: DeviceSignature[] = [
   // Loopback / "record system audio" devices. Windows.
   { pattern: /stereo mix|what ?u ?hear/i, product: 'Stereo Mix system-audio loopback' },
   { pattern: /vb-?audio|cable (output|input)|voicemeeter/i, product: 'VB-Audio Virtual Cable / Voicemeeter' },
-  // macOS.
   { pattern: /blackhole/i, product: 'BlackHole audio loopback' },
   { pattern: /soundflower/i, product: 'Soundflower audio loopback' },
   { pattern: /loopback audio/i, product: 'Rogue Amoeba Loopback' },
   { pattern: /ishowu audio/i, product: 'iShowU Audio Capture (used by ScreenPal, Movavi, Apowersoft …)' },
   { pattern: /existential audio/i, product: 'BlackHole audio loopback' },
 
-  // Audio devices installed by named recorders
   { pattern: /techsmith|camtasia|snagit/i, product: 'TechSmith Camtasia / Snagit' },
   { pattern: /bandicam|bandicut/i, product: 'Bandicam' },
   { pattern: /apowersoft/i, product: 'Apowersoft Screen Recorder' },

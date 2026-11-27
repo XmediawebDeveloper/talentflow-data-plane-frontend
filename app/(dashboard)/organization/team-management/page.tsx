@@ -1117,7 +1117,6 @@ export default function TeamManagementPage() {
                       />
                     ) : (
                       <>
-                      {/* Phones: one compact row per member. */}
                       <MobileRecordList className="p-3 max-lg:p-0">
                         {pagedMembers.map((row) => (
                           <MobileRecordCard
@@ -1315,7 +1314,6 @@ export default function TeamManagementPage() {
 
         <DeleteConfirmDialog
           open={showDeleteDialog}
-          // Cancelling re-shows the Team popup underneath.
           onOpenChange={setShowDeleteDialog}
           teamName={selectedTeam?.name || ''}
           memberCount={selectedTeam?.member_count || 0}

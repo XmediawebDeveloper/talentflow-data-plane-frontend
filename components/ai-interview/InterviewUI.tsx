@@ -299,7 +299,6 @@ function nowIST(): string {
 // "Please help! This is a big problem!", "Transcription by ESO — …",
 // looping n-gram repetitions, etc.
 
-// ─────────────────────────────────────────────────────────────────────────
 // Phase 1 perf helpers (2026-05-28)
 //
 // Background: InterviewUI is a single ~6000-line component. Every setState
@@ -310,7 +309,6 @@ function nowIST(): string {
 // two heaviest leaf renders into memoized child components so a parent
 // re-render no longer reconciles them when their own props are unchanged.
 // No business-logic, audio, WS, or scoring code is touched.
-// ─────────────────────────────────────────────────────────────────────────
 
 // Minimum bytes to buffer before flushing a non-final recording segment.
 // S3 multipart-upload requires every part except the last to be >= 5 MiB; we add
@@ -403,7 +401,6 @@ const formatTimeMMSS = (seconds: number): string => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-// ── DEV: Debug overlay row helper (remove with overlay) ─────────────────
 const Row = ({ label, value, color = 'var(--raw-e2e8f0)' }: { label: string; value: string; color?: string }) => (
   <div className="flex justify-between gap-2">
     <span style={{ color: 'var(--raw-64748b)' }}>{label}</span>
@@ -693,7 +690,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   });
   const effectiveDeviceCapability = deviceCapability ?? fallbackDeviceCapability;
 
-  // State
   const [messages, setMessages] = useState<Message[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -745,7 +741,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
    *  stamp `isFollowup` onto the saved Message for transcript/eval parity. */
   const isCurrentFollowupRef = useRef(false);
 
-  // Interview closing state
   const [isClosing, setIsClosing] = useState(false);
   const isClosingRef = useRef(false);
   const [closingReason, setClosingReason] = useState<string>("");
@@ -906,7 +901,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   const questionTimerReceivedAtRef = useRef<number | null>(null);
   // Point 4: pause per-question interval during clarification
   const isClarificationRef = useRef(false);
-  // Question progress counter (sent with question_timer_started)
   const [questionNumber, setQuestionNumber] = useState<number | null>(null);
   // AII-20: HR Tagged Question Types. Set from the question_meta WS event
   // when the upcoming HR question is Text-based or Yes/No/Other — tagged
@@ -977,7 +971,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // was asked — candidates no longer lose seconds while thinking.
   const questionTimerAwaitingSpeechRef = useRef<boolean>(false);
 
-  // Skill coverage (real-time, timed mode only)
   const [, setSkillCoverage] = useState<{
     round: string;
     round_name?: string;
@@ -1038,7 +1031,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   const frozenGlobalSecondsRef = useRef<number | null>(null);
   const frozenQuestionSecondsRef = useRef<number | null>(null);
 
-  // Face-not-in-frame blocking
   const [isFaceBlocked, setIsFaceBlocked] = useState(false);
   const isFaceBlockedRef = useRef(false);
 
@@ -1196,7 +1188,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // Session ID — populated from `connected` WS event, used for violation event logging
   const sessionIdRef = useRef<string | null>(null);
 
-  // WebSocket keepalive / reconnect refs
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Network strength for the candidate's camera overlay. Display only:
   // averaged over the last 3 samples; null until the first sample. Measured
@@ -1584,7 +1575,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     return () => clearInterval(id);
   }, [devMonitorEnabled]);
 
-  // Drag handlers — attached to document while dragging
   const _dbgOnPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     _dbgDragRef.current = { dragging: true, ox: e.clientX - debugPos.x, oy: e.clientY - debugPos.y };
@@ -1596,7 +1586,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     setDebugPos({ x, y });
   };
   const _dbgOnPointerUp = () => { _dbgDragRef.current.dragging = false; };
-  // ── END DEV DEBUG OVERLAY ─────────────────────────────────────────────
 
   // Bug C fix: flips true ONLY inside TalkingHead's onAudioEnd callback — the
   // canonical "audio actually finished playing" signal. Stays false while
@@ -1624,7 +1613,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // when the turn ends.
   useEffect(() => {
     if (!isRecording) {
-      // Reset for next recording session
       nowSpeakShownForSessionRef.current = false;
       turnPipelineReadyRef.current = false;
       webSpeechListeningRef.current = false;
@@ -1650,7 +1638,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // (Phase 1 perf — see formatTimeMMSS declaration near the top of file.)
   const formatTime = formatTimeMMSS;
 
-  // No-response detection state
   const [showMicPopup, setShowMicPopup] = useState(false);
   const noResponseTimerRef = useRef<NodeJS.Timeout | null>(null);
   const noResponseRetryRef = useRef(0); // 0=first attempt, 1=asked "are you there?"
@@ -1680,7 +1667,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     }
   }, []);
 
-  // Clear max recording timer helper
   const clearMaxRecordingTimer = useCallback(() => {
     if (maxRecordingTimerRef.current) {
       clearTimeout(maxRecordingTimerRef.current);
@@ -1706,7 +1692,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // overlapping with the tracker/safety-net paths is harmless.
   const playbackCompleteSignalRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Webcam ref for hand detection
   const webcamRef = useRef<WebcamRef>(null);
   const [webcamReady, setWebcamReady] = useState(false);
 
@@ -1739,7 +1724,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   const [avatar3DLoaded, setAvatar3DLoaded] = useState(false);
   const showStaticBina = avatarFailed && (avatar3DCantRun || !avatar3DLoaded);
 
-  // Video recording refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   // First chunk the live MediaRecorder emitted. It alone carries the WebM
@@ -1820,7 +1804,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     return [header, ...chunks];
   };
 
-  // Avatar state controller
   const avatarState = useAvatarState();
   // (Removed: a 60 Hz requestAnimationFrame loop that posted avatar state
   // 30×/s to a BroadcastChannel for a separate 3D scene that is never
@@ -1877,7 +1860,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     shouldSuppressVoiceCheck: () =>
       isAiSpeakingRef.current || isRecordingRef.current
       || isProcessingRef.current || isCandidateTranscriptProcessingRef.current,
-    // Server mode: the server judges + persists camera_obstructed.
     shouldSuppressObstructionEvent: () => proctorVisionModeRef.current === 'server',
   });
   // Stable ref so ws.onclose closure can always call the latest flush function
@@ -2972,7 +2954,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   const faceVerifyUnavailableSentRef = useRef(false);
   useEffect(() => {
     if (!isConnected || faceVerifyUnavailableSentRef.current) return;
-    // Server mode reports its own face_verification_unavailable.
     if (!localVision) return;
     if (faceVerification?.hasBaseline()) return;
     const t = setTimeout(() => {
@@ -3485,11 +3466,9 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
   // TalkingHead avatar ref — visual lip-sync (audio played by Web Audio API separately)
   const talkingHeadRef   = useRef<TalkingHeadHandle>(null);
-  // (thStreamActive removed — no longer sending audio to TalkingHead)
 
   const visemeRafRef     = useRef<number | null>(null);
 
-  // Refs
   const wsRef = useRef<WebSocket | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -3716,7 +3695,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
       }
       return;
     }
-    // Already drained?
     if (
       pendingCount === 0 &&
       (!ctx || nowSec >= scheduledEnd - 0.01)
@@ -3793,7 +3771,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < CHAT_STICK_THRESHOLD_PX;
     chatStickRef.current = nearBottom;
     setChatUnpinned(!nearBottom);
-    // Darken the scrollbar while the candidate is scrolling.
     setChatScrolling(true);
     if (chatScrollingTimerRef.current) clearTimeout(chatScrollingTimerRef.current);
     chatScrollingTimerRef.current = setTimeout(() => setChatScrolling(false), 1200);
@@ -3950,7 +3927,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // basis for "how far into Bina's voice are we".
   const firstChunkStartCtxSecRef = useRef<number | null>(null);
 
-  // Token reveal system
   const tokenBufferRef = useRef("");
   const revealedCharsRef = useRef(0);
   // Bina's MEASURED speaking rate (chars/sec), learned from completed turns:
@@ -3981,13 +3957,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // Keep refs in sync with state — refs are always current inside stale closures
   useEffect(() => {
     isAiSpeakingRef.current = isAiSpeaking;
-    // Clear silence prompt flag when Bina stops speaking
     if (!isAiSpeaking) isSilencePromptRef.current = false;
   }, [isAiSpeaking]);
   useEffect(() => { isProcessingRef.current = isProcessing; }, [isProcessing]);
   useEffect(() => { isFollowUpRef.current = isFollowUp; }, [isFollowUp]);
 
-  // ==========================================================================
   // Per-question timer — single source of truth.
   //
   // Historically there were 5+ ad-hoc setInterval blocks managing this timer
@@ -4013,7 +3987,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   //     state when a WS event is dropped).
   //   - Clarification-cap effect below force-clears `isClarification` after
   //     60 s so a missing follow-up event can't perma-pause the countdown.
-  // ==========================================================================
   const startQuestionTimerExpiry = useCallback(() => {
     setQuestionTimerExpired(true);
     questionTimerExpiredRef.current = true;
@@ -4496,7 +4469,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // auto-restart is needed — the backend is the single source of truth for
   // question progression.
 
-  // VAD settings
   const silenceStartRef = useRef<number | null>(null);
   // AII14 — one-shot guard so the "holding turn open" line is logged once per
   // pause instead of every analyser frame. Reset when speech resumes / the turn
@@ -5912,7 +5884,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
   useEffect(() => { resumeBinaRef.current = resumeBinaPlayback; }, [resumeBinaPlayback]);
 
-  // WebSocket handlers
   const handleMessage = useCallback((data: InterviewSocketMessage) => {
     const timestamp = new Date().toISOString();
     // Per-event trace with the payload — except the high-frequency ones
@@ -6101,7 +6072,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         talkingHeadEndedEarlyRef.current = false;
         setStatus("Bina is speaking...");
         startRevealingTokens();
-        // Feed text for word-level phoneme lip sync
         talkingHeadRef.current?.setText(data.text);
         break;
       case "interstitial_prompt":
@@ -6219,7 +6189,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             serverSilenceMs: data.silence_ms,
             ignoredSoundsInPause: data.ignored_sounds_in_pause,
             vetoedOtherVoiceSegments: data.vetoed_other_voice_segments,
-            // Comparison with the browser clock (diagnostics only).
             clientClockSilenceMs: Date.now() - sc.voiceAt,
           });
           if (serverVadActiveRef.current && isRecordingRef.current && !isAiSpeakingRef.current && !isProcessingRef.current
@@ -6482,7 +6451,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 updated.push(_userMsg);
                 return updated;
               });
-              // Provisional has been reconciled with the real transcript.
               if (provQn != null) provisionalAnswerQnRef.current = null;
             }
             currentAiTextRef.current = "";
@@ -6777,7 +6745,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         } else {
           playbackScheduledEndAtRef.current = 0;
         }
-        // Clear silence banner + countdown when Bina starts speaking
         setShowSilenceBanner(false);
         if (silenceCountdownRef.current) { clearInterval(silenceCountdownRef.current); silenceCountdownRef.current = null; }
         // Clear the "Your turn — speak now" banner IMMEDIATELY so it never lingers
@@ -7216,7 +7183,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         setIsInBuffer(true);
         setRemainingSeconds((data.buffer_minutes ?? 5) * 60);
         setStatus(`Buffer time: ${data.buffer_minutes ?? 5} minutes remaining`);
-        // Clear question timer when buffer kicks in
         if (questionTimerIntervalRef.current) {
           clearInterval(questionTimerIntervalRef.current);
           questionTimerIntervalRef.current = null;
@@ -7499,7 +7465,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             isClarificationRef.current = true;
             setStatus("Clarifying the question…");
           } else {
-            // FOLLOW-UP — unchanged behavior: keep the timer running.
             setIsFollowUp(true);
             if (!questionTimerIntervalRef.current && dur > 0) {
               // Only (re)create an interval if none is running. Re-anchor from
@@ -7660,7 +7625,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           clearInterval(questionTimerIntervalRef.current);
           questionTimerIntervalRef.current = null;
         }
-        // Clear clarification and silence countdown — question is advancing
         setIsClarification(false);
         isClarificationRef.current = false;
         setShowSilenceBanner(false);
@@ -8178,7 +8142,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // the whole interview screen.
   useEffect(() => { uploadRecordingRef.current = uploadRecording; }, [uploadRecording]);
 
-  // Recording
   const stopRecording = useCallback(() => {
     const timestamp = new Date().toISOString();
     console.log('[INTERVIEW-DEBUG] stopRecording called', {
@@ -8376,7 +8339,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         isProcessingRef.current = true;
         setIsProcessing(true);
         avatarState.onProcessing();
-        // Stop per-question countdown (answer complete)
         if (questionTimerIntervalRef.current) {
           clearInterval(questionTimerIntervalRef.current);
           questionTimerIntervalRef.current = null;
@@ -8661,7 +8623,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
       });
       isMutedRef.current = false;
       setIsMuted(false);
-      // Proceed past the gate — recording will start normally.
     }
     if (isMicForceOffRef.current) {
       console.log(`[Recording ${timestamp}] startRecordingInternal blocked by force_mic_off`);
@@ -8965,7 +8926,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           }
         }
 
-        // Compute average absolute amplitude (RAW, pre-gain)
         let sum = 0;
         for (let i = 0; i < input.length; i++) { sum += Math.abs(input[i]); }
         const rawLevel = sum / input.length;
@@ -9825,7 +9785,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     setIsRecording(false);
     setIsProcessing(false);
     setIsAiSpeaking(false);
-    // thStreamActive no longer used
     audioQueueRef.current = [];
     isPlayingRef.current = false;
     pendingBuffersRef.current = 0;
@@ -9834,9 +9793,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     currentAiTextRef.current = "";
 
     if (wasCompleted) {
-      // Exit fullscreen if active (uses cross-browser utility)
       try { exitFullscreen(); } catch {}
-      // Notify parent to redirect to completion screen
       onInterviewComplete?.();
     }
   }, [stopRecording, clearNoResponseTimer, stopVisemeLoop, onInterviewComplete]);
@@ -9858,12 +9815,10 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
       avatarState.onAiStartSpeaking();
       wsRef.current.send(JSON.stringify({ type: "speak_text", text }));
     } else {
-      // WebSocket not available — fall back to timeout
       setTimeout(onDone, 3000);
     }
   }, [avatarState]);
 
-  // No-response handlers
   const handleMicPopupNo = useCallback(() => {
     setShowMicPopup(false);
     if (micPopupTimerRef.current) {
@@ -9895,7 +9850,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     noResponseRetryRef.current = 0;
     setStatus("Resuming interview...");
 
-    // Re-check microphone
     try {
       const testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       testStream.getTracks().forEach(t => t.stop());
@@ -9944,7 +9898,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         }, 400);
       });
     } else {
-      // Second timeout: Show mic popup
       stopRecordingSilent();
       setShowMicPopup(true);
       setStatus("Checking microphone...");
@@ -9966,7 +9919,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     abortRecordingForSkipRef.current = abortRecordingForSkip;
   }, [abortRecordingForSkip]);
 
-  // WebSocket connection
   const connect = useCallback(() => {
     // Audio playback is handled by TalkingHead (gain:1) — no AudioContext needed here.
 
@@ -10120,7 +10072,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         setConcurrentBlocked(true);
         setStatus(event.reason || "This interview is already open in another window or device.");
       } else if (event.code !== 3001 && !isUnmountedRef.current && !isClosingRef.current) {
-        // Unexpected disconnection (tab switch, network glitch) — auto-reconnect
         flushProctoringEventsRef.current?.().catch(() => {});
         stopRecordingSilentRef.current();
         if (reconnectAttemptsRef.current < 10) {
@@ -10363,7 +10314,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarReady, avatarFailed, preparingDone]);
 
-  // Cleanup on unmount only
   useEffect(() => {
     return () => {
       isUnmountedRef.current = true;
@@ -10799,20 +10749,15 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // Copy-paste blocking is handled by useInterviewProctoringMonitor (copyPasteBlocking prop).
   // No duplicate listener needed here.
 
-  // DevTools / keyboard blocking during active interview
   useEffect(() => {
     if (!isConnected) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // F12 (DevTools)
       if (e.key === "F12") { e.preventDefault(); return; }
-      // Ctrl+Shift+I / Ctrl+Shift+J / Ctrl+Shift+C (DevTools)
       if (e.ctrlKey && e.shiftKey && ["I","i","J","j","C","c"].includes(e.key)) { e.preventDefault(); return; }
-      // Ctrl+U (View Source)
       if (e.ctrlKey && (e.key === "u" || e.key === "U")) { e.preventDefault(); return; }
-      // Ctrl+S (Save Page)
       if (e.ctrlKey && (e.key === "s" || e.key === "S")) { e.preventDefault(); return; }
-      // Ctrl+P (Print)
       if (e.ctrlKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); return; }
     };
     const handleContextMenu = (e: MouseEvent) => { e.preventDefault(); };
@@ -11170,16 +11115,13 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     return (
       <div className="absolute inset-x-0 bottom-4 z-30 flex justify-center px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-3 duration-300">
         <div className={`pointer-events-auto relative flex items-center gap-3 pl-3 pr-4 py-3 rounded-2xl bg-gradient-to-br ${cfg.grad} ring-1 ${cfg.ring} shadow-2xl ${cfg.glow} backdrop-blur-md min-w-0 sm:min-w-[260px] max-w-[94%] overflow-hidden`}>
-          {/* top sheen for a glassy, modern finish */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
-          {/* icon in a frosted circle with a soft pulse ring */}
           <div className="relative shrink-0">
             <div className="w-10 h-10 rounded-full bg-white/25 dark:bg-slate-900/25 ring-1 ring-white/40 backdrop-blur flex items-center justify-center shadow-inner">
               {cfg.icon}
             </div>
             <span className="absolute inset-0 rounded-full ring-2 ring-white/50 animate-ping opacity-40" />
           </div>
-          {/* text */}
           <div className="relative min-w-0 flex-1">
             <span className="text-white font-bold block leading-tight tracking-tight drop-shadow-sm" style={{ fontSize: 15 }}>{cfg.title}</span>
             <span className="text-white/85 text-2xs leading-snug block">{cfg.subtitle}</span>
@@ -11212,7 +11154,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
   return (
     <>
-      {/* ── Concurrent-session blocked overlay (single-active-session guard) ── */}
       {concurrentBlocked && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[300] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4">
           <div className="bg-gray-900 border border-amber-500 rounded-2xl p-6 sm:p-8 max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto text-center shadow-2xl">
@@ -11234,7 +11175,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           </div>
         </div></ModalA11y>
       )}
-      {/* ── Connection lost overlay ── */}
       {!isConnected && !isClosing && status.startsWith('Connection lost') && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[200] bg-slate-950/70 flex items-center justify-center backdrop-blur-sm p-4">
           {/* Same reconnect logic as before — this only changes what is shown:
@@ -11279,7 +11219,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         </div></ModalA11y>
       )}
 
-      {/* ── Proctoring: Face not in frame overlay ── */}
       {isConnected && isFaceBlocked && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center backdrop-blur-sm">
           <div className="bg-gray-900 border border-amber-500 rounded-2xl p-6 sm:p-8 max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto text-center shadow-2xl">
@@ -11319,9 +11258,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         </div></ModalA11y>
       )}
 
-      {/* Fullscreen overlay removed — no longer blocking the interview */}
 
-      {/* ── Microphone issue popup ── */}
       {showMicPopup && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[101] bg-black/80 flex items-center justify-center backdrop-blur-sm">
           <div className="bg-gray-900 border border-amber-500 rounded-2xl p-6 sm:p-8 max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto text-center shadow-2xl animate-in fade-in zoom-in duration-200">
@@ -11404,7 +11341,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         style={{ left: debugPos.x, top: debugPos.y, minWidth: 230, maxWidth: 260 }}
       >
         <div className="rounded-xl overflow-hidden shadow-2xl" style={{ background: 'var(--raw-rgba-8-8-20-0p93)', border: '1px solid var(--raw-rgba-99-102-241-0p55)', backdropFilter: 'blur(8px)' }}>
-          {/* Drag handle + collapse */}
           <div
             className="flex items-center justify-between px-3 py-1.5 cursor-grab active:cursor-grabbing"
             style={{ background: 'var(--raw-rgba-99-102-241-0p22)', borderBottom: debugOpen ? '1px solid var(--raw-rgba-99-102-241-0p3)' : 'none', touchAction: 'none' }}
@@ -11432,7 +11368,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             return (
               <div className="px-3 py-2 space-y-1">
 
-                {/* ── SYSTEM (server) ── */}
                 <Section label="SERVER" />
                 {debugStats.sysCpu >= 0 ? (
                   <>
@@ -11444,7 +11379,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   </>
                 ) : <Row label="Server" value="polling…" color="var(--raw-64748b)" />}
 
-                {/* ── BROWSER memory ── */}
                 <Section label="BROWSER" />
                 {debugStats.heapUsed >= 0 ? (
                   <>
@@ -11454,13 +11388,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   </>
                 ) : <Row label="JS Heap" value="N/A (Chrome only)" color="var(--raw-64748b)" />}
 
-                {/* ── WEBSOCKET ── */}
                 <Section label="WEBSOCKET" />
                 <Row label="State" value={debugStats.wsState} color={wsColor} />
                 <Row label="AudioCtx" value={debugStats.audioCtxState} />
                 <Row label="PCM chunks/s" value={`${debugStats.chunksPerSec}`} />
 
-                {/* ── VAD ── */}
                 <Section label="VAD" />
                 <Row label="Speech" value={debugStats.speechDetected ? 'YES ●' : 'no'} color={debugStats.speechDetected ? 'var(--raw-34d399)' : 'var(--raw-94a3b8)'} />
                 <Row label="InTurn frames" value={`${debugStats.inTurnFrames}`} />
@@ -11480,19 +11412,14 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         </div>
       </div>
       )}
-      {/* ── END DEV DEBUG OVERLAY ── */}
 
-      {/* ── Main interview UI ── */}
       <div className="flex h-[100dvh] overflow-hidden bg-[var(--raw-0f1117)]">
 
-        {/* ════ LEFT PANEL: Video feeds (dark) — 40% ════ */}
         <div className="w-[40%] flex-shrink-0 flex flex-col bg-[var(--raw-0f1117)] overflow-hidden" style={{ borderRight: '1px solid var(--raw-rgba-255-255-255-0p06)' }}>
 
-          {/* ── Top half: BINA AI Avatar ── */}
           {/* Inset card with rounded corners, matching the webcam frame below
               (mx-1.5 + rounded-xl). */}
           <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden mx-1.5 mt-1.5 rounded-xl">
-            {/* Label */}
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse shrink-0" />
               <span className="text-gray-400 text-2xs font-medium tracking-wide uppercase">Bina · AI Interviewer</span>
@@ -11565,7 +11492,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               </div>
             )}
 
-            {/* Speaking glow */}
             {binaSpeakingVisible && (
               <div
                 className="absolute inset-0 pointer-events-none"
@@ -11590,7 +11516,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               </div>
             )}
 
-            {/* Status pill — bottom centre */}
             <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
               {/* Solid, darker fills + white text so the label stays readable
                   over Bina's white shirt and the navy background alike. */}
@@ -11607,7 +11532,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             </div>
           </div>
 
-          {/* ── Bottom half: Candidate webcam ── */}
           <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Label row — just the "You" label. The REC badge now lives INSIDE
                 the webcam frame (top-right corner) so it reads as an overlay on
@@ -11619,7 +11543,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               </span>
             </div>
 
-            {/* Webcam feed fills this half */}
             <div className="absolute inset-0 mt-6 mx-1.5 mb-1.5 rounded-xl overflow-hidden bg-[var(--raw-1a1f2e)]">
               <Webcam
                 ref={webcamRef}
@@ -11737,7 +11660,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
         </div>
 
-        {/* ════ RIGHT PANEL: Chat (fills remaining width) ════ */}
         {/* Inset card with rounded corners, matching the webcam frame. Same
             6px top/bottom inset as the left column (Bina card mt-1.5, webcam
             mb-1.5), so both sides run the same height. */}
@@ -11775,7 +11697,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   <span className="text-amber-700 dark:text-amber-300 text-xs font-bold">Connecting</span>
                 </div>
               )}
-              {/* Identity verified */}
               {(faceVerification || voiceVerification) && (
                 <div className="hidden @xl:flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15">
                   <span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
@@ -11784,7 +11705,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   <span className="text-emerald-600 dark:text-emerald-300 text-xs font-semibold">ID Verified</span>
                 </div>
               )}
-              {/* Q counter + progress bar — animates on each change */}
               {questionNumber !== null && totalQuestions !== null && (
                 <>
                   <div className="hidden @2xl:block w-px h-7 bg-gray-200 dark:bg-slate-700" />
@@ -11815,7 +11735,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   moved to the front of the header (green) — see above / below.
                   (Their three separator lines were left behind with nothing
                   between them and showed as stray "|||" before End — removed.) */}
-              {/* Closing indicator */}
               {isClosing && (
                 <div className="px-3 py-1.5 bg-orange-100 dark:bg-orange-500/15 border border-orange-300 dark:border-orange-500/40 text-orange-700 rounded-lg text-xs font-medium animate-pulse">Ending...</div>
               )}
@@ -11845,13 +11764,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                                            'bg-violet-50 dark:bg-violet-500/10 border-violet-200 dark:border-violet-500/30'
             }`}>
               <div className="flex items-center gap-3">
-                {/* Icon */}
                 <Clock className={`w-4 h-4 shrink-0 ${
                   questionTimerExpired || questionTimerSeconds <= 30 ? 'text-red-500' :
                   questionTimerSeconds <= 60 ? 'text-amber-500' : 'text-violet-500'
                 } ${questionTimerExpired ? 'animate-pulse' : ''}`} />
 
-                {/* Label + time */}
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span className={`text-xs font-semibold shrink-0 ${
                     questionTimerExpired || questionTimerSeconds <= 30 ? 'text-red-600 dark:text-red-400' :
@@ -11860,7 +11777,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                     {(questionTimerExpired || questionTimerSeconds <= 0) ? "Time's up!" : isAiSpeaking ? 'Question time:' : isProcessing ? 'Answered:' : 'Answer time:'}
                   </span>
 
-                  {/* Progress bar */}
                   <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-gray-200">
                     {(() => {
                       // Use the initial duration from the timer start (matches backend candidate_window)
@@ -11878,7 +11794,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                     })()}
                   </div>
 
-                  {/* Countdown value */}
                   <span className={`text-sm font-bold tabular-nums shrink-0 ${
                     questionTimerExpired || questionTimerSeconds <= 30 ? 'text-red-600 dark:text-red-400' :
                     questionTimerSeconds <= 60 ? 'text-amber-600' : 'text-violet-700 dark:text-violet-300'
@@ -11890,7 +11805,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             </div>
           )}
 
-          {/* ── Buffer mode active banner ── */}
           {isInBuffer && !isClosing && (
             <div className="flex-shrink-0 px-4 py-2.5 flex items-center gap-3 bg-amber-50 dark:bg-amber-500/10 border-b border-amber-200 dark:border-amber-500/30">
               <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
@@ -12073,7 +11987,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                         )}
                       </>
                     ) : (
-                      // Processing: candidate finished, transcript in flight.
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -12185,7 +12098,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 ticks only reconcile this bubble, not the full chat tree. */}
             {hasAiText && <LiveAIBubbleMemo store={captionStore} />}
 
-            {/* Thinking dots — violet (matches AI bubble) */}
             {isProcessing && !isCandidateTranscriptProcessing && !hasAiText && (
               <div className="flex gap-2">
                 <img
@@ -12385,9 +12297,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
           <div className="flex-shrink-0 border-t border-gray-100 bg-white px-4 pt-3 pb-3">
             <div className="flex items-center justify-end gap-3">
 
-              {/* Right: Recording indicator + Skip + Next Question */}
               <div className="flex items-center gap-2">
-                {/* Recording badge */}
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/30">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
                   <span className="text-red-500 text-2xs font-semibold">REC</span>
@@ -12539,7 +12449,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                         };
                       });
 
-                      // 6. Dismiss silence banner if active
                       if (showSilenceBanner) {
                         setShowSilenceBanner(false);
                         if (silenceCountdownRef.current) { clearInterval(silenceCountdownRef.current); silenceCountdownRef.current = null; }
@@ -12556,7 +12465,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                         }));
                       }
 
-                      // 9. Clear question timer state
                       if (questionTimerIntervalRef.current) {
                         clearInterval(questionTimerIntervalRef.current);
                         questionTimerIntervalRef.current = null;
@@ -12587,17 +12495,13 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
 
       </div>
 
-      {/* End Interview Confirmation Modal */}
       {showEndConfirm && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-          {/* Backdrop */}
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setShowEndConfirm(false)}
           />
-          {/* Modal */}
           <div className="relative w-full max-w-[95vw] sm:max-w-md bg-white dark:bg-slate-900 ring-1 ring-red-100 dark:ring-slate-700 rounded-2xl shadow-2xl p-6 flex flex-col gap-5">
-            {/* Icon */}
             <div className="flex items-center justify-center w-12 h-12 mx-auto rounded-full bg-red-50 dark:bg-red-500/15">
               <LogOut className="w-5 h-5 text-red-600 dark:text-red-400" />
             </div>
@@ -12613,7 +12517,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 Ending now finishes your interview with the answers you&apos;ve given so far. This action cannot be undone.
               </p>
             </div>
-            {/* Actions */}
             <div className="flex gap-3">
               <button
                 onClick={() => setShowEndConfirm(false)}
@@ -12693,7 +12596,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             <div className="flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/15 border border-amber-400/30">
               <Maximize className="w-6 h-6 text-amber-400" />
             </div>
-            {/* Heading */}
             <div className="text-center">
               <h3 className="text-white font-semibold text-base mb-1">Fullscreen Required</h3>
               <p className="text-[var(--raw-94a3b8)] text-sm leading-relaxed">
@@ -12718,7 +12620,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 </span>
               </div>
             )}
-            {/* Timer display */}
             <div className="w-full grid grid-cols-2 gap-3">
               {/* Global timer */}
               <div className="flex flex-col items-center gap-1 rounded-xl bg-white/5 dark:bg-slate-900/5 border border-white/10 px-4 py-3">
@@ -12728,7 +12629,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 </span>
                 <span className="text-2xs text-[var(--raw-475569)] font-medium">remaining</span>
               </div>
-              {/* Question timer */}
               <div className="flex flex-col items-center gap-1 rounded-xl bg-white/5 dark:bg-slate-900/5 border border-white/10 px-4 py-3">
                 <span className="text-2xs font-semibold text-[var(--raw-64748b)] uppercase tracking-widest">Question Time</span>
                 {questionTimerSeconds !== null ? (
@@ -12945,7 +12845,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
         }}
       />
 
-      {/* Tester mute dot removed per UX request. */}
     </>
   );
 }

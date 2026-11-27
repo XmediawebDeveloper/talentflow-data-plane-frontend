@@ -104,7 +104,6 @@ export async function fetchRoleShownCounts(
     });
     return counts;
   } catch {
-    /* fall through to per-role fetches */
   }
   const details = await Promise.allSettled(toFetch.map(({ id }) => rbacService.getRoleById(id)));
   details.forEach((d, i) => {

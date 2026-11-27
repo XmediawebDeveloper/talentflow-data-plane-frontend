@@ -63,13 +63,11 @@ export function ConfirmationDialog({
 
   return (
     <>
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 animate-in fade-in duration-200"
         onClick={onClose}
       />
 
-      {/* Dialog */}
       <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
         <div className="relative bg-white rounded-xl shadow-2xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full pointer-events-auto animate-in zoom-in-95 duration-200 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
           <IconButton bare label="Close"
@@ -79,21 +77,16 @@ export function ConfirmationDialog({
             <X className="w-5 h-5" />
           </IconButton>
           <div className="p-6">
-            {/* Icon */}
             <div className={`w-12 h-12 ${config.iconBg} rounded-full flex items-center justify-center mx-auto mb-4`}>
               <Icon className={`w-6 h-6 ${config.iconColor}`} />
             </div>
 
-            {/* Title */}
             <h3 className="text-xl font-semibold text-gray-900 text-center mb-2">{title}</h3>
 
-            {/* Description */}
             <p className="tf-body-secondary text-center mb-6">{description}</p>
 
-            {/* Custom content */}
             {children && <div className="mb-6">{children}</div>}
 
-            {/* Actions */}
             <div className="flex gap-3">
               <button
                 onClick={() => {

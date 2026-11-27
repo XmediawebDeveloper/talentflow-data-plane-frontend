@@ -111,7 +111,6 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
   const [sending, setSending] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [tip, setTip] = useState(() => { try { return localStorage.getItem(TIP_KEY) !== '1'; } catch { return true; } });
-  // Mac shows ⌘, everything else Ctrl.
   const [isMac] = useState(() => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent));
   const area = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
@@ -255,7 +254,6 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
       )}
 
       <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-0.5">
           <input ref={picker} type="file" multiple accept={ATTACHMENT_ACCEPT} className="hidden"
             onChange={e => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />

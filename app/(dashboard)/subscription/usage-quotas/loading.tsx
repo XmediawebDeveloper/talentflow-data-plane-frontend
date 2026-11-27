@@ -8,7 +8,6 @@ export default function Loading() {
     <main className="flex-1 bg-white dark:bg-slate-950">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 flex items-center gap-2">
             <Skeleton className="h-3 w-20" />
             <Skeleton className="h-3 w-3" />
@@ -18,7 +17,6 @@ export default function Loading() {
           </div>
 
           <div className="space-y-6">
-            {/* Subscription Summary Card */}
             <div className="tf-card-soft overflow-hidden">
               <div className="border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 sm:px-6 py-3 sm:py-4">
                 <Skeleton className="h-4 w-40" />
@@ -41,7 +39,6 @@ export default function Loading() {
               </div>
             </div>
 
-            {/* Quota Overview */}
             <div className="tf-card-soft overflow-hidden">
               <div className="border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 sm:px-6 py-3 sm:py-4">
                 <div className="flex items-center gap-2.5">
@@ -77,7 +74,6 @@ export default function Loading() {
               </div>
             </div>
 
-            {/* Add-ons */}
             <div className="tf-card-soft overflow-hidden">
               <div className="border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 sm:px-6 py-3 sm:py-4">
                 <div className="flex items-center gap-2.5">

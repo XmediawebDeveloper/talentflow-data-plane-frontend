@@ -83,12 +83,10 @@ export default function LogVerificationPage() {
     },
   );
 
-  // Refresh on mount
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  // Stats
   const stats = useMemo(() => {
     const pendingCount = pending.filter(e => !e.verified).length;
     const matchCount = pending.filter(e => e.result?.status === 'MATCH').length;
@@ -98,7 +96,6 @@ export default function LogVerificationPage() {
     return { pending: pendingCount, match: matchCount, mismatch: mismatchCount, notFound: notFoundCount, error: errorCount };
   }, [pending]);
 
-  // Filter entries
   const filteredEntries = useMemo(() => {
     let entries = [...pending].reverse(); // newest first
 
@@ -190,7 +187,6 @@ export default function LogVerificationPage() {
     return (
       <div key={`detail-${entry.id}`} className="border-t border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-4 sm:px-6 sm:py-5">
         <div className="tf-grid-2 max-w-4xl">
-          {/* Expected */}
           <div>
             <h4 className="tf-eyebrow mb-3">Expected</h4>
             <div className="tf-panel divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
@@ -219,7 +215,6 @@ export default function LogVerificationPage() {
             </div>
           </div>
 
-          {/* Actual */}
           <div>
             <h4 className="tf-eyebrow mb-3">
               Actual Audit Log
@@ -261,7 +256,6 @@ export default function LogVerificationPage() {
           </div>
         </div>
 
-        {/* Mismatches */}
         {entry.result.mismatches.length > 0 && (
           <div className="mt-5 max-w-4xl">
             <h4 className="text-xs font-semibold text-destructive uppercase tracking-wider mb-3">Field Mismatches</h4>
@@ -285,7 +279,6 @@ export default function LogVerificationPage() {
           </div>
         )}
 
-        {/* Verified timestamp */}
         {entry.result.verifiedAt && (
           <p className="tf-hint mt-4 max-w-4xl">
             Verified at {formatIST(entry.result.verifiedAt)}
@@ -300,7 +293,6 @@ export default function LogVerificationPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Audits' }, { label: 'Log Verification' }]} />
-        {/* SaaS Hero Header */}
         <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
@@ -413,7 +405,6 @@ export default function LogVerificationPage() {
 
         {pageView === 'list' && (
         <>
-        {/* Action Buttons & Filters */}
         <div className="tf-card-soft overflow-hidden">
           <div className="px-3 sm:px-5 pt-4 sm:pt-5 pb-3 sm:pb-4 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-center justify-between flex-wrap gap-3">
@@ -465,7 +456,6 @@ export default function LogVerificationPage() {
             </div>
           </div>
 
-          {/* Filters */}
           <div className="px-3 sm:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
               <div className="flex-1 min-w-0 sm:min-w-[280px]">
@@ -497,7 +487,6 @@ export default function LogVerificationPage() {
             </div>
           </div>
 
-          {/* Results Table */}
           {filteredEntries.length === 0 ? (
             <div className="p-16 text-center">
               <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -531,7 +520,6 @@ export default function LogVerificationPage() {
 
                     return (
                       <tr key={entry.id} className="group">
-                        {/* Main row */}
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex items-center gap-2 tf-body-secondary">
                             <Clock className="w-4 h-4 text-gray-500 dark:text-slate-500" />
@@ -585,7 +573,6 @@ export default function LogVerificationPage() {
                 </tbody>
               </table>
 
-              {/* Expanded detail panels (rendered outside table for layout) */}
               {filteredEntries.map((entry) => renderEntryDetail(entry))}
             </div>
             <MobileRecordList className="p-3">
@@ -638,7 +625,6 @@ export default function LogVerificationPage() {
         </>
         )}
 
-        {/* Last Report Summary */}
         {lastReport && (
           <div className="tf-card-soft mt-6 p-6">
             <h3 className="tf-row-title mb-3">Last Reconciliation Report</h3>

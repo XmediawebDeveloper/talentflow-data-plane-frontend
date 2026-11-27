@@ -28,6 +28,7 @@ import BulkActionsBar from '@/components/BulkActionsBar';
 import { useResumeUploadFlow } from '@/components/resumes/useResumeUploadFlow';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { useListSearch } from '@/lib/hooks/useListSearch';
@@ -103,7 +104,6 @@ const CARD_FOLDER_FILTER_OPTIONS: { value: CardFolderFilter; label: string }[] =
   { value: 'with-subfolders', label: 'Has subfolders' },
 ];
 
-/* Versions dropdown — shared with Shared Database (resumeVersionFilter.tsx). */
 
 interface DragItem {
   id: string;
@@ -354,7 +354,6 @@ function ToolbarFilterSelect<T extends string>({
   );
 }
 
-// Droppable folder card for card view
 interface DroppableFolderCardProps {
   folder: FolderType;
   resumeCount: number;
@@ -985,7 +984,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   const [cardRenameValue, setCardRenameValue] = useState('');
   const [cardFolderFilter, setCardFolderFilter] = useState<CardFolderFilter>('all');
 
-  // Modal states
   const [quickViewResume, setQuickViewResume] = useState<Resume | null>(null);
 
   const [allResumesTotal, setAllResumesTotal] = useState(0);
@@ -995,7 +993,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // a stale render closure — see the `isUnfiltered` block in fetchData.
   const allResumesTotalRef = useRef(0);
 
-  // Apply to Job modal state
   const [isApplyToJobModalOpen, setIsApplyToJobModalOpen] = useState(false);
   const [publishedJobs, setPublishedJobs] = useState<Job[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(false);
@@ -1006,7 +1003,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      scoring starts. */
   const [scoringRequest, setScoringRequest] = useState<ScoringStartRequest | null>(null);
 
-  // ZIP download confirmation modal state
   const [isZipDownloadModalOpen, setIsZipDownloadModalOpen] = useState(false);
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
 
@@ -1021,15 +1017,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   const { startScoringProgress, scoringProgressModal } = useInPageScoringProgress('My Resumes');
 
 
-
-  // Delete resume confirmation state
   const [deleteResumeConfirm, setDeleteResumeConfirm] = useState<{
     isOpen: boolean;
     ids: string[];
     names: string[];
   }>({ isOpen: false, ids: [], names: [] });
 
-  // Delete folder confirmation state
   const [deleteFolderConfirm, setDeleteFolderConfirm] = useState<{
     isOpen: boolean;
     folderId: string | null;
@@ -1127,7 +1120,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   }, []);
 
 
-  // Refetch when filters or folder selection changes
   useEffect(() => {
     // Skip the very first render (fetchData is already called in mount effect above)
     if (!hasMountedRef.current) {
@@ -1192,20 +1184,17 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     };
   }, [appliedSearchQuery, filters, selectedFolder, currentPage, itemsPerPage, sortBy, versionFilter]);
 
-  // Handle deep link from notifications
   useEffect(() => {
     const resumeIdFromUrl = searchParams.get('resume_id');
     const batchIdFromUrl = searchParams.get('batch_id');
 
     if (resumeIdFromUrl) {
-      // Open specific resume in quick view
       const openResume = async () => {
         try {
           const resume = await resumeService.getById(resumeIdFromUrl);
           if (resume) {
             setQuickViewResume(resume as unknown as Resume);
           }
-          // Clear the query parameter
           router.replace('/recruitment/resume-database?tab=my-resumes', { scroll: false });
         } catch (error) {
           console.error('Error fetching resume from URL:', error);
@@ -1216,9 +1205,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
 
     if (batchIdFromUrl) {
-      // Show upload history filtered by batch
       openUploadHistoryModal();
-      // Clear the query parameter
       router.replace('/recruitment/resume-database?tab=my-resumes', { scroll: false });
     }
   }, [searchParams, router]);
@@ -1412,7 +1399,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     if (!silent) setLoading(true);
     console.log('[FETCH] Starting fetch...');
     try {
-      // Build search params for backend API
       const sortByMap: Record<string, string> = {
         'date': 'date-desc',
         'latest': 'date-desc',
@@ -1443,17 +1429,14 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         include_archived: !!(folderId && folderId !== 'all'),
       };
 
-      // Add folder filter if not viewing all.
       if (folderId && folderId !== 'all') {
         searchParams.folder_id = folderId;
       }
 
-      // Add search query
       if (searchTerm && searchTerm.trim()) {
         searchParams.search = searchTerm.trim();
       }
 
-      // Add filter parameters
       if (currentFilters) {
         if (currentFilters.skills && currentFilters.skills.length > 0) {
           searchParams.skills = currentFilters.skills.join(',');
@@ -1554,7 +1537,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       // same columns from the same mapping.
       const convertedResumes: Resume[] = resumeResponse.items.map(convertApiResumeToRow);
 
-      // Convert API Folder to component Folder type
       let apiFolders: FolderType[] = (Array.isArray(folderResponse) ? folderResponse : []).map(convertApiFolderToTree);
 
       // Ensure "root" folder always exists (default folder for uploads)
@@ -1740,7 +1722,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return result;
   }, []);
 
-  // Get folder by ID (including nested folders)
   const getFolderById = useCallback((folderId: string): FolderType | undefined => {
     const allFolders = flattenAllFolders(folders);
     return allFolders.find(f => f.id === folderId);
@@ -1755,7 +1736,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return getFolderById(folderId)?.name;
   }, [getFolderById]);
 
-  // Get direct children folders of a parent folder
   const getChildrenFolders = useCallback((parentId: string | null): FolderType[] => {
     if (parentId === null) {
       // Return top-level folders (excluding 'all' virtual folder)
@@ -1765,7 +1745,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return parentFolder?.children || [];
   }, [folders, getFolderById]);
 
-  // Build breadcrumb path for a folder
   const buildBreadcrumbPath = useCallback((folderId: string | null): { id: string; name: string }[] => {
     if (!folderId) return [];
 
@@ -1793,7 +1772,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return getFolderDepth(parentId) < MAX_FOLDER_DEPTH;
   }, [getFolderDepth]);
 
-  // Navigate to folder in card view
   const navigateToFolder = useCallback((folderId: string | null) => {
     setCardViewFolder(folderId);
     // Drive the server-side filter too — without this, the card view
@@ -2076,7 +2054,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       const known = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
       const archivedFolder = known ?? { id: (await ensureArchivedFolder()).id };
 
-      // Get old folder IDs for count update
       const oldFolderIds = resumeIds.map(id => {
         const resume = resumes.find(r => r.id === id);
         return resume?.folderId;
@@ -2143,7 +2120,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         if (f.id === archivedFolder.id) {
           return { ...f, count: f.count + resumeIds.length };
         }
-        // Decrease count from old folders
         const decreaseCount = oldFolderIds.filter(fid => fid === f.id).length;
         if (decreaseCount > 0) {
           return { ...f, count: Math.max(0, f.count - decreaseCount) };
@@ -2215,7 +2191,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         resumeIds.forEach(id => { delete stash[id]; });
         localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
       } catch {
-        // ignore — best-effort cleanup
       }
 
       const targetById = new Map(restorations.map(r => [r.id, r.target]));
@@ -2265,7 +2240,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
   };
 
-  // Handle bulk download of selected resumes
   const handleBulkDownload = async () => {
     if (selectedResumes.length === 0) return;
 
@@ -2275,7 +2249,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       return;
     }
 
-    // For single resume, download directly
     toast.loading('Downloading resume...', { id: 'bulk-download' });
     try {
       const resumeId = selectedResumes[0];
@@ -2298,7 +2271,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
   };
 
-  // Handle ZIP download of multiple resumes
   const handleZipDownload = async () => {
     if (selectedResumes.length === 0 || isDownloadingZip) return;
 
@@ -2318,7 +2290,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
       const files: { [key: string]: Uint8Array } = {};
 
-      // Download each resume and add to ZIP
       for (let i = 0; i < selectedResumes.length; i++) {
         const resumeId = selectedResumes[i];
         const resume = rowById(resumeId);
@@ -2336,7 +2307,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         progress(i + 1);
       }
 
-      // Generate ZIP file
       const zipped = zipSync(files);
       const zipBlob = new Blob([zipped], { type: 'application/zip' });
 
@@ -2408,7 +2378,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     });
   };
 
-  // Handle AI Interview button click
   const handleAIInterview = () => {
     if (selectedResumes.length === 0) {
       toast.error('Please select at least one resume');
@@ -2538,19 +2507,33 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
   // Handle scoring an uploaded resume - called from UploadModal success state
   const handleScoreUploadedResume = async (resumeId: string, candidateName: string) => {
-    // Store the uploaded resume info for scoring
     setUploadedResumeToScore({ id: resumeId, candidateName });
 
-    // Fetch published jobs and open modal
     void fetchPublishedJobs();
     setIsApplyToJobModalOpen(true);
   };
+
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     popup on the same candidates, as far as it had got. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('my-resumes', (h) => {
+    rememberRows(h.resumes);
+    if ((h.payload as { kind?: string } | undefined)?.kind === 'single') {
+      setSingleResumeToApply(h.resumes[0] ?? null);
+    } else {
+      setSelectedResumes(h.resumes.map((r) => r.id));
+    }
+    setScoringRestore(h.restore);
+    void fetchPublishedJobs();
+    setIsApplyToJobModalOpen(true);
+  });
 
   // Handle applying resumes to selected jobs (scoring) - using async Celery
   const handleApplyToJobSubmit = (resumeIds: string[], jobIds: string[], jobRecords?: Job[], sourceResumeIds?: string[], resumeVersions?: (number | undefined)[]) => {
     if (jobIds.length === 0 || resumeIds.length === 0) return;
 
     setIsApplyToJobModalOpen(false);
+    setScoringRestore(undefined);
 
     /* The dialog reads the job list itself — from the same endpoint and mapping
        as the Job Openings page — so take the record it hands back; the locally
@@ -2640,7 +2623,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         toast.error(`Folder name must be ${FOLDER_NAME_MAX_LENGTH} characters or fewer`);
         return;
       }
-      // Helper to get all folders including nested children
       const getAllFolders = (folderList: FolderType[]): FolderType[] => {
         const result: FolderType[] = [];
         const traverse = (list: FolderType[]) => {
@@ -2780,7 +2762,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         return;
       }
 
-      // Helper to get all folders including nested children
       const getAllFolders = (folderList: FolderType[]): FolderType[] => {
         const result: FolderType[] = [];
         const traverse = (list: FolderType[]) => {
@@ -2851,15 +2832,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // Count resumes in this folder (local fallback)
     const resumesInFolder = resumes.filter(r => r.folderId === id);
 
-    // Find parent folder info
     const parentFolder = folderToDelete?.parentId
       ? getFolderById(folderToDelete.parentId)
       : null;
 
-    // Find root folder
     const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
 
-    // Open dialog immediately with loading state
     setDeleteFolderConfirm({
       isOpen: true,
       folderId: id,
@@ -2876,7 +2854,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       loading: true,
     });
 
-    // Fetch accurate deletion info from backend
     try {
       const info = await folderService.getDeletionInfo(id);
       setDeleteFolderConfirm(prev => ({
@@ -2911,7 +2888,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // Find root folder for 'move-root' action
     const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
 
-    // Determine target folder for moving resumes and flags
     let moveResumesTo: string | undefined;
     let deleteSubfolders = hasSubfolders;
     let deleteResumes = false;
@@ -2929,7 +2905,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     try {
       const result = await folderService.delete(folderId, moveResumesTo, deleteSubfolders, deleteResumes);
 
-      // Refresh folders from backend for accurate state
       try {
         const folderResponse = await folderService.list();
         type ApiFolder = { id: string; name: string; parent_id?: string; resume_count: number; children?: ApiFolder[]; created_at: string };
@@ -2979,13 +2954,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         fetchData(appliedSearchQuery, filters, selectedFolder, true);
       }
 
-      // If viewing a deleted folder, redirect to root
       if (selectedFolder === folderId) {
         const root = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
         setSelectedFolder(root?.id || 'all');
       }
 
-      // Dynamic toast with counts
       const parts: string[] = [];
       if (result.deleted_folders > 1) parts.push(`${result.deleted_folders} folders deleted`);
       else parts.push('Folder deleted');
@@ -2996,7 +2969,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       showErrorToast(error, "Couldn't delete the folder");
     }
 
-    // Close dialog
     setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
   };
 
@@ -3163,7 +3135,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       fetchData(appliedSearchQuery, filters, selectedFolder, true);
       refreshAllResumesTotal();
     },
-    // Optimistic update for instant UI feedback
     onResumeStored: (resume, via) => {
       if (via === 'upload') setResumes(prev => [convertApiResume(resume), ...prev]);
     },
@@ -3223,7 +3194,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               </div>
             )}
-            {/* Search / toolbar card */}
             <div className="tf-card-soft p-3 sm:p-4 mb-4">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-10 flex-1 rounded-lg" />
@@ -3231,7 +3201,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 <Skeleton className="hidden sm:block h-10 w-20 rounded-lg" />
               </div>
             </div>
-            {/* The resume table, as its own matching skeleton */}
             <ResumeTableSkeleton rows={8} />
           </div>
         </div>
@@ -3516,7 +3485,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
           />
         </div>
 
-        {/* Search Results Summary */}
         {viewMode === 'list' && appliedSearchQuery && (
           <div className="px-3 sm:px-4 py-2 sm:py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -3540,7 +3508,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         )}
 
         {viewMode === 'list' ? (
-          // List View with Folder Tree
           <>
           {/* Tablets: the folder column keeps its own height (top-aligned) beside the
               resume cards instead of stretching down the whole list. */}
@@ -3571,7 +3538,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             />
 
             <div className="flex-1 flex flex-col min-w-0">
-              {/* Breadcrumb Navigation for List View */}
               {selectedFolder && selectedFolder !== 'all' && (
                 /* flex-wrap + min-w-0: a nested path of long folder names
                    wraps onto more lines on a phone instead of running off
@@ -3602,7 +3568,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               )}
 
-              {/* Pagination overlay for lighter page transitions */}
               <div className="relative">
                 {isPaginating && (
                   <div className="absolute inset-0 bg-white/50 z-10 flex items-center justify-center">
@@ -3682,10 +3647,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
           />
           </>
         ) : (
-          // Card View - Folders as Cards with Breadcrumb Navigation
           <div className="py-4 md:py-6" data-folder-card-boundary>
             {(() => {
-              // Get current folder data and children
               const currentFolderData = cardViewFolder ? getFolderById(cardViewFolder) : null;
               const folderName = currentFolderData?.name || 'All Folders';
               const currentFolderDepth = cardViewFolder && cardViewFolder !== 'all' ? getFolderDepth(cardViewFolder) : 0;
@@ -3827,7 +3790,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 );
               };
 
-              // Count resumes in a folder (including nested subfolders)
               const getResumeCountRecursive = (folder: FolderType): number => {
                 let count = filteredResumes.filter(r => r.folderId === folder.id).length;
                 if (folder.children) {
@@ -3840,7 +3802,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
               return (
                 <>
-                  {/* Breadcrumb Navigation */}
                   {(cardViewFolder !== null || breadcrumbPath.length > 0) && (
                     <div className="flex flex-wrap items-center gap-1 sm:gap-2 mb-4 sm:mb-6 text-sm">
                       <button
@@ -3874,7 +3835,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {/* Current Folder Header (when inside a folder) */}
                   {cardViewFolder !== null && cardViewFolder !== 'all' && currentFolderData && (
                     <div className="relative mb-4 sm:mb-6">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -3946,7 +3906,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {/* All Resumes Header */}
                   {cardViewFolder === 'all' && (
                     <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
                       <div className="w-10 h-10 sm:w-12 sm:h-12 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -4113,7 +4072,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {/* Empty state for root level */}
                   {!loading && cardViewFolder === null && foldersToDisplay.length === 0 && (
                     <div className="text-center py-12">
                       <div className="w-16 h-16 mx-auto mb-4 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-full flex items-center justify-center">
@@ -4124,7 +4082,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {/* Resumes Section (when inside a folder) */}
                   {cardViewFolder !== null && (
                     <>
                       {visibleFolderResumes.length > 0 && (
@@ -4224,7 +4181,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                         </div>
                       )}
 
-                      {/* Card view pagination */}
                       {!loading && visibleFolderResumes.length === 0 && (folderResumes.length > 0 || resumeControlsActive) && (
                         <NoMatchingResumesState title="No resumes match" description="Clear search or filters to show more resumes." />
                       )}
@@ -4265,7 +4221,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         />
       )}
 
-      {/* Apply to Job Modal */}
       {isApplyToJobModalOpen && (
         <ApplyToJobModal
           resumes={
@@ -4284,8 +4239,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             setIsApplyToJobModalOpen(false);
             setUploadedResumeToScore(null);
             setSingleResumeToApply(null);
+            setScoringRestore(undefined);
           }}
           onApply={handleApplyToJobSubmit}
+          unitsReturn={{ host: 'my-resumes', payload: { kind: singleResumeToApply || uploadedResumeToScore ? 'single' : 'selected' } }}
+          restore={scoringRestore}
         />
       )}
 
@@ -4303,18 +4261,14 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         />
       )}
 
-      {/* ZIP Download Confirmation Modal */}
       {isZipDownloadModalOpen && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/50 z-50 animate-in fade-in duration-200"
             onClick={() => !isDownloadingZip && setIsZipDownloadModalOpen(false)}
           />
-          {/* Modal */}
           <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-              {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 bg-brand-blue/10 rounded-2xl flex items-center justify-center flex-shrink-0">
@@ -4327,7 +4281,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               </div>
 
-              {/* Content */}
               <div className="p-6 flex items-center gap-4 border-b border-gray-200">
                 <div className="w-16 h-16 bg-brand-blue/5 rounded-2xl flex items-center justify-center flex-shrink-0">
                   <Users className="w-7 h-7 text-brand-blue" />
@@ -4343,7 +4296,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               </div>
 
-              {/* Info */}
               <div className="flex items-center gap-3 px-6 py-4">
                 <div className="w-7 h-7 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
                   <Info className="w-4 h-4 text-brand-blue" />
@@ -4353,7 +4305,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </p>
               </div>
 
-              {/* Footer */}
               <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 rounded-b-2xl border-t border-gray-200">
                 <button
                   onClick={() => setIsZipDownloadModalOpen(false)}
@@ -4385,18 +4336,14 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         </>
       )}
 
-      {/* Archive Resumes Confirmation Modal */}
       {isArchiveModalOpen && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/50 z-50 animate-in fade-in duration-200"
             onClick={() => !isArchivingResumes && setIsArchiveModalOpen(false)}
           />
-          {/* Modal */}
           <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-              {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
@@ -4409,7 +4356,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               </div>
 
-              {/* Content */}
               <div className="p-6 flex items-center gap-4 border-b border-gray-200">
                 <div className="w-16 h-16 bg-brand-blue/5 rounded-2xl flex items-center justify-center flex-shrink-0">
                   <Users className="w-7 h-7 text-brand-blue" />
@@ -4425,7 +4371,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               </div>
 
-              {/* Info */}
               <div className="flex items-center gap-3 px-6 py-4">
                 <div className="w-7 h-7 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
                   <Info className="w-4 h-4 text-brand-blue" />
@@ -4435,7 +4380,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </p>
               </div>
 
-              {/* Footer */}
               <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 rounded-b-2xl border-t border-gray-200">
                 <button
                   onClick={() => setIsArchiveModalOpen(false)}
@@ -4468,8 +4412,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       )}
 
 
-
-      {/* Delete Resume Confirmation Dialog */}
       <DeleteResumeDialog
         open={deleteResumeConfirm.isOpen}
         names={deleteResumeConfirm.names}
@@ -4478,7 +4420,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         onConfirm={confirmDeleteResumes}
       />
 
-      {/* Delete Folder Confirmation Dialog */}
       <AlertDialog
         open={deleteFolderConfirm.isOpen}
         onOpenChange={(open) => {
@@ -4539,7 +4480,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       </div>
                     )}
 
-                    {/* Resume action section */}
                     {deleteFolderConfirm.totalResumeCount > 0 && (
                       <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
                         <div className="flex items-start gap-3">
@@ -4562,7 +4502,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
                                 return (
                                   <>
-                                    {/* Option: Move to parent folder */}
                                     <label
                                       className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
                                         deleteFolderConfirm.contentAction === 'move-parent'

@@ -74,6 +74,8 @@ import AIInterviewVersionHistoryModal from './ai-interview/AIInterviewVersionHis
 import AssessmentVersionHistoryModal from './assessments/AssessmentVersionHistoryModal';
 import type { Resume as ResumeRecord } from '@/lib/types/types';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
+import type { SelectSourceUnitsPayload } from './SelectSourceModal';
 import AIInterviewResults from './ai-interview/AIInterviewResults';
 import CandidateResultsView from './ai-interview/CandidateResultsView';
 import { aiInterviewService, AIInterviewResponse, AIInterviewVersionHistoryItem, isInterviewConfigArchived } from '@/lib/services/aiInterviewService';
@@ -468,7 +470,6 @@ function QuickActionTile({
   );
 }
 
-// Extended Job interface with additional fields
 interface ExtendedJob extends Job {
   niceToHaveSkills?: string[];
   salaryMin?: number;
@@ -672,7 +673,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
   const { startScoringJob, updateItemStatus } = useScoringProgress();
 
-  // ---- Read-only label helpers for the Extracted Data Summary dropdown ----
   const prettifyCode = (value?: string): string =>
     (value || '')
       .replace(/[_-]+/g, ' ')
@@ -800,7 +800,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      late reply for the version just left can never set this one's state. */
   const [assessmentVersionCount, setAssessmentVersionCount] = useState<number | null>(null);
   const assessmentCountJdId = useRef<string | null>(null);
-  // Same pair for AI Interview.
   const [resolvingAIInterviewTarget, setResolvingAIInterviewTarget] = useState(false);
   const [draftAIInterview, setDraftAIInterview] = useState<any>(null);
   const [publishingAIDraft, setPublishingAIDraft] = useState(false);
@@ -831,7 +830,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     [lineageVersions]
   );
 
-  // Scored resumes state
   const [scoredResumes, setScoredResumes] = useState<any[]>([]);
   const [loadingScoredResumes, setLoadingScoredResumes] = useState(false);
   /* `loadingScoredResumes` starts false and only goes true once the fetch is
@@ -846,21 +844,17 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     noMatch: 0
   });
 
-  // Resume quick view modal state
   const [viewingResume, setViewingResume] = useState<Resume | null>(null);
 
-  // Scored resume detail modal state
   const [viewingScoredResume, setViewingScoredResume] = useState<any | null>(null);
   const [loadingScoredDetail, setLoadingScoredDetail] = useState(false);
 
-  // AI Talent Match panel state
   const [showAIMatchPanel, setShowAIMatchPanel] = useState(false);
   // Asked before the panel mounts. A match run scans the whole resume database
   // and consumes units, and the panel starts the moment it renders — so there is
   // no way back out once it is up. Every entry point routes through here.
   const [showAIMatchConfirm, setShowAIMatchConfirm] = useState(false);
 
-  // Assessment results state
   const [assessmentResults, setAssessmentResults] = useState<any[]>([]);
   const [assessmentInviteCount, setAssessmentInviteCount] = useState(0);
   /* The Assessments Results tab's BADGE: the table's own record count while
@@ -882,12 +876,27 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      candidate's result. */
   const [jdAssessments, setJdAssessments] = useState<any[]>([]);
 
-  // AI Talent Match state
   const [aiMatchSessions, setAiMatchSessions] = useState<AIMatchSessionResponse[]>([]);
   const [aiMatchCandidates, setAiMatchCandidates] = useState<MatchedCandidate[]>([]);
   // AI Talent Match tab's Score Selected / Score All: reviewed in the shared
   // Candidates Selected dialog (this job fixed) before the batch starts.
   const [aiMatchScoreReview, setAiMatchScoreReview] = useState<MatchedCandidate[] | null>(null);
+  /* Back from Usage & Quotas (a Resume Scoring popup's Add-ons): reopen the
+     popup it came from — the AI Talent Match review, or Score Resumes (Select
+     Source) on its review — as far as it had got. Only for this job. */
+  const [scoreReviewRestore, setScoreReviewRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('job-details-match', (h) => {
+    const saved = h.payload as { jobId?: string; candidates?: MatchedCandidate[] } | undefined;
+    if (saved?.jobId !== job.id || !saved.candidates?.length) return;
+    setScoreReviewRestore(h.restore);
+    setAiMatchScoreReview(saved.candidates);
+  });
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    if ((h.payload as SelectSourceUnitsPayload | undefined)?.host.jobId !== job.id) return;
+    setSelectSourceReturn(h);
+    setShowSelectSourceModal(true);
+  });
   const aiMatchScoringStartingRef = useRef(false);
   /* Starts true, not false: the mount effect below always fetches this (when
      the plan has the feature) before the first paint settles, so a `false`
@@ -901,7 +910,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      answers — see `aiMatchBadgeCount` below. */
   const [aiMatchTotal, setAiMatchTotal] = useState<number | null>(null);
 
-  // ✅ PERMISSIONS: Permission checking function
   const hasPermission = (permission: string): boolean => {
     if (!user) return false;
     if (user.role === 'tenant_admin') return true; // Admin has all permissions
@@ -909,7 +917,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     return user.permissions[permission as keyof typeof user.permissions] === true;
   };
 
-  // ✅ PERMISSIONS: Feature flag checking (tenant-level)
   const isFeatureEnabled = (feature: string): boolean => {
     if (!tenant?.features) return true; // If no feature flags, assume enabled
     return tenant.features[feature as keyof typeof tenant.features] === true;
@@ -920,7 +927,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const { hasPermissionCode } = useAuth();
   const isAdminUser = isTenantAdmin || user?.role === 'tenant_admin';
 
-  // ✅ PERMISSIONS: Get permissions for Quick Actions (using camelCase)
   const permissions = {
     canCreateAssessments: hasPermission('canCreateAssessments'),
     canUpdateAssessments: hasPermission('canUpdateAssessments'),
@@ -947,7 +953,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const canInviteJdAIInterview =
     isTenantAdmin || (hasPermissionCode('jd:invite_ai_interview') && hasPermissionCode('ai_interview:invite'));
 
-  // ✅ PERMISSIONS: Get feature flags for Quick Actions
   const features = {
     assessment: isFeatureEnabled('assessment'),
     ai_talent_match: isFeatureEnabled('ai_talent_match'),
@@ -955,7 +960,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     resume_upload: isFeatureEnabled('resume_upload'),
   };
 
-  // Track Invites modal state
   const [showTrackInvitesModal, setShowTrackInvitesModal] = useState(false);
   // AI Interview invite tracking — opens in place on this page, against the
   // job's live config.
@@ -1586,7 +1590,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialAction, job?.id]);
 
-  // Fetch scored resumes on component mount
   useEffect(() => {
     if (job.id) {
       fetchScoredResumes();
@@ -1676,7 +1679,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       fetchAiMatchData();
     }
   }, [job.id, hasPlanFeature]);
-  // Fetch scored resumes from API
   const fetchScoredResumes = async () => {
     setLoadingScoredResumes(true);
     try {
@@ -1701,7 +1703,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       };
       console.log('[JobDetailView] Scored resumes response:', response);
 
-      // Convert API response to ScoredResume format
       const convertedResumes = (response.items || []).map((item: any) => {
         // Map match_status from API to display format - use "Exact Match" for consistency
         let matchStatus = 'No Match';
@@ -1753,7 +1754,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           jobTitle: job.title,  // Show the JD title (job they applied for)
           currentCompany: item.current_company,
           location: item.location,
-          // Extended scoring data
           skills: item.skills || [],
           matchedSkills: matchedSkills,
           missingSkills: missingSkills,
@@ -1761,7 +1761,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           criteriaScores: item.criteria_scores || {},
           essentialScore: item.essential_score,
           nonEssentialScore: item.non_essential_score,
-          // Experience and education details for Personal Info tab
           experienceDetails: item.experience_details || item.experience || [],
           educationDetails: item.education_details || item.education || [],
           technicalSkills: item.technical_skills || item.skills || [],
@@ -1804,7 +1803,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   };
 
-  // Fetch assessment results for this JD
   /** Assessment versions of ONE job version: rows on that JD id, archived excluded. */
   /* Every version counts toward the cap, archived included — the Create /
      Send Assessment popup's rule (archiving does not free a slot). */
@@ -1835,7 +1833,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
     const countForJdId = job.id;
     try {
-      // First, get all assessments for this JD
       const assessmentsResponse = await assessmentService.list({ jd_id: job.id, page_size: 100 });
       if (isStale()) return;
       const assessments = assessmentsResponse.items || [];
@@ -1865,7 +1862,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         0
       );
 
-      // For each assessment, get the completed results
       const allResults: any[] = [];
       let resultInviteCount = 0;
       let listedResultCount = 0;
@@ -1883,7 +1879,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             results.length < reportedTotal && (page - 1) * RESULTS_PAGE_SIZE < reportedTotal;
             page++
           ) {
-            // A later page failing keeps the rows already fetched.
             const nextPage = await assessmentService
               .listResults(assessment.id, { page, page_size: RESULTS_PAGE_SIZE })
               .catch(() => null);
@@ -1898,7 +1893,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
           // Add assessment context to each result and map to expected format
           results.forEach((result: any) => {
-            // Calculate score percentage
             const overallScore = result.overall_score ?? 0;
             const maxScore = 100;
             const scorePercentage = Math.round(overallScore);
@@ -1908,7 +1902,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               ? Math.round(result.time_spent_seconds / 60).toString()
               : 'N/A';
 
-            // Build round scores array
             const roundScores: { roundName: string; score: number; maxScore: number; passFail: 'Pass' | 'Fail' }[] = [];
             if (result.hr_score !== null && result.hr_score !== undefined) {
               roundScores.push({
@@ -1935,7 +1928,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               });
             }
 
-            // Format duration properly
             let duration = '-';
             if (result.time_spent_seconds && result.time_spent_seconds > 0) {
               const minutes = Math.floor(result.time_spent_seconds / 60);
@@ -2016,7 +2008,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   };
 
-  // Fetch AI match sessions for this JD
   const fetchAiMatchData = async () => {
     setLoadingAiMatch(true);
     try {
@@ -2321,7 +2312,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   };
 
   const handleStatusChange = (newStatus: 'Published' | 'Draft' | 'Closed') => {
-    // Mock status change
     console.log('Changing status to:', newStatus);
   };
 
@@ -2388,7 +2378,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       }
       const batchId = response.batch_id;
 
-      // Register items in floating progress widget
       const initialItems = candidates.map((c) => ({
         id: `${batchId}-${c.resumeId}`,
         resumeId: c.resumeId,
@@ -2483,7 +2472,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowApplicantsView(false);
   };
 
-  // Mock applicants data
   const mockApplicants = [
     {
       id: '1',
@@ -2557,7 +2545,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   });
 
-  // Show applicants view
   if (showApplicantsView) {
     return (
       <JobApplicants
@@ -2584,7 +2571,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     return (
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px] p-4 md:p-6 space-y-5">
-          {/* Breadcrumb */}
           <div className="flex items-center gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-3 w-3" />
@@ -2593,7 +2579,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Candidate header */}
           <div className="tf-panel p-5 flex items-start gap-4">
             <Skeleton className="h-16 w-16 rounded-full shrink-0" />
             <div className="flex-1 space-y-2">
@@ -2607,14 +2592,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             <Skeleton className="h-9 w-28 rounded-lg" />
           </div>
 
-          {/* Tab strip */}
           <div className="flex gap-6 border-b border-gray-200 dark:border-slate-700 pb-3">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-4 w-24" />
             ))}
           </div>
 
-          {/* Overview section cards */}
           {Array.from({ length: 3 }).map((_, i) => (
             <div
               key={i}
@@ -2770,7 +2753,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     );
   }
 
-  // Show CandidateResultDetails inline when viewing an assessment result
   if (viewingAssessmentResult) {
     const aId = viewingAssessmentResult.assessmentId || job.id;
     const _nonPendingResults = assessmentResults.filter((r: any) => {
@@ -2943,7 +2925,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           />
         }
       />
-      {/* Header */}
       <div className="mb-5">
         {/* Job Details Card — neutral card chrome matching the Job Openings
             master (gray border + subtle ring/shadow), not a brand-tinted card. */}
@@ -2981,7 +2962,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
               {/* Row 2: Location + Education + Employment Type + Work Mode + Posted Date + Posted By + Version */}
               <div className="flex flex-wrap items-center gap-1.5 tf-meta">
-                {/* Location */}
                 {formatLocationGroups(job.locations, job.location).length > 0 && (
                   <>
                     {formatLocationGroups(job.locations, job.location).map((label) => (
@@ -2994,7 +2974,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Experience Level */}
                 {job.experience_level && (
                   <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
                     {formatJobExperienceBadge({
@@ -3010,7 +2989,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                     AND inside MHAR, so the same degree was on screen up to three times
                     and was graded twice by resume scoring. */}
 
-                {/* Employment Type */}
                 {job.employmentType && (
                   <>
                     <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
@@ -3024,7 +3002,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Work Mode */}
                 {job.workMode && (
                   <>
                     <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
@@ -3037,7 +3014,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Salary */}
                 {(job.salaryMin || job.salaryMax) && (
                   <span className="inline-flex items-center px-2.5 py-1 bg-success-subtle text-success rounded-md text-xs font-medium">
                     {formatSalaryRange({
@@ -3049,7 +3025,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </span>
                 )}
 
-                {/* Separator before Posted Info */}
                 {(job.location || job.employmentType || job.workMode || job.salaryMin || job.salaryMax) && (
                   <span className="text-gray-300">•</span>
                 )}
@@ -3198,7 +3173,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </button>
             ))}
 
-            {/* Add Applicants Dropdown */}
             {/* <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setShowAddApplicantsMenu(!showAddApplicantsMenu)}
@@ -3355,7 +3329,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             )}
 
-            {/* Action Buttons - For Archived jobs */}
             {job.status === 'Archived' && (
               <div className="flex items-center gap-2">
                 {onUnarchive && (
@@ -3371,7 +3344,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                     Unarchive
                   </Button>
                 )}
-                {/* Delete button - COMMENTED OUT */}
                 {false && onDelete && (
                   <IconButton bare label="Delete Job"
                     onClick={handleDelete}
@@ -3556,7 +3528,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         )}
       </div>
 
-      {/* Overview Tab Content */}
       {activeTab === 'overview' && (
       <div ref={overviewSectionRef} className="grid grid-cols-1 lg:grid-cols-12 gap-5 scroll-mt-5">
         {/* Left Column - Job Details. tf-justify-mobile (globals.css):
@@ -3607,10 +3578,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             </div>
             */}
 
-            {/* JD Content */}
             <div className="p-4 sm:p-5">
               <div className="space-y-4 sm:space-y-5">
-                {/* Job Description - Actual Content */}
                 {job.description ? (
                   <div>
                     <div className="markdown-content prose prose-sm max-w-none text-gray-700 dark:text-slate-300">
@@ -3630,7 +3599,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 )}
 
 
-                {/* Compensation - COMMENTED OUT */}
                 {false && (job.salaryMin || job.salaryMax) && (
                   <div>
                     <h2 className="tf-section-title mb-4">
@@ -3687,7 +3655,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               One column below `sm`, as in JDOverviewSections: two ~160px
               cards on a phone broke their headings across lines. */}
           <div className="tf-grid-2">
-            {/* Internal Recruiter Notes */}
             <div className="tf-card p-4">
               <h3 className="tf-row-name mb-3">Internal Recruiter Notes</h3>
               <div className="tf-body-secondary space-y-2">
@@ -3761,7 +3728,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           className="lg:col-span-4 min-w-0 space-y-5 lg:sticky lg:self-start"
           style={rightColumnTop !== undefined ? { top: rightColumnTop } : undefined}
         >
-          {/* Quick Actions */}
           <div className="tf-card p-4">
             <QuickActionHeader
               icon={<Zap className="w-4 h-4" />}
@@ -3772,7 +3738,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               controls="quick-actions-panel"
             />
 
-            {/* The ungrouped actions, as one bordered list. */}
             <QuickActionPanel
               id="quick-actions-panel"
               open={openActionGroups.actions}
@@ -3788,7 +3753,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 disabledTooltip="You do not have permission to view JD history"
               />
 
-              {/* 2. AI Talent Match */}
               <QuickActionRow
                 icon={<Users className="w-4 h-4" />}
                 label="AI Talent Match"
@@ -3804,7 +3768,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 }
               />
 
-              {/* 3. Score Resumes */}
               <QuickActionRow
                 icon={<ClipboardList className="w-4 h-4" />}
                 label="Score Resumes"
@@ -3929,7 +3892,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   open={openActionGroups.aiInterview}
                   className="grid grid-cols-4 gap-2"
                 >
-                  {/* Create / Send AI Interview — mirrors the Assessment tile. */}
                   <div className="contents">
                     <QuickActionTile
                       icon={<UserPlus className="w-4 h-4" />}
@@ -3975,7 +3937,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                         }
                       />
 
-                      {/* Same rule as the assessment Result tile. */}
                       <QuickActionTile
                         icon={<BarChart className="w-4 h-4" />}
                         label="Result"
@@ -4008,10 +3969,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             )}
 
-            {/* Add Applicants - hidden */}
           </div>
 
-          {/* Applicant Statistics */}
           <div className="tf-card p-4">
             <h3 className="tf-row-name mb-3">Applicant Statistics</h3>
             <div className="space-y-3">
@@ -4384,7 +4343,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           Send and Score action in their tables — row menus and Select All ›
           Actions — is greyed out with the reason. */}
       <JobActionLockProvider value={jobInactive ? jobInactiveReason : null}>
-      {/* Scored Resumes Tab Content */}
       {activeTab === 'scored-resumes' && (
         <div ref={scoredResumesSectionRef} className="mt-0 scroll-mt-5">
           {/* Also before the first fetch starts (it runs from an effect). */}
@@ -4504,7 +4462,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         </div>
       )}
 
-      {/* Assessment Results Tab Content */}
       {activeTab === 'assessment-results' && (
         <div className="mt-0 mb-5">
           {(() => {
@@ -4701,7 +4658,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         </div>
       )}
 
-      {/* AI Talent Match Tab Content */}
       {activeTab === 'ai-talent-match' && (
         <AIMatchTabContent
           toolbarPortal={tabToolbarSlot}
@@ -4781,7 +4737,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 assessment title on a short viewport can never push the buttons
                 off the bottom. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">
-              {/* Header */}
               <div className="flex items-start gap-3 sm:gap-4">
                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-warning-subtle flex items-center justify-center flex-shrink-0">
                   <AlertCircle className="w-6 h-6 sm:w-7 sm:h-7 text-warning" />
@@ -4922,7 +4877,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 position title on a short viewport can never push the buttons
                 off the bottom. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">
-              {/* Header */}
               <div className="flex items-start gap-3 sm:gap-4">
                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-warning-subtle flex items-center justify-center flex-shrink-0">
                   <AlertCircle className="w-6 h-6 sm:w-7 sm:h-7 text-warning" />
@@ -5012,7 +4966,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex-shrink-0 border-t border-gray-200 dark:border-slate-700 px-5 sm:px-7 py-3 sm:py-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
               {readyToPublish ? (
                 <Button
@@ -5040,7 +4993,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         );
       })()}
 
-      {/* Select Source Modal */}
       {showSelectSourceModal && (
         <SelectSourceModal
           jobTitle={job.title}
@@ -5051,15 +5003,17 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              published version of this job, starting on this page's own. */
           job={job}
           cancelInFooter
-          onClose={() => setShowSelectSourceModal(false)}
+          unitsReturn={selectSourceReturn}
+          onClose={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onScoringFinished={() => {
             // Run settled, popup still up: bring Scored Resumes in behind it.
             fetchScoredResumes();
             setActiveTab('scored-resumes');
           }}
-          onScoringComplete={() => setShowSelectSourceModal(false)}
+          onScoringComplete={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onViewResult={(item) => {
             setShowSelectSourceModal(false);
+            setSelectSourceReturn(undefined);
             const row = scoredResumes.find((r: any) => r.resumeId === item.resumeId || r.id === item.resumeId);
             if (row) {
               setViewingScoredResume(toCandidateDetail(row));
@@ -5080,7 +5034,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         cancelInFooter
       />
 
-      {/* Resume Detail View Modal */}
       {viewingResume && (
         <ResumeDetailView
           resume={viewingResume}
@@ -5088,7 +5041,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         />
       )}
 
-      {/* Scored Resume Detail - now handled by CandidateScoringDetailPage above */}
 
       {/* Confirm before running AI Talent Match. No is the do-nothing path —
           the panel never mounts, so no run starts and no units are spent. */}
@@ -5100,7 +5052,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         onCancel={() => setShowAIMatchConfirm(false)}
       />
 
-      {/* AI Talent Match Progress Panel */}
       {/* Review before scoring — the candidates (untick to drop, eye to pick
           another resume version) against this job, then Score starts it. */}
       {aiMatchScoreReview && (
@@ -5116,10 +5067,13 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               phone: c.phone,
             }) as unknown as ResumeRecord)}
           fixedJob={{ ...job, versionNumber: job.versionNumber }}
-          onClose={() => setAiMatchScoreReview(null)}
+          onClose={() => { setAiMatchScoreReview(null); setScoreReviewRestore(undefined); }}
+          unitsReturn={{ host: 'job-details-match', payload: { jobId: job.id, candidates: aiMatchScoreReview } }}
+          restore={scoreReviewRestore}
           onApply={(resumeIds, _jobIds, _jobs, sourceResumeIds) => {
             const reviewed = aiMatchScoreReview;
             setAiMatchScoreReview(null);
+            setScoreReviewRestore(undefined);
             // Each picked id may be an older version of the candidate's resume.
             const toScore = resumeIds
               .map((resumeId, index) => {
@@ -5141,7 +5095,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         />
       )}
 
-      {/* Track Invites Modal */}
       {showTrackInvitesModal && (
         <TrackInvitesModal
           /* No refresh prop of its own: a send from Invite More remounts it
@@ -5342,7 +5295,6 @@ function ScoreSelectedInfo({ message }: { message: string }) {
   );
 }
 
-// ─── AI Match Tab Sub-component ──────────────────────────────────────────────
 function AIMatchTabContent({
   toolbarPortal,
   candidates,
@@ -5699,7 +5651,6 @@ function AIMatchTabContent({
             <table className="w-full md:min-w-[880px] table-auto">
               <thead className="[&_th]:bg-white dark:[&_th]:bg-slate-900 [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-slate-700">
                 <tr>
-                  {/* Empty select-column header (no Select-All checkbox). */}
                   <th className="tf-th-cell w-10 tf-th" aria-label="Select" />
                   {['Rating', 'Candidate', 'Experience', 'Resume Version', 'Scored Status', 'Actions'].map((h) => (
                     <th key={h} className="tf-th-cell text-left tf-th"><Skeleton className="h-3 w-20" /></th>
@@ -5945,7 +5896,7 @@ function AIMatchTabContent({
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selectedIds.size.toLocaleString()} selected
                 </div>
@@ -6024,7 +5975,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!canCreateAssessments) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6040,7 +5990,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!mayInviteAIInterview) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6058,7 +6007,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canExport ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!canExport) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6086,7 +6034,6 @@ function AIMatchTabContent({
           : <div className="space-y-3">{toolbar}{bulkActionsRow}</div>;
       })()}
 
-      {/* Table / Grid */}
       <div className="tf-card overflow-hidden">
         {effectiveDisplayMode === 'grid' ? (
           <div className="max-h-[calc(100dvh-20rem)] overflow-auto p-4">
@@ -6355,7 +6302,7 @@ function AIMatchTabContent({
                               <MoreVertical className="w-4 h-4" />
                             </IconButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                             {onViewCandidate && (
                               <DropdownMenuItem className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={openCandidate}>
                                 <Eye className="w-4 h-4 text-menu-icon-view" />
@@ -6402,7 +6349,6 @@ function AIMatchTabContent({
                               className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
                                 if (!canCreateAssessments) {
-                                  // Locked: tooltip only, no toast.
                                   e.preventDefault();
                                   return;
                                 }
@@ -6418,7 +6364,6 @@ function AIMatchTabContent({
                               className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
                                 if (!mayInviteAIInterview) {
-                                  // Locked: tooltip only, no toast.
                                   e.preventDefault();
                                   return;
                                 }

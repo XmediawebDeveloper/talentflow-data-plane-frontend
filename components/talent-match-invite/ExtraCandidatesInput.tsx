@@ -89,7 +89,6 @@ interface UploadSummary { file: string; added: number; repeated: number; over: n
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-/* A minimal CSV reader (quoted fields, doubled quotes). */
 const parseCsvRows = (text: string): string[][] => {
   const parseRow = (line: string): string[] => {
     const out: string[] = [];
@@ -408,7 +407,6 @@ export default function ExtraCandidatesInput({
   };
   const editKeys = (ev: React.KeyboardEvent<HTMLInputElement>) => {
     if (ev.key === 'Enter') { ev.preventDefault(); void saveEdit(); }
-    // Escape cancels the edit only, not the popup.
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(null); }
   };
   const removeFile = (file: string) => {
@@ -909,7 +907,6 @@ export default function ExtraCandidatesInput({
                               <button
                                 type="button"
                                 onClick={() => { if (!r.linked) void copyLink(r); }}
-                                // A link uses a unit too: none left, none made.
                                 disabled={disabled || linking === r.id || (!!noUnitsNoun && !r.linked)}
                                 title={r.linked ? 'Invited by link — not emailed' : noUnitsNoun ? `No ${noUnitsNoun} units left.` : 'Create and copy this candidate’s link (no email is sent)'}
                                 className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs border disabled:opacity-50 ${

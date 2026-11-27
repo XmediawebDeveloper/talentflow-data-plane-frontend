@@ -9,10 +9,8 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <Skeleton className="h-3 w-48 mb-4 md:mb-6" />
 
-          {/* Hero-shaped block */}
           <section className="mb-6 rounded-2xl bg-gray-100 dark:bg-slate-800/60 p-5 sm:p-6 lg:p-7">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-start gap-3">
@@ -30,7 +28,6 @@ export default function Loading() {
             </div>
           </section>
 
-          {/* Tab navigation */}
           <section className="mb-5">
             <div className="border-b border-gray-200 dark:border-slate-700">
               <div className="flex gap-1 -mb-px">
@@ -40,13 +37,10 @@ export default function Loading() {
             </div>
           </section>
 
-          {/* Timeline body skeleton */}
           <div className="tf-panel overflow-hidden">
-            {/* Date header */}
             <div className="bg-gray-50 dark:bg-slate-800/50 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-gray-100 dark:border-slate-700/60">
               <Skeleton className="h-4 w-32" />
             </div>
-            {/* Timeline rows: dot + content, with a running timeline line */}
             <div className="relative">
               <div className="absolute left-[1.4rem] sm:left-[2.75rem] top-0 bottom-0 w-0.5 bg-gray-200 dark:bg-slate-700" />
               {Array.from({ length: 6 }).map((_, i) => (

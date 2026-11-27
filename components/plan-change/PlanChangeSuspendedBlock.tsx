@@ -90,9 +90,7 @@ export default function PlanChangeSuspendedBlock() {
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50 flex items-center justify-center p-4">
       <div className="max-w-2xl w-full">
-        {/* Main Card */}
         <div className="bg-white rounded-2xl shadow-2xl border-2 border-orange-200 overflow-hidden">
-          {/* Header */}
           <div className="bg-gradient-to-r from-orange-500 to-amber-600 px-8 py-6">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
@@ -105,9 +103,7 @@ export default function PlanChangeSuspendedBlock() {
             </div>
           </div>
 
-          {/* Content */}
           <div className="px-8 py-8">
-            {/* Suspension Message */}
             <div className="bg-orange-50 border-l-4 border-orange-500 p-6 rounded-r-lg mb-8">
               <p className="text-orange-800 font-medium mb-2">
                 Your account has been paused because pending plan changes were not reviewed before the deadline.
@@ -117,7 +113,6 @@ export default function PlanChangeSuspendedBlock() {
               </p>
             </div>
 
-            {/* Change summary */}
             {currentChange?.change_summary && (
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
                 <h3 className="tf-row-title mb-3 flex items-center gap-2">
@@ -128,7 +123,6 @@ export default function PlanChangeSuspendedBlock() {
               </div>
             )}
 
-            {/* Information */}
             <div className="space-y-4 mb-8">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -155,7 +149,6 @@ export default function PlanChangeSuspendedBlock() {
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-4">
               <button
                 onClick={openReviewModal}
@@ -183,7 +176,6 @@ export default function PlanChangeSuspendedBlock() {
               </button>
             </div>
 
-            {/* Support Info */}
             <div className="mt-8 pt-6 border-t border-gray-200">
               <p className="text-center tf-body-muted">
                 Need immediate assistance? Email us at{' '}
@@ -198,7 +190,6 @@ export default function PlanChangeSuspendedBlock() {
           </div>
         </div>
 
-        {/* Additional Info */}
         <div className="mt-6 text-center">
           <p className="tf-body-secondary">
             Your account data is safe and secure. Accepting the changes will restore full access immediately.

@@ -10,7 +10,6 @@ import { forceNavigate } from '@/lib/utils/forcedNavigation';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
-// Create axios instance
 const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   headers: {
@@ -126,7 +125,6 @@ const SESSION_EPOCH_KEY = 'tf_session_epoch';
 const SESSION_COOKIE_REFRESH = 'httponly-cookie';
 const SESSION_HEADERS = { 'Content-Type': 'application/json', 'X-TF-Session': '1' };
 
-// ✅ NEW: Permission version tracking for cache invalidation
 let permissionVersion: number | null = null;
 
 const readFlag = (key: string): string | null => {
@@ -318,7 +316,6 @@ export const restoreSession = (): Promise<boolean> => {
 // ✅ NEW: Permission version helper functions
 // These must be defined before clearTokens() since it uses clearPermissionVersion()
 
-// Get current permission version from localStorage
 export const getPermissionVersion = (): number | null => {
   if (permissionVersion === null && typeof window !== 'undefined') {
     const storedVersion = localStorage.getItem('permission_version');
@@ -329,7 +326,6 @@ export const getPermissionVersion = (): number | null => {
   return permissionVersion;
 };
 
-// Set permission version in memory and localStorage
 export const setPermissionVersion = (version: number): void => {
   permissionVersion = version;
   if (typeof window !== 'undefined') {
@@ -338,7 +334,6 @@ export const setPermissionVersion = (version: number): void => {
   }
 };
 
-// Clear permission version from memory and localStorage
 export const clearPermissionVersion = (): void => {
   permissionVersion = null;
   if (typeof window !== 'undefined') {
@@ -370,11 +365,9 @@ export const clearTokens = () => {
         if (key && key.startsWith('tf-support-ticket-draft:')) localStorage.removeItem(key);
       }
     } catch {
-      // Storage unavailable — nothing to clean up.
     }
   }
 
-  // Clear permission version using dedicated function
   clearPermissionVersion();
 };
 
@@ -537,7 +530,6 @@ export const authFetch = async (
   return response;
 };
 
-// Request interceptor - add auth token
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     // Fresh page: the access token is re-issued from the session cookie first.
@@ -551,10 +543,8 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Custom event for subscription inactive errors
 export const SUBSCRIPTION_INACTIVE_EVENT = 'subscription-inactive';
 
-// Custom event for payment pending errors
 export const PAYMENT_PENDING_EVENT = 'payment-pending';
 
 export interface SubscriptionInactiveDetail {
@@ -753,7 +743,6 @@ const refreshAccessToken = (_currentRefreshToken?: string): Promise<string> => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.access_token) {
           if (res.status === 401) {
-            // The session is gone (logged out, revoked, expired).
             hasSession = false;
             writeFlag(SIGNED_IN_FLAG, null);
           }
@@ -774,7 +763,6 @@ const refreshAccessToken = (_currentRefreshToken?: string): Promise<string> => {
 // This checks if permissions have changed on the server and triggers a token refresh
 api.interceptors.response.use(
   async (response) => {
-    // Check if server sent a permission version header
     const serverVersion = response.headers['x-permission-version'];
     if (serverVersion) {
       const serverVersionNum = parseInt(serverVersion, 10);
@@ -784,7 +772,6 @@ api.interceptors.response.use(
         console.log(`[AUTH] Permission version changed: ${currentVersion} → ${serverVersionNum}`);
         console.log('[AUTH] Refreshing token to get updated permissions...');
 
-        // Trigger token refresh to get updated permissions
         try {
           const { refreshToken: currentRefreshToken } = getTokens();
           if (currentRefreshToken) {
@@ -820,7 +807,6 @@ api.interceptors.response.use(
 
       const now = new Date();
 
-      // Check trial expiry
       if (quotaData.trial_end_date) {
         const trialEndDate = new Date(quotaData.trial_end_date);
         if (trialEndDate < now) {
@@ -836,7 +822,6 @@ api.interceptors.response.use(
         }
       }
 
-      // Check plan expiry (if no trial date)
       if (!quotaData.trial_end_date && quotaData.plan_expiry_date) {
         const planExpiryDate = new Date(quotaData.plan_expiry_date);
         if (planExpiryDate < now) {
@@ -892,7 +877,6 @@ export const redirectToPaymentPage = (tenant_id: string, plan_id: string | numbe
   }
 };
 
-// Response interceptor - handle token refresh and subscription errors
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -994,7 +978,6 @@ api.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${access_token}`;
           return api(originalRequest);
         } else {
-          // No refresh token available - logout immediately
           showSessionExpired();
         }
       } catch (refreshError) {
@@ -1011,7 +994,6 @@ api.interceptors.response.use(
 
 export default api;
 
-// Custom error class that preserves HTTP status code
 export class ApiError extends Error {
   status?: number;
   constructor(message: string, status?: number) {

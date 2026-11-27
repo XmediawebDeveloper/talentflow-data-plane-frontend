@@ -284,7 +284,6 @@ export default function InviteFolderTree({
           <Plus className="w-3.5 h-3.5" />New
         </button>
       </div>
-      {/* My Folders scroll; System Folders stay put. */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-1">
         {editing?.mode === 'new' && nameInput('Folder name...', BASE)}
         {folders === null ? (

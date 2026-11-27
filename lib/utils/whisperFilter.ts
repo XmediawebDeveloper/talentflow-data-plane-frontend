@@ -22,7 +22,6 @@ const HALLUCINATION_PATTERNS: RegExp[] = [
   // Bracketed sound annotations: [music], [applause], [laughter]
   /^\[.*\]$/,
 
-  // Subtitle / caption attributions
   /^(subtitles|captions).*amara/i,
   /transcription\s+by\s+/i,
   /translation\s+by\s+/i,
@@ -32,7 +31,6 @@ const HALLUCINATION_PATTERNS: RegExp[] = [
   /\bESO\b.*translation/i,
   /\bAmara\.org\b/i,
 
-  // Channel / video close-outs
   /^thank you for (watching|listening)/i,
   /^thanks for (watching|listening)/i,
   /^please (like|subscribe|follow|share)/i,
@@ -40,7 +38,6 @@ const HALLUCINATION_PATTERNS: RegExp[] = [
   /\bsmash that like button\b/i,
   /\bring the bell\b/i,
 
-  // Common song-lyric / dramatic-snippet hallucinations
   /^please help!?\s*this is a big problem!?$/i,
   /^you'?re watching\s+/i,
 ];
@@ -53,13 +50,11 @@ const HALLUCINATION_PATTERNS: RegExp[] = [
  */
 function isRepetitionLoop(text: string): boolean {
   const cleaned = text.trim();
-  // Split on common sentence terminators while keeping content.
   const fragments = cleaned
     .split(/(?<=[.!?])\s+/)
     .map(f => f.trim().toLowerCase().replace(/[.!?]+$/, ''))
     .filter(Boolean);
   if (fragments.length < 3) return false;
-  // Count consecutive identical fragments anywhere in the list.
   let runLen = 1;
   let maxRun = 1;
   for (let i = 1; i < fragments.length; i++) {

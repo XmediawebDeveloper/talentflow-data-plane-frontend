@@ -23,7 +23,6 @@
  */
 export function parseIST(dateString: unknown): Date {
   if (!dateString) return new Date(NaN);
-  // If already a Date object, return it directly
   if (dateString instanceof Date) return dateString;
   // Coerce to string to handle numbers or other primitives
   const s = String(dateString);

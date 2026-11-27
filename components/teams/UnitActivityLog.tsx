@@ -98,7 +98,6 @@ export default function UnitActivityLog({
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3'}>
-      {/* Header: title, period totals, filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="tf-eyebrow tracking-wide">Unit activity</p>
@@ -135,7 +134,6 @@ export default function UnitActivityLog({
         </div>
       </div>
 
-      {/* Body */}
       {loading ? (
         <div className="flex items-center gap-2 py-3 tf-meta">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading unit activity…

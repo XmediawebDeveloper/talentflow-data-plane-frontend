@@ -169,7 +169,6 @@ export function LegalPage({
               </ol>
             </nav>
           )}
-          {/* Contents — desktop only */}
           <nav aria-label="On this page" className="hidden lg:block">
             <div className="sticky top-28">
               <p className={`${compact ? "text-[13px]" : "text-sm"} font-medium text-slate-500 dark:text-slate-400`}>On this page</p>

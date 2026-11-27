@@ -98,7 +98,6 @@ export default function ArchiveJobModal({
             </div>
           </div>
 
-          {/* Where it goes */}
           <div className="mt-5 flex items-start gap-3 rounded-xl border border-brand-orange/20 dark:border-orange-500/25 bg-brand-orange/[0.06] dark:bg-orange-500/10 px-4 py-3">
             <Info className="w-5 h-5 shrink-0 text-brand-orange-deep dark:text-orange-300 mt-0.5" />
             <div className="min-w-0 tf-body">
@@ -112,7 +111,6 @@ export default function ArchiveJobModal({
             </div>
           </div>
 
-          {/* What stops, and what does not */}
           <div className="mt-4">
             <p className="tf-row-title">
               While archived, {subject} will:
@@ -127,7 +125,6 @@ export default function ArchiveJobModal({
             </ul>
           </div>
 
-          {/* The reassurance — archiving is not deleting */}
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-success-line bg-success-subtle/60 px-4 py-3">
             <CheckCircle2 className="w-5 h-5 shrink-0 text-success mt-0.5" />
             <div className="min-w-0 text-sm">

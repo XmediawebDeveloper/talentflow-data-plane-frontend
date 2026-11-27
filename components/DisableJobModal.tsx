@@ -89,7 +89,6 @@ export default function DisableJobModal({
             </div>
           </div>
 
-          {/* What stops */}
           <div className="mt-5 flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/70 px-4 py-3">
             <Info className="w-5 h-5 shrink-0 text-destructive mt-0.5" />
             <p className="tf-body">
@@ -112,7 +111,6 @@ export default function DisableJobModal({
             ))}
           </ul>
 
-          {/* The reassurance — disabling is not deleting */}
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-blue-100 dark:border-blue-500/25 bg-blue-50/70 dark:bg-blue-500/10 px-4 py-3">
             <Info className="w-5 h-5 shrink-0 text-brand-blue mt-0.5" />
             <div className="min-w-0 text-sm">

@@ -68,7 +68,6 @@ export default function AssessmentsRoute() {
      before the strip below clears it; only honoured with a named tab. */
   const [initialFocusAssessmentId] = useState(() => (listTabFromUrl ? searchParams.get('focus') : null));
 
-  // Handle deep link to specific assessment from notifications
   useEffect(() => {
     if (assessmentIdFromUrl) {
       router.replace(`/recruitment/assessments/${assessmentIdFromUrl}`);
@@ -78,7 +77,6 @@ export default function AssessmentsRoute() {
   // Clear query params after reading (to prevent re-triggering on refresh)
   useEffect(() => {
     if (autoCreate || listTabFromUrl) {
-      // Clear query params from URL without triggering a navigation
       router.replace('/recruitment/assessments', { scroll: false });
     }
   }, [autoCreate, listTabFromUrl, router]);
@@ -164,7 +162,6 @@ export default function AssessmentsRoute() {
           <div className="tf-page-sheet">
             <Skeleton className="h-4 w-40 mb-4 md:mb-6" />
 
-            {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
               <div className="flex items-start gap-3">
                 <Skeleton className="hidden sm:block h-9 w-9 rounded-lg shrink-0" />
@@ -191,14 +188,12 @@ export default function AssessmentsRoute() {
               ))}
             </div>
 
-            {/* Tab strip */}
             <div className="mb-4 flex flex-wrap gap-4 sm:gap-6 border-b border-gray-200 pb-3">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-4 w-20" />
               ))}
             </div>
 
-            {/* List rows */}
             <div className="space-y-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-panel p-4">
