@@ -1,6 +1,6 @@
 'use client';
 
-import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, RefreshCw, Layers, Radar } from 'lucide-react';
+import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, Layers, Radar } from 'lucide-react';
 import { ListBulkActions, useListSortSlot, MasterListLayout } from '@/components/ui/list-toolbar-slot';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listSnapshot';
@@ -87,7 +87,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
-import { UnitsBadge, UnitsNotice, unitState } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState } from '@/components/ui/units';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import AssessmentVersionHistoryPanel, {
   ASSESSMENT_VOCABULARY,
@@ -284,6 +284,17 @@ export default function AIInterview() {
   }, []);
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
+  /* The list below the toolbar. A tab pill keeps it at least as tall as the
+     part of the screen it fills right now, so a shorter tab (or its loading
+     state) can't shrink the page and pull the scroll - and the toolbar - up:
+     only the table changes. The stat cards' jump to the list clears it. */
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const holdListHeight = (hold: boolean) => {
+    const el = listBodyRef.current;
+    if (!el) return;
+    const visible = Math.round(window.innerHeight - el.getBoundingClientRect().top);
+    el.style.minHeight = hold && visible > 0 ? `${visible}px` : '';
+  };
   const consumedListViewRedirectRef = useRef(false);
   const handledQuickActionRef = useRef<string | null>(null);
   const [activeOverviewCard, setActiveOverviewCard] = useState<OverviewCardKey | null>(null);
@@ -291,14 +302,17 @@ export default function AIInterview() {
   // Configs" stats card to scope the list to only configs that have actually
   // had invitations shared.
   const [invitedOnly, setInvitedOnly] = useState(false);
-  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey }) => {
+  /* `scroll: false` for the tab pills: they sit right above the list, so a
+     tab switches the table in place; the stat cards still jump down to it. */
+  const openListView = (tab: TabKey, opts?: { invitedOnly?: boolean; cardKey?: OverviewCardKey; scroll?: boolean }) => {
     setActiveTab(tab);
     setInvitedOnly(!!opts?.invitedOnly);
     setActiveOverviewCard(opts?.cardKey ?? null);
     setConfigListPage(1);
     setProcessingPage(1);
     setPageView('list');
-    setListScrollRequest((request) => request + 1);
+    holdListHeight(opts?.scroll === false);
+    if (opts?.scroll !== false) setListScrollRequest((request) => request + 1);
   };
 
   /* The card that matches the open tab is the selected one — read from the
@@ -691,34 +705,11 @@ export default function AIInterview() {
   /* The line under the tab pills: each tab's Actions (N) + Clear portal into
      it while rows are ticked. */
 
-  /* Refresh button in the tab-pills row. Bumped on every click; the three
+  /* Bumped after a change that needs a refetch; the three
      tabs that manage their own data (AllInterviewsTable, AIInterviewCandidateResults,
      AIInterviewAuditTrail) each watch it via their own `refreshSignal` prop,
-     while the tabs this component itself owns are refetched directly below. */
+     while the tabs this component itself owns refetch their own lists. */
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [isRefreshingTab, setIsRefreshingTab] = useState(false);
-  const handleRefreshCurrentTab = async () => {
-    if (isRefreshingTab) return;
-    setIsRefreshingTab(true);
-    try {
-      if (isConfigListTab) {
-        invalidateInviteCounts();
-        await Promise.all([loadData(), loadArchivedConfigs()]);
-      } else if (activeTab === 'processing') {
-        await loadProcessingSessions();
-      } else if (activeTab === 'invitation-status') {
-        await loadAllInviteStatuses();
-      } else if (activeTab === 'settings') {
-        await loadSettings();
-        if (settingsSubTab === 'proctoring') await loadProctoringSettings();
-      }
-      // All Interviews / Candidate Results / Activity Logs own their own
-      // data — this is their cue to refetch.
-      setRefreshSignal((n) => n + 1);
-    } finally {
-      setIsRefreshingTab(false);
-    }
-  };
 
   // Load configs and stats
   /* Every live config, pages of CONFIG_FETCH_PAGE_SIZE. Through the shared
@@ -1339,7 +1330,7 @@ export default function AIInterview() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [listScrollRequest, pageView, activeTab, invitedOnly]);
+  }, [listScrollRequest, pageView]);
 
   useEffect(() => {
     if (consumedListViewRedirectRef.current || typeof window === 'undefined') return;
@@ -1367,6 +1358,8 @@ export default function AIInterview() {
 
   useEffect(() => {
     if (activeTab === 'settings') {
+      // loadSettings sets state only after its await.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadSettings();
       if (settingsSubTab === 'proctoring') loadProctoringSettings();
     }
@@ -3125,16 +3118,16 @@ export default function AIInterview() {
     <>
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="tf-card-soft @container/ai-row p-3 sm:p-4">
-                  <div className="flex flex-col gap-3 @7xl/ai-row:flex-row @7xl/ai-row:items-center @7xl/ai-row:gap-4">
-                    <div className="flex items-center gap-2.5 min-w-0 @7xl/ai-row:w-[360px] @7xl/ai-row:flex-shrink-0">
+                  <div className="flex flex-col gap-3 @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
                       <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
                       <Skeleton className="h-4 w-16 rounded-md shrink-0" />
                       <Skeleton className="h-4 w-40" />
                     </div>
-                    <div className="flex-shrink-0 @7xl/ai-row:w-[104px]">
+                    <div className="flex-shrink-0 @6xl/ai-row:w-[104px]">
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </div>
-                    <div className="tf-grid-stats @7xl/ai-row:flex-1 @7xl/ai-row:min-w-0">
+                    <div className="tf-grid-stats @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
                       {Array.from({ length: 4 }).map((_, j) => (
                         <div key={j} className="space-y-1.5">
                           <Skeleton className="h-3 w-16" />
@@ -3233,7 +3226,7 @@ export default function AIInterview() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
           <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey)}>
+          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey, { scroll: false })}>
             {statusOptions.map((o) => (
               <DropdownMenuRadioItem key={o.key} value={o.key}>
                 <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
@@ -3280,9 +3273,12 @@ export default function AIInterview() {
                 available={availableUnits}
                 total={totalUnits}
                 unlimited={isUnlimited}
+                className={UNITS_BADGE_AS_BUTTON}
               />
             )}
-            <button
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => {
                 if (!canAccessHRQuestionBank) return;
                 // Tells the question bank which module to name in its breadcrumb.
@@ -3290,17 +3286,13 @@ export default function AIInterview() {
                 router.push('/recruitment/hr-question-bank');
               }}
               aria-disabled={!canAccessHRQuestionBank}
-              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : ''}
-              className={`inline-flex items-center justify-center gap-1.5 h-10 min-w-0 border px-3 sm:px-4 rounded-lg transition-all duration-200 text-sm font-medium shadow-sm ${
-                canAccessHRQuestionBank
-                  ? 'border-brand-blue/30 bg-white dark:bg-slate-900 text-brand-blue hover:bg-brand-blue/5'
-                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-60'
-              }`}
+              title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : undefined}
+              icon={<ClipboardList className="w-4 h-4" />}
+              className={`min-w-0 px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <ClipboardList className="w-3.5 h-3.5 flex-shrink-0" />
               <span className="truncate sm:hidden">Question Bank</span>
               <span className="hidden sm:inline">HR Question Bank</span>
-            </button>
+            </Button>
             <Button
               variant="secondary"
               size="md"
@@ -3309,12 +3301,9 @@ export default function AIInterview() {
                 openInterviewInvite();
               }}
               aria-disabled={!canShareAIInterviews}
-              className={`max-sm:px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-              // Inline so it beats the secondary variant's border-[var(--border)];
-              // matches the HR Question Bank button's border-brand-blue/30.
-              style={{ borderColor: 'color-mix(in srgb, var(--brand-blue) 30%, transparent)' }}
+              className={`px-3 ${(!canShareAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canShareAIInterviews ? 'You do not have permission to invite candidates' : ''}
-              icon={<Send className="w-3.5 h-3.5" />}
+              icon={<Send className="w-4 h-4" />}
             >
               Send Invite
             </Button>
@@ -3327,9 +3316,9 @@ export default function AIInterview() {
               }}
               aria-disabled={!canCreateAIInterviews}
               /* No quota badge (3 items): Create takes the full second row on phones. */
-              className={`max-lg:hidden max-sm:px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+              className={`max-lg:hidden px-3 ${totalUnits > 0 ? '' : 'max-sm:col-span-2'} ${(!canCreateAIInterviews ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
               title={!canCreateAIInterviews ? 'You do not have permission to create AI interviews' : ''}
-              icon={<Plus className="w-3.5 h-3.5" />}
+              icon={<Plus className="w-4 h-4" />}
             >
               <span className="sm:hidden">Create Interview</span>
               <span className="hidden sm:inline">Create AI Interview</span>
@@ -3630,11 +3619,14 @@ export default function AIInterview() {
               draws its own into this slot; Configured Jobs — and Activity Logs /
               Settings, which have no rows — show it greyed out. `tf-jobs-select`:
               phones put it on the Sort · Refresh line (globals.css). */}
-          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
-            {!(['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) && (
+          {/* The greyed Select All is always the slot's first child and hides once
+              the tab's own one is portalled in after it, so the slot never
+              empties while a tab loads and the pills beside it don't jump. */}
+          <div ref={setSelectAllSlotEl} className="tf-jobs-select flex [&:has(>:nth-child(2))>:first-child]:hidden">
+            {(
               <ToolbarSelectAll
                 disabled
-                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                disabledReason={activeTab === 'all' ? 'Select all is not available on Configured Jobs' : (['all-interviews', 'published', 'draft', 'archived', 'candidate-results', 'invitation-status'] as TabKey[]).includes(activeTab) ? 'Loading…' : 'Nothing to select here'}
                 selectedCount={0}
                 allSelected={false}
                 pageCount={0}
@@ -3651,12 +3643,9 @@ export default function AIInterview() {
             // Server counts (/configs/stats, the same shared WHERE the lists
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
-            /* `short`: the label from lg to 2xl — at 1280 (a laptop at 150%
-               display scale) the full labels wrapped the row and left Refresh
-               alone on a second line. */
             return [
-              { key: 'all', label: 'Configured Jobs', short: 'Jobs', count: stats?.total_jobs ?? 0 },
-              { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
+              { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
+              { key: 'all-interviews', label: 'All Interviews', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
               { key: 'archived', label: 'Archived', count: stats?.archived_configs ?? 0 },
@@ -3667,7 +3656,7 @@ export default function AIInterview() {
             return (
               <button
                 key={tab.key}
-                onClick={() => openListView(tab.key as TabKey)}
+                onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
@@ -3681,7 +3670,7 @@ export default function AIInterview() {
                     : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                 }`}
               >
-                {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
+                {tab.label}
                 <span className={`ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                   isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
                 }`}>
@@ -3699,13 +3688,13 @@ export default function AIInterview() {
               { key: 'candidate-results', label: 'Results', count: interviewedCount ?? stats?.completed ?? 0 },
               // Every invitation across every interview — the Assessments
               // page's Invitation Status tab, for AI interviews.
-              { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats?.candidates_invited ?? 0 },
+              { key: 'invitation-status', label: 'Invitation Status', count: stats?.candidates_invited ?? 0 },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
                 <button
                   key={tab.key}
-                  onClick={() => openListView(tab.key as TabKey)}
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -3715,7 +3704,7 @@ export default function AIInterview() {
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {'short' in tab && tab.short ? (<><span className="lg:max-2xl:hidden">{tab.label}</span><span className="hidden lg:max-2xl:inline">{tab.short}</span></>) : tab.label}
+                  {tab.label}
                   {'count' in tab && (
                     <span className={`ml-1 px-1 py-0.5 rounded text-xs font-semibold tabular-nums ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
@@ -3733,20 +3722,25 @@ export default function AIInterview() {
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
-                <button
+                /* Icon-only, as on Assessments. IconButton (no wrapper element), so on
+                   phones the tab strip's `> div > button` styles still reach it. */
+                <IconButton
+                  bare
                   key={tab.key}
-                  onClick={() => openListView(tab.key as TabKey)}
+                  label={tab.label}
+                  tooltipPosition="bottom"
+                  onClick={() => openListView(tab.key as TabKey, { scroll: false })}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`px-2.5 h-9 inline-flex items-center rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                  className={`w-9 h-9 !px-0 inline-flex items-center justify-center rounded-lg transition-all ${
                     isActive
                       ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
-                </button>
+                  <Settings className="w-4 h-4" aria-hidden />
+                </IconButton>
               );
             })}
           </div>
@@ -3802,26 +3796,6 @@ export default function AIInterview() {
             );
           })()}
 
-          {/* Refresh — right corner of the pill row. Refetches whichever tab
-              is on screen: the config-list/processing/invitation-status/
-              settings tabs this component owns directly, plus a bump of
-              `refreshSignal` for the three that manage their own data.
-              Hidden on Settings — a form, not a list — except on its
-              Activity Logs sub-tab, which is a list. */}
-          {(activeTab !== 'settings' || settingsSubTab === 'activity') && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleRefreshCurrentTab}
-            disabled={isRefreshingTab}
-            title="Refresh"
-            aria-label="Refresh"
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshingTab ? 'animate-spin' : ''}`} />}
-            className="tf-jobs-refresh flex-shrink-0 !h-9 sm:ml-auto"
-          >
-            <span className="hidden max-sm:inline 2xl:inline">{isRefreshingTab ? 'Refreshing...' : 'Refresh'}</span>
-          </Button>
-          )}
           </div>
           </div>
         </div>
@@ -3837,7 +3811,7 @@ export default function AIInterview() {
             card.
             No min-height: the list is as tall as its rows, like Job Openings,
             so a short list doesn't leave a screen of empty space below. */}
-        <div className={activeTab === 'settings'
+        <div ref={listBodyRef} className={activeTab === 'settings'
           ? 'tf-card-soft'
           : '[&>div]:p-0'}>
           {/* All Interviews — flat, one row per interview config/version,
@@ -3873,7 +3847,7 @@ export default function AIInterview() {
           {/* Config List (for config-listing tabs) */}
           {isConfigListTab && !showUngroupedList && (
             <div className="p-3 sm:p-6">
-              {isRefreshingTab || (serverTotalJobs && totalJobsWaiting) ? (
+              {serverTotalJobs && totalJobsWaiting ? (
                 <div
                   aria-busy="true"
                   aria-label="Refreshing jobs"
@@ -4144,17 +4118,21 @@ export default function AIInterview() {
                             : 'cursor-default'
                         }`}
                       >
-                        <div className="flex flex-col gap-3 @7xl/ai-row:flex-row @7xl/ai-row:items-center @7xl/ai-row:gap-4">
+                        {/* Three layouts by card width: below @3xl a stacked card
+                            (phones / tablets); @3xl–@6xl two compact lines —
+                            header + actions, then the stats (laptops, zoomed-in
+                            browsers); from @6xl one line. */}
+                        <div className="flex flex-col gap-3 @3xl/ai-row:grid @3xl/ai-row:grid-cols-[minmax(0,1fr)_auto] @3xl/ai-row:items-center @3xl/ai-row:gap-x-4 @6xl/ai-row:flex @6xl/ai-row:flex-row @6xl/ai-row:items-center @6xl/ai-row:gap-4">
                           {/* Header — identity left, status pill top-right on the
-                              same line (phones / tablets). From @5xl the wrapper
+                              same line (phones / tablets). From @6xl the wrapper
                               is `contents`, so both fall back into the desktop
                               row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @7xl/ai-row:contents">
+                          <div className="flex items-start justify-between gap-2 @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents">
                           {/* Identity — icon, Job ID, title. As on the Job Openings
                               card (JobOpeningSummary): ID + name keep one line and
                               truncate, and the job badge wraps under them on a phone
-                              rather than squeezing the name; one line again from @4xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @7xl/ai-row:flex-none @7xl/ai-row:flex-nowrap @7xl/ai-row:w-[360px] @7xl/ai-row:flex-shrink-0">
+                              rather than squeezing the name; one line again from @6xl. */}
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
                             <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
                               {/* Grid: no icon tile, and the Job ID moves to the right with the
                                   status (name first) — the Resume Scoring / AI Talent Match grid card. */}
@@ -4181,7 +4159,7 @@ export default function AIInterview() {
                           {/* Status of the job's representative interview —
                               boxed to a fixed width so the metric columns line up. */}
                           {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className={`flex-shrink-0 @7xl/ai-row:mt-0 @7xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @7xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                          <div className={`flex-shrink-0 @3xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
                             {listDisplayMode === 'grid' && config.jd_short_id && (
                               <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
                             )}
@@ -4195,14 +4173,14 @@ export default function AIInterview() {
                           </div>
 
                           {/* Totals for the job. Phones / tablets: a 2×2 grid of soft
-                              tiles. From @4xl: four columns in one divided row. */}
-                          {/* @3xl: the four tiles in one row (at 1024 the 2×2
-                              grid left most of the wide card empty). */}
-                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @7xl/ai-row:gap-0 @7xl/ai-row:flex-1 @7xl/ai-row:min-w-0">
+                              tiles. From @3xl: four columns in one divided row
+                              (the second line of the compact layout, then part
+                              of the single line from @6xl). */}
+                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
                             {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                               <div
                                 key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @7xl/ai-row:rounded-none @7xl/ai-row:!bg-transparent @7xl/ai-row:ring-0 @7xl/ai-row:py-0 @7xl/ai-row:border-l @7xl/ai-row:border-gray-100 dark:@7xl/ai-row:border-slate-700/60 @7xl/ai-row:first:border-l-0 @7xl/ai-row:first:pl-0"
+                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0"
                               >
                                 <div className="flex items-center gap-1.5">
                                   <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
@@ -4216,9 +4194,10 @@ export default function AIInterview() {
                           {/* Actions — View Versions, Track, Result. Phones /
                               tablets: a full-width footer row under a hairline,
                               each button an equal share (*:flex-1) with its label.
-                              From @5xl: right-aligned, natural widths. */}
+                              From @3xl: natural widths, beside the header
+                              (compact layout); right-aligned from @6xl. */}
                           <div
-                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @7xl/ai-row:w-auto @7xl/ai-row:pt-0 @7xl/ai-row:border-t-0 @7xl/ai-row:*:flex-none @7xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             {hasVersionHistory && (
@@ -5325,11 +5304,11 @@ export default function AIInterview() {
                                 />
                               </div>
                               <div>
-                                <label className="block tf-meta mb-1">Recording retention</label>
+                                <label className="block tf-meta mb-1">Recording availability</label>
                                 <div className="w-full px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-gray-50 dark:bg-slate-800">
-                                  As per your plan&apos;s data retention period
+                                  As per your plan&apos;s recording availability period
                                 </div>
-                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Recordings can be viewed until the retention period ends, then they are deleted.</p>
+                                <p className="text-2xs text-gray-500 dark:text-slate-500 mt-1">Recordings can be viewed until the recording availability period ends, then they are deleted.</p>
                               </div>
                             </div>
 

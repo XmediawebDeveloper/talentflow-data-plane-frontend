@@ -926,7 +926,7 @@ export default function BillingHistoryPage() {
             </div>
 
             {filteredAddonTransactions.length > 0 ? (
-          <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
+          <div className={`overflow-hidden tf-card ${NO_FRAME_BELOW_LG}`}>
             <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
               <table className="w-full min-w-[750px] tf-premium-table">
                 <thead className="bg-white dark:bg-slate-900">

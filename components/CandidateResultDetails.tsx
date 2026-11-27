@@ -998,6 +998,8 @@ export default function CandidateResultDetails({
   // candidate. Manual retry is offered only if this attempt fails.
   useEffect(() => {
     if (!detailedResult || detailedResult.scoring_status !== 'completed') return;
+    // A result held for review keeps its review note instead of AI insights.
+    if (detailedResult.review_reason) return;
     if (detailedResult.candidate_insights?.interview_strength) return;
     if (isGeneratingInsights || insightsAutoTriedRef.current === candidateId) return;
     insightsAutoTriedRef.current = candidateId;
@@ -1209,7 +1211,7 @@ export default function CandidateResultDetails({
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
                 {(() => {
-                  const cid = candidateDisplayId || detailedResult?.candidate_display_id || `CID-${candidateId}`;
+                  const cid = candidateDisplayId || detailedResult?.candidate_display_id;
                   const email = candidateData?.email;
                   // The job title alone, as the AI Interview result header
                   // shows it — no JD ID or version labels.
@@ -1251,9 +1253,12 @@ export default function CandidateResultDetails({
                     <Clock className="w-3.5 h-3.5" />
                     Started {detailedResult?.started_at ? formatISTWithSeconds(detailedResult.started_at) : 'N/A'}
                   </span>
-                  <span className="flex items-center gap-1" title="Submission time">
+                  <span
+                    className="flex items-center gap-1"
+                    title={detailedResult?.auto_submitted ? 'Submitted automatically when the time limit ran out' : 'Submission time'}
+                  >
                     <CheckCircle className="w-3.5 h-3.5" />
-                    Submitted {detailedResult?.completed_at ? formatISTWithSeconds(detailedResult.completed_at) : 'N/A'}
+                    {detailedResult?.auto_submitted ? 'Auto-submitted (time ran out)' : 'Submitted'} {detailedResult?.completed_at ? formatISTWithSeconds(detailedResult.completed_at) : 'N/A'}
                   </span>
                   <span className="flex items-center gap-1" title="Time taken">
                     <Timer className="w-3.5 h-3.5" />
@@ -1378,7 +1383,7 @@ export default function CandidateResultDetails({
             // assessment's pass mark, 70% when it sets none — the same rule the
             // Assessments module's version history counts Pass / Fail by.
             const passMark = Number(assessmentMeta?.passing_threshold) || 70;
-            const cards: { key: string; label: string; value: string; sub?: string; passed?: boolean; icon: CandidateDetailTab['icon']; tone: string }[] = [
+            const cards: { key: string; label: string; value: string; sub?: string; passed?: boolean; review?: boolean; icon: CandidateDetailTab['icon']; tone: string }[] = [
               ...rounds.map(round => {
                 const score = toOneDecimalMark(round.raw_score ?? 0);
                 return {
@@ -1386,7 +1391,8 @@ export default function CandidateResultDetails({
                   label: roundScoreLabel(round.round_type),
                   value: `${score}%`,
                   sub: `${round.questions_correct ?? 0}/${round.questions_total ?? 0} correct`,
-                  passed: score >= passMark,
+                  passed: detailedResult.review_rounds?.includes(round.round_type) ? undefined : score >= passMark,
+                  review: detailedResult.review_rounds?.includes(round.round_type),
                   icon: ROUND_ICONS[round.round_type.toLowerCase()] ?? Clipboard,
                   tone: 'bg-brand-blue/10 text-brand-blue',
                 };
@@ -1409,6 +1415,11 @@ export default function CandidateResultDetails({
                             card.passed ? 'bg-success-subtle text-success' : 'bg-destructive-subtle text-destructive'
                           }`}>
                             {card.passed ? 'Pass' : 'Fail'}
+                          </span>
+                        )}
+                        {card.review && (
+                          <span className="rounded px-1.5 py-0.5 text-2xs font-semibold bg-warning-subtle text-warning-strong">
+                            Needs review
                           </span>
                         )}
                       </div>
@@ -1435,6 +1446,7 @@ export default function CandidateResultDetails({
           const parts = [
             [stats.tab_switch_count, 'tab switch', 'tab switches'],
             [stats.window_blur_count, 'window focus loss', 'window focus losses'],
+            [stats.mouse_movement_count, 'mouse movement', 'mouse movements'],
             [stats.fullscreen_exit_count, 'fullscreen exit', 'fullscreen exits'],
             [stats.copy_count, 'copy', 'copies'],
             [stats.paste_count, 'paste', 'pastes'],
@@ -1447,6 +1459,9 @@ export default function CandidateResultDetails({
           const summary = parts
             .filter(([n]) => (n || 0) > 0)
             .map(([n, one, many]) => plural(n || 0, one, many));
+          // Whatever the list above does not name, so the figures add up.
+          const other = total - parts.reduce((sum, [n]) => sum + (n || 0), 0);
+          if (other > 0) summary.push(plural(other, 'other violation', 'other violations'));
           const terminated = resultStatusOf(detailedResult) === 'Terminated';
           const title = terminated
             ? 'Assessment terminated — proctoring violations'
@@ -1470,6 +1485,16 @@ export default function CandidateResultDetails({
             </>
           );
         })()}
+
+        {detailedResult?.review_reason && (
+          <div role="status" className="mt-4 flex items-start gap-2 px-4 py-3 bg-warning-subtle border border-warning-line rounded-xl text-sm text-warning-strong">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">Needs review &mdash; question could not be loaded</div>
+              <div className="mt-0.5">{detailedResult.review_reason}</div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Content */}
@@ -2212,6 +2237,7 @@ export default function CandidateResultDetails({
                                   return !!q.candidate_answer_text?.trim();
                                 })();
                                 const isNotAnswered = !hasAnyAnswer;
+                                const failedToLoad = detailedResult.review_question_ids?.includes(q.question_id);
                                 // Coding and multi-select earn partial credit. Coding is
                                 // "Correct" only when every judged test passed, so a
                                 // partial pass must not read as a red "Incorrect" either.
@@ -2245,7 +2271,9 @@ export default function CandidateResultDetails({
                                           (options grid for MCQ, code block
                                           for coding, free text otherwise). */}
                                       {!isTextQuestion && (
-                                        isNotAnswered ? (
+                                        failedToLoad ? (
+                                          <span className="px-2 py-0.5 bg-warning-subtle text-warning-strong ring-1 ring-warning-line rounded text-xs font-medium">Could Not Be Loaded</span>
+                                        ) : isNotAnswered ? (
                                           <span className="px-2 py-0.5 bg-gray-100 tf-caption ring-1 ring-gray-200 rounded">Not Answered</span>
                                         ) : q.is_correct ? (
                                           <span className="px-2 py-0.5 bg-success-subtle text-success ring-1 ring-success-line rounded text-xs font-medium">Correct</span>

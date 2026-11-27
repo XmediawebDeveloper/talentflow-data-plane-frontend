@@ -117,7 +117,8 @@ async function loadStats(a: AssessmentResponse): Promise<VersionStats> {
         (s as unknown as Record<string, number>)[`${k}_${score >= passMark ? 'pass' : 'fail'}`] += 1;
       }
       let passed: boolean | null = typeof r.passed === 'boolean' ? r.passed : null;
-      if (passed === null) {
+      // Held for review (a question never loaded): neither passed nor failed.
+      if (passed === null && !r.review_reason) {
         const scores = rounds
           .map((k) => r[`${k}_score`])
           .filter((v) => v !== null && v !== undefined && v !== '')

@@ -568,9 +568,9 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
      Version, Assessment, Assessment Version, and Invite Source last before
      Actions. */
   const reorderColumns = guided;
-  /* guided: the Timeline cell shows the latest two events; the rest are one
-     click away in View full history. */
-  const timelineLimit = guided ? 2 : undefined;
+  /* The Timeline cell shows the latest two events; the rest are one click away
+     in View full history (every table's Timeline). */
+  const timelineLimit = 2;
 
   /* Bulk selection — same control, wording and rules as the Assessments
      page's own job-scoped Track Invites popup: any row this popup's own

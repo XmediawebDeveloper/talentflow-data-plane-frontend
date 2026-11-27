@@ -27,7 +27,7 @@ export function MobileActionBar({ children }: { children: ReactNode }) {
   return createPortal(
     <div
       data-mobile-action-bar=""
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/95 [&>*]:h-11 [&>*]:w-full"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden dark:border-slate-700 dark:bg-slate-900/95 [&>*]:h-11 [&>*]:w-full short:pt-1.5 short:pb-[max(0.375rem,env(safe-area-inset-bottom))] short:[&>*]:h-9"
     >
       {children}
     </div>,

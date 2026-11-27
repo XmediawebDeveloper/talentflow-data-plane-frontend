@@ -1,7 +1,7 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Key, Plus, Copy, Eye, EyeOff, Trash2, RefreshCw, Clock, Loader2, X, Sparkles, BookOpen } from 'lucide-react';
+import { Key, Plus, Copy, Eye, EyeOff, Trash2, RefreshCw, Clock, Loader2, X, BookOpen } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { apiKeysApi, ApiKey, ApiKeyCreateResponse } from '@/lib/services/settingsService';
 import { toast } from 'sonner';
@@ -207,10 +207,6 @@ export default function ApiManagementPage() {
                 <Key className="h-5 w-5 text-brand-blue" />
               </div>
               <div>
-                <div className="tf-badge mb-2 gap-1.5 bg-brand-orange/5 ring-1 ring-brand-orange/20 text-2xs text-brand-orange-deep">
-                  <Sparkles className="h-3 w-3 text-brand-orange-deep" />
-                  Developer access
-                </div>
                 <h1 className="tf-page-title">API Management</h1>
                 <p className="mt-2 max-w-2xl tf-body-secondary">Provision, rotate, and revoke keys used to call the TalentFlow API.</p>
               </div>

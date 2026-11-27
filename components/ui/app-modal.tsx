@@ -1,6 +1,6 @@
 'use client';
 
-import React, { ReactNode, useEffect, useState } from 'react';
+import React, { ReactNode, useEffect, useSyncExternalStore } from 'react';
 import { X } from 'lucide-react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from './button';
@@ -8,16 +8,15 @@ import { IconButton } from '@/components/ui/icon-button';
 
 /** Below Tailwind's `sm` (640px) — where `mobileSheet` turns into a bottom sheet. */
 const PHONE_QUERY = '(max-width: 639.98px)';
+/* Read during render (not in an effect): a modal mounted already open must be a
+   sheet on its first frame — reading it after paint flashed the centred popup first. */
+const subscribePhone = (onChange: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+};
 function useIsPhone(): boolean {
-  const [isPhone, setIsPhone] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(PHONE_QUERY);
-    const update = () => setIsPhone(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-  return isPhone;
+  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
 }
 
 /**

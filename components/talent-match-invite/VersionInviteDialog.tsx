@@ -225,6 +225,8 @@ export default function VersionInviteDialog({
       };
   if (!inviteAllowed) perms.canInvite = false;
   const label = KIND_LABEL[kind];
+  // In a sentence: "assessment", "AI interview" (not "ai interview").
+  const singularInText = label.singular.toLowerCase().replace(/ai/, 'AI');
   const article = label.singular === 'Assessment' ? 'an assessment' : 'an AI interview';
   const off = disabledReason || null;
   const deniedTitle = !perms.canInvite
@@ -1298,7 +1300,7 @@ export default function VersionInviteDialog({
                 <h2 id="version-invite-title" className="tf-section-title sm:text-lg tracking-tight">
                   Invite to {label.singular}
                 </h2>
-                <p className="tf-meta">Send the {label.singular.toLowerCase()} link to candidates</p>
+                <p className="tf-meta">Send the {singularInText} link to candidates</p>
               </div>
             </div>
             {/* Units belong to choosing and sending; once sent, they are gone from here. */}
@@ -1308,8 +1310,9 @@ export default function VersionInviteDialog({
                 refreshKey={quotaKey}
                 /* Add-ons (more units), always at hand — not only once they run out. */
                 action={canAddUnits ? (
-                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} className="h-6 px-2 gap-1 text-2xs whitespace-nowrap">
-                    Add-ons
+                  /* Phones: icon only (the label stays for screen readers and the tooltip). */
+                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add-ons" title="Add-ons — get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+                    <span className="max-sm:sr-only">Add-ons</span>
                   </Button>
                 ) : undefined}
                 onStats={(s) => {
@@ -1381,7 +1384,7 @@ export default function VersionInviteDialog({
                     {!jdId && (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     )}
                     {current !== 'version' && (
@@ -1462,7 +1465,7 @@ export default function VersionInviteDialog({
                     {!jdId && !selected ? (
                       <button type="button" onClick={backToList} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
                         <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                        Choose a different {label.singular.toLowerCase()}
+                        Choose a different {singularInText}
                       </button>
                     ) : <h4 className="tf-row-title">Select {label.singular.toLowerCase()} version</h4>}
                     {!error && <VersionUsage kind={kind} used={versions.length} />}
@@ -1594,7 +1597,8 @@ export default function VersionInviteDialog({
                   <h3 className={INTRO_H}>Check the message and send</h3>
                   <p className={INTRO_P}>This is the email each candidate receives with their personal link.</p>
                 </div>
-                <dl className="tf-grid-3">
+                {/* Phones: the name on its own row, the two counts side by side under it. */}
+                <dl className="tf-grid-3 max-sm:grid-cols-2 max-sm:gap-2 max-sm:[&>:first-child]:col-span-2">
                   {[
                     { term: label.singular, value: pickedName, bad: false },
                     {
@@ -1610,7 +1614,7 @@ export default function VersionInviteDialog({
                       bad: unitsAfter !== null && unitsAfter < 0,
                     },
                   ].map((d) => (
-                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5">
+                    <div key={d.term} className="min-w-0 tf-panel px-3 py-2.5 max-sm:py-2">
                       <dt className="tf-meta">{d.term}</dt>
                       <dd className={`mt-0.5 truncate text-[0.9375rem] font-semibold tabular-nums ${d.bad ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`} title={d.value}>{d.value}</dd>
                     </div>
@@ -1761,12 +1765,13 @@ export default function VersionInviteDialog({
             /* Phones: the dialog panel is the scroll container there, so an
                absolute overlay would sit at the top of the scrolled content
                (popup clipped, half the page undimmed). Fixed covers the screen
-               the user is actually looking at; sm+ keeps the in-panel overlay. */
-            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-start justify-center max-sm:overflow-y-auto overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6">
+               the user is actually looking at; sm+ keeps the in-panel overlay.
+               Phones show the confirm as a bottom sheet, like every AlertDialog. */
+            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
               {confirm.discard ? (
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
-                <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" aria-describedby="version-invite-confirm-desc" className="w-full max-w-md max-sm:my-auto rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6 text-left">
+                <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" aria-describedby="version-invite-confirm-desc" className="w-full max-w-md rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6 text-left max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                   {/* Icon and title on one line. */}
                   <div className="flex items-center gap-3">
                     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 ring-1 ring-red-100 dark:ring-red-500/20">
@@ -1786,7 +1791,7 @@ export default function VersionInviteDialog({
                       You are about to discard <span className="font-bold text-red-600 dark:text-red-400 tabular-nums">{confirm.discard.count.toLocaleString()}</span> {confirm.discard.count === 1 ? 'candidate' : 'candidates'}.
                     </p>
                   </div>
-                  <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="mt-5 grid grid-cols-2 gap-3 max-sm:flex max-sm:flex-col-reverse">
                     <Button variant="secondary" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">
                       {confirm.cancelText ?? 'Cancel'}
                     </Button>
@@ -1803,10 +1808,10 @@ export default function VersionInviteDialog({
                   </div>
                 </div>
               ) : (
-              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" className="w-full max-w-md rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5">
+              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" className="w-full max-w-md rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                 <h3 id="version-invite-confirm" className="tf-section-title">{confirm.title}</h3>
                 <p className="mt-1.5 tf-body-secondary">{confirm.message}</p>
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 max-sm:flex max-sm:flex-col-reverse">
                   <Button variant="secondary" size="sm" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
                   <Button
                     variant={confirm.destructive ? 'destructive' : 'primary'}

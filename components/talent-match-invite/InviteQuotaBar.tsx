@@ -88,23 +88,26 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
       {/* The figures, and Add-ons beside them on the same line — never a row of its own. */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex flex-col gap-1 min-w-0 flex-1">
-          {/* Units, {n} of {total} left, the bar and the state chip — one line. */}
-          <div className="flex flex-nowrap items-center gap-x-3 min-w-0">
+          {/* Units, {n} of {total} left, the bar and the state chip — one line from sm.
+              Phones, two lines: Units · state chip, then {n} of {total} left · the bar. */}
+          <div className="flex flex-nowrap items-center gap-x-3 min-w-0 max-sm:flex-wrap max-sm:gap-y-1">
             {title}
-            <span className="shrink-0 text-sm tabular-nums font-semibold whitespace-nowrap text-gray-900 dark:text-slate-50">
+            <span className="shrink-0 text-sm tabular-nums font-semibold whitespace-nowrap text-gray-900 dark:text-slate-50 max-sm:order-4">
               {Math.max(available, 0).toLocaleString()}
               <span className="font-medium text-gray-500"> of {total_quota.toLocaleString()} left</span>
             </span>
-            <div className="flex h-1.5 flex-1 min-w-8 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700" role="img" aria-label={`${pctLeft}% of ${noun} units left`}>
+            <div className="flex h-1.5 flex-1 min-w-8 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700 max-sm:order-5" role="img" aria-label={`${pctLeft}% of ${noun} units left`}>
               <div className={`h-full ${look.bar}`} style={{ width: `${pct(consumed)}%` }} />
               <div className="h-full bg-gray-400" style={{ width: `${pct(pending)}%` }} />
             </div>
             <span
               title={st === 'out' ? `No ${noun} units left — sending is paused until units are added.` : undefined}
-              className={`tf-badge shrink-0 ring-1 !text-2xs font-semibold ${look.pill}`}
+              className={`tf-badge shrink-0 ring-1 !text-2xs font-semibold ${look.pill} max-sm:order-2 max-sm:ml-auto`}
             >
               {chip}
             </span>
+            {/* Phones: ends line 1 (title · chip). */}
+            <span aria-hidden="true" className="hidden max-sm:order-3 max-sm:block max-sm:h-0 max-sm:basis-full" />
           </div>
           {/* The totals, then what pending invitations hold — a line each. */}
           <p className="flex flex-col gap-y-0.5 tf-micro-hint leading-4 font-medium text-foreground tabular-nums">

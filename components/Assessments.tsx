@@ -138,7 +138,7 @@ import { assessmentResendExpiry } from '@/lib/utils/resendExpiry';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import { UnitsBadge, UnitsNotice, unitState, noUnitsReason, unitsToast } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason, unitsToast } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import Dropdown from '@/components/ui/filter-select';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
@@ -565,6 +565,17 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const [pageView, setPageView] = useState<'cards' | 'list'>('list');
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
+  /* The list below the toolbar. A tab pill keeps it at least as tall as the
+     part of the screen it fills right now, so a shorter tab (or its loading
+     state) can't shrink the page and pull the scroll - and the toolbar - up:
+     only the table changes. The stat cards' jump to the list clears it. */
+  const listBodyRef = useRef<HTMLDivElement | null>(null);
+  const holdListHeight = (hold: boolean) => {
+    const el = listBodyRef.current;
+    if (!el) return;
+    const visible = Math.round(window.innerHeight - el.getBoundingClientRect().top);
+    el.style.minHeight = hold && visible > 0 ? `${visible}px` : '';
+  };
   /* The single slot every tab's search / More Filters / count badge row is
      drawn in — directly above the tab pills, where the Total Jobs tab has
      always put it. Tabs whose content is a component of its own (All / Active /
@@ -1678,7 +1689,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      list are currently showing. */
   const isOverviewCardActive = (tab: typeof activeTab) => pageView === 'list' && activeTab === tab;
 
-  const openAssessmentsList = (tab: AssessmentPageTab = 'all') => {
+  /* `scroll`: the stat cards jump down to the list; the tab pills, which sit
+     right above it, switch the table in place and leave the page where it is. */
+  const openAssessmentsList = (tab: AssessmentPageTab = 'all', scroll = true) => {
     try {
       window.sessionStorage.removeItem('listScroll:assessments');
     } catch {
@@ -1688,7 +1701,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setAssessmentCurrentPage(1);
     setCompletedCandidatesPage(1);
     setPageView('list');
-    setListScrollRequest((request) => request + 1);
+    holdListHeight(!scroll);
+    if (scroll) setListScrollRequest((request) => request + 1);
   };
 
   /** Open a job's Results from the Total Jobs list, noting the list page so
@@ -2091,7 +2105,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       window.cancelAnimationFrame(frame);
       if (nestedFrame) window.cancelAnimationFrame(nestedFrame);
     };
-  }, [listScrollRequest, pageView, activeTab]);
+  }, [listScrollRequest, pageView]);
 
   const getAssessmentStatusFilter = (tab: typeof activeTab) => {
     if (tab === 'active') return 'published';
@@ -4233,32 +4247,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  /* Refresh button at the right end of the tab-pills row — the AI Interviews
-     page's. Refetches whichever tab is on screen; it replaces the icon-only
-     Refresh that only Invitation Status had. */
-  const [isRefreshingTab, setIsRefreshingTab] = useState(false);
-  // Activity Logs owns its data — bumped by Refresh as its cue to refetch.
-  const [auditRefreshSignal, setAuditRefreshSignal] = useState(0);
-  const handleRefreshCurrentTab = async () => {
-    if (isRefreshingTab) return;
-    setIsRefreshingTab(true);
-    try {
-      if (activeTab === 'completed-candidates') {
-        await loadAllCompletedCandidates();
-      } else if (activeTab === 'invitation-status') {
-        await loadAllInviteStatuses();
-      } else if (activeTab === 'settings' && settingsSubTab === 'activity') {
-        setAuditRefreshSignal((n) => n + 1);
-      } else if (activeTab === 'settings') {
-        await Promise.all([loadTopicSettings(), loadProctoringData()]);
-      } else {
-        // Total Jobs / All / Active / Draft / Archived (+ stats and quota).
-        await Promise.all([reloadAssessments(), loadJdsWithAssessments()]);
-      }
-    } finally {
-      setIsRefreshingTab(false);
-    }
-  };
 
   /**
    * After a status action SUCCEEDS (Activate, Unarchive, Archive, Pause,
@@ -7051,7 +7039,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 unlimited={isUnlimited}
                 /* Phones: its own full row, so the number and "Units Left"
                    have room instead of squeezing into half of one. */
-                className="max-sm:col-span-2"
+                className={`max-sm:col-span-2 ${UNITS_BADGE_AS_BUTTON}`}
               />
             )}
             {/* RBAC: always shown; greyed with a tooltip without access. */}
@@ -7067,7 +7055,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               aria-disabled={!canAccessHRQuestionBank}
               title={!canAccessHRQuestionBank ? 'You do not have permission to access the HR Question Bank' : undefined}
               icon={<ClipboardList className="w-4 h-4" />}
-              className={`${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">HR Question Bank</span>
               <span className="sm:hidden">Questions</span>
@@ -7100,8 +7088,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   ? 'You do not have permission to invite candidates'
                   : 'Send an assessment invitation'
               }
-              icon={<Mail className="w-4 h-4" />}
-              className={`${!canInviteFromStatusTab ? 'opacity-50 cursor-not-allowed' : ''}`}
+              icon={<Send className="w-4 h-4" />}
+              className={`px-3 ${!canInviteFromStatusTab ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Send Invite</span>
               <span className="sm:hidden">Invite</span>
@@ -7123,7 +7111,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               aria-disabled={!canCreateAssessment}
               title={!canCreateAssessment ? 'You do not have permission to create assessments' : (asUnitsExhausted ? noUnitsReason('Assessment') : '')}
               icon={<Plus className="w-4 h-4" />}
-              className={`max-lg:hidden max-sm:col-span-2 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`max-lg:hidden max-sm:col-span-2 px-3 ${!canCreateAssessment ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <span className="hidden sm:inline">Create AI Assessment</span>
                 <span className="sm:hidden">Create</span>
@@ -7562,7 +7550,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   key={tab.key}
                   label={tab.label}
                   tooltipPosition="bottom"
-                  onClick={() => openAssessmentsList(tab.key)}
+                  onClick={() => openAssessmentsList(tab.key, false)}
                   role="tab"
                   aria-selected={isActive}
                   aria-current={isActive ? 'page' : undefined}
@@ -7582,7 +7570,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 /* Same as the stat cards (and the AI Interviews tab pills):
                    switch tab AND scroll the list section to the top. A bare
                    setActiveTab left the page parked on the stat cards. */
-                onClick={() => openAssessmentsList(tab.key)}
+                /* No scroll: the pills sit right above the table, so a tab
+                   switches the table in place and the page stays put. */
+                onClick={() => openAssessmentsList(tab.key, false)}
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
@@ -7634,11 +7624,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   Activity Logs / Settings, which have no rows — show it greyed
                   out. `tf-jobs-select`: phones put it on the Sort · Refresh
                   line (globals.css). */}
-              <div ref={setSelectAllSlotEl} className="tf-jobs-select flex">
-                {(activeTab === 'jobs' || activeTab === 'settings') && (
+              {/* The greyed Select All is always here as the slot's first child,
+                  and hides as soon as the tab's own one is portalled in after
+                  it — so the slot never empties while a tab loads and the pills
+                  beside it don't jump. */}
+              <div ref={setSelectAllSlotEl} className="tf-jobs-select flex [&:has(>:nth-child(2))>:first-child]:hidden">
+                {(
                   <ToolbarSelectAll
                     disabled
-                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : 'Nothing to select here'}
+                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' ? 'Nothing to select here' : 'Loading…'}
                     selectedCount={0}
                     allSelected={false}
                     pageCount={0}
@@ -7718,20 +7712,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   </>
                 );
               })()}
-              {/* Refresh — right corner of the pill row, on every tab, as on
-                  the AI Interviews page. */}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleRefreshCurrentTab}
-                disabled={isRefreshingTab}
-                title="Refresh"
-                aria-label="Refresh"
-                icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshingTab ? 'animate-spin' : ''}`} />}
-                className="tf-jobs-refresh flex-shrink-0 !h-9"
-              >
-                <span className="hidden max-sm:inline 2xl:inline">{isRefreshingTab ? 'Refreshing...' : 'Refresh'}</span>
-              </Button>
               </div>
             </div>
           );
@@ -7746,7 +7726,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             the card. */}
         {/* No min-height: the list is as tall as its rows, like Job Openings,
             so one or two rows don't leave a screen of empty space below. */}
-        <div className={activeTab === 'settings' ? 'tf-card-soft' : ''}>
+        <div ref={listBodyRef} className={activeTab === 'settings' ? 'tf-card-soft' : ''}>
           {/* Assessment List */}
           <div className={activeTab === 'settings' ? 'p-3 sm:p-6' : ''}>
 
@@ -8328,6 +8308,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <span><span className="text-gray-500 dark:text-slate-500">Duration:</span> {formatTimeSpent(result.time_spent_seconds)}</span>
                                         </div>
                                       )}
+                                      {/* The whole trail: the Invitation History popup. */}
+                                      {hasMoreTimelineHistory(result) && (
+                                        <ViewFullHistoryLink onClick={() => setHistoryInviteTarget({ ...result, id: result.invitation_id })} />
+                                      )}
                                     </div>
                                   </td>
                                   <td className="tf-td whitespace-nowrap">
@@ -8502,6 +8486,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 { label: 'Started', value: result.started_at ? formatIST(result.started_at) : null },
                                 { label: 'Completed at', value: result.completed_at ? formatIST(result.completed_at) : null },
                                 { label: 'Duration', value: formatTimeSpent(result.time_spent_seconds) !== '-' ? formatTimeSpent(result.time_spent_seconds) : null },
+                                { label: 'History', value: hasMoreTimelineHistory(result) ? <ViewFullHistoryLink compact onClick={() => setHistoryInviteTarget({ ...result, id: result.invitation_id })} /> : null },
                                 { label: 'Job Version', value: result._jd_version ? <VersionPill kind="job" version={result._jd_version} /> : '—' },
                                 { label: 'Assessment Version', value: result._assessment_version ? <VersionPill kind="assessment" version={result._assessment_version} /> : '—' },
                                 {
@@ -9858,7 +9843,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {settingsSubTab === 'activity' ? (
                   <AssessmentAuditTrail
                     toolbarSlot={toolbarSlotNode}
-                    refreshSignal={auditRefreshSignal}
                     displayMode={listDisplayMode}
                     onDisplayModeChange={setListDisplayMode}
                   />
@@ -10252,7 +10236,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <div className="flex items-start gap-1.5 sm:gap-2 p-2 sm:p-3 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15">
                             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0 mt-0.5" />
                             <p className="tf-meta">
-                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings can be viewed until your plan&apos;s data retention period ends, then they are deleted.
+                              <span className="font-medium">Privacy:</span> Candidates are informed before starting. Recordings can be viewed until your plan&apos;s recording availability period ends, then they are deleted.
                             </p>
                           </div>
                         )}
@@ -10371,10 +10355,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           />
                         </div>
                         <div>
-                          <label className="block tf-meta mb-1.5">Recording Retention</label>
+                          <label className="block tf-meta mb-1.5">Recording availability</label>
                           {/* Plan-based (Candidate Data Retention); not editable per assessment. */}
                           <div className="w-full min-w-0 px-3 py-2 border border-gray-200 dark:border-slate-700 rounded-lg tf-body bg-slate-100 dark:bg-slate-800">
-                            As per your plan&apos;s data retention period
+                            As per your plan&apos;s recording availability period
                           </div>
                         </div>
                       </div>

@@ -47,7 +47,7 @@ import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import { UnitsBadge, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
+import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -3914,6 +3914,7 @@ export default function ResumeScoringPage({
                   available={rsQuota.availableUnits}
                   total={rsQuota.totalUnits}
                   unlimited={rsQuota.isUnlimited}
+                  className={UNITS_BADGE_AS_BUTTON}
                 />
               )}
 
@@ -4729,7 +4730,7 @@ export default function ResumeScoringPage({
                   {/* Grid: the ⋮ is the card's bottom-left button, so the menu
                       opens from its left edge (align start); list rows keep it
                       right-aligned under their right-hand ⋮. */}
-                  <DropdownMenuContent align={jobListDisplayMode === 'grid' ? 'start' : 'end'} className="w-52" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openJobDetails}>
                       <FileText className="w-4 h-4" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
@@ -5128,7 +5129,8 @@ export default function ResumeScoringPage({
                             of below the whole stack. Grid: `contents`, i.e. no
                             box at all, keeping the footer row as it was. */}
                         <div className={jobListDisplayMode === 'grid' ? 'contents' : 'flex flex-row-reverse items-center gap-2 sm:flex-col sm:items-stretch'}>
-                        <div className={`flex items-center gap-1.5 ${jobListDisplayMode === 'grid' ? 'flex-shrink-0' : 'sm:self-end'}`}>
+                        {/* Grid: ⋮ at the right end of the footer, after View Candidates. */}
+                        <div className={`flex items-center gap-1.5 ${jobListDisplayMode === 'grid' ? 'flex-shrink-0 order-last' : 'sm:self-end'}`}>
                           {renderJobActionsMenu('h-9 w-9')}
                         </div>
                         <button
@@ -5956,7 +5958,7 @@ export default function ResumeScoringPage({
                   short to fit the rest, instead of silently cutting it. */}
               <div className="flex-1 min-h-0 overflow-y-auto">
               <div className="px-4 sm:px-6 pt-5">
-                <div className="tf-grid-4">
+                <div className="tf-grid-4 max-sm:grid-cols-2 max-sm:gap-3 max-sm:auto-rows-fr">
                   <div className="tf-panel flex items-center gap-2.5 px-3.5 py-3.5 sm:px-4 sm:py-4">
                     <div className="w-10 h-10 rounded-full bg-brand-blue/10 flex items-center justify-center flex-shrink-0">
                       <FileText className="w-4 h-4 text-brand-blue" />

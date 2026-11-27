@@ -1,6 +1,5 @@
 'use client';
 
-import AppModal from '@/components/ui/app-modal';
 
 /**
  * UsageHistory Component
@@ -21,11 +20,7 @@ import {
   RefreshCw,
   AlertTriangle,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
-  FileText,
-  FileSpreadsheet,
   CheckCircle2,
   XCircle,
   Clock,
@@ -35,6 +30,7 @@ import {
   Info,
   ExternalLink,
   Loader2,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -58,16 +54,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tooltip } from '@/components/ui/tooltip';
 import { PageHeader } from '@/components/ui/page-header';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { useTableSort, sortRows, ariaSort, SortableHeader, ClearSortChip } from '@/components/ui/sortable-header';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import ListPagination from '@/components/ListPagination';
+import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
+import { exportRows } from '@/lib/utils/exportUtils';
 import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Charges a Unit Dispute can be filed for (Unit Disputes' own types). */
@@ -183,7 +180,7 @@ type LucideIcon = React.FC<React.SVGProps<SVGSVGElement>>;
 const UNIT_TYPE_CONFIG: Record<UnitType, { label: string; icon: LucideIcon; color: string; bg: string; bar: string }> = {
   RS: { label: 'Resume Scoring', icon: ClipboardList, color: 'text-brand-blue', bg: 'bg-brand-blue/10', bar: 'bg-brand-blue' },
   AS: { label: 'AI Assessment', icon: ClipboardCheck, color: 'text-brand-cyan', bg: 'bg-brand-cyan/10', bar: 'bg-brand-cyan' },
-  AIU: { label: 'AI Interview', icon: Video, color: 'text-success', bg: 'bg-success-subtle', bar: 'bg-success' },
+  AIU: { label: 'AI Interview', icon: Video, color: 'text-brand-orange-deep', bg: 'bg-brand-orange/10', bar: 'bg-brand-orange' },
 };
 
 const CONSUMPTION_COLUMNS: Array<{
@@ -196,7 +193,7 @@ const CONSUMPTION_COLUMNS: Array<{
   { key: 'RU', label: 'Resume Units', icon: Upload, iconClass: 'text-brand-orange' },
   { key: 'RS', label: 'Resume Scoring', icon: ClipboardList, iconClass: 'text-brand-blue' },
   { key: 'AS', label: 'AI Assessment', icon: ClipboardCheck, iconClass: 'text-brand-cyan' },
-  { key: 'AIU', label: 'AI Interview', icon: Video, iconClass: 'text-success' },
+  { key: 'AIU', label: 'AI Interview', icon: Video, iconClass: 'text-brand-orange-deep' },
 ];
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -211,7 +208,6 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }
 };
 
 type TabId = 'feature' | 'user' | 'team' | 'refunds';
-type ExportFormat = 'csv' | 'excel';
 type ExistingUser = ExistingUsageUser;
 type UnitKey = 'RS' | 'AS' | 'AIU' | 'RU';
 /** Lower bound sent for "All Time" to endpoints that otherwise default to a recent window. */
@@ -261,7 +257,7 @@ function UnitTypeBadge({ type }: { type: string }) {
   const ringMap: Record<string, string> = {
     RS: 'ring-brand-blue/20',
     AS: 'ring-brand-cyan/20',
-    AIU: 'ring-success-line',
+    AIU: 'ring-brand-orange/25',
   };
   return (
     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${ringMap[type] ?? 'ring-gray-200'} ${cfg.bg} ${cfg.color}`}>
@@ -271,173 +267,47 @@ function UnitTypeBadge({ type }: { type: string }) {
   );
 }
 
-function Pagination({
-  page,
-  totalPages,
-  total,
-  pageSize,
-  onPageChange,
-}: {
-  page: number;
-  totalPages: number;
-  total: number;
-  pageSize: number;
-  onPageChange: (p: number) => void;
-}) {
-  const start = (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
-
-  const [goToPage, setGoToPage] = useState(String(page));
-  useEffect(() => {
-    setGoToPage(String(page));
-  }, [page]);
-
-  const commitGoToPage = () => {
-    const target = Math.round(Number(goToPage));
-    if (Number.isFinite(target) && target >= 1 && target <= totalPages) {
-      onPageChange(target);
-    } else {
-      setGoToPage(String(page));
-    }
-  };
-
-  return (
-    <div className="flex items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/60 px-3 py-2.5 sm:px-4 sm:py-3 max-sm:flex-col max-sm:justify-center">
-      <p className="tf-meta sm:text-sm max-sm:text-center">
-        <span className="hidden sm:inline">Showing </span><span className="font-medium text-gray-900">{start}–{end}</span> of <span className="font-medium text-gray-900">{total}</span><span className="hidden sm:inline"> records</span>
-      </p>
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Go to — tablets and up; phones page with ‹ › */}
-        <div className="hidden items-center gap-1.5 sm:flex">
-          <span className="tf-body-secondary whitespace-nowrap">Go to</span>
-          <Input
-            type="number"
-            min={1}
-            max={totalPages}
-            value={goToPage}
-            onChange={(e) => setGoToPage(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-                commitGoToPage();
-              }
-            }}
-            onBlur={commitGoToPage}
-            aria-label="Go to page"
-            className="w-14 h-8 sm:h-9 text-center"
-          />
-        </div>
-        <Tooltip content="Previous page">
-          <button
-            onClick={() => onPageChange(page - 1)}
-            disabled={page === 1}
-            className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
-            aria-label="Previous page"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-        </Tooltip>
-        <span className="tf-label px-1 whitespace-nowrap">
-          <span className="text-brand-blue font-semibold">{page}</span> / {totalPages}
-        </span>
-        <Tooltip content="Next page">
-          <button
-            onClick={() => onPageChange(page + 1)}
-            disabled={page === totalPages}
-            className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
-            aria-label="Next page"
-          >
-            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-        </Tooltip>
-      </div>
-    </div>
-  );
-}
-
-function ExportModal({
-  open,
-  onClose,
-  onExport,
-  isExporting,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onExport: (format: ExportFormat) => void;
-  isExporting: boolean;
-}) {
-  if (!open) return null;
-  return (
-    <AppModal
-      mobileSheet
-      open={open}
-      onCancel={onClose}
-      size="sm"
-      zIndexClass="z-50"
-      icon={<Download />}
-      title="Export Usage History"
-      footerStart={isExporting ? (
-        <span className="flex items-center gap-2 text-sm text-brand-blue">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Preparing export…
-        </span>
-      ) : null}
-    >
-        <div className="space-y-3">
-          <p className="tf-body-muted">Choose export format:</p>
-          <button
-            onClick={() => onExport('csv')}
-            disabled={isExporting}
-            className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:shadow-md transition-all group disabled:opacity-50"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success text-white shadow-sm shadow-success/25 ring-1 ring-white/10">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div className="text-left">
-              <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-blue">CSV File</p>
-              <p className="tf-meta">Comma-separated values (.csv)</p>
-            </div>
-          </button>
-          <button
-            onClick={() => onExport('excel')}
-            disabled={isExporting}
-            className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:shadow-md transition-all group disabled:opacity-50"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-cyan text-white shadow-sm shadow-brand-cyan/25 ring-1 ring-white/10">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
-            <div className="text-left">
-              <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-blue">Excel Spreadsheet</p>
-              <p className="tf-meta">Microsoft Excel format (.xlsx)</p>
-            </div>
-          </button>
-        </div>
-    </AppModal>
-  );
-}
-
 // ─── Analytics Cards ─────────────────────────────────────────────────────────
 
 function AnalyticsCards({
   pools,
   subscriptionUnits,
   userLimits,
+  periodStart,
+  periodEnd,
+  nowMs,
 }: {
   pools: AllPoolsResponse | null;
   subscriptionUnits: SubscriptionUnits | null;
   userLimits: UserLimitsResponse | null;
+  /** Billing period, for the "at this rate" forecast. */
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  nowMs: number;
 }) {
+  // At the current daily rate, when does a unit run out? Only for a known billing period.
+  const forecast = (usedRaw: number | string | null | undefined, leftRaw: number | string | null | undefined): string | null => {
+    const consumed = usedRaw == null ? null : Number(usedRaw);
+    const remaining = leftRaw == null ? null : Number(leftRaw);
+    if (!periodStart || consumed == null || remaining == null || !Number.isFinite(consumed) || !Number.isFinite(remaining) || consumed <= 0) return null;
+    const days = Math.max(1, (nowMs - new Date(periodStart).getTime()) / 86400000);
+    const daysLeft = Math.floor(remaining / (consumed / days));
+    const toEnd = periodEnd ? Math.ceil((new Date(periodEnd).getTime() - nowMs) / 86400000) : null;
+    if (toEnd != null && daysLeft >= toEnd) return 'At this rate, lasts the rest of the period';
+    if (daysLeft <= 0) return 'At this rate, runs out today';
+    return `At this rate, runs out in ~${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`;
+  };
   const unitTypes: UnitType[] = ['RS', 'AS', 'AIU'];
 
   const tileGradient: Record<UnitType, string> = {
     RS: 'from-brand-blue to-brand-blue-2 shadow-brand-blue/25',
     AS: 'from-brand-cyan to-brand-blue shadow-brand-cyan/25',
-    AIU: 'from-success to-success-strong shadow-success/25',
+    AIU: 'from-brand-orange to-brand-orange-deep shadow-brand-orange/25',
   };
   const ringByType: Record<UnitType, string> = {
     RS: 'ring-brand-blue/20',
     AS: 'ring-brand-cyan/20',
-    AIU: 'ring-success-line',
+    AIU: 'ring-brand-orange/25',
   };
 
   return (
@@ -450,14 +320,14 @@ function AnalyticsCards({
         const pct = ru ? (ru.is_unlimited ? 0 : Math.min(100, Math.round(ru.percentage_used))) : 0;
         const barColor = getBarColor(pct);
         return (
-          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all">
+          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all motion-reduce:transition-none motion-reduce:hover:translate-y-0">
             <div className="flex items-start justify-between mb-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-orange text-white shadow-sm shadow-brand-orange/25 ring-1 ring-white/10">
                 <Upload className="w-4 h-4" />
               </div>
               <span className="tf-badge text-2xs ring-1 ring-brand-orange/30 bg-brand-orange/10 text-brand-orange-deep">RU</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
+            <h3 className="tf-label mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Limit</p>
@@ -507,14 +377,14 @@ function AnalyticsCards({
         const barColor = getBarColor(pct);
 
         return (
-          <div key={type} className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all">
+          <div key={type} className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all motion-reduce:transition-none motion-reduce:hover:translate-y-0">
             <div className="flex items-start justify-between mb-3">
               <div className={`flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br ${tileGradient[type]} text-white shadow-sm ring-1 ring-white/10`}>
                 <Icon className="w-4 h-4" />
               </div>
               <span className={`text-2xs font-semibold px-2 py-0.5 rounded-full ring-1 ${ringByType[type]} ${cfg.bg} ${cfg.color}`}>{type}</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">{cfg.label}</h3>
+            <h3 className="tf-label mb-2 break-words">{cfg.label}</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Purchased</p>
@@ -539,6 +409,10 @@ function AnalyticsCards({
               <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                 <div className={`h-1.5 rounded-full transition-all ${barColor}`} style={{ width: isUnlimited ? '0%' : `${pct}%` }} />
               </div>
+              {!isUnlimited && (() => {
+                const f = forecast(consumed, remaining);
+                return f ? <p className={`tf-hint ${/today|~[1-7] day/.test(f) ? '!text-destructive font-medium' : ''}`}>{f}</p> : null;
+              })()}
             </div>
           </div>
         );
@@ -550,14 +424,14 @@ function AnalyticsCards({
         const pct = userLimits && !isUnlimited ? Math.min(100, Math.round(userLimits.usage_percentage)) : 0;
         const barColor = getBarColor(pct);
         return (
-          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all">
+          <div className="group tf-card p-4 hover:shadow-md hover:border-brand-blue/40 hover:-translate-y-0.5 transition-all motion-reduce:transition-none motion-reduce:hover:translate-y-0">
             <div className="flex items-start justify-between mb-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-blue-2 to-brand-blue text-white shadow-sm shadow-brand-blue/25 ring-1 ring-white/10">
                 <Users className="w-4 h-4" />
               </div>
               <span className="tf-badge tf-micro-hint ring-1 ring-gray-200 bg-gray-100 dark:bg-slate-800">MAX</span>
             </div>
-            <h3 className="text-sm font-semibold text-gray-500 mb-2 break-words">User Seats</h3>
+            <h3 className="tf-label mb-2 break-words">User Seats</h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Max Users</p>
@@ -601,15 +475,18 @@ function FeatureWiseTab({
   total,
   page,
   onPageChange,
+  pageSize,
+  onPageSizeChange,
   isLoading,
 }: {
   items: ConsumptionLogEntry[];
   total: number;
   page: number;
   onPageChange: (p: number) => void;
+  pageSize: number;
+  onPageSizeChange: (n: number) => void;
   isLoading: boolean;
 }) {
-  const totalPages = Math.ceil(total / PAGE_SIZE);
   // "Dispute" on a charge opens the Unit Dispute form straight on that charge.
   const canFileDispute = useCanFileDispute();
   const [disputeFor, setDisputeFor] = useState<ConsumptionLogEntry | null>(null);
@@ -743,8 +620,8 @@ function FeatureWiseTab({
           />
         ))}
       </MobileRecordList>
-      {totalPages > 1 && (
-        <Pagination page={page} totalPages={totalPages} total={total} pageSize={PAGE_SIZE} onPageChange={onPageChange} />
+      {(
+        <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="records" />
       )}
       {disputeModal}
     </div>
@@ -757,11 +634,15 @@ function UserWiseTab({
   data,
   page,
   onPageChange,
+  pageSize,
+  onPageSizeChange,
   isLoading,
 }: {
   data: UsersUsageResponse | null;
   page: number;
   onPageChange: (p: number) => void;
+  pageSize: number;
+  onPageSizeChange: (n: number) => void;
   isLoading: boolean;
 }) {
   const sort = useTableSort<'userName' | UnitKey | 'total' | 'successCount' | 'lastUsed'>({
@@ -828,8 +709,7 @@ function UserWiseTab({
     successCount: (u) => u.successCount,
     lastUsed: (u) => u.lastUsed,
   });
-  const totalPages = Math.ceil(users.length / PAGE_SIZE);
-  const paginatedUsers = users.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const paginatedUsers = users.slice((page - 1) * pageSize, page * pageSize);
 
   if (isLoading) {
     // #, User, RU, RS, AS, AIU, Total, Success / Failed, Last Active.
@@ -932,7 +812,7 @@ function UserWiseTab({
           <tbody className="divide-y divide-gray-100">
             {paginatedUsers.map((u, idx) => (
               <tr key={u.userId} className="hover:bg-brand-blue/[0.03] transition-colors">
-                <td className="tf-td tf-caption">{(page - 1) * PAGE_SIZE + idx + 1}</td>
+                <td className="tf-td tf-caption">{(page - 1) * pageSize + idx + 1}</td>
                 <td className="tf-td">
                   <div className="flex items-center gap-2">
                     <NameAvatar name={u.userName} fallback={u.userEmail} userId={u.userId} size="sm" />
@@ -1000,8 +880,8 @@ function UserWiseTab({
           </p>
         </div>
       </div>
-      {totalPages > 1 && (
-        <Pagination page={page} totalPages={totalPages} total={users.length} pageSize={PAGE_SIZE} onPageChange={onPageChange} />
+      {(
+        <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={users.length} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="users" />
       )}
     </div>
   );
@@ -1013,6 +893,8 @@ function TeamWiseTab({
   teamsData,
   page,
   onPageChange,
+  pageSize,
+  onPageSizeChange,
   startDate,
   endDate,
   isBilling,
@@ -1021,6 +903,8 @@ function TeamWiseTab({
   teamsData: AllTeamsUsageSummary | null;
   page: number;
   onPageChange: (p: number) => void;
+  pageSize: number;
+  onPageSizeChange: (n: number) => void;
   startDate: string;
   endDate: string;
   isBilling?: boolean;
@@ -1052,7 +936,6 @@ function TeamWiseTab({
   }
 
   const totalTeams = teamsData.teams.length;
-  const totalPages = Math.ceil(totalTeams / PAGE_SIZE);
   const sortedTeams = sortRows(teamsData.teams, sort.sortKey, sort.sortDir, {
     team_name: (t) => t.team_name,
     RS: (t) => t.by_type?.RS?.total_consumed ?? 0,
@@ -1060,7 +943,7 @@ function TeamWiseTab({
     AIU: (t) => t.by_type?.AIU?.total_consumed ?? 0,
     RU: (t) => t.by_type?.RU?.total_consumed ?? 0,
   });
-  const paginatedTeams = sortedTeams.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const paginatedTeams = sortedTeams.slice((page - 1) * pageSize, page * pageSize);
   const unitsOf = (t: (typeof teamsData.teams)[number]) => ({
     RS: t.by_type?.RS?.total_consumed ?? 0,
     AS: t.by_type?.AS?.total_consumed ?? 0,
@@ -1183,7 +1066,7 @@ function TeamWiseTab({
                     className={`hover:bg-brand-blue/[0.03] transition-colors cursor-pointer ${isExpanded ? 'bg-brand-blue/[0.04]' : ''}`}
                     onClick={() => setExpandedTeamId(isExpanded ? null : team.team_id)}
                   >
-                    <td className="tf-td tf-caption">{(page - 1) * PAGE_SIZE + idx + 1}</td>
+                    <td className="tf-td tf-caption">{(page - 1) * pageSize + idx + 1}</td>
                     <td className="tf-td">
                       <div className="flex items-center gap-2">
                         <IconButton bare label={isExpanded ? 'Collapse team users' : 'Expand team users'}
@@ -1238,8 +1121,8 @@ function TeamWiseTab({
           </tfoot>
         </table>
       </div>
-      {totalPages > 1 && (
-        <Pagination page={page} totalPages={totalPages} total={totalTeams} pageSize={PAGE_SIZE} onPageChange={onPageChange} />
+      {(
+        <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={totalTeams} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="teams" />
       )}
     </div>
   );
@@ -1451,6 +1334,8 @@ function RefundsTab({
   total,
   page,
   onPageChange,
+  pageSize,
+  onPageSizeChange,
   isLoading,
   unavailable,
 }: {
@@ -1458,10 +1343,11 @@ function RefundsTab({
   total: number;
   page: number;
   onPageChange: (p: number) => void;
+  pageSize: number;
+  onPageSizeChange: (n: number) => void;
   isLoading: boolean;
   unavailable?: boolean;
 }) {
-  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   const ACTION_CONFIG: Record<string, { label: string; variant: BadgeVariant }> = {
     REFUND: { label: 'Refund', variant: 'secondary' },
@@ -1582,8 +1468,8 @@ function RefundsTab({
           );
         })}
       </MobileRecordList>
-      {totalPages > 1 && (
-        <Pagination page={page} totalPages={totalPages} total={total} pageSize={PAGE_SIZE} onPageChange={onPageChange} />
+      {(
+        <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="entries" />
       )}
     </div>
   );
@@ -1608,9 +1494,10 @@ export default function UsageHistory() {
   const [endDateInput, setEndDateInput] = useState<string>('');
   // Default = the cards' period, so the table adds up to the cards on arrival.
   const [quickPeriod, setQuickPeriod] = useState<string>('billing');
-  const [filterUnitType, setFilterUnitType] = useState<UnitType | 'all'>('all');
+  // No Unit type control on the page, so it stays 'all' and is not restored from a saved view —
+  // an old saved value used to filter the data with nothing on screen to show or change it.
+  const [filterUnitType] = useState<UnitType | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [searchUser, setSearchUser] = useState('');
 
   // Pagination per tab
   const [featurePage, setFeaturePage] = useState(1);
@@ -1642,9 +1529,11 @@ export default function UsageHistory() {
   const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Rows per page, shared by the four tabs.
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+
   // Export
   const [showExportModal, setShowExportModal] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
 
   /* Bumped by every loadConsumption / loadPoolData run, so only the latest
      request applies. The By Feature and By User tabs share the consumption
@@ -1683,7 +1572,7 @@ export default function UsageHistory() {
   const rootRef = useScrollRestoration('org-usage-history', !isLoadingPools, [activeTab]);
   useListStatePersistence(
     'org-usage-history',
-    { activeTab, startDateInput, endDateInput, quickPeriod, filterUnitType, filterStatus, searchUser },
+    { activeTab, startDateInput, endDateInput, quickPeriod, filterStatus },
     (s) => {
       if (s.activeTab === 'feature' || s.activeTab === 'user' || s.activeTab === 'team' || s.activeTab === 'refunds') {
         setActiveTab(s.activeTab as TabId);
@@ -1691,9 +1580,7 @@ export default function UsageHistory() {
       if (typeof s.startDateInput === 'string') setStartDateInput(s.startDateInput);
       if (typeof s.endDateInput === 'string') setEndDateInput(s.endDateInput);
       if (typeof s.quickPeriod === 'string') setQuickPeriod(s.quickPeriod);
-      if (typeof s.filterUnitType === 'string') setFilterUnitType(s.filterUnitType as UnitType | 'all');
       if (typeof s.filterStatus === 'string') setFilterStatus(s.filterStatus);
-      if (typeof s.searchUser === 'string') setSearchUser(s.searchUser);
     },
   );
 
@@ -1755,8 +1642,8 @@ export default function UsageHistory() {
         status: filterStatus === 'all' ? undefined : filterStatus,
         start_date: startDateInput || undefined,
         end_date: endDateInput || undefined,
-        limit: mode === 'user' ? 10000 : PAGE_SIZE,
-        offset: mode === 'user' ? 0 : (page - 1) * PAGE_SIZE,
+        limit: mode === 'user' ? 10000 : pageSize,
+        offset: mode === 'user' ? 0 : (page - 1) * pageSize,
       });
       if (isStale()) return;
       setConsumptionItems(res.items);
@@ -1768,7 +1655,7 @@ export default function UsageHistory() {
     } finally {
       if (!isStale()) setIsLoadingConsumption(false);
     }
-  }, [filterUnitType, filterStatus, dateStart, dateEnd]);
+  }, [filterUnitType, filterStatus, dateStart, dateEnd, pageSize]);
 
   // ── Load per-user usage (User-Wise) ───────────────────────────────────────
   // In billing mode the dates are display-only, so they don't trigger a reload.
@@ -1821,8 +1708,8 @@ export default function UsageHistory() {
     try {
       const res = await unitPoolService.getAdjustmentHistory(user.tenantId, {
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
       });
       setAdjustmentItems(res.items);
       setAdjustmentTotal(res.total);
@@ -1837,7 +1724,7 @@ export default function UsageHistory() {
     } finally {
       setIsLoadingAdjustments(false);
     }
-  }, [user?.tenantId, filterUnitType]);
+  }, [user?.tenantId, filterUnitType, pageSize]);
 
   // ── Effects ────────────────────────────────────────────────────────────────
 
@@ -1851,7 +1738,7 @@ export default function UsageHistory() {
     setFeaturePage(1);
     setUserPage(1);
     setTeamPage(1);
-  }, [activeTab, filterUnitType, filterStatus, dateStart, dateEnd]);
+  }, [activeTab, filterUnitType, filterStatus, dateStart, dateEnd, pageSize]);
 
   // Single consumption load effect — loadConsumption encodes all filter+date deps via useCallback
   useEffect(() => {
@@ -1881,7 +1768,7 @@ export default function UsageHistory() {
   // Adjustments — reset page when deps change
   useEffect(() => {
     setRefundsPage(1);
-  }, [activeTab, filterUnitType, dateStart, dateEnd]);
+  }, [activeTab, filterUnitType, dateStart, dateEnd, pageSize]);
 
   useEffect(() => {
     if (activeTab === 'refunds') loadAdjustments(refundsPage);
@@ -1905,11 +1792,20 @@ export default function UsageHistory() {
   };
 
   // ── Export ─────────────────────────────────────────────────────────────────
-  const handleExport = async (format: ExportFormat) => {
-    setIsExporting(true);
-    try {
+  // Export follows the open tab: Feature-Wise = every charge (server file); the summaries = their own rows.
+  const unitCols = ['RU', 'RS', 'AS', 'AIU'] as const;
+  const unitNames: Record<string, string> = { RU: 'Resume Units', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview' };
+  const EXPORT_HEADERS: Record<'user' | 'team' | 'refunds', string[]> = {
+    user: ['Name', 'Email', ...unitCols.map((k) => unitNames[k]), 'Total', 'Success', 'Failed', 'Last active'],
+    team: ['Team', ...unitCols.map((k) => unitNames[k]), 'JDs created', 'Assessments created', 'Seats used'],
+    refunds: ['Type', 'Unit', 'Units', 'Balance before', 'Balance after', 'By', 'Reason', 'Date'],
+  };
+  const rangeLabel = `${formatDateForInput(dateStart)}-to-${formatDateForInput(dateEnd)}`;
+  // Errors bubble up: ExportFormatModal stays open and shows the toast.
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    if (activeTab === 'feature') {
       const blob = await unitPoolService.exportConsumptionHistory({
-        format,
+        format: format === 'xlsx' ? 'excel' : 'csv',
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
         status: filterStatus === 'all' ? undefined : filterStatus,
         start_date: formatDateForInput(dateStart),
@@ -1918,18 +1814,39 @@ export default function UsageHistory() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `usage-history-${formatDateForInput(dateStart)}-to-${formatDateForInput(dateEnd)}.${format === 'csv' ? 'csv' : 'xlsx'}`;
+      a.download = `usage-history-${rangeLabel}.${format === 'csv' ? 'csv' : 'xlsx'}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success(`Exported as ${format.toUpperCase()}`);
-      setShowExportModal(false);
-    } catch (err: any) {
-      showErrorToast(err, `Couldn't export usage history as ${format.toUpperCase()}`, { retry: () => handleExport(format) });
-    } finally {
-      setIsExporting(false);
+    } else {
+      const headers = EXPORT_HEADERS[activeTab];
+      let rows: unknown[][] = [];
+      if (activeTab === 'user') {
+        rows = (usersUsage?.users ?? []).map((u) => [
+          u.user_name || '', u.user_email || '', ...unitCols.map((k) => u.by_type[k] ?? 0), u.total, u.success_count, u.failed_count,
+          u.last_active ? formatIST(u.last_active) : '',
+        ]);
+      } else if (activeTab === 'team') {
+        rows = (teamsData?.teams ?? []).map((t) => [
+          t.team_name || '', ...unitCols.map((k) => t.by_type[k]?.net_consumed ?? t.by_type[k]?.total_consumed ?? 0), t.jds_created, t.assessments_created, t.seats_used,
+        ]);
+      } else if (user?.tenantId) {
+        // Every adjustment, not just the page on screen.
+        const all = await unitPoolService.getAdjustmentHistory(user.tenantId, {
+          unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
+          limit: 10000,
+          offset: 0,
+        });
+        rows = all.items.map((r) => [
+          r.action_type, r.unit_type, r.units_amount, r.balance_before, r.balance_after, r.actor_name || r.actor_email || r.actor_type, r.reason, formatIST(r.created_at),
+        ]);
+      }
+      const keep = headers.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter((i) => i >= 0);
+      await exportRows(format, keep.map((i) => headers[i]), rows.map((r) => keep.map((i) => r[i])), `usage-${activeTab}-${rangeLabel}`,
+        { sheetName: { user: 'User-Wise', team: 'Team-Wise', refunds: 'Refunds' }[activeTab] });
     }
+    toast.success(`Exported as ${format === 'xlsx' ? 'Excel' : 'CSV'}`);
   };
 
   /* The toggle's columns are equal (the sliding tile needs that), so every
@@ -1985,7 +1902,32 @@ export default function UsageHistory() {
         pools={isLoadingPools ? null : pools}
         subscriptionUnits={subscriptionUnits}
         userLimits={userLimits}
+        periodStart={billingPeriod?.start}
+        periodEnd={billingPeriod?.end}
+        nowMs={today.getTime()}
       />
+
+      {/* ── Top users this period (from the User-Wise numbers, once loaded) ── */}
+      {usersUsage && usersUsage.users.length > 0 && (
+        <div className="tf-card-soft p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="tf-label">Top users {quickPeriod === 'billing' ? 'this billing period' : 'in this range'}</h3>
+            <button type="button" onClick={() => setActiveTab('user')} className="text-xs font-semibold text-brand-blue hover:underline">See all</button>
+          </div>
+          <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {[...usersUsage.users].sort((a, b) => b.total - a.total).slice(0, 5).map((u, i) => (
+              <li key={u.user_id} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-gray-50 px-3 py-2 dark:bg-slate-800/50">
+                <span className="w-4 shrink-0 text-xs font-semibold tabular-nums text-gray-500">{i + 1}</span>
+                <NameAvatar name={u.user_name} fallback={u.user_email} userId={u.user_id} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-gray-900 dark:text-slate-100" title={u.user_name || u.user_email || undefined}>{u.user_name || u.user_email || 'Unknown'}</span>
+                  <span className="block text-xs tabular-nums text-gray-500 dark:text-slate-400">{u.total.toLocaleString()} units</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       {/* ── Filters + view toggle + table: one card ── */}
       <div className="tf-card-soft overflow-hidden">
@@ -2082,6 +2024,35 @@ export default function UsageHistory() {
 
           </div>
 
+          {/* Filters in use, as chips — anything that differs from the default view. */}
+          {(quickPeriod !== 'billing' || (activeTab === 'feature' && filterStatus !== 'all')) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {quickPeriod !== 'billing' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Period: {({ '': startDateInput || endDateInput ? `${startDateInput || '…'} – ${endDateInput || '…'}` : 'All time', last_week: 'Last week', last_month: 'Last month', last_quarter: 'Last quarter', last_year: 'Last year' } as Record<string, string>)[quickPeriod] ?? quickPeriod}
+                  <IconButton bare label="Back to the current billing period" type="button" onClick={() => { setQuickPeriod('billing'); setStartDateInput(billingPeriod?.start ? billingPeriod.start.slice(0, 10) : ''); setEndDateInput(billingPeriod?.start ? formatDateForInput(new Date()) : ''); }} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              {activeTab === 'feature' && filterStatus !== 'all' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Status: {STATUS_CONFIG[filterStatus]?.label ?? filterStatus}
+                  <IconButton bare label="Clear the status filter" type="button" onClick={() => setFilterStatus('all')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => { setQuickPeriod('billing'); setStartDateInput(billingPeriod?.start ? billingPeriod.start.slice(0, 10) : ''); setEndDateInput(billingPeriod?.start ? formatDateForInput(new Date()) : ''); setFilterStatus('all'); }}
+                className="text-xs font-semibold text-brand-blue hover:underline"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
+
           {/* View toggle — the sliding white tile from Resume Scoring's "View by"
               toggle: equal halves on one track, the tile slides under the
               active one. */}
@@ -2093,7 +2064,7 @@ export default function UsageHistory() {
           >
             <span
               aria-hidden
-              className="absolute top-1 bottom-1 left-1 rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out"
+              className="absolute top-1 bottom-1 left-1 rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 0.5rem) / ${TABS.length})`,
                 transform: `translateX(${Math.max(0, TABS.findIndex((t) => t.id === activeTab)) * 100}%)`,
@@ -2132,6 +2103,8 @@ export default function UsageHistory() {
               total={consumptionTotal}
               page={featurePage}
               onPageChange={setFeaturePage}
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
               isLoading={isLoadingConsumption}
             />
           )}
@@ -2140,6 +2113,8 @@ export default function UsageHistory() {
               data={usersUsage}
               page={userPage}
               onPageChange={setUserPage}
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
               isLoading={isLoadingUsers}
             />
           )}
@@ -2148,6 +2123,8 @@ export default function UsageHistory() {
               teamsData={teamsData}
               page={teamPage}
               onPageChange={setTeamPage}
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
               startDate={teamRangeStart}
               endDate={teamRangeEnd}
               isBilling={quickPeriod === 'billing'}
@@ -2160,6 +2137,8 @@ export default function UsageHistory() {
               total={adjustmentTotal}
               page={refundsPage}
               onPageChange={setRefundsPage}
+              pageSize={pageSize}
+              onPageSizeChange={setPageSize}
               isLoading={isLoadingAdjustments}
               unavailable={adjustmentsUnavailable}
             />
@@ -2175,12 +2154,16 @@ export default function UsageHistory() {
         <p className="pt-1">All dashboard access and exports are audit-logged with your Tenant ID, User ID, and timestamp in compliance with platform policies.</p>
       </div>
 
-      {/* ── Export Modal ── */}
-      <ExportModal
+      {/* ── Export Modal — follows the open tab ── */}
+      <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
+        title={`Export ${{ user: 'User-Wise Usage', team: 'Team-Wise Usage', feature: 'Feature-Wise Usage (every charge)', refunds: 'Refunds & Adjustments' }[activeTab]}`}
+        recordCount={activeTab === 'user' ? usersUsage?.users.length : activeTab === 'team' ? teamsData?.teams.length : activeTab === 'feature' ? consumptionTotal : adjustmentTotal}
+        columns={activeTab === 'feature' ? undefined : EXPORT_HEADERS[activeTab]}
+        columnPrefsKey={activeTab === 'feature' ? undefined : `usageHistoryExport:${activeTab}`}
+        defaultFormat="xlsx"
         onExport={handleExport}
-        isExporting={isExporting}
       />
     </div>
   );

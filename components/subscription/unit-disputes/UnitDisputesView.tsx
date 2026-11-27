@@ -601,7 +601,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         )}
 
         {!loading && !error && filteredDisputes.length > 0 && (
-          <div className="tf-card-soft overflow-hidden">
+          <div className="tf-card overflow-hidden">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-4 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Disputes</h2>

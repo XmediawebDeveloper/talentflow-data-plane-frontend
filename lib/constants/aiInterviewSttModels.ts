@@ -23,6 +23,10 @@ export const STT_MODELS: SttModelOption[] = [
   { value: 'grok-voice-transcribe-2.0', label: 'Grok Voice Transcribe 2.0', note: 'xAI · final transcript after answer' },
   { value: 'elevenlabs-scribe-v2', label: 'ElevenLabs Scribe v2', note: 'ElevenLabs · final transcript after answer' },
   { value: 'elevenlabs-scribe-v3', label: 'ElevenLabs Scribe v3', note: 'ElevenLabs · final transcript after answer' },
+  { value: 'gemini-3.5-transcribe-live', label: 'Gemini 3.5 Transcribe Live', note: 'Google · live transcript', liveTranscript: true },
+  { value: 'grok-voice-transcribe-2.0-live', label: 'Grok Voice Transcribe 2.0 Live', note: 'xAI · live transcript', liveTranscript: true },
+  { value: 'elevenlabs-scribe-v2-realtime', label: 'ElevenLabs Scribe v2 Realtime', note: 'ElevenLabs · live transcript', liveTranscript: true },
+  { value: 'elevenlabs-scribe-v3-live', label: 'ElevenLabs Scribe v3 Live', note: 'ElevenLabs · live transcript', liveTranscript: true },
 ];
 
 export const DEFAULT_STT_MODEL = 'gpt-4o-transcribe';

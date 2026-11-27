@@ -9,13 +9,14 @@ import FilterSelect from '@/components/ui/filter-select';
 import rbacService from '@/lib/services/rbacService';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { withRequired, withoutOrphanEntryPoints, getAllCatalogCodes } from '@/lib/permissions/permissionRules';
-import { ALWAYS_ON, copyBlockedReason, pruneAutoMap, type AutoMap } from '@/lib/permissions/moduleLevels';
+import { ALWAYS_ON, accessCounts, copyBlockedReason, pruneAutoMap, type AutoMap } from '@/lib/permissions/moduleLevels';
 import type { Role, RoleListItem } from '@/lib/types/rbac';
 import RoleAccessEditor from './RoleAccessEditor';
 import RoleAccessSummary from './RoleAccessSummary';
 import RoleUserPicker, { type PickedUser } from './RoleUserPicker';
 import RoleMembers from './RoleMembers';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 
 export type RoleEditorMode = 'new' | 'edit' | 'dup' | 'view';
 
@@ -36,6 +37,8 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const peopleCount = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 const slug = (name: string) =>
   `${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'role'}_${Date.now().toString(36)}`;
+
+const NAME_MAX = 50;
 
 export interface RoleEditorModalProps {
   open: boolean;
@@ -82,13 +85,15 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
   // Optional: people who get the new role straight away (Create / Duplicate).
   const [assignees, setAssignees] = useState<PickedUser[]>([]);
   const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const dialog = useGlobalDialog();
+  const [asking, setAsking] = useState(false);
   const canAssign = isTenantAdmin || hasPermissionCode('users:assign_role');
   const showAssign = (mode === 'new' || mode === 'dup') && !quietSuccess;
   const roleNames = useMemo(() => Object.fromEntries(roles.map((r) => [r.code.toLowerCase(), r.name])), [roles]);
 
   useEffect(() => {
     if (!open) return;
-    setName(mode === 'dup' && role ? `${role.name} (COPY)` : mode === 'edit' && role ? role.name : '');
+    setName(mode === 'dup' && role ? `${role.name} (copy)`.slice(0, NAME_MAX) : mode === 'edit' && role ? role.name : '');
     setDescription(mode === 'edit' && role ? role.description ?? '' : mode === 'dup' && role ? role.description ?? '' : '');
     setCodes(startCodes);
     setAutoAreas(role && mode !== 'new' ? pruneAutoMap(startCodes, role.auto_enabled_areas) : {});
@@ -102,6 +107,10 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
   const trimmed = name.trim();
   const duplicateName = roles.some((r) => r.id !== (mode === 'edit' ? role?.id : -1) && r.name.trim().toLowerCase() === trimmed.toLowerCase());
   const nameError = !trimmed ? 'Enter a role name' : duplicateName ? 'A role with this name already exists' : '';
+  const initialName = mode === 'dup' && role ? `${role.name} (copy)`.slice(0, NAME_MAX) : mode === 'edit' && role ? role.name : '';
+  const initialDesc = (mode === 'edit' || mode === 'dup') && role ? role.description ?? '' : '';
+  const isDirty = name !== initialName || description !== initialDesc || assignees.length > 0
+    || codes.size !== startCodes.size || Array.from(codes).some((c) => !startCodes.has(c));
 
   if (mode === 'view' && role) {
     return (
@@ -111,7 +120,8 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
         size="lg"
         icon={<Shield className="h-5 w-5" />}
         title={role.name}
-        subtitle={role.is_system ? 'System role · read only' : 'Read only'}
+        subtitle={role.is_system ? 'System role · its access can\'t be changed' : 'Access is read only here — use Edit Role to change it'}
+        closeButton
         mobileSheet
         zIndexClass={zIndexClass}
         actions={[
@@ -130,7 +140,7 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
           }] : []),
         ]}
       >
-        <RoleAccessSummary codes={roleCodes(role)} roleName={role.name} description={role.description} eyebrow={role.is_system ? 'System role' : 'Role'} auto={role.auto_enabled_areas} />
+        <RoleAccessSummary codes={roleCodes(role)} roleName={role.name} description={role.description} eyebrow={role.is_system ? 'System role' : 'Role'} auto={role.auto_enabled_areas} showName={false} onlyWithAccess />
         <RoleMembers role={role} roleNames={roleNames} onChanged={onPeopleChanged} />
       </AppModal>
     );
@@ -181,9 +191,35 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
     }
   };
 
-  const onPrimary = () => {
+  const onPrimary = async () => {
     setNameTouched(true);
-    if (nameError) return;
+    if (nameError || asking) return;
+    const counts = accessCounts(codes);
+    if (counts.full + counts.view === 0) {
+      setAsking(true);
+      const ok = await dialog.confirm({
+        title: 'This role has no access yet',
+        message: 'People with it would only see the dashboard and support. Save it anyway?',
+        variant: 'warning',
+        confirmText: mode === 'edit' ? 'Save anyway' : 'Create anyway',
+        cancelText: 'Choose access',
+      });
+      setAsking(false);
+      if (!ok) return;
+    }
+    if (showAssign && canAssign && assignees.length > 0) {
+      const moves = assignees.map((u) => `${u.name} (${u.currentRole || 'no role'} → ${trimmed})`);
+      setAsking(true);
+      const ok = await dialog.confirm({
+        title: `Give the new role to ${assignees.length === 1 ? assignees[0].name : `${assignees.length} people`}?`,
+        message: `This replaces their current role and changes their access right away: ${moves.slice(0, 5).join(', ')}${moves.length > 5 ? ` and ${moves.length - 5} more` : ''}.`,
+        variant: 'warning',
+        confirmText: 'Create and give role',
+        cancelText: 'Cancel',
+      });
+      setAsking(false);
+      if (!ok) return;
+    }
     if (mode === 'edit' && role && holders > 0 && !sameSet(codes, startCodes)) {
       setConfirmOpen(true);
       return;
@@ -197,6 +233,25 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
     : mode === 'dup' && role
       ? `A copy of ${role.name}. Change what's different, then give it to people.`
       : 'Choose what people with this role can see and do.';
+  // Cancel / Esc with changes asks first — this form can hold a lot of choices.
+  const requestClose = async () => {
+    if (saving || asking) return;
+    if (isDirty) {
+      setAsking(true);
+      const discard = await dialog.confirm({
+        title: 'Discard your changes?',
+        message: mode === 'edit' ? 'Your changes to this role will be lost.' : 'This role will not be created.',
+        variant: 'warning',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+      });
+      setAsking(false);
+      if (!discard) return;
+    }
+    onClose();
+  };
+  const submitOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); void onPrimary(); } };
+
   const people = role?.holders ?? [];
   const named = people.slice(0, 4).map((p) => p.name);
   if (holders > named.length) named.push(`${holders - named.length} more`);
@@ -205,33 +260,39 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
     <>
       <AppModal
         open={open}
-        onCancel={() => { if (!saving) onClose(); }}
-        cancelDisabled={saving}
+        onCancel={() => { void requestClose(); }}
+        cancelDisabled={saving || asking}
         size="lg"
         mobileSheet
         zIndexClass={zIndexClass}
         icon={mode === 'dup' ? <Copy className="h-5 w-5" /> : mode === 'edit' ? <Pencil className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
         title={title}
         subtitle={subtitle}
-        actions={[{ label: mode === 'edit' ? 'Save Changes' : 'Create Role', onClick: onPrimary, loading: saving, disabled: saving }]}
+        actions={[{ label: mode === 'edit' ? 'Save Changes' : 'Create Role', onClick: () => { void onPrimary(); }, loading: saving, disabled: saving || asking }]}
       >
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           <div className="mb-4">
-            <label className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100" htmlFor="role-name">Role name</label>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2">
+              <label className="block text-[13px] font-medium text-gray-900 dark:text-slate-100" htmlFor="role-name">Role name <span className="text-destructive">*</span></label>
+              <span className={`text-xs tabular-nums ${name.length >= NAME_MAX ? 'text-brand-orange' : 'text-gray-500 dark:text-slate-500'}`}>{name.length}/{NAME_MAX}</span>
+            </div>
             <Input
               id="role-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              maxLength={NAME_MAX}
+              onKeyDown={submitOnEnter}
+              onChange={(e) => { setName(e.target.value.slice(0, NAME_MAX)); if (duplicateName || e.target.value.trim()) setNameTouched(true); }}
               onBlur={() => setNameTouched(true)}
               placeholder="e.g. Hiring Manager"
               aria-invalid={nameTouched && !!nameError}
             />
-            {nameTouched && nameError && <p className="mt-1.5 text-xs text-red-600">{nameError}</p>}
+            {(nameTouched || duplicateName) && nameError && <p className="mt-1.5 text-xs font-medium text-destructive">{nameError}</p>}
           </div>
           {mode === 'new' ? (
             <div className="mb-4">
-              <label className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">Copy permissions from</label>
+              <label htmlFor="role-start-from" className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">Start from</label>
               <FilterSelect
+                id="role-start-from"
                 value={startFrom}
                 onChange={(v: string) => {
                   setStartFrom(v);
@@ -240,20 +301,34 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
                   setCodes(nextCodes);
                   setAutoAreas(src ? pruneAutoMap(nextCodes, src.auto_enabled_areas) : {});
                 }}
-                options={[{ value: '', label: "Don't copy (start with no access)" }, ...roles.filter((r) => !copyBlockedReason(r)).map((r) => ({ value: String(r.id), label: r.name }))]}
-                ariaLabel="Copy permissions from"
+                options={[
+                  { value: '', label: 'Blank (no access)' },
+                  // Existing roles, split so it is clear which are built in and which your team made.
+                  ...roles.filter((r) => r.is_system && !copyBlockedReason(r)).sort((x, y) => x.name.localeCompare(y.name))
+                    .map((r) => ({ value: String(r.id), label: r.name, group: 'Copy a system role (built in)' })),
+                  ...roles.filter((r) => !r.is_system && !copyBlockedReason(r)).sort((x, y) => x.name.localeCompare(y.name))
+                    .map((r) => ({ value: String(r.id), label: r.name, group: 'Copy a custom role (made by your team)' })),
+                ]}
+                ariaLabel="Start from"
                 className="w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-1 sm:py-1 px-3 sm:px-3 rounded-md sm:rounded-md border-input"
               />
+              <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
+                {(() => {
+                  const src = roles.find((r) => String(r.id) === startFrom);
+                  if (src) return `Copied from ${src.name} (${src.is_system ? 'system role' : 'custom role'}): the same access that role has today. Changing ${src.name} later won't change this role.`;
+                  return 'Start blank, or copy a role you already have. Either way, you can change everything below.';
+                })()}
+              </p>
             </div>
           ) : (
             <div className="mb-4">
-              <label className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">People with this role</label>
-              <Input value={String(holders)} disabled />
+              <div className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">People with this role</div>
+              <p className="flex h-9 items-center text-sm text-gray-700 dark:text-slate-300">{holders ? `${holders} ${holders === 1 ? 'person' : 'people'}` : 'Nobody yet'}</p>
             </div>
           )}
           <div className="mb-4 sm:col-span-2">
-            <label className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100" htmlFor="role-desc">Description</label>
-            <Input id="role-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this role for?" />
+            <label className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100" htmlFor="role-desc">Description <span className="font-normal text-gray-500">(optional)</span></label>
+            <Input id="role-desc" value={description} maxLength={200} onKeyDown={submitOnEnter} onChange={(e) => setDescription(e.target.value)} placeholder="What is this role for?" />
           </div>
           {showAssign && (
             <div className="mb-4 sm:col-span-2">

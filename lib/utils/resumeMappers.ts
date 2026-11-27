@@ -88,6 +88,7 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   // uploads are blocked at the source now, but older rows still need this
   // flag so the table can grey them out and block selection/actions.
   isTenantUserEmail: r.is_tenant_user_email || false,
+  candidate_cid: r.candidate_cid ?? null,
 });
 
 /** One API folder (and its subtree) in the shape the folder UI reads. */

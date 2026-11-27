@@ -84,8 +84,12 @@ const PICKER_TH = 'px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:
    keeps its own look) — px-4 py-3 cells, the white header row
    `tf-table-shell` paints there (slate-500 headings in dark), the native
    checkbox size the Ungrouped rows use, and its blue-50 selected row. The
-   panel's full-width expander cell (`p-0`) keeps its zero padding. */
+   panel's full-width expander cell (`p-0`) keeps its zero padding.
+   Fit to the dialog: the panel's page-width column minimums (≈1120px) made
+   both tables scroll sideways in the dialog (e.g. 150% display scaling), so
+   here the minimums are dropped and cells may wrap — the data fits the width. */
 export const GROUPED_TABLE_TONE = [
+  '[&_table]:!min-w-0 [&_th]:!min-w-0 [&_th]:!whitespace-normal [&_td]:!whitespace-normal',
   '[&_th]:px-4 [&_th]:py-3 [&_th]:bg-white dark:[&_th]:bg-slate-900 dark:[&_th]:text-slate-500',
   '[&_td:not(.p-0)]:px-4 [&_td:not(.p-0)]:py-3',
   '[&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:h-auto',

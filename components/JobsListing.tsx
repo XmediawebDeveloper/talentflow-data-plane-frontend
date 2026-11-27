@@ -254,20 +254,9 @@ const JobsListLoading = () => (
 /** The status transitions the bulk Actions menu can apply. */
 export type BulkStatusAction = 'disable' | 'reenable' | 'archive' | 'unarchive';
 
-export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false, onRefresh }: JobsListingProps) {
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  // Assigned once the paged list exists (below); Refresh re-reads it bypassing the cache.
+export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false }: JobsListingProps) {
+  // Assigned once the paged list exists (below); the load-error Retry re-reads it.
   const refreshListRef = useRef<() => void>(() => {});
-  const handleRefresh = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    try {
-      refreshListRef.current();
-      await onRefresh?.();
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode, hasPermission, tenant } = useAuth();
   // NOTE: canUpdateJD/canDeleteJD/canArchiveJD/canDisableJD (capital JD) are the
@@ -2015,21 +2004,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
               </DropdownMenu>
             )}
 
-            {/* Refresh — right corner of the pill row, as on AI Interviews. */}
-            {(
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                title="Refresh"
-                aria-label="Refresh"
-                icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
-                className="tf-jobs-refresh flex-shrink-0 !h-9 sm:ml-auto"
-              >
-                <span className="hidden 2xl:inline">{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-              </Button>
-            )}
           </div>
           {/* Active filter tags: not shown in the card. Laptop / desktop see them by
               hovering More Filters; phones / tablets inside the More Filters panel. */}

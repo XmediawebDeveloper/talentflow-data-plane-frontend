@@ -91,7 +91,7 @@ export default function PreInterviewLayout({
           dashboard's bar height, logo asset and size). */}
       {/* Unpinned on very short screens (landscape phones), where the
           block would cover close to half the viewport. */}
-      <div ref={stickyRef} className="sticky top-0 z-40 [@media(max-height:480px)]:static">
+      <div ref={stickyRef} className="sticky top-0 z-40 short:static">
       <CandidateHeader />
 
       {/* Progress stepper — the assessment flow's centred stepper

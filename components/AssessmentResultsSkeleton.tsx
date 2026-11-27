@@ -63,7 +63,7 @@ export default function AssessmentResultsSkeleton() {
           </div>
 
           {/* Results table */}
-          <div className="tf-card-soft overflow-hidden">
+          <div className="tf-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[2040px] table-fixed">
                 <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800">

@@ -40,7 +40,7 @@ export function DetailedSkillsTable({ mustHaveClusters, niceToHaveClusters, expo
   const exportRows = flattenCoverageRows(mustHaveClusters, niceToHaveClusters);
 
   return (
-    <div className="tf-card-soft overflow-hidden">
+    <div className="tf-card overflow-hidden">
       <div className="p-4 sm:p-6 border-b border-gray-200 dark:border-gray-700 flex items-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
           <Table2 size={20} className="text-purple-600" />

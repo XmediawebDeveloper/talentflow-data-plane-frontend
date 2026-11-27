@@ -147,7 +147,7 @@ const CardGrid = ({ items, cols = 2 }: { items: [title: string, text: React.Reac
 /** Two-or-more column reference table; cards on phones, a table from lg up. */
 const RefTable = ({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) => (
   <div className="mb-4">
-    <div className={`overflow-hidden rounded-lg border border-gray-200 dark:border-slate-700 tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+    <div className={`overflow-hidden tf-card tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
       <table className="w-full">
         <thead className="bg-white dark:bg-slate-900">
           <tr>{head.map((h) => <th key={h} className="tf-th-cell text-left tf-th">{h}</th>)}</tr>

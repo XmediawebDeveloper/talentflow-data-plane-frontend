@@ -2000,6 +2000,9 @@ export default function AIInterviewClusters() {
         mthClusters: (result.mth_clusters ?? []).map(c => ({ name: c.name, priority: c.priority, skillCount: c.skills?.length ?? 0 })),
         nthClusters: (result.nth_clusters ?? []).map(c => ({ name: c.name, priority: c.priority, skillCount: c.skills?.length ?? 0 })),
       });
+      if (result.used_fallback && result.warning) {
+        toast.warning(result.warning, { id: 'cluster-fallback', duration: 10000 });
+      }
       // The backend's gpt-4o dedup pass dropped these as meaning-duplicates.
       // Remove them from the recruiter's main-skill list and snapshot too, so
       // Configure stops showing (and re-sending) the pair — otherwise every
@@ -2117,6 +2120,9 @@ export default function AIInterviewClusters() {
             mthClusters: (refineResult.mth_clusters ?? []).map(c => ({ name: c.name, priority: c.priority, skillCount: c.skills?.length ?? 0 })),
             nthClusters: (refineResult.nth_clusters ?? []).map(c => ({ name: c.name, priority: c.priority, skillCount: c.skills?.length ?? 0 })),
           });
+          if (refineResult.used_fallback && refineResult.warning) {
+            toast.warning(refineResult.warning, { id: 'cluster-fallback', duration: 10000 });
+          }
           if (refineResult.mth_clusters?.length) {
             newMthClusters = refineResult.mth_clusters.map(c => ({
               ...c,

@@ -359,6 +359,7 @@ function clampOptionLabel(text: string, max = 32): string {
 /* Results page Customize Columns — the table's optional columns. Matched
    Rating and Candidate Name always show, so they aren't offered. */
 const RESULTS_COLUMNS: { id: string; label: string }[] = [
+  { id: 'cid', label: 'Candidate ID' },
   { id: 'email', label: 'Email' },
   { id: 'phone', label: 'Phone' },
   { id: 'location', label: 'Location' },
@@ -423,6 +424,7 @@ interface CandidateMatchRow {
   name: string;
   title?: string;
   email?: string;
+  candidateCid?: string;
   phone?: string;
   location?: string;
   experience?: string;
@@ -489,6 +491,7 @@ function toCandidateRow(item: AIMatchCandidateItem): CandidateMatchRow {
     name: item.name || best.name,
     title: item.title || best.title,
     email: item.email || best.email,
+    candidateCid: item.candidate_cid || best.candidateCid,
     phone: item.phone || best.phone,
     location: item.location || best.location,
     experience: best.experience,
@@ -3539,6 +3542,7 @@ export default function AITalentMatchPage({
       { key: 'jobTitle', header: 'Job Title' },
       { key: 'rating', header: 'Matched Rating' },
       { key: 'name', header: 'Candidate Name' },
+      { key: 'cid', header: 'Candidate ID' },
       { key: 'email', header: 'Email' },
       { key: 'phone', header: 'Phone' },
       { key: 'location', header: 'Location' },
@@ -3561,6 +3565,7 @@ export default function AITalentMatchPage({
           jobTitle: item.jobTitle,
           rating: toMatchRating(c.matchScore ?? 0),
           name: c.name || 'Unknown',
+          cid: c.candidateCid || '-',
           email: c.email || '-',
           phone: c.phone || '-',
           location: c.location || '-',
@@ -3691,14 +3696,20 @@ export default function AITalentMatchPage({
               type="button"
               onClick={(e) => e.stopPropagation()}
               title="Show all job titles"
-              className="block text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
+              className="block max-w-full text-left space-y-0.5 rounded-md -m-1 p-1 hover:bg-brand-blue/5 transition-colors"
             >
-              {titles.slice(0, 2).map(title => (
-                <span key={title} className="block tf-body">{title}</span>
-              ))}
-              {hidden > 0 && (
-                <span className="tf-badge mt-1 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
-                  +{hidden} more
+              {/* Two lines: the first title, then the second with "+N more"
+                  beside it (not on a third line). A long title truncates;
+                  the full list is in the popover. */}
+              {titles[0] && <span className="block truncate tf-body" title={titles[0]}>{titles[0]}</span>}
+              {(titles[1] || hidden > 0) && (
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {titles[1] && <span className="min-w-0 truncate tf-body" title={titles[1]}>{titles[1]}</span>}
+                  {hidden > 0 && (
+                    <span className="tf-badge shrink-0 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 border border-gray-200 dark:border-slate-700">
+                      +{hidden} more
+                    </span>
+                  )}
                 </span>
               )}
             </button>
@@ -4472,7 +4483,7 @@ export default function AITalentMatchPage({
               <>
                 {/* No tf-table-shell height cap here: the page itself scrolls,
                     and each opened candidate's job list scrolls in its own box. */}
-                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} rounded-xl border border-gray-100 dark:border-slate-700/60 overflow-hidden`}>
+                <div className={`${matchDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} tf-card overflow-hidden`}>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[900px]">
                       <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
@@ -4558,7 +4569,7 @@ export default function AITalentMatchPage({
                                         {row.best?.isArchived && <ResumeArchivedBadge />}
                                         {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                                       </div>
-                                      {row.email && <div className="tf-meta truncate">{row.email}</div>}
+                                      {(row.candidateCid || row.email) && <div className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</div>}
                                     </div>
                                   </div>
                                 </td>
@@ -4586,7 +4597,10 @@ export default function AITalentMatchPage({
                                     );
                                   })() : <span className="inline-block h-6 w-14 rounded-full bg-gray-100 dark:bg-slate-800 animate-pulse" aria-label="Loading" />}
                                 </td>
-                                <td className="tf-td align-top">
+                                {/* Wider Job Titles (24%, at least 15rem): the
+                                    two titles read on their own lines without
+                                    the candidate column taking the room. */}
+                                <td className="tf-td align-top w-[24%] min-w-[15rem]">
                                   {renderJobTitlesCell(row)}
                                 </td>
                                 <td className="tf-td align-top whitespace-nowrap">
@@ -4605,20 +4619,25 @@ export default function AITalentMatchPage({
                                     >
                                       <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                     </IconButton>
-                                    <IconButton bare label="View Resume"
-                                      type="button"
-                                      onClick={() => openCandidateResume(row, sortedCandidateRows)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Eye className="w-4 h-4" />
-                                    </IconButton>
-                                    <IconButton bare label="Attachments"
-                                      type="button"
-                                      onClick={() => handleAttachmentsClick(row.best)}
-                                      className={ROW_ACTION_BUTTON_CLASS}
-                                    >
-                                      <Paperclip className="w-4 h-4" />
-                                    </IconButton>
+                                    {/* View Resume and Attachments in the ⋮ menu — the
+                                        same menu as this candidate's card. */}
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                          <MoreVertical className="w-4 h-4" />
+                                        </IconButton>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
+                                          <Eye className="w-4 h-4 text-menu-icon-view" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
+                                          <Paperclip className="w-4 h-4 text-menu-icon-download" />
+                                          <span className={MENU_ITEM_SCALE_CLASS}>Attachments</span>
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
                                   </div>
                                 </td>
                               </tr>
@@ -4729,20 +4748,8 @@ export default function AITalentMatchPage({
                                                   </span>
                                                 </td>
                                                 <td className="tf-td tf-sticky-col" onClick={(e) => e.stopPropagation()}>
+                                                  {/* ▾ first, then ⋮ — the outer row's order. */}
                                                   <div className="inline-flex items-center gap-1.5">
-                                                  <DropdownMenu mobileSheet>
-                                                    <DropdownMenuTrigger asChild>
-                                                      <IconButton bare label="Actions"
-                                                        type="button"
-                                                        className={ROW_ACTION_BUTTON_CLASS}
-                                                      >
-                                                        <MoreVertical className="w-4 h-4" />
-                                                      </IconButton>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
-                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
-                                                    </DropdownMenuContent>
-                                                  </DropdownMenu>
                                                   {jobScoreId ? (
                                                     <IconButton bare label={jobSummaryOpen ? 'Hide score' : 'Show score'}
                                                       type="button"
@@ -4757,6 +4764,19 @@ export default function AITalentMatchPage({
                                                       <ChevronDown className="w-4 h-4" />
                                                     </span>
                                                   )}
+                                                  <DropdownMenu mobileSheet>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <IconButton bare label="Actions"
+                                                        type="button"
+                                                        className={ROW_ACTION_BUTTON_CLASS}
+                                                      >
+                                                        <MoreVertical className="w-4 h-4" />
+                                                      </IconButton>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end" className="w-60 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                                                      {candJobMenuItems(row, job, jobScoreId, candScoreNav)}
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
                                                   </div>
                                                 </td>
                                               </tr>
@@ -4979,7 +4999,7 @@ export default function AITalentMatchPage({
                           select={selectBtn}
                           title={nameBtn}
                           badges={nameBadge ?? undefined}
-                          meta={[{ icon: <Mail />, label: row.email || null }]}
+                          meta={[{ icon: <Mail />, label: [row.candidateCid, row.email].filter(Boolean).join(' · ') || null }]}
                           fields={[
                             {
                               label: 'Latest Matched',
@@ -5036,7 +5056,7 @@ export default function AITalentMatchPage({
                               {nameBtn}
                               {nameBadge}
                             </div>
-                            {row.email && <div className="tf-meta truncate">{row.email}</div>}
+                            {(row.candidateCid || row.email) && <div className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</div>}
                           </div>
                         </div>
 
@@ -5466,7 +5486,7 @@ export default function AITalentMatchPage({
                             {row.best?.isArchived && <ResumeArchivedBadge />}
                             {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                           </div>
-                          <p className="tf-meta truncate">{row.email || '—'}</p>
+                          <p className="tf-meta truncate">{[row.candidateCid, row.email].filter(Boolean).join(' · ') || '—'}</p>
                         </div>
                         {job.resumeDeleted ? (
                           <span className={RESUME_DELETED_BADGE_CLASS} title={RESUME_DELETED_ROW_MESSAGE}>{RESUME_DELETED_BADGE_LABEL}</span>
@@ -5541,7 +5561,7 @@ export default function AITalentMatchPage({
               </>
             ) : (
               <>
-                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto rounded-xl border border-gray-100 dark:border-slate-700/60 tf-table-shell">
+                <div className="hidden lg:block max-h-[calc(100dvh-20rem)] overflow-auto tf-card tf-table-shell">
                   <table className="w-full min-w-[1600px] table-auto">
                     <thead className="sticky top-0 z-10">
                       <tr>
@@ -5564,7 +5584,7 @@ export default function AITalentMatchPage({
                         <th className="tf-th-cell text-center tf-th bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 sticky left-12 z-[8] shadow-[1px_0_0_0_var(--border)]">
                           Match Rating
                         </th>
-                        {['Candidate Name', 'Email', 'Phone', 'Location', 'Job ID', 'Job Title', 'Job Version', 'Skills', 'Experience', 'Uploaded By', 'Uploaded Date', 'Resume Version', 'Attachments', 'Scored Status'].map((label) => (
+                        {['Candidate Name', 'Candidate ID', 'Email', 'Phone', 'Location', 'Job ID', 'Job Title', 'Job Version', 'Skills', 'Experience', 'Uploaded By', 'Uploaded Date', 'Resume Version', 'Attachments', 'Scored Status'].map((label) => (
                           <th
                             key={label}
                             className={`font-semibold ${label === 'Job Version' || label === 'Resume Version' ? 'text-center' : 'text-left'} py-3 px-4 text-xs text-gray-600 dark:text-slate-300 whitespace-nowrap align-middle bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700`}
@@ -5620,6 +5640,9 @@ export default function AITalentMatchPage({
                               {row.best?.isArchived && <ResumeArchivedBadge />}
                               {row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}
                             </div>
+                          </td>
+                          <td className="tf-td whitespace-nowrap tf-body">
+                            {row.candidateCid ? row.candidateCid : <span className="text-gray-500 dark:text-slate-500">-</span>}
                           </td>
                           <td className="tf-td whitespace-nowrap tf-body">
                             {row.email ? row.email : <span className="text-gray-500 dark:text-slate-500">-</span>}
@@ -5825,7 +5848,7 @@ export default function AITalentMatchPage({
                       title={<span className="flex items-center gap-2 min-w-0"><span className="text-blue-600 truncate">{row.name}</span>{row.best?.isArchived && <ResumeArchivedBadge />}{row.best?.isTenantUserEmail && <TeamMemberEmailBadge />}</span>}
                       meta={[
                         { icon: <Briefcase />, label: job.jobTitle || null },
-                        { icon: <Mail />, label: row.email ? <span className="break-all">{row.email}</span> : null },
+                        { icon: <Mail />, label: (row.email || row.candidateCid) ? <span className="break-all">{[row.candidateCid, row.email].filter(Boolean).join(' · ')}</span> : null },
                         { icon: <Phone />, label: row.phone || null },
                         { icon: <MapPin />, label: row.location || null },
                       ]}
@@ -6279,6 +6302,21 @@ export default function AITalentMatchPage({
                 const archivedLocked = !!c.isArchived;
                 return (
                 <div className="inline-flex items-center gap-1.5">
+                {/* ▾ — the score, inline (scored candidates only). */}
+                {scored ? (
+                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
+                    type="button"
+                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
+                    aria-expanded={summaryOpen}
+                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
+                  >
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
+                  </IconButton>
+                ) : inCard ? null : (
+                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
+                    <ChevronDown className="w-4 h-4" />
+                  </span>
+                )}
                 <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
@@ -6331,21 +6369,6 @@ export default function AITalentMatchPage({
                     {renderRowInviteItems(inviteRow, 'job', item.jobTitle)}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {/* ▾ — the score, inline (scored candidates only). */}
-                {scored ? (
-                  <IconButton bare label={summaryOpen ? 'Hide score' : 'Show score'}
-                    type="button"
-                    onClick={() => toggleScoreSummary(item.jobId, item.jobTitle, scoreId!)}
-                    aria-expanded={summaryOpen}
-                    className={summaryOpen ? ROW_ACTION_BUTTON_ACTIVE_CLASS : ROW_ACTION_BUTTON_CLASS}
-                  >
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${summaryOpen ? 'rotate-180' : ''}`} />
-                  </IconButton>
-                ) : inCard ? null : (
-                  <span /* unscored: an invisible ▾-sized slot, so ⋮ sits in one column on every row */ aria-hidden="true" className={`${ROW_ACTION_BUTTON_CLASS} invisible pointer-events-none`}>
-                    <ChevronDown className="w-4 h-4" />
-                  </span>
-                )}
                 </div>
                 );
               };
@@ -6420,7 +6443,7 @@ export default function AITalentMatchPage({
                                         {c.isArchived && <ResumeArchivedBadge />}
                                         {c.isTenantUserEmail && <TeamMemberEmailBadge />}
                                       </div>
-                                      {c.email && <div className="tf-meta truncate">{c.email}</div>}
+                                      {(c.candidateCid || c.email) && <div className="tf-meta truncate">{[c.candidateCid, c.email].filter(Boolean).join(' · ')}</div>}
                                     </div>
                                     <span
                                       title="Rating"
@@ -7054,10 +7077,10 @@ export default function AITalentMatchPage({
                       </div>
                     ))}
 
-                    {/* Footer — ⋮ then View Candidates filling the rest, pinned
-                        to the card's bottom. */}
+                    {/* Footer — View Candidates filling the row, ⋮ at its right
+                        end, pinned to the card's bottom. */}
                     <div className="mt-auto flex items-center gap-2 pt-1">
-                      {renderJobActionsMenu('h-9 w-9')}
+                      <div className="order-last flex-shrink-0">{renderJobActionsMenu('h-9 w-9')}</div>
                       {hasMatches && (
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
@@ -8063,6 +8086,7 @@ export default function AITalentMatchPage({
     const candidateExportColumns: ExportColumn[] = [
       { key: 'rank', header: 'Matched Rating' },
       { key: 'name', header: 'Candidate Name' },
+      { key: 'cid', header: 'Candidate ID' },
       { key: 'email', header: 'Email' },
       { key: 'phone', header: 'Phone' },
       { key: 'location', header: 'Location' },
@@ -8084,6 +8108,7 @@ export default function AITalentMatchPage({
         name: c.name || 'Unknown',
         jobTitle,
         jobVersion,
+        cid: c.candidateCid || '-',
         email: c.email || '-',
         phone: c.phone || '-',
         location: c.location || '-',
@@ -8633,7 +8658,7 @@ export default function AITalentMatchPage({
           ) : (
           /* Below lg the panel chrome is dropped so the cards sit straight on the page,
              as on the JD details AI Talent Match tab (no card inside a card). */
-          <div className="tf-card-soft overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
+          <div className="tf-card overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
             {/* Bounded viewport so only the rows scroll — pagination below stays put. */}
             <div className={`${resultsDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} max-h-[calc(100dvh-20rem)] overflow-auto tf-table-shell`}>
             <table className="w-full" style={{ minWidth: 260 + visibleResultColumnCount * 110 }}>
@@ -8659,6 +8684,11 @@ export default function AITalentMatchPage({
                   <th className="tf-th-cell text-left tf-th">
                     Candidate Name
                   </th>
+                  {isResultColumnVisible('cid') && (
+                  <th className="tf-th-cell text-left tf-th">
+                    Candidate ID
+                  </th>
+                  )}
                   {isResultColumnVisible('email') && (
                   <th className="tf-th-cell text-left tf-th">
                     Email
@@ -8769,6 +8799,11 @@ export default function AITalentMatchPage({
                         </div>
                       </div>
                     </td>
+                    {isResultColumnVisible('cid') && (
+                    <td className="tf-td tf-body whitespace-nowrap">
+                      {candidate.candidateCid ? candidate.candidateCid : <span className="text-gray-500 dark:text-slate-500">-</span>}
+                    </td>
+                    )}
                     {isResultColumnVisible('email') && (
                     <td className="tf-td tf-body">
                       {candidate.email ? candidate.email : <span className="text-gray-500 dark:text-slate-500">-</span>}

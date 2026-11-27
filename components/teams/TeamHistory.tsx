@@ -496,7 +496,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         {/* Later loads keep the current list (dimmed) instead of swapping it for a
             big spinner, so the page doesn't jump on every page change. */}
         {shownView === 'table' ? (
-          <div className={`relative overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] transition-opacity dark:border-slate-700/60 dark:bg-slate-900 dark:ring-white/[0.02] ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
+          <div className={`relative overflow-hidden tf-card transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
             <div className="overflow-x-auto tf-table-shell">
               <table className="w-full min-w-[900px]">
                 <thead className="border-b border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">

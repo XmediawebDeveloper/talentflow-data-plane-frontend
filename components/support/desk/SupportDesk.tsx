@@ -21,6 +21,7 @@ import { TicketDrawer } from './ui';
 import TableView from './TableView';
 import KanbanView from './KanbanView';
 import CreateTicketDialog from './CreateTicketDialog';
+import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
 type Tab = Scope | 'disputes';
 const VIEW_KEY = 'support-tickets:view';
@@ -71,6 +72,7 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
           onClose={() => setCreating(false)}
           userId={userId}
           recent={desk.rows}
+          searchTickets={q => desk.svc.list({ page: 1, pageSize: 10, status: 'all', priority: 'all', category: 'all', assignment: 'all', search: q, sort: 'default' }).then(r => r.items)}
           onCreate={desk.create}
           onOpenTicket={t => { setCreating(false); void desk.open(t.id, t); }}
         />
@@ -135,7 +137,8 @@ export default function SupportDesk() {
         : 'Ask for units back when a session failed because of a platform problem.';
 
   return (
-    <div className="tf-page">
+    // Same Info-blue palette as Chat: CHAT_THEME re-points brand-blue inside this page (the ticket drawer too).
+    <div className="tf-page" style={CHAT_THEME}>
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
           <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]} />
