@@ -153,6 +153,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [userFilter, setUserFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
@@ -170,11 +171,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const rootRef = useScrollRestoration<HTMLElement>(persistKey, !loading, [pageView]);
   useListStatePersistence(
     persistKey,
-    { pageView, statusFilter, typeFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
+    { pageView, statusFilter, typeFilter, userFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
     (s) => {
       if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
       if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
       if (typeof s.typeFilter === 'string') setTypeFilter(s.typeFilter);
+      if (typeof s.userFilter === 'string') setUserFilter(s.userFilter);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.startDate === 'string') setStartDate(s.startDate);
       if (typeof s.endDate === 'string') setEndDate(s.endDate);
@@ -225,7 +227,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
 
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, startDate, endDate]);
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
 
   // --- Computed ---
 
@@ -247,6 +249,19 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     return m;
   }, [disputes]);
 
+  // Who filed the dispute — keyed by email (falls back to name for older records with no email).
+  const userKey = (d: UnitDispute) => d.requested_by_email || d.requested_by_name || '';
+
+  const userOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const d of disputes) {
+      const key = userKey(d);
+      if (key && !seen.has(key)) seen.set(key, d.requested_by_name || d.requested_by_email || key);
+    }
+    return [{ value: 'all', label: 'All users' }, ...Array.from(seen, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))];
+  }, [disputes]);
+
   const filteredDisputes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return disputes.filter(d => {
@@ -260,6 +275,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         || d.status === statusFilter
         || (statusFilter === 'resolved' && (d.status === 'APPROVED' || d.status === 'REJECTED'));
       const matchesType = typeFilter === 'all' || d.unit_type === typeFilter;
+      const matchesUser = userFilter === 'all' || userKey(d) === userFilter;
 
       let matchesDate = true;
       if (d.created_at) {
@@ -275,9 +291,9 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           if (itemDate > end) matchesDate = false;
         }
       }
-      return matchesSearch && matchesStatus && matchesType && matchesDate;
+      return matchesSearch && matchesStatus && matchesType && matchesUser && matchesDate;
     });
-  }, [disputes, searchQuery, statusFilter, typeFilter, startDate, endDate]);
+  }, [disputes, searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
 
   const paginatedDisputes = useMemo(
     () => filteredDisputes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
@@ -337,11 +353,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     setSearchQuery('');
     setStatusFilter('all');
     setTypeFilter('all');
+    setUserFilter('all');
     setStartDate('');
     setEndDate('');
   };
 
-  const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || startDate || endDate);
+  const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || userFilter !== 'all' || startDate || endDate);
 
   /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -481,8 +498,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           <>
         {/* Filters */}
         <div className="tf-card-soft mb-6 p-4 sm:p-5">
-          {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 5 in one row on wide screens */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 6 in one row on wide screens */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
             <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
               <input
@@ -505,6 +522,13 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               onChange={v => setTypeFilter(v)}
               ariaLabel="Filter by type"
               options={TYPE_OPTIONS}
+              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
+            />
+            <FilterSelect
+              value={userFilter}
+              onChange={v => setUserFilter(v)}
+              ariaLabel="Filter by user"
+              options={userOptions}
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
             <DateField aria-label="Filed from" value={startDate} onChange={setStartDate} />

@@ -312,13 +312,15 @@ export function deskApi(scope: Scope, meId?: string) {
         : mapInternal(await internalTicketService.updateTicket(id, { priority: priority as InternalTicket['priority'] }));
     },
     /** Attachments are served through the API (auth required) — fetched as a blob. */
-    async download(id: string, file: { id: string; name: string }) {
+    async blob(id: string, file: { id: string }): Promise<Blob> {
       if (scope === 'support') {
         const { data } = await api.get(sp(`/${id}/attachments/${file.id}/download`), { responseType: 'blob' });
-        saveBlob(data as Blob, file.name);
-        return;
+        return data as Blob;
       }
-      saveBlob(await internalTicketService.downloadAttachment(id, file.id), file.name);
+      return internalTicketService.downloadAttachment(id, file.id);
+    },
+    async download(id: string, file: { id: string; name: string }) {
+      saveBlob(await this.blob(id, file), file.name);
     },
     mapInternal,
   };
