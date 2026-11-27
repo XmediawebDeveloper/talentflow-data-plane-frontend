@@ -4,14 +4,23 @@
    conversation, the details / attachments / activity panels, the actions,
    and the resizable ticket drawer. */
 
-import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
-  Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, Bug, CheckCircle2, Circle, CircleDashed, Clock3, CreditCard,
-  Download, FileText, Forward, HelpCircle, Inbox, Info, KeyRound, Lightbulb, Loader2, Lock, Maximize2, MessageCircleQuestion,
+  Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, Bug, CheckCircle2, ChevronDown, ChevronUp, Circle, CircleDashed, Clock3, CreditCard,
+  Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
   MessageSquare, Minimize2, MoreHorizontal, Paperclip, RefreshCw, ShieldCheck, Upload, User, UserCheck, Users, WifiOff, X,
   XCircle, type LucideIcon,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import AppModal from '@/components/ui/app-modal';
+import { ModalA11y } from '@/components/ui/modal-a11y';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
+import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
+import { useMenuPresence } from '@/lib/hooks/useMenuPresence';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import FilterSelect from '@/components/ui/filter-select';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import NameAvatar from '@/components/ui/name-avatar';
@@ -201,9 +210,32 @@ export function FilterFields({ scope, f, onChange, hideStatus = false }: {
 
 /* ── Conversation ── */
 /** Your messages on the right (the requester's in support / requests, the admin's in team). */
+const isMine = (r: Reply, scope: Scope) => (scope === 'team' ? r.role === 'agent' : r.role !== 'agent');
+/* Day headings in the conversation, in IST like every time shown here. */
+const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+const IST_DAY_LABEL = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const dayKey = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : IST_DAY.format(d); };
+function dayLabel(iso: string): string {
+  const key = dayKey(iso);
+  const now = Date.now();
+  if (key === IST_DAY.format(new Date(now))) return 'Today';
+  if (key === IST_DAY.format(new Date(now - 86400000))) return 'Yesterday';
+  return key ? IST_DAY_LABEL.format(new Date(iso)) : '';
+}
+function Divider({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'new' }) {
+  return (
+    <div className={`flex items-center gap-3 text-2xs font-semibold uppercase tracking-wide ${tone === 'new' ? 'text-brand-blue' : 'text-gray-500'}`} role="separator">
+      <span className={`h-px flex-1 ${tone === 'new' ? 'bg-brand-blue/40' : 'bg-gray-200 dark:bg-slate-700'}`} />{children}<span className={`h-px flex-1 ${tone === 'new' ? 'bg-brand-blue/40' : 'bg-gray-200 dark:bg-slate-700'}`} />
+    </div>
+  );
+}
+/* When this browser last showed a ticket's conversation — for the "New" line. */
+const SEEN_PREFIX = 'support-tickets:seen:';
+const readSeen = (key: string | null) => { if (!key) return 0; try { return Number(localStorage.getItem(SEEN_PREFIX + key)) || 0; } catch { return 0; } };
+
 function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
   const agent = r.role === 'agent';
-  const mine = scope === 'team' ? agent : !agent;
+  const mine = isMine(r, scope);
   const agentLabel = scope === 'support' ? 'Support' : 'Admin';
   return (
     <div className={`flex gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
@@ -211,7 +243,7 @@ function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
       <div className={`flex min-w-0 max-w-[85%] flex-col ${mine ? 'items-end text-right' : ''}`}>
         <span className="mb-1 flex items-center gap-1.5 text-xs">
           <span className="font-semibold text-gray-900 dark:text-slate-100">{r.author}</span>
-          {agent && <span className="rounded bg-brand-blue/10 px-1 text-[10px] font-semibold text-brand-blue">{agentLabel}</span>}
+          {agent && <span className="rounded bg-brand-blue/10 px-1 text-2xs font-semibold text-brand-blue">{agentLabel}</span>}
           <span className="text-gray-500">{dateTimeOf(r.at)}</span>
         </span>
         {/* overflow-wrap:anywhere (not just break-words) so one long unbroken
@@ -225,11 +257,29 @@ function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
   );
 }
 
-export function Conversation({ t, desk, draftKey }: { t: Ticket; desk: Desk; draftKey: string | null }) {
+export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; desk: Desk; draftKey: string | null; onDraftChange?: (hasDraft: boolean) => void }) {
   const original: Reply = { id: 'desc', author: t.requester?.name ?? 'You', role: 'requester', message: t.description || '(no description)', at: t.createdAt };
+  const messages = [original, ...t.replies];
+  const scroller = useRef<HTMLDivElement | null>(null);
+  // Read once when the ticket opens: replies from the other side after this get a "New" line.
+  const [seenAt] = useState(() => readSeen(draftKey));
+  const firstNew = seenAt ? t.replies.findIndex(r => !isMine(r, t.scope) && Date.parse(r.at) > seenAt) : -1;
+  const reopening = desk.actions.busy === `reopen:${t.id}`;
+
+  // Open at the latest message, and follow new ones (yours after Send, theirs on refresh).
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [t.id, t.replies.length]);
+  // Remember that this conversation was seen.
+  useEffect(() => {
+    if (!draftKey) return;
+    try { localStorage.setItem(SEEN_PREFIX + draftKey, String(Date.now())); } catch { /* private mode */ }
+  }, [draftKey, t.replies.length]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
         {t.forwarded && (
           <div className="rounded-xl border border-brand-cyan/30 bg-brand-cyan/[0.06] p-3 text-xs text-gray-700 dark:text-slate-300">
             <p className="flex items-center gap-1.5 font-semibold text-brand-teal"><Forward className="h-3.5 w-3.5" />{t.forwarded.label}</p>
@@ -237,16 +287,35 @@ export function Conversation({ t, desk, draftKey }: { t: Ticket; desk: Desk; dra
             {t.forwarded.note && <p className="mt-1 italic">“{t.forwarded.note}”</p>}
           </div>
         )}
-        {[original, ...t.replies].map(r => <Bubble key={r.id} r={r} scope={t.scope} />)}
+        {messages.map((r, i) => {
+          const day = dayKey(r.at);
+          return (
+            <div key={r.id} className="space-y-4">
+              {day && day !== dayKey(messages[i - 1]?.at ?? '') && <Divider>{dayLabel(r.at)}</Divider>}
+              {i - 1 === firstNew && <Divider tone="new">New</Divider>}
+              <Bubble r={r} scope={t.scope} />
+            </div>
+          );
+        })}
+        {t.replies.length === 0 && !desk.detailLoading && t.status !== 'closed' && (
+          <p className="text-center text-xs text-gray-500">
+            {t.scope === 'support' ? 'No replies yet. Our support team usually replies within 24 hours.'
+              : t.scope === 'requests' ? 'No replies yet. Your administrator will reply here.' : 'No replies yet.'}
+          </p>
+        )}
         {desk.detailLoading && <p className="flex items-center justify-center gap-2 py-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading the full conversation…</p>}
         {desk.detailFailed && <p className="py-2 text-center text-xs text-destructive">Couldn’t load the full ticket — showing the summary.</p>}
       </div>
       {t.status === 'closed' ? (
-        <div className="flex items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
-          <Lock className="h-4 w-4" />{can.reopen(t.scope) ? 'This ticket is closed — reopen it to reply.' : 'This ticket is closed.'}
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
+          <span className="inline-flex items-center gap-2"><Lock className="h-4 w-4" />{can.reopen(t.scope) ? 'This ticket is closed — reopen it to reply.' : 'This ticket is closed.'}</span>
+          {can.reopen(t.scope) && (
+            <Button size="sm" variant="secondary" disabled={!!desk.actions.busy} icon={reopening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              onClick={() => void desk.actions.reopen(t)}>Reopen</Button>
+          )}
         </div>
       ) : (
-        <ReplyBox scope={t.scope} draftKey={draftKey} onTicket={t.attachments.length} onSend={({ text, files }) => desk.actions.reply(t, text, files)} />
+        <ReplyBox scope={t.scope} draftKey={draftKey} onTicket={t.attachments.length} onDraftChange={onDraftChange} onSend={({ text, files }) => desk.actions.reply(t, text, files)} />
       )}
     </div>
   );
@@ -275,14 +344,51 @@ export function TicketProperties({ t, desk }: { t: Ticket; desk: Desk }) {
         ) : <PriorityBadge priority={t.priority} />}
       </Row>
       <Row label="Category"><CategoryTag scope={t.scope} category={t.category} plain /></Row>
-      {t.requester && <Row label="Requester"><span className="inline-flex items-center gap-1.5"><NameAvatar name={t.requester.name} fallback={t.requester.email} size="xs" />{t.requester.name}</span></Row>}
+      {t.requester && (
+        <Row label="Requester">
+          <span className="inline-flex min-w-0 items-center gap-1.5"><NameAvatar name={t.requester.name} fallback={t.requester.email} size="xs" />{t.requester.name}</span>
+          {t.requester.email && t.requester.email !== t.requester.name && <span className="block truncate text-xs text-gray-500" title={t.requester.email}>{t.requester.email}</span>}
+        </Row>
+      )}
       <Row label={t.scope === 'support' ? 'Support agent' : 'Assigned to'}>{t.assignee ?? <span className="text-gray-500">Not assigned yet</span>}</Row>
-      <Row label="Created">{dateTimeOf(t.createdAt)}</Row>
-      <Row label="Last updated">{dateTimeOf(t.updatedAt)}</Row>
+      <Row label="Created">{dateTimeOf(t.createdAt)}<span className="block text-xs text-gray-500">{timeAgo(t.createdAt)}</span></Row>
+      <Row label="Last updated">{dateTimeOf(t.updatedAt)}<span className="block text-xs text-gray-500">{timeAgo(t.updatedAt)}</span></Row>
     </div>
   );
 }
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
+function fileIcon(name: string): { Icon: LucideIcon; tone: string } {
+  if (IMAGE_EXT.test(name)) return { Icon: FileImage, tone: 'text-brand-teal' };
+  if (/\.pdf$/i.test(name)) return { Icon: FileText, tone: 'text-destructive' };
+  if (/\.(xlsx?|csv)$/i.test(name)) return { Icon: FileSpreadsheet, tone: 'text-success' };
+  if (/\.(zip|rar|7z|gz)$/i.test(name)) return { Icon: FileArchive, tone: 'text-brand-orange' };
+  if (/\.(docx?|txt|rtf)$/i.test(name)) return { Icon: FileText, tone: 'text-brand-blue' };
+  return { Icon: FileIcon, tone: 'text-gray-500' };
+}
+
 export function AttachmentsList({ t, desk }: { t: Ticket; desk: Desk }) {
+  const [preview, setPreview] = useState<{ id: string; name: string; url: string } | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  // Release the preview's object URL when it closes or changes.
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
+  const openPreview = async (a: { id: string; name: string }) => {
+    setLoadingId(a.id);
+    try {
+      setPreview({ id: a.id, name: a.name, url: URL.createObjectURL(await desk.svc.blob(t.id, a)) });
+    } catch (e) {
+      showErrorToast(e, `Couldn't open ${a.name}`);
+    } finally {
+      setLoadingId(null);
+    }
+  };
+  const downloadAll = async () => {
+    setDownloadingAll(true);
+    for (const a of t.attachments) await desk.actions.download(t, a);
+    setDownloadingAll(false);
+  };
+
   // Opened from a list row: the summary has no attachments until the full ticket lands.
   if (t.attachments.length === 0 && desk.detailLoading) {
     return (
@@ -299,53 +405,129 @@ export function AttachmentsList({ t, desk }: { t: Ticket; desk: Desk }) {
   }
   if (t.attachments.length === 0) return <p className="py-8 text-center text-sm text-gray-500">No attachments on this ticket.</p>;
   return (
-    <ul className="space-y-2">
-      {t.attachments.map(a => (
-        <li key={a.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 dark:border-slate-700">
-          <FileText className="h-4 w-4 shrink-0 text-brand-blue" />
-          <span className="min-w-0 flex-1 truncate text-sm text-gray-800 dark:text-slate-200" title={a.name}>{a.name}</span>
-          {a.size && <span className="shrink-0 text-xs text-gray-500">{a.size}</span>}
-          <button type="button" aria-label={`Download ${a.name}`} title="Download" onClick={() => void desk.actions.download(t, a)}
-            className="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800"><Download className="h-4 w-4" /></button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {t.attachments.length > 1 && (
+        <div className="mb-2 flex justify-end">
+          <button type="button" onClick={() => void downloadAll()} disabled={downloadingAll}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-blue hover:underline disabled:opacity-60">
+            {downloadingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Download className="h-3.5 w-3.5" />}Download all ({t.attachments.length})
+          </button>
+        </div>
+      )}
+      <ul className="space-y-2">
+        {t.attachments.map(a => {
+          const { Icon, tone } = fileIcon(a.name);
+          const image = IMAGE_EXT.test(a.name);
+          return (
+            <li key={a.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 dark:border-slate-700">
+              {loadingId === a.id ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-blue motion-reduce:animate-none" /> : <Icon className={`h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />}
+              {image ? (
+                <button type="button" onClick={() => void openPreview(a)} disabled={!!loadingId} title={`Preview ${a.name}`}
+                  className="min-w-0 flex-1 truncate text-left text-sm text-gray-800 hover:text-brand-blue hover:underline dark:text-slate-200">{a.name}</button>
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-sm text-gray-800 dark:text-slate-200" title={a.name}>{a.name}</span>
+              )}
+              {a.size && <span className="shrink-0 text-xs text-gray-500">{a.size}</span>}
+              <IconButton bare label={`Download ${a.name}`} tooltip="Download" onClick={() => void desk.actions.download(t, a)}
+                className="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800"><Download className="h-4 w-4" /></IconButton>
+            </li>
+          );
+        })}
+      </ul>
+      {preview && (
+        <AppModal open onCancel={() => setPreview(null)} size="lg" closeButton title={preview.name} cancelLabel="Close"
+          actions={[{ label: 'Download', icon: <Download className="h-4 w-4" />, onClick: () => void desk.actions.download(t, preview) }]}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview, nothing for next/image to optimise */}
+          <img src={preview.url} alt={preview.name} className="mx-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain" />
+        </AppModal>
+      )}
+    </>
   );
 }
-/** Activity from the ticket's own data (created, forwarded, replies, current status). */
+/** Activity from the ticket's own data (created, forwarded, replies). The current
+    status is shown on its own: the API has no time for when it changed. */
 export function ActivityLog({ t }: { t: Ticket }) {
   const items = [
     { at: t.createdAt, text: `${t.requester?.name ?? 'You'} created the ticket` },
     ...(t.forwarded?.at ? [{ at: t.forwarded.at, text: `${t.forwarded.by ?? 'Admin'} — ${t.forwarded.label.toLowerCase()}` }] : []),
     ...t.replies.map(r => ({ at: r.at, text: `${r.author} replied` })),
-    { at: t.updatedAt, text: `Status: ${statusLabel(t.status)}` },
   ].sort((a, b) => a.at.localeCompare(b.at));
   return (
-    <ol className="relative space-y-3 border-l border-gray-200 pl-4 dark:border-slate-700">
-      {items.map((i, n) => (
-        <li key={n} className="relative">
-          <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-brand-blue ring-2 ring-white dark:ring-slate-900" />
-          <p className="text-sm text-gray-800 dark:text-slate-200">{i.text}</p>
-          <p className="text-[11px] text-gray-500">{dateTimeOf(i.at)}</p>
-        </li>
-      ))}
-    </ol>
+    <>
+      <p className="mb-3 flex items-center gap-2 text-sm text-gray-600 dark:text-slate-300">Current status <StatusBadge status={t.status} /></p>
+      <ol className="relative space-y-3 border-l border-gray-200 pl-4 dark:border-slate-700">
+        {items.map((i, n) => (
+          <li key={n} className="relative">
+            <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-brand-blue ring-2 ring-white dark:ring-slate-900" />
+            <p className="text-sm text-gray-800 dark:text-slate-200">{i.text}</p>
+            <p className="text-xs text-gray-500">{dateTimeOf(i.at)}</p>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
 /* ── Actions ── */
-export function TicketActions({ t, desk, onForward, layout = 'row' }: { t: Ticket; desk: Desk; onForward: (t: Ticket) => void; layout?: 'row' | 'stack' }) {
+/** Ticket actions as buttons (row / stack) or, on phones, a ⋯ menu. Resolve and
+    Close ask first, and mention a reply that is typed but not sent. */
+export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply = false }: { t: Ticket; desk: Desk; onForward: (t: Ticket) => void; layout?: 'row' | 'stack' | 'menu'; pendingReply?: boolean }) {
+  const dialog = useGlobalDialog();
   const done = t.status === 'resolved' || t.status === 'closed';
   const btn = layout === 'stack' ? 'w-full justify-center' : '';
   const { busy } = desk.actions;
   const spin = (key: string, icon: ReactNode) => (busy === `${key}:${t.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : icon);
+  const unsent = pendingReply ? ' You have a reply that is not sent yet — it stays as a draft.' : '';
+  const resolve = async () => {
+    if (!await dialog.confirm({
+      title: `Resolve ticket #${t.number}?`,
+      message: `It will be marked as resolved. Replies can still be added.${unsent}`,
+      variant: 'confirm', confirmText: 'Resolve', cancelText: 'Cancel',
+    })) return;
+    void desk.actions.resolve(t);
+  };
+  const close = async () => {
+    if (!await dialog.confirm({
+      title: `Close ticket #${t.number}?`,
+      message: `No more replies can be added ${can.reopen(t.scope) ? 'until it is reopened' : 'after this'}.${unsent}`,
+      variant: 'warning', confirmText: 'Close ticket', cancelText: 'Keep open',
+    })) return;
+    void desk.actions.close(t);
+  };
+  type ActionItem = { key: string; label: string; icon: ReactNode; primary?: boolean; run: () => void };
+  const items = ([
+    can.assign(t.scope) && !t.assignee && !done && { key: 'assign', label: 'Assign to me', icon: <UserCheck className="h-3.5 w-3.5" />, primary: true, run: () => void desk.actions.assign(t) },
+    can.resolve(t.scope) && !done && { key: 'resolve', label: 'Resolve', icon: <CheckCircle2 className="h-3.5 w-3.5" />, run: () => void resolve() },
+    can.forward(t.scope) && !t.forwarded && { key: 'forward', label: 'Forward to support', icon: <ArrowUpRight className="h-3.5 w-3.5" />, run: () => onForward(t) },
+    can.close(t.scope) && t.status !== 'closed' && { key: 'close', label: 'Close ticket', icon: <XCircle className="h-3.5 w-3.5" />, run: () => void close() },
+    can.reopen(t.scope) && t.status === 'closed' && { key: 'reopen', label: 'Reopen', icon: <RefreshCw className="h-3.5 w-3.5" />, run: () => void desk.actions.reopen(t) },
+  ] as (ActionItem | false)[]).filter((a): a is ActionItem => !!a);
+
+  if (layout === 'menu') {
+    if (!items.length) return null;
+    const working = !!busy && busy.endsWith(`:${t.id}`);
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton bare label="Ticket actions" disabled={!!busy} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
+            {working ? <Loader2 className="h-5 w-5 animate-spin" /> : <MoreHorizontal className="h-5 w-5" />}
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className={`!z-[60] w-52 ${MENU_PANEL_BORDER_CLASS}`}>
+          {items.map(a => (
+            <DropdownMenuItem key={a.key} className={`group gap-2 ${MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`} onSelect={a.run}>
+              <span className="text-brand-blue">{a.icon}</span><span className={MENU_ITEM_SCALE_CLASS}>{a.label}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   return (
     <div className={layout === 'stack' ? 'grid gap-2' : 'flex flex-wrap gap-2'}>
-      {can.assign(t.scope) && !t.assignee && !done && <Button size="sm" className={btn} disabled={!!busy} icon={spin('assign', <UserCheck className="h-3.5 w-3.5" />)} onClick={() => void desk.actions.assign(t)}>Assign to me</Button>}
-      {can.resolve(t.scope) && !done && <Button size="sm" variant="secondary" className={btn} disabled={!!busy} icon={spin('resolve', <CheckCircle2 className="h-3.5 w-3.5" />)} onClick={() => void desk.actions.resolve(t)}>Resolve</Button>}
-      {can.forward(t.scope) && !t.forwarded && <Button size="sm" variant="secondary" className={btn} disabled={!!busy} icon={<ArrowUpRight className="h-3.5 w-3.5" />} onClick={() => onForward(t)}>Forward to support</Button>}
-      {can.close(t.scope) && t.status !== 'closed' && <Button size="sm" variant="secondary" className={btn} disabled={!!busy} icon={spin('close', <XCircle className="h-3.5 w-3.5" />)} onClick={() => void desk.actions.close(t)}>Close ticket</Button>}
-      {can.reopen(t.scope) && t.status === 'closed' && <Button size="sm" variant="secondary" className={btn} disabled={!!busy} icon={spin('reopen', <RefreshCw className="h-3.5 w-3.5" />)} onClick={() => void desk.actions.reopen(t)}>Reopen</Button>}
+      {items.map(a => (
+        <Button key={a.key} size="sm" variant={a.primary ? undefined : 'secondary'} className={btn} disabled={!!busy} icon={a.key === 'forward' ? a.icon : spin(a.key, a.icon)} onClick={a.run}>{a.label}</Button>
+      ))}
     </div>
   );
 }
@@ -381,21 +563,48 @@ const readWidth = () => {
 };
 const saveWidth = (w: number) => { try { localStorage.setItem(DRAWER_WIDTH_KEY, String(w)); } catch { /* private mode */ } };
 const sectionTitle = (text: string, extra?: ReactNode) => (
-  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{text}{extra}</p>
+  <p className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-gray-500">{text}{extra}</p>
 );
 
 function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk: Desk; draftKey: string | null; onForward: (t: Ticket) => void; onClose: () => void }) {
   const [tab, setTab] = useState<DrawerTab>('conversation');
   const [width, setWidth] = useState(readWidth);
   const [dragging, setDragging] = useState(false);
+  const [pendingReply, setPendingReply] = useState(false);
   const wide = width >= 760;
 
-  // Esc closes the drawer (unless a menu / popup inside has it).
+  // Previous / next ticket in the loaded list (buttons, or K / J).
+  const index = desk.rows.findIndex(r => r.id === t.id);
+  const prev = index > 0 ? desk.rows[index - 1] : null;
+  const next = index >= 0 && index < desk.rows.length - 1 ? desk.rows[index + 1] : null;
+  const go = (to: Ticket | null) => { if (to) void desk.open(to.id, to); };
+  const goRef = useRef(go);
+  useEffect(() => { goRef.current = go; });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'j' && e.key !== 'k')) return;
+      const el = e.target as HTMLElement | null;
+      // Not while typing, and only when the key press belongs to this drawer (not a popup above it).
+      if (!el || el.closest('input, textarea, select, [contenteditable="true"]') || !el.closest('[data-ticket-drawer]')) return;
+      e.preventDefault();
+      goRef.current(e.key === 'j' ? next : prev);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [next, prev]);
+
+  const copyLink = async () => {
+    const url = new URL(window.location.origin + window.location.pathname);
+    if (t.scope === 'support') url.searchParams.set('tab', 'external');
+    if (t.scope === 'team') url.searchParams.set('tab', 'team');
+    url.searchParams.set('ticket', t.id);
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      toast.success(`Link to #${t.number} copied`);
+    } catch {
+      showErrorToast(null, "Couldn't copy the link");
+    }
+  };
   // The window got smaller — keep the drawer inside it.
   useEffect(() => {
     const onResize = () => setWidth(w => clampWidth(w));
@@ -428,7 +637,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
 
   return (
     <aside style={{ width }}
-      className={`@container relative flex h-full max-w-full flex-col bg-white shadow-2xl dark:bg-slate-900 max-sm:!w-full ${dragging ? '' : 'transition-[width] duration-200 ease-out'}`}>
+      className={`@container relative flex h-full max-w-full flex-col bg-white shadow-2xl dark:bg-slate-900 max-sm:!w-full ${dragging ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'}`}>
       {/* Resize handle — the left edge */}
       <div role="separator" aria-orientation="vertical" aria-label="Resize ticket panel"
         aria-valuemin={DRAWER_MIN} aria-valuemax={drawerMax()} aria-valuenow={width} tabIndex={0}
@@ -448,25 +657,40 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
       <header className="border-b border-gray-200 px-4 pt-4 dark:border-slate-700 @min-[760px]:px-6">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs font-semibold text-brand-blue">#{t.number}</p>
-            <h2 className="mt-0.5 text-base font-semibold leading-snug text-gray-900 dark:text-slate-50 @min-[760px]:text-lg">{t.title}</h2>
+            <p className="flex items-center gap-1 font-mono text-xs font-semibold text-brand-blue">
+              #{t.number}
+              <IconButton bare label="Copy link to this ticket" onClick={() => void copyLink()}
+                className="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800"><Link2 className="h-3.5 w-3.5" /></IconButton>
+            </p>
+            <h2 className="mt-0.5 break-words text-base font-semibold leading-snug text-gray-900 [overflow-wrap:anywhere] dark:text-slate-50 @min-[760px]:text-lg">{t.title}</h2>
             <div className="mt-2 flex flex-wrap gap-1.5"><StatusBadge status={t.status} /><PriorityBadge priority={t.priority} /><WaitingTag t={t} /><ForwardedTag t={t} /><UnassignedTag t={t} /></div>
           </div>
-          <div className="hidden @min-[760px]:block"><TicketActions t={t} desk={desk} onForward={onForward} /></div>
-          <button type="button" onClick={toggleWide} aria-label={wide ? 'Shrink panel' : 'Expand panel'} title={wide ? 'Shrink panel' : 'Expand panel'}
-            className="hidden rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800 sm:block">
-            {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
-          <button type="button" onClick={onClose} aria-label="Close ticket" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+          <div className="hidden @min-[760px]:block"><TicketActions t={t} desk={desk} onForward={onForward} pendingReply={pendingReply} /></div>
+          <div className="flex shrink-0 items-center">
+            {index >= 0 && desk.rows.length > 1 && (
+              <>
+                <IconButton bare label="Previous ticket (K)" disabled={!prev} onClick={() => go(prev)}
+                  className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:hover:bg-slate-800"><ChevronUp className="h-4 w-4" /></IconButton>
+                <IconButton bare label="Next ticket (J)" disabled={!next} onClick={() => go(next)}
+                  className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:hover:bg-slate-800"><ChevronDown className="h-4 w-4" /></IconButton>
+              </>
+            )}
+            <IconButton bare label={wide ? 'Shrink panel' : 'Expand panel'} onClick={toggleWide}
+              className="hidden rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800 sm:block">
+              {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </IconButton>
+            <div className="sm:hidden"><TicketActions t={t} desk={desk} onForward={onForward} pendingReply={pendingReply} layout="menu" /></div>
+            <IconButton bare label="Close ticket panel" tooltip="Close" data-modal-close onClick={onClose} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800"><X className="h-5 w-5" /></IconButton>
+          </div>
         </div>
-        <div className="mt-3 @min-[760px]:hidden"><TicketActions t={t} desk={desk} onForward={onForward} /></div>
+        <div className="mt-3 max-sm:hidden @min-[760px]:hidden"><TicketActions t={t} desk={desk} onForward={onForward} pendingReply={pendingReply} /></div>
         <div role="tablist" className="mt-3 flex gap-3 overflow-x-auto @min-[760px]:hidden">
           {DRAWER_TABS.map(d => (
             <button key={d.key} type="button" role="tab" aria-selected={tab === d.key} onClick={() => setTab(d.key)}
               className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 text-sm font-medium ${tab === d.key ? 'border-brand-blue text-brand-blue' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'}`}>
               {d.icon}{d.label}
               {(d.key === 'conversation' || d.key === 'attachments') && (
-                <span className="rounded-full bg-gray-100 px-1.5 text-[10px] dark:bg-slate-800">{d.key === 'conversation' ? t.replies.length + 1 : t.attachments.length}</span>
+                <span className="rounded-full bg-gray-100 px-1.5 text-2xs dark:bg-slate-800">{d.key === 'conversation' ? t.replies.length + 1 : t.attachments.length}</span>
               )}
             </button>
           ))}
@@ -480,13 +704,13 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1fr)_minmax(280px,34%)]">
         {/* Conversation — always mounted (keeps a half-typed reply); on its tab, or always when wide */}
         <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-h-0 flex-col bg-slate-50/50 dark:bg-slate-950/30 @min-[760px]:flex`}>
-          <Conversation t={t} desk={desk} draftKey={draftKey} />
+          <Conversation t={t} desk={desk} draftKey={draftKey} onDraftChange={setPendingReply} />
         </div>
         {tabPanel && <div className="overflow-y-auto p-4 @min-[760px]:hidden">{tabPanel}</div>}
         <aside className="hidden min-h-0 space-y-6 overflow-y-auto border-l border-gray-200 p-5 dark:border-slate-700 @min-[760px]:block">
           <section>{sectionTitle('Details')}<TicketProperties t={t} desk={desk} /></section>
           <section>
-            {sectionTitle('Attachments', <span className="rounded-full bg-gray-100 px-1.5 text-[10px] text-gray-600 dark:bg-slate-800">{t.attachments.length}</span>)}
+            {sectionTitle('Attachments', <span className="rounded-full bg-gray-100 px-1.5 text-2xs text-gray-600 dark:bg-slate-800">{t.attachments.length}</span>)}
             <AttachmentsList t={t} desk={desk} />
           </section>
           <section>{sectionTitle('Activity')}<ActivityLog t={t} /></section>
@@ -496,16 +720,33 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
   );
 }
 
-/** The open ticket in a resizable right-side drawer. Esc or the backdrop closes it. */
+/** The open ticket in a resizable right-side drawer. Slides in from the right and
+    out again on close; Esc (the top popup only), the backdrop or ✕ closes it. */
 export function TicketDrawer({ desk, meId, onForward }: { desk: Desk; meId?: string; onForward: (t: Ticket) => void }) {
   const t = desk.detail;
-  if (!t) return null;
+  // Keep the last ticket on screen while the panel slides out.
+  const [last, setLast] = useState(t);
+  if (t && t !== last) setLast(t);
+  const { mounted, closing } = useMenuPresence(!!t);
+  const shown = t ?? last;
+  if (!mounted || !shown) return null;
   const close = () => void desk.open(null);
-  const area = t.scope === 'requests' ? 'helpdesk' : t.scope;
+  // Esc: AppModal popups (image preview, Forward) close themselves and are not on
+  // ModalA11y's stack — leave the drawer open while one of them is showing.
+  const escape = () => {
+    const others = Array.from(document.querySelectorAll('[role="dialog"]')).filter(el => !el.hasAttribute('data-ticket-drawer'));
+    if (!others.length) close();
+  };
+  const area = shown.scope === 'requests' ? 'helpdesk' : shown.scope;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Ticket ${t.number}`}>
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-slate-900/30" onClick={close} />
-      <DrawerBody key={t.id} t={t} desk={desk} draftKey={meId ? `${meId}:${area}:${t.id}` : null} onForward={onForward} onClose={close} />
-    </div>
+    <ModalA11y onClose={escape}>
+      <div data-ticket-drawer inert={closing} className={`fixed inset-0 z-50 flex justify-end ${closing ? 'pointer-events-none' : ''}`} aria-label={`Ticket ${shown.number}`}>
+        <button type="button" aria-label="Close" tabIndex={-1} onClick={close}
+          className={`absolute inset-0 bg-slate-900/30 motion-reduce:animate-none ${closing ? 'animate-out fade-out duration-150 fill-mode-forwards' : 'animate-in fade-in duration-200'}`} />
+        <div className={`relative flex h-full max-w-full max-sm:w-full motion-reduce:animate-none ${closing ? 'animate-out slide-out-to-right duration-150 ease-in fill-mode-forwards' : 'animate-in slide-in-from-right duration-200 ease-[cubic-bezier(.22,1,.36,1)]'}`}>
+          <DrawerBody key={shown.id} t={shown} desk={desk} draftKey={meId ? `${meId}:${area}:${shown.id}` : null} onForward={onForward} onClose={close} />
+        </div>
+      </div>
+    </ModalA11y>
   );
 }

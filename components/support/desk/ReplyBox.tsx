@@ -3,14 +3,17 @@
 /* Support desk — the reply box: Use Template (grouped), the reply tip,
    Attach file (5 files per upload, 10 MB in total, 25 per ticket, no
    videos — lib/supportAttachments), Bold, Italic, bulleted / numbered list,
-   link, emoji, and the chosen files as removable chips. The text is kept as
-   a per-ticket draft (survives switching tickets and a reload). Ctrl/⌘ +
-   Enter sends. */
+   link, emoji, and the chosen files as removable chips (image thumbnails).
+   Files can also be dropped on the box or pasted (screenshots). The text is
+   kept as a per-ticket draft (survives switching tickets and a reload).
+   Ctrl/⌘ + Enter sends. */
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bold, FileText, Info, Italic, Link2, List, ListOrdered, Loader2, Paperclip, Send, Smile, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { useReplyDraft } from '@/lib/hooks/useReplyDraft';
 import {
   ATTACHMENT_ACCEPT, ATTACHMENT_MAX_FILES, ATTACHMENT_MAX_PER_TICKET, acceptAttachmentFiles, formatBytes,
@@ -89,8 +92,10 @@ const ADMIN_TEMPLATES = [
 ];
 
 const toolBtn = 'flex h-8 w-8 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100';
+/* The reply tip, once dismissed, stays hidden in this browser. */
+const TIP_KEY = 'support-tickets:reply-tip-dismissed';
 
-export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
+export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftChange }: {
   scope: Scope;
   /** `${userId}:${area}:${ticketId}` — the per-ticket draft. */
   draftKey: string | null;
@@ -98,19 +103,49 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
   onTicket: number;
   /** Resolves true when it was sent (the box then clears). */
   onSend: (input: { text: string; files: File[] }) => Promise<boolean>;
+  /** Told whether there is typed text or chosen files not sent yet. */
+  onDraftChange?: (hasDraft: boolean) => void;
 }) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [tip, setTip] = useState(true);
+  const [dragOver, setDragOver] = useState(false);
+  const [tip, setTip] = useState(() => { try { return localStorage.getItem(TIP_KEY) !== '1'; } catch { return true; } });
+  // Mac shows ⌘, everything else Ctrl.
+  const [isMac] = useState(() => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent));
   const area = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   // Where the caret / selection was, so toolbar inserts land there.
   const sel = useRef<{ start: number; end: number } | null>(null);
+  // A menu item was picked: focus goes to the reply box, not back to the menu button.
+  const picked = useRef(false);
   useReplyDraft(draftKey, text, setText);
   const templates = scope === 'team' ? ADMIN_TEMPLATES : REQUESTER_TEMPLATES;
+
+  const hasDraft = !!text.trim() || files.length > 0;
+  useEffect(() => { onDraftChange?.(hasDraft); }, [hasDraft, onDraftChange]);
+
+  const addFiles = (incoming: File[]) => {
+    const ok = acceptAttachmentFiles(incoming, files, onTicket);
+    if (ok.length) setFiles(prev => [...prev, ...ok]);
+  };
+  // A pasted screenshot arrives as "image.png" — give it a readable, unique name.
+  const onPaste = (e: React.ClipboardEvent) => {
+    const images = Array.from(e.clipboardData.files).filter(f => f.type.startsWith('image/'));
+    if (!images.length) return;
+    e.preventDefault();
+    addFiles(images.map((f, i) => new File([f], `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}${i ? `-${i}` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })));
+  };
+  // Thumbnails for chosen images; the URLs are released when the list changes.
+  const previews = useMemo(() => files.map(f => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [files]);
+  useEffect(() => () => previews.forEach(u => { if (u) URL.revokeObjectURL(u); }), [previews]);
+  const dismissTip = () => { setTip(false); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private mode */ } };
+  const focusAfterMenu = (e: Event) => {
+    if (!picked.current) return;
+    picked.current = false;
+    e.preventDefault();
+    area.current?.focus();
+  };
 
   const edit = (build: (v: string, s: number, e: number) => { text: string; selStart: number; selEnd: number }) => {
     const len = text.length;
@@ -149,47 +184,45 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
   };
 
   return (
-    <div className="border-t border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+    <div className={`border-t border-gray-200 bg-white p-3 transition-colors motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 ${dragOver ? '!bg-brand-blue/[0.04] ring-2 ring-inset ring-brand-blue/40' : ''}`}
+      onDragOver={e => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!sending) setDragOver(true); }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
+      onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDragOver(false); if (!sending) addFiles(Array.from(e.dataTransfer.files)); }}>
       {tip && scope !== 'team' && (
         <div className="mb-3 flex items-start gap-2.5 rounded-lg bg-success-subtle px-3 py-2 text-xs text-success-strong">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-success" />
           <span className="flex-1">Keep the conversation updated with additional details to help {scope === 'support' ? 'us' : 'your administrator'} resolve the issue faster.</span>
-          <button type="button" aria-label="Dismiss tip" onClick={() => setTip(false)} className="shrink-0 rounded p-0.5 hover:bg-success/10"><X className="h-4 w-4" /></button>
+          <button type="button" aria-label="Dismiss tip" onClick={dismissTip} className="shrink-0 rounded p-0.5 hover:bg-success/10"><X className="h-4 w-4" /></button>
         </div>
       )}
 
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-sm font-semibold text-gray-900 dark:text-slate-100">{scope === 'team' ? 'Reply to User' : 'Add a Reply'}</span>
-        <div className="relative">
-          <button type="button" onClick={() => { setTemplatesOpen(o => !o); setEmojiOpen(false); }} aria-expanded={templatesOpen}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-blue hover:underline">
-            <FileText className="h-4 w-4" />Use Template
-          </button>
-          {templatesOpen && (
-            <>
-              <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setTemplatesOpen(false)} />
-              <div className="absolute bottom-full right-0 z-20 mb-1 max-h-80 w-64 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                {templates.map(g => (
-                  <div key={g.group} className="py-1">
-                    <p className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">{g.group}</p>
-                    {g.items.map(t => (
-                      <button key={t.label} type="button" title={t.text}
-                        onClick={() => {
-                          setText(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${t.text}` : t.text));
-                          sel.current = null; // the next insert goes to the end
-                          setTemplatesOpen(false);
-                          requestAnimationFrame(() => area.current?.focus());
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-blue dark:text-slate-300 dark:hover:bg-slate-800">
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-blue hover:underline">
+              <FileText className="h-4 w-4" />Use Template
+            </button>
+          </DropdownMenuTrigger>
+          {/* !z-[60]: above the ticket drawer (z-50). */}
+          <DropdownMenuContent align="end" side="top" onCloseAutoFocus={focusAfterMenu} className={`!z-[60] w-64 max-h-80 overflow-y-auto overscroll-contain ${MENU_PANEL_BORDER_CLASS}`}>
+            {templates.map(g => (
+              <div key={g.group} className="py-0.5">
+                <DropdownMenuLabel className="pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wider text-gray-500">{g.group}</DropdownMenuLabel>
+                {g.items.map(t => (
+                  <DropdownMenuItem key={t.label} title={t.text} className={`group ${MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`}
+                    onSelect={() => {
+                      setText(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${t.text}` : t.text));
+                      sel.current = null; // the next insert goes to the end
+                      picked.current = true;
+                    }}>
+                    <span className={MENU_ITEM_SCALE_CLASS}>{t.label}</span>
+                  </DropdownMenuItem>
                 ))}
               </div>
-            </>
-          )}
-        </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <textarea
@@ -198,8 +231,9 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
         onChange={e => setText(e.target.value)}
         onSelect={e => { sel.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }}
+        onPaste={onPaste}
         rows={3}
-        placeholder="Type your message..."
+        placeholder={dragOver ? 'Drop files to attach' : 'Type your message… (paste a screenshot or drop files to attach)'}
         aria-label="Reply"
         disabled={sending}
         className="tf-textarea max-h-48 resize-y text-sm"
@@ -209,9 +243,10 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {files.map((f, i) => (
             <li key={`${f.name}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 py-1 pl-2.5 pr-1 text-xs text-gray-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
-              <Paperclip className="h-3 w-3 shrink-0 text-brand-blue" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview, nothing for next/image to optimise */}
+              {previews[i] ? <img src={previews[i]!} alt="" className="h-6 w-6 shrink-0 rounded object-cover" /> : <Paperclip className="h-3 w-3 shrink-0 text-brand-blue" />}
               <span className="truncate" title={f.name}>{f.name}</span>
-              <span className="shrink-0 rounded bg-brand-blue/10 px-1 text-[10px] font-semibold text-brand-blue">{(f.name.split('.').pop() || '').toUpperCase()}</span>
+              <span className="shrink-0 rounded bg-brand-blue/10 px-1 text-2xs font-semibold text-brand-blue">{(f.name.split('.').pop() || '').toUpperCase()}</span>
               <span className="shrink-0 text-gray-500">{formatBytes(f.size)}</span>
               <button type="button" aria-label={`Remove ${f.name}`} disabled={sending} onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))} className="rounded-full p-0.5 hover:bg-gray-200 dark:hover:bg-slate-700"><X className="h-3 w-3" /></button>
             </li>
@@ -223,7 +258,7 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-0.5">
           <input ref={picker} type="file" multiple accept={ATTACHMENT_ACCEPT} className="hidden"
-            onChange={e => { const ok = acceptAttachmentFiles(Array.from(e.target.files || []), files, onTicket); if (ok.length) setFiles(prev => [...prev, ...ok]); e.target.value = ''; }} />
+            onChange={e => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
           <Tooltip content={`Up to ${ATTACHMENT_MAX_FILES} files per upload (10 MB in total), ${ATTACHMENT_MAX_PER_TICKET} per ticket · no videos`}>
             <button type="button" onClick={() => picker.current?.click()} disabled={sending}
               className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800">
@@ -236,34 +271,31 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend }: {
           <button type="button" aria-label="Bulleted list" title="Bulleted list" onClick={() => prefixLines(() => '- ')} className={toolBtn}><List className="h-4 w-4" /></button>
           <button type="button" aria-label="Numbered list" title="Numbered list" onClick={() => prefixLines(i => `${i + 1}. `)} className={toolBtn}><ListOrdered className="h-4 w-4" /></button>
           <button type="button" aria-label="Insert link" title="Insert link" onClick={() => wrap('[', '](https://)', 'link text')} className={toolBtn}><Link2 className="h-4 w-4" /></button>
-          <div className="relative">
-            <button type="button" aria-label="Insert emoji" title="Insert emoji" aria-expanded={emojiOpen} onClick={() => { setEmojiOpen(o => !o); setTemplatesOpen(false); }} className={toolBtn}><Smile className="h-4 w-4" /></button>
-            {emojiOpen && (
-              <>
-                <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setEmojiOpen(false)} />
-                <div className="absolute bottom-full left-0 z-20 mb-1 max-h-64 w-[17.5rem] overflow-y-auto rounded-lg border border-gray-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                  {EMOJI_GROUPS.map(g => (
-                    <div key={g.group} className="mb-1.5 last:mb-0">
-                      <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">{g.group}</p>
-                      <div className="grid grid-cols-8 gap-0.5">
-                        {g.items.map(em => (
-                          <button key={em} type="button" aria-label={`Insert ${em}`} onClick={() => { insert(em); setEmojiOpen(false); }}
-                            style={{ fontFamily: EMOJI_FONT }} className="flex h-8 w-8 items-center justify-center rounded-md text-xl leading-none hover:bg-gray-100 dark:hover:bg-slate-800">{em}</button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label="Insert emoji" title="Insert emoji" className={toolBtn}><Smile className="h-4 w-4" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="top" onCloseAutoFocus={focusAfterMenu} className={`!z-[60] max-h-64 w-[17.5rem] overflow-y-auto overscroll-contain p-2 ${MENU_PANEL_BORDER_CLASS}`}>
+              {EMOJI_GROUPS.map(g => (
+                <div key={g.group} className="mb-1.5 last:mb-0">
+                  <DropdownMenuLabel className="px-1 pb-1 pt-0 text-2xs font-semibold uppercase tracking-wider text-gray-500">{g.group}</DropdownMenuLabel>
+                  <div className="grid grid-cols-8 gap-0.5">
+                    {g.items.map(em => (
+                      <DropdownMenuItem key={em} aria-label={`Insert ${em}`} onSelect={() => { picked.current = true; insert(em); }}
+                        style={{ fontFamily: EMOJI_FONT }} className="flex h-8 w-8 items-center justify-center rounded-md p-0 text-xl leading-none">{em}</DropdownMenuItem>
+                    ))}
+                  </div>
                 </div>
-              </>
-            )}
-          </div>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <Button size="sm" onClick={() => void send()} disabled={!canSend}
           icon={sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} className="w-full sm:w-auto">
           {sending ? 'Sending…' : 'Send Reply'}
         </Button>
       </div>
-      <p className="mt-1.5 text-[11px] text-gray-500">Ctrl + Enter to send</p>
+      <p className="mt-1.5 text-2xs text-gray-500 max-sm:hidden">{isMac ? '⌘' : 'Ctrl'} + Enter to send</p>
     </div>
   );
 }
