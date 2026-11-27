@@ -10,7 +10,9 @@ interface FeatureItem {
   feature_category: string;
   quota_key: string | null;  // Non-null = metered feature; check quotas[quota_key].status
   is_enabled: boolean;
-  source: 'SUBSCRIPTION' | 'PLAN' | 'GLOBAL' | 'OVERRIDE' | 'NONE';
+  source: 'SUBSCRIPTION' | 'PLAN' | 'GLOBAL' | 'OVERRIDE' | 'NONE' | 'PLAN_RETENTION';
+  /** Recording availability features only: the plan's days (0 = not included). */
+  retention_days?: number;
 }
 
 interface QuotaData {
