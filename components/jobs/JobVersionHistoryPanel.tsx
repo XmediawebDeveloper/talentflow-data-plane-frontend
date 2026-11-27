@@ -547,7 +547,7 @@ export default function JobVersionHistoryPanel({
         </div>
         <div
           ref={scrollHandoffRef}
-          className={`max-lg:hidden overflow-x-auto rounded-lg border border-brand-blue/50 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-900 dark:border-brand-blue/40 dark:ring-brand-blue/25 dark:shadow-black/20 ${
+          className={`max-lg:hidden overflow-x-auto 2xl:overflow-x-hidden rounded-lg border border-brand-blue/50 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-900 dark:border-brand-blue/40 dark:ring-brand-blue/25 dark:shadow-black/20 ${
             jobVersions.length > 3 ? 'overflow-y-auto max-h-[240px]' : ''
           }`}
         >

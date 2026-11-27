@@ -1550,7 +1550,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     toolbar's leadingActions above). Department was removed. */}
                 {uniqueWorkModes.length > 0 && (
                   <div>
-                    <label className="block tf-label mb-1.5">  </label>
+                    <label className="block tf-label mb-1.5">Work Mode</label>
                     <SearchableSelect
                       value={workModeFilter === 'all' ? '' : workModeFilter}
                       onChange={(v) => search.setFilter('workMode', v || 'all')}
