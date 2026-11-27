@@ -531,7 +531,6 @@ export default function RoleManagement() {
               </div>
             </div>
 
-            {/* Filter chips + sort, then the dot legend */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter roles">
                 {([

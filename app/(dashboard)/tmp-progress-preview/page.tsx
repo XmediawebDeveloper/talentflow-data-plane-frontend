@@ -28,7 +28,6 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
-/* ───────────────────────────── Model ───────────────────────────── */
 
 type Kind = 'score' | 'invite' | 'match';
 type RowState = 'queued' | 'running' | 'done' | 'skipped' | 'failed' | 'cancelled';
@@ -109,7 +108,6 @@ const fmt = (n: number) => n.toLocaleString('en-IN');
 const canRerun = (r: Row) => r.state === 'skipped' || r.state === 'cancelled' || (r.state === 'failed' && r.retryable !== false);
 const MOCK_UNITS = 340;
 
-/* ───────────────────────────── Progress dialog (one shell for every task) ───────────────────────────── */
 
 /* Status words — resume scoring uses the list agreed for its popup; invites
    keep the bulk-invite words (Queue / Sending / Sent / Skipped / Failed) and
@@ -317,7 +315,6 @@ function ProgressDialog({ task, onMinimize, onClose, onAskCancel, onUndo, onReru
           takes what is left and is the only scroller. */}
       <div role="dialog" aria-modal aria-labelledby="pp-title" className="flex h-[min(780px,calc(100dvh-2rem))] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-2xl shadow-brand-blue/10 ring-1 ring-black/[0.02] dark:border-slate-700/60 dark:bg-slate-900">
 
-        {/* ── Header ── */}
         <div className="shrink-0 border-b border-gray-100 dark:border-slate-700/60">
           <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
             <div className="flex min-w-0 items-start gap-3">
@@ -379,7 +376,6 @@ function ProgressDialog({ task, onMinimize, onClose, onAskCancel, onUndo, onReru
           </div>
         )}
 
-        {/* ── Body ── */}
         {task.kind === 'match' ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <ol className="space-y-4">
@@ -568,7 +564,6 @@ function ProgressDialog({ task, onMinimize, onClose, onAskCancel, onUndo, onReru
                               <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" disabled={r.revoked} onClick={() => copyLink(r)} title={r.revoked ? 'Revoked — the link no longer works' : `Copy ${r.name}'s ${task.target} link`}>
                                 <Copy className="h-3.5 w-3.5 text-menu-icon-download" />Copy Link
                               </Button>
-                              {/* Same actions, icons and colours as AssessmentInviteActions */}
                               <DropdownMenu modal={false}>
                                 <DropdownMenuTrigger asChild>
                                   <IconButton bare label={`More actions for ${r.name}`} tooltip="More actions" className="tf-icon-btn-outline"><MoreVertical /></IconButton>
@@ -631,7 +626,6 @@ function ProgressDialog({ task, onMinimize, onClose, onAskCancel, onUndo, onReru
           </>
         )}
 
-        {/* ── Footer: always says what to do next ── */}
         <div className="shrink-0 border-t border-gray-100 bg-slate-50 px-4 py-3 dark:border-slate-700/60 dark:bg-slate-800/40 sm:px-6">
           {!c.finished ? (
             <p className="flex items-center gap-2 tf-meta">
@@ -658,7 +652,6 @@ function ProgressDialog({ task, onMinimize, onClose, onAskCancel, onUndo, onReru
   );
 }
 
-/* ───────────────────────────── One dock for every background task ───────────────────────────── */
 
 const HINT_KEY = 'tmp-progress-preview:dock-hint';
 
@@ -752,7 +745,6 @@ function BackgroundTasksDock({ tasks, expanded, setExpanded, onOpen, onRemove, o
   );
 }
 
-/* ───────────────────────────── Page ───────────────────────────── */
 
 const CHANGES: [string, string][] = [
   ['3 different progress popups (scoring, invites, talent match)', 'One progress window for all — same header, buttons, bar, chips'],

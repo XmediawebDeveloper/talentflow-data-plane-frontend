@@ -143,7 +143,6 @@ export default function AddSeatsModal({
     try {
       const token = getAccessToken() || localStorage.getItem('token');
 
-      // Step 1: Create Razorpay order
       const orderRes = await fetch(`${API_URL}/addons/create-order`, {
         method: 'POST',
         headers: {
@@ -169,7 +168,6 @@ export default function AddSeatsModal({
       const orderData = await orderRes.json();
       console.log('[AddSeatsModal] Razorpay order created:', orderData);
 
-      // Step 2: Open Razorpay checkout
       let paymentResponse;
       try {
         const stored = localStorage.getItem('talentflow_user');
@@ -192,7 +190,6 @@ export default function AddSeatsModal({
         return;
       }
 
-      // Step 3: Complete purchase
       const response = await fetch(`${API_URL}/addons/purchase-seats`, {
         method: 'POST',
         headers: {
@@ -234,7 +231,6 @@ export default function AddSeatsModal({
       setPurchaseSuccess(successMsg);
       toast.success(`Successfully added ${totalSeats} seat${totalSeats > 1 ? 's' : ''}!`);
 
-      // Queue audit verification (non-blocking)
       try {
         const mod = await import('@/lib/services/auditVerificationService');
         const stored = localStorage.getItem('talentflow_user');
@@ -305,13 +301,11 @@ export default function AddSeatsModal({
         },
       ]}
     >
-        {/* Body (AppModal scrolls it) */}
         <div>
           <div className="space-y-5">
 
             {isLoading ? (
               <>
-                {/* Addon Details Card skeleton */}
                 <div className="tf-card-soft relative p-4 sm:p-5 overflow-hidden">
                   <div className="relative flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -328,7 +322,6 @@ export default function AddSeatsModal({
                   </div>
                 </div>
 
-                {/* Quantity Selector skeleton */}
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <Skeleton className="h-4 w-28" />
@@ -340,7 +333,6 @@ export default function AddSeatsModal({
                   </div>
                 </div>
 
-                {/* Order Summary skeleton */}
                 <div className="tf-card-soft overflow-hidden">
                   <div className="px-5 py-3 bg-gradient-to-r from-gray-50 to-white border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -368,7 +360,6 @@ export default function AddSeatsModal({
               </>
             ) : (
               <>
-                {/* Success */}
                 {purchaseSuccess && (
                   <div className="p-4 bg-success-subtle border border-success-line rounded-xl ring-1 ring-success-line flex items-start gap-3 animate-in slide-in-from-top duration-200">
                     <div className="w-9 h-9 bg-success rounded-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-success/25 ring-1 ring-white/10">
@@ -381,7 +372,6 @@ export default function AddSeatsModal({
                   </div>
                 )}
 
-                {/* Error */}
                 {error && (
                   <div className="p-4 bg-destructive-subtle border border-destructive-line rounded-xl ring-1 ring-destructive-line flex items-start gap-3 animate-in slide-in-from-top duration-200">
                     <div className="w-9 h-9 bg-destructive rounded-lg flex items-center justify-center flex-shrink-0 shadow-md shadow-destructive/25 ring-1 ring-white/10">
@@ -394,7 +384,6 @@ export default function AddSeatsModal({
                   </div>
                 )}
 
-                {/* Addon Details Card */}
                 {pricing && (
                   <div className="tf-card-soft relative p-4 sm:p-5 overflow-hidden hover:shadow-md hover:border-brand-blue/30 transition-all">
                     <div className="absolute top-0 right-0 w-28 h-28 bg-brand-blue/5 rounded-full -translate-y-10 translate-x-10" />
@@ -418,7 +407,6 @@ export default function AddSeatsModal({
                   </div>
                 )}
 
-                {/* Quantity Selector */}
                 {pricing && (
                   <div>
                     <div className="flex items-center justify-between mb-3">
@@ -450,7 +438,6 @@ export default function AddSeatsModal({
                           +
                         </button>
                       </div>
-                      {/* Total seats panel */}
                       <div className="flex-1 bg-brand-blue text-white rounded-xl px-4 py-2.5 flex items-center justify-between shadow-md shadow-brand-blue/25 ring-1 ring-white/10">
                         <span className="text-xs text-white/80">Total seats</span>
                         <div className="flex items-center gap-1.5">
@@ -462,7 +449,6 @@ export default function AddSeatsModal({
                   </div>
                 )}
 
-                {/* Order Summary */}
                 {pricing && (
                   <div className="tf-card-soft overflow-hidden">
                     <div className="px-5 py-3 bg-gradient-to-r from-gray-50 to-white border-b border-gray-200 dark:border-slate-700 flex items-center justify-between">

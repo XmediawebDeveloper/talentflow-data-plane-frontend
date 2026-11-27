@@ -135,10 +135,8 @@ export function FolderIconIllustration({
           <>
             <circle cx="36" cy="70" r="4" fill="none" stroke={ILLUSTRATION_ACCENT} strokeWidth="2.5" />
             <path d="M182 18v12M176 24h12M198 62v10M193 67h10" stroke={ILLUSTRATION_ACCENT} strokeWidth="3" strokeLinecap="round" />
-            {/* Dashed draft page */}
             <path d="M92 6h36l14 14v50H92z" fill="var(--raw-ffffff)" stroke="var(--raw-a9cbff)" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" />
             <path d="M128 6v14h14" fill="var(--raw-dce9ff)" stroke="var(--raw-a9cbff)" strokeWidth="2" strokeLinejoin="round" />
-            {/* Folder */}
             <path d="M66 46a6 6 0 016-6h28l6 6h60a6 6 0 016 6v62a6 6 0 01-6 6H72a6 6 0 01-6-6z" fill={`url(#${ids.blue})`} />
           </>
         )}

@@ -46,7 +46,6 @@ import { IconButton } from '@/components/ui/icon-button';
    button that no longer exists is worse than no guide.
    ───────────────────────────────────────────────────────────────────────────── */
 
-// ── Building blocks ──────────────────────────────────────────────────────────
 
 const H2 = ({ icon: Icon, children }: { icon?: LucideIcon; children: React.ReactNode }) => (
   <h2 className="text-xl font-semibold text-gray-900 dark:text-slate-50 mb-4 flex items-center gap-2">
@@ -197,7 +196,6 @@ const StatusBand = ({ tone, label, text }: { tone: 'success' | 'warning' | 'mute
   );
 };
 
-// ── Articles ─────────────────────────────────────────────────────────────────
 
 type Article = {
   id: string;
@@ -932,7 +930,6 @@ export default function HelpCenterPage() {
     );
   }
 
-  // Article view
   if (selectedArticle) {
     const sameCategory = allArticles.filter((a) => a.id !== selectedArticle.id && a.category === selectedArticle.category);
     const others = allArticles.filter((a) => a.id !== selectedArticle.id && a.category !== selectedArticle.category);
@@ -1004,7 +1001,6 @@ export default function HelpCenterPage() {
     );
   }
 
-  // Help center home
   return (
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">

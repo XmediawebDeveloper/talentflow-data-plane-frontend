@@ -357,7 +357,6 @@ export function generateEvaluationPDF(data: PDFData) {
 
   yPos = (doc as any).lastAutoTable.finalY + 12;
 
-  // Nice-to-Have Skills Detail
   checkPageBreak(60);
   addSectionHeader('NICE-TO-HAVE SKILLS - DETAILED ASSESSMENT');
 
@@ -405,7 +404,6 @@ export function generateEvaluationPDF(data: PDFData) {
 
   yPos = (doc as any).lastAutoTable.finalY + 12;
 
-  // Strengths
   checkPageBreak(40);
   addSectionHeader('IDENTIFIED STRENGTHS');
 
@@ -423,7 +421,6 @@ export function generateEvaluationPDF(data: PDFData) {
 
   yPos += 5;
 
-  // Weaknesses
   checkPageBreak(40);
   addSectionHeader('AREAS FOR DEVELOPMENT');
 
@@ -441,7 +438,6 @@ export function generateEvaluationPDF(data: PDFData) {
 
   yPos += 5;
 
-  // AI Summary
   checkPageBreak(50);
   addSectionHeader('AI-GENERATED ASSESSMENT');
 
@@ -465,7 +461,6 @@ export function generateEvaluationPDF(data: PDFData) {
 
   yPos += 10;
 
-  // Final Recommendation Box
   checkPageBreak(25);
   doc.setFillColor(...recColor);
   doc.roundedRect(15, yPos, 180, 20, 2, 2, 'F');
@@ -477,7 +472,6 @@ export function generateEvaluationPDF(data: PDFData) {
   doc.text(data.recommendation.toUpperCase(), 20, yPos + 17);
   yPos += 28;
 
-  // ── VIOLATION / INTEGRITY SUMMARY — LAST SECTION ────────────────
   if (data.proctoring) {
     const p = data.proctoring;
     const riskRaw = (p.riskLevel || 'Low').toString();
@@ -500,13 +494,11 @@ export function generateEvaluationPDF(data: PDFData) {
     doc.setFont('helvetica', 'normal');
     doc.text(`${p.totalViolations} total violation${p.totalViolations === 1 ? '' : 's'} detected`, 20, yPos + 17);
 
-    // Big count on the right
     doc.setFontSize(28);
     doc.setFont('helvetica', 'bold');
     doc.text(`${p.totalViolations}`, 185, yPos + 20, { align: 'right' });
     yPos += 34;
 
-    // Support rows: high-severity count + auto-terminate flag
     autoTable(doc, {
       startY: yPos,
       head: [['Metric', 'Value']],
@@ -532,7 +524,6 @@ export function generateEvaluationPDF(data: PDFData) {
     });
     yPos = (doc as any).lastAutoTable.finalY + 8;
 
-    // Per-kind breakdown (if provided)
     if (p.breakdown && p.breakdown.length > 0) {
       checkPageBreak(30);
       autoTable(doc, {
@@ -552,7 +543,6 @@ export function generateEvaluationPDF(data: PDFData) {
     }
   }
 
-  // Apply headers and footers to all pages
   const totalPages = doc.getNumberOfPages();
   for (let i = 2; i <= totalPages; i++) {
     doc.setPage(i);

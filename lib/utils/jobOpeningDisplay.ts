@@ -613,7 +613,6 @@ export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder
 
     switch (sortBy) {
       case 'date': {
-        // created_at if available, falling back to postedDate.
         const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.postedDate ? new Date(a.postedDate).getTime() : 0);
         const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.postedDate ? new Date(b.postedDate).getTime() : 0);
         comparison = dateA - dateB; // ascending; 'desc' flips it to newest first
@@ -719,7 +718,6 @@ export const jobSearchMatcher = (query: string): ((job: Job) => boolean) => {
       .some(field => {
         const raw = String(field).toLowerCase();
         if (raw.includes(plain)) return true;
-        // Guard against a punctuation-only query matching everything.
         return !!compact && normalize(String(field)).includes(compact);
       });
   };

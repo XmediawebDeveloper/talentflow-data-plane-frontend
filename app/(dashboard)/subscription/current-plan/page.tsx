@@ -36,7 +36,6 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { useBillingOriginCrumb } from '@/lib/navigation/billingOrigin';
 
-// Use backend API - no direct Admin API calls
 const BILLING_API_URL = process.env.NEXT_PUBLIC_BILLING_API_URL || 'http://localhost:8001';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
@@ -50,19 +49,16 @@ interface PlanFeature {
 }
 
 interface PlanQuotas {
-  // Short names (common in API)
   AS?: number;
   RS?: number;
   RU?: number;
   AIU?: number;
-  // Long names (alternative API format)
   assessments?: number;
   resume_scoring?: number;
   resume_uploads?: number;
   resume_storage?: number;
   ai_interviews?: number;
   ai_interview?: number;
-  // Other quotas
   max_jobs?: number;
   max_seats?: number;
   storage_gb?: number;
@@ -120,7 +116,6 @@ interface DisplayPlan {
   gradient: string;
   popular: boolean;
   features: string[];
-  // Separate features for monthly and annual billing periods
   monthlyFeatures?: string[];
   annualFeatures?: string[];
   quotas?: PlanQuotas;
@@ -130,13 +125,11 @@ interface DisplayPlan {
   // Recording retention (days) per billing period; 0 = module not on the plan
   monthlyRetention?: { ai: number; as: number };
   annualRetention?: { ai: number; as: number };
-  // Discount percentage from API
   discountPercentage?: number;
   isCurrent: boolean;
   // Track which billing period is current (for button state based on toggle)
   isCurrentMonthly: boolean;
   isCurrentAnnual: boolean;
-  // New fields for monthly/annual plan variants
   monthlyPlanId?: number;
   annualPlanId?: number;
   monthlyPrice?: number | null;
@@ -212,7 +205,6 @@ interface TransactionResult {
   transaction_id: number;
   external_transaction_id: string;
   billing_interval: string;
-  // Queued upgrade fields
   queued?: boolean;
   queued_upgrade_id?: string;
   auto_apply_date?: string;
@@ -253,7 +245,6 @@ interface QueuedUpgrade {
   plan_quotas?: PlanQuotas;
   extra_data?: Record<string, any>;
   created_at?: string;
-  // Admin API fields
   days_until_activation?: number;
   can_cancel?: boolean;
   reason?: string;
@@ -310,7 +301,6 @@ const comparePlanTiers = (
   if (targetLevel > currentLevel) return 1;  // Upgrade
   if (targetLevel < currentLevel) return -1; // Downgrade
 
-  // Same tier — check billing interval
   if (currentInterval && targetInterval) {
     const cur = currentInterval.toUpperCase();
     const tgt = targetInterval.toUpperCase();
@@ -549,7 +539,6 @@ const formatQuotaValue = (value: number | string | undefined | null | Record<str
 
   // Handle object values (e.g., { subscription: { limit: 10 } } or { limit: 10 })
   if (typeof value === 'object') {
-    // Try common paths for quota values
     const numericValue =
       value?.subscription?.limit ??
       value?.limit ??
@@ -620,7 +609,6 @@ export function CurrentPlanLoadingSkeleton() {
           </section>
 
           <div className="rounded-xl border border-gray-200 bg-slate-100 p-4 sm:p-5 lg:-mt-5 lg:rounded-t-none lg:border-t-0">
-            {/* Plans heading + toggle */}
             <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div className="space-y-2">
                 <Skeleton className="h-5 w-36" />
@@ -629,7 +617,6 @@ export function CurrentPlanLoadingSkeleton() {
               <Skeleton className="h-9 w-44 rounded-xl" />
             </div>
 
-            {/* Plans — one boxed tier section */}
             <div className="tf-card-soft p-4 sm:p-5">
             <div className="mb-4 flex items-center gap-3 border-b border-gray-100 pb-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -685,7 +672,6 @@ function CurrentPlanContent() {
     { id: 'payment-methods', short: 'Payments', label: 'Payment Methods', icon: Wallet, href: '/subscription/payment-methods', visible: isTenantAdmin || hasPermission('canViewPaymentMethods'), deniedMessage: 'You do not have permission to view payment methods' },
   ];
 
-  // Use shared quota context - prevents duplicate API calls
   const { quotaData: sharedQuotaData, loading: quotaLoading, refetch: refetchQuota } = useQuota();
   /* The latest context value, for fetchData. fetchData is a plain function
      re-created each render, so a call made after an await (payment, plan
@@ -699,7 +685,6 @@ function CurrentPlanContent() {
     api.post('/billing/log-view', { kind: 'subscription_details_viewed' }).catch(() => {});
   }, []);
 
-  // Plan change acceptance
   const { hasPendingChanges, daysRemaining, currentChange, openReviewModal } = usePlanChange();
 
   // Check if user already has dedicated database isolation (cannot be downgraded)
@@ -770,18 +755,15 @@ function CurrentPlanContent() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Plan selection flow state
   const [modalStep, setModalStep] = useState<'isolation' | 'tenant' | 'payment' | 'result'>('isolation');
   const [isolationType, setIsolationType] = useState<'schema' | 'database'>('schema');
   const [isNewTenant, setIsNewTenant] = useState(false);
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [transactionResult, setTransactionResult] = useState<TransactionResult | null>(null);
 
-  // Payment mode state
   const [paymentMode, setPaymentMode] = useState<'card' | 'upi' | 'netbanking' | 'wallet'>('card');
   const [externalTransactionId, setExternalTransactionId] = useState('');
 
-  // Payment modal state
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isDowngradePayment, setIsDowngradePayment] = useState(false);
   const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<DisplayPlan | null>(null);
@@ -814,9 +796,7 @@ function CurrentPlanContent() {
   const [planSettings, setPlanSettings] = useState<PlanSettings | null>(null);
   const [planSettingsError, setPlanSettingsError] = useState(false);
 
-  // Billing period toggle
   const [isYearly, setIsYearly] = useState(true);
-  // Current plan price from quota-status API
   const [currentPlanPrice, setCurrentPlanPrice] = useState<number | null>(null);
   const [currentPlanCurrency, setCurrentPlanCurrency] = useState<string>('INR');
   const [currentPlanBillingPeriod, setCurrentPlanBillingPeriod] = useState<string>('MONTHLY');
@@ -824,7 +804,6 @@ function CurrentPlanContent() {
   const [quotaSubscriptionStatus, setQuotaSubscriptionStatus] = useState<string>('loading'); // Will be updated by API response
   const [tenantStatus, setTenantStatus] = useState<{ status: string; message: string } | null>(null);
 
-  // Queued upgrades state
   const [queuedUpgrades, setQueuedUpgrades] = useState<QueuedUpgrade[]>([]);
   /* An earlier plan payment was captured but the plan isn't live yet (the
      billing system is retrying, or it needs support). No new purchase until
@@ -896,7 +875,6 @@ function CurrentPlanContent() {
     }
   }, [user]);
 
-  // Debug: Log company settings whenever it changes
   useEffect(() => {
     if (companySettings) {
       console.log('[CurrentPlan] Company settings state updated:', {
@@ -943,7 +921,6 @@ function CurrentPlanContent() {
         setQuotaSubscriptionStatus(status);
         console.log('[CurrentPlan] Setting subscription_status as:', status, '(is_trial:', quotaData.is_trial, ')');
       } else {
-        // quotaData is null - subscription is expired
         localSubscriptionStatus = 'expired';
       }
 
@@ -1017,7 +994,6 @@ function CurrentPlanContent() {
                 plan_start_date: planDetails.start_date,
                 trial_end_date: isFreeTrial ? planDetails.end_date : null,
                 trial_start_date: isFreeTrial ? planDetails.start_date : null,
-                // Map credits to quota fields
                 max_resume_searches: credits.RS || 0,
                 max_assessments: credits.AS || 0,
                 max_ai_interviews: credits.AIU || 0,
@@ -1031,7 +1007,6 @@ function CurrentPlanContent() {
               // Mark that we loaded data from previous-plan API
               loadedFromPreviousPlan = true;
             } else {
-              // No plan details available - set minimal expired state
               console.warn('[CurrentPlan] No expired plan details available in response');
               setCompanySettings(prev => ({
                 ...(prev || {}),
@@ -1040,7 +1015,6 @@ function CurrentPlanContent() {
               } as CompanySettings));
             }
           } else {
-            // No previous plan data - set minimal expired state
             console.warn('[CurrentPlan] No previous plan data available');
             setCompanySettings(prev => ({
               ...(prev || {}),
@@ -1050,7 +1024,6 @@ function CurrentPlanContent() {
           }
         } catch (previousPlanError) {
           console.error('[CurrentPlan] Failed to fetch previous plan:', previousPlanError);
-          // Set minimal expired state on error
           setCompanySettings(prev => ({
             ...(prev || {}),
             subscription_status: 'expired',
@@ -1092,7 +1065,6 @@ function CurrentPlanContent() {
           current_plan_id: quotaData.plan_info?.plan_id || prev?.current_plan_id,
           subscription_status: isTrial ? 'trial' : (quotaData.subscription_status || 'active'),
           status: isTrial ? 'trial' : (quotaData.subscription_status || 'active'),
-          // Set trial dates if available
           trial_start_date: trialStartDate || prev?.trial_start_date,
           trial_end_date: trialEndDate || prev?.trial_end_date,
           // Set plan dates if available (keep existing if API doesn't return new ones)
@@ -1137,7 +1109,6 @@ function CurrentPlanContent() {
 
       console.log('[CurrentPlan] isExpired check:', isSubscriptionExpired, 'localSubscriptionStatus:', localSubscriptionStatus);
 
-      // Fetch plan settings (yearly discount, database extra charge)
       try {
         const planSettingsResponse = await fetch(`${API_URL}/addons/plan-settings`);
         if (planSettingsResponse.ok) {
@@ -1246,13 +1217,10 @@ function CurrentPlanContent() {
             annualQuotas: annual?.quotas,
             monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
             annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
-            // Discount percentage from API
             discountPercentage: (groupedPlan as any).discount_percentage ?? (annual as any)?.discount_percentage,
             isCurrent,
-            // Track which billing period is current
             isCurrentMonthly,
             isCurrentAnnual,
-            // Monthly/annual variants from billing_options
             monthlyPlanId: monthly?.id,
             annualPlanId: annual?.id,
             monthlyPrice: monthly?.base_price ?? null,
@@ -1307,7 +1275,6 @@ function CurrentPlanContent() {
     }
   };
 
-  // Fetch queued upgrades
   const fetchQueuedUpgrades = async () => {
     try {
       // Skip if subscription is expired to reduce wasteful API calls
@@ -1347,7 +1314,6 @@ function CurrentPlanContent() {
     }
   };
 
-  // Apply queued upgrade immediately
   const handleApplyUpgrade = async () => {
     if (!selectedQueuedUpgrade || !tcAccepted) return;
 
@@ -1431,7 +1397,6 @@ function CurrentPlanContent() {
         }, 2000);
         return; // Exit early
       } else {
-        // Handle both string and object error formats
         const errorDetail = data.detail;
         let errorMsg = typeof errorDetail === 'string'
           ? errorDetail
@@ -1470,7 +1435,6 @@ function CurrentPlanContent() {
     }
   };
 
-  // Cancel queued upgrade (called from Cancel Modal)
   useEffect(() => {
     // Wait for shared quota data to be loaded before fetching other data
     if (quotaLoading) return;
@@ -1521,7 +1485,6 @@ function CurrentPlanContent() {
           const planToSelect = plans.find(p => p.id === decodedPlanId || p.numericId === parseInt(decodedPlanId));
           if (planToSelect && planToSelect.price) {
             console.log('[CurrentPlan] Auto-selecting plan from URL:', planToSelect.name);
-            // Auto-trigger the Choose Plan flow
             handleChoosePlan(planToSelect);
             // Remove plan parameter from URL to prevent re-triggering
             const newUrl = window.location.pathname;
@@ -1570,7 +1533,6 @@ function CurrentPlanContent() {
     return Object.keys(errors).length === 0;
   };
 
-  // Generate a unique transaction ID for card payments
   const generateTransactionId = (): string => {
     const timestamp = Date.now();
     const random = Math.random().toString(36).substring(2, 10);
@@ -1599,7 +1561,6 @@ function CurrentPlanContent() {
       const overages: any[] = [];
       const nearLimit: any[] = [];
 
-      // Get current usage from quotaData
       const currentUsage = {
         resumes: sharedQuotaData?.quotas?.RU?.subscription?.used || 0,
         seats: sharedQuotaData?.quotas?.max_seats?.subscription?.used || 0,
@@ -1616,7 +1577,6 @@ function CurrentPlanContent() {
         ai_interviews: targetQuotas?.AIU || targetQuotas?.ai_interviews || targetQuotas?.ai_interview || 0,
       };
 
-      // Check Resume Storage
       if (currentUsage.resumes > targetLimits.resumes) {
         overages.push({
           quotaType: 'resume_storage',
@@ -1641,7 +1601,6 @@ function CurrentPlanContent() {
         }
       }
 
-      // Check Team Seats
       if (currentUsage.seats > targetLimits.seats) {
         overages.push({
           quotaType: 'max_seats',
@@ -1703,7 +1662,6 @@ function CurrentPlanContent() {
       return;
     }
 
-    // Generate transaction ID
     const transactionId = generateTransactionId();
 
     try {
@@ -1713,7 +1671,6 @@ function CurrentPlanContent() {
 
       const token = getAccessToken();
 
-      // Determine plan ID and billing interval
       const hasAnnual = !!selectedPlanForPayment.annualPlanId;
       const hasMonthly = !!selectedPlanForPayment.monthlyPlanId;
 
@@ -1752,7 +1709,6 @@ function CurrentPlanContent() {
         return;
       }
 
-      // Step 1: Create Razorpay order
       setPaymentStep('Creating order...');
       let razorpayFields: { razorpay_payment_id?: string; razorpay_order_id?: string; razorpay_signature?: string } = {};
 
@@ -1805,7 +1761,6 @@ function CurrentPlanContent() {
           throw new Error((typeof detail === 'string' ? detail : detail?.message) || 'Failed to create payment order');
         }
 
-        // Step 2: Open Razorpay checkout modal
         setPaymentStep('Opening payment gateway...');
         try {
           const razorpayResult = await openCheckout({
@@ -1919,12 +1874,10 @@ function CurrentPlanContent() {
       if (response.ok && (data.status === 'success' || response.status === 200)) {
         console.log('[CurrentPlan] Plan selection successful:', data);
 
-        // Store transaction result and show success modal
         const result = data.data || data;
         setTransactionResult(result);
         setModalStep('result');
 
-        // Queue audit verification for plan activation (non-blocking)
         try {
           const mod = await import('@/lib/services/auditVerificationService');
           mod.auditVerificationService.storePendingVerification({
@@ -1953,10 +1906,8 @@ function CurrentPlanContent() {
           });
         }
 
-        // Check if upgrade was queued (has active plan)
         if (result.queued) {
           console.log('[CurrentPlan] Upgrade queued:', result);
-          // Refresh queued upgrades list
           await fetchQueuedUpgrades();
         } else {
           // Plan changed successfully - logout and redirect to login
@@ -1984,7 +1935,6 @@ function CurrentPlanContent() {
         window.dispatchEvent(new CustomEvent('planChanged'));
         window.dispatchEvent(new CustomEvent('notificationTrigger'));
       } else {
-        // Handle both string and object error formats
         const errorDetail = data.detail;
 
         // DOWNGRADE_BLOCKED_USER_LIMIT: backend no longer blocks downgrade,
@@ -2088,7 +2038,6 @@ function CurrentPlanContent() {
                       companySettings?.subscription_status?.toLowerCase() === 'suspended' ||
                       companySettings?.status?.toLowerCase() === 'suspended';
 
-  // Debug logging for suspended status
   console.log('[CurrentPlan] Suspended check:', {
     isSuspended,
     quotaSubscriptionStatus,
@@ -2113,7 +2062,6 @@ function CurrentPlanContent() {
   // Keep trialDaysRemaining for backward compatibility (numeric days)
   const trialDaysRemaining = remainingTime.isExpired ? 0 : remainingTime.days;
 
-  // Calculate prices for payment (using actual API prices)
   const calculatePrices = () => {
     const monthlyPrice = selectedPlanForPayment?.monthlyPrice || 0;
     const yearlyPrice = selectedPlanForPayment?.annualPrice || 0;
@@ -2132,7 +2080,6 @@ function CurrentPlanContent() {
   // NOTE: Suspended accounts are now fully blocked by the dashboard layout overlay
   // No need to render SuspendedAccountBlock here - the layout handles it globally
 
-  // Show pending account status (non-blocking banners)
   if (tenantStatus && tenantStatus.status !== 'SUSPENDED') {
     const statusColors = {
       PENDING: { bg: 'bg-warning-subtle', border: 'border-warning-line', text: 'text-warning-strong', icon: 'text-warning' },
@@ -2150,7 +2097,6 @@ function CurrentPlanContent() {
             description="Manage your subscription and billing"
           />
 
-          {/* Account Status Banner */}
           <div className={`${colors.bg} border ${colors.border} rounded-xl p-4 sm:p-6 lg:p-8 mb-5 ring-1 ${colors.border}`}>
             <div className="flex items-start gap-3 sm:gap-4">
               <div className={`flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-white/70 dark:bg-slate-900/40 ${colors.icon}`}>
@@ -2503,7 +2449,6 @@ function CurrentPlanContent() {
             const nonQuotaFeatures = (sharedQuotaData?.features ?? []).filter(f => {
               if (QUOTA_FEATURE_KEYS.has(f.feature_key)) return false;
               if (f.feature_category && QUOTA_CATEGORIES.has(f.feature_category.toLowerCase())) return false;
-              // deduplicate by feature_key
               if (seen.has(f.feature_key)) return false;
               seen.add(f.feature_key);
               return true;
@@ -2526,6 +2471,9 @@ function CurrentPlanContent() {
                   <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
                 )}
                 {f.feature_name}
+                {f.is_enabled && typeof f.retention_days === 'number' && f.retention_days > 0 && (
+                  <span className="text-gray-500 dark:text-slate-400">· {f.retention_days} {f.retention_days === 1 ? 'day' : 'days'}</span>
+                )}
               </span>
             );
             return (
@@ -2727,7 +2675,6 @@ function CurrentPlanContent() {
           </div>
         )}
 
-        {/* Pending Payment Card */}
         {isPendingPayment && selectedPlan && (
           <div className="mb-5 rounded-xl border border-warning-line bg-warning-subtle/80 p-4 sm:p-5 ring-1 ring-warning-line">
             <div className="mb-4 flex items-start gap-3">
@@ -2808,7 +2755,6 @@ function CurrentPlanContent() {
           </div>
         )}
 
-        {/* Queued Upgrades Section */}
         {queuedUpgrades.length > 0 && (
           <div className="mb-5 rounded-xl border border-warning-line bg-warning-subtle/80 p-4 sm:p-5 ring-1 ring-warning-line">
             <div className="mb-4 flex items-start gap-3">
@@ -2934,7 +2880,6 @@ function CurrentPlanContent() {
               {/* Billing Period Toggle - No common discount, each plan shows its own */}
               <div className="flex shrink-0 flex-wrap items-center gap-2 self-start md:self-auto">
               <div role="group" aria-label="Toggle billing period" className="relative inline-flex shrink-0 items-center rounded-xl bg-gray-100 p-1 dark:bg-slate-800">
-                {/* Sliding pill — moves under the selected option */}
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute left-1 top-1 bottom-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm ring-1 ring-black/[0.04] transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none dark:bg-slate-900 dark:ring-white/[0.06] ${
@@ -2974,7 +2919,6 @@ function CurrentPlanContent() {
               })()}
               </div>
             </div>
-            {/* Plans grouped into one boxed section per tier */}
             <div className="space-y-4">
               {(() => {
                 const tierOrder: Record<string, number> = { STARTER: 0, PROFESSIONAL: 1, ENTERPRISE: 2 };
@@ -3107,7 +3051,6 @@ function CurrentPlanContent() {
                       )}
                     </div>
 
-                    {/* Quotas Section - tinted single-column box */}
                     {(() => {
                       // Use correct quotas based on billing toggle - all values from API directly
                       const rawQuotas = isYearly
@@ -3218,9 +3161,7 @@ function CurrentPlanContent() {
                         (!plan.monthlyPrice && !plan.annualPrice) ||
                         queuedUpgrades.length > 0 ||
                         !!purchaseHold ||
-                        // Disable if viewing yearly but only monthly available
                         (isYearly && !plan.annualPrice && !!plan.monthlyPrice) ||
-                        // Disable if viewing monthly but only yearly available
                         (!isYearly && !plan.monthlyPrice && !!plan.annualPrice)
                       }
                       className={`mt-auto flex h-11 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors ${
@@ -3354,7 +3295,6 @@ function CurrentPlanContent() {
           <div className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl dark:bg-slate-900 sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl ${
             modalStep === 'result' ? 'sm:max-w-4xl' : 'sm:max-w-5xl'
           }`}>
-            {/* Modal Header */}
             {(() => {
               const PlanIcon = selectedPlanForPayment.icon;
               const billedYearly = (isYearly && !!selectedPlanForPayment.annualPrice) || (!selectedPlanForPayment.monthlyPrice && !!selectedPlanForPayment.annualPrice);
@@ -3393,7 +3333,6 @@ function CurrentPlanContent() {
               );
             })()}
 
-            {/* Single Page Payment Summary */}
             {modalStep !== 'result' && (() => {
               const plan = selectedPlanForPayment;
               const cur = plan.currency || 'INR';
@@ -3414,7 +3353,6 @@ function CurrentPlanContent() {
                 : (plan.monthlyPrice ?? plan.annualPrice ?? 0);
               const subtotal = basePrice + (isolationType === 'database' ? dbMonthly * (isYearly && plan.annualPrice ? 12 : 1) : 0);
               const gst = subtotal * 0.18;
-              // Determine actual billing period based on availability
               const actuallyYearly = isYearly && plan.annualPrice;
               const actuallyMonthly = !isYearly && plan.monthlyPrice;
               const useYearlyPrice = actuallyYearly || (!actuallyMonthly && plan.annualPrice);
@@ -3435,6 +3373,12 @@ function CurrentPlanContent() {
                 { label: 'Assessments', icon: ClipboardCheck, value: rawQuotas.AS ?? rawQuotas.assessments },
                 { label: 'AI Interviews', icon: Video, value: rawQuotas.AIU ?? rawQuotas.ai_interviews ?? rawQuotas.ai_interview },
               ].filter(row => row.value != null && formatQuotaValue(row.value) !== '-') : [];
+              // Plan recording availability, same rule as the plan cards (0 days = module off, hidden)
+              const modalRetention = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
+              const retentionRows = [
+                { label: 'AI Interview Recording Availability', days: modalRetention?.ai ?? 0 },
+                { label: 'Assessment Recording Availability', days: modalRetention?.as ?? 0 },
+              ].filter(r => r.days > 0);
               const features = isYearly
                 ? (plan.annualFeatures?.length ? plan.annualFeatures : plan.features)
                 : (plan.monthlyFeatures?.length ? plan.monthlyFeatures : plan.features);
@@ -3444,7 +3388,6 @@ function CurrentPlanContent() {
                 <>
                   <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <div className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-4">
-                      {/* Left: billing summary + add-on */}
                       <div className="flex min-w-0 flex-col gap-3">
                         <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700 sm:p-4">
                           <h3 className="mb-1 tf-row-title">Billing Summary</h3>
@@ -3491,7 +3434,6 @@ function CurrentPlanContent() {
                             </div>
                           </div>
 
-                          {/* Total */}
                           <div className="mt-2 flex flex-col gap-1.5 rounded-xl bg-brand-blue/[0.05] px-3 py-2.5 ring-1 ring-brand-blue/10 dark:bg-slate-800/60 dark:ring-slate-700 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                               <p className="tf-row-title">Total (incl. GST)</p>
@@ -3564,7 +3506,6 @@ function CurrentPlanContent() {
                           </div>
                         </label>
 
-                        {/* Error Display in Modal */}
                         {error && (
                           <div className="flex items-start gap-2.5 rounded-xl border border-destructive-line bg-destructive-subtle p-3">
                             <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-destructive" />
@@ -3593,6 +3534,13 @@ function CurrentPlanContent() {
                                 </li>
                               );
                             })}
+                            {retentionRows.map(r => (
+                              <li key={r.label} className="flex items-center gap-3">
+                                <Clock className="h-4 w-4 shrink-0 text-brand-blue" />
+                                <span className="flex-1 text-gray-700 dark:text-slate-300">{r.label}</span>
+                                <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                              </li>
+                            ))}
                           </ul>
                         )}
 
@@ -3653,12 +3601,10 @@ function CurrentPlanContent() {
               );
             })()}
 
-            {/* Result */}
             {modalStep === 'result' && transactionResult && (
               <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="p-6 space-y-4">
                 {transactionResult.queued ? (
-                  /* Queued Upgrade Result */
                   <>
                     <div className="text-center">
                       <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warning-subtle ring-4 ring-warning-subtle/40">
@@ -3726,7 +3672,6 @@ function CurrentPlanContent() {
                     </Button>
                   </>
                 ) : (
-                  /* Immediate Upgrade Result */
                   <>
                     <div className="text-center">
                       <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-success-subtle ring-4 ring-success-subtle/40">
@@ -3765,7 +3710,6 @@ function CurrentPlanContent() {
                       </p>
                     </div>
 
-                    {/* Payment Details */}
                     <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-4 space-y-3">
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600 dark:text-slate-400">Plan:</span>
@@ -3856,7 +3800,6 @@ function CurrentPlanContent() {
                       onClick={async () => {
                         setShowPaymentModal(false);
                         setModalStep('isolation');
-                        // Refresh data to show updated plan (quota first)
                         await fetchData(await refetchQuota());
                       }}
                     >
@@ -3871,7 +3814,6 @@ function CurrentPlanContent() {
         </div>
       )}
 
-      {/* Terms & Conditions Modal for Applying Queued Upgrade */}
       {showTCModal && selectedQueuedUpgrade && (() => {
         const queuedNewPlan = plans.find(p => p.name === selectedQueuedUpgrade.new_plan_name);
         const isQueuedDowngrade = comparePlanTiers(
@@ -3882,7 +3824,6 @@ function CurrentPlanContent() {
         return (
         <ModalA11y><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            {/* Modal Header */}
             <div className="p-6 border-b border-gray-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
                 <div>
@@ -3921,7 +3862,6 @@ function CurrentPlanContent() {
                 </div>
               </div>
 
-              {/* Plan Change Details */}
               <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-4 space-y-3">
                 <h4 className="font-medium text-gray-900 dark:text-slate-50">{isQueuedDowngrade ? 'Downgrade Details' : 'Upgrade Details'}</h4>
                 <div className="grid grid-cols-2 gap-3 text-sm">
@@ -3945,7 +3885,6 @@ function CurrentPlanContent() {
                 </div>
               </div>
 
-              {/* Terms & Conditions */}
               <div className="border border-gray-200 dark:border-slate-700 rounded-xl p-4">
                 <h4 className="font-medium text-gray-900 dark:text-slate-50 mb-3">Terms & Conditions</h4>
                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg p-3 tf-body-secondary space-y-2 max-h-40 overflow-y-auto">
@@ -3957,7 +3896,6 @@ function CurrentPlanContent() {
                 </div>
               </div>
 
-              {/* Accept Checkbox */}
               <label className={`flex items-start gap-3 p-4 border-2 rounded-xl cursor-pointer transition-colors ${
                 tcAccepted ? 'border-success-line bg-success-subtle' : 'border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800'
               }`}>
@@ -3975,7 +3913,6 @@ function CurrentPlanContent() {
                 </div>
               </label>
 
-              {/* Action Buttons */}
               <div className="flex gap-3">
                 <button
                   onClick={handleApplyUpgrade}
@@ -4010,7 +3947,6 @@ function CurrentPlanContent() {
             setDowngradeWarningData(null);
           }}
           onConfirm={() => {
-            // User confirmed downgrade - open payment modal
             if (downgradeWarningData.targetPlan) {
               setSelectedPlanForPayment(downgradeWarningData.targetPlan);
               setIsDowngradePayment(true);

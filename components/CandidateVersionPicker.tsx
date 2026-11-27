@@ -71,7 +71,6 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
       </div>
 
       <div className="tf-panel">
-        {/* Candidate */}
         <div className="flex items-center gap-3 p-3 border-b border-gray-100 dark:border-slate-800">
           <NameAvatar name={resume.name} fallback={resume.email || resume.candidate_email} size="md" />
           <div className="min-w-0 flex-1">
@@ -82,7 +81,6 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
           </div>
         </div>
 
-        {/* Versions */}
         {!versions ? (
           <div className="flex items-center justify-center gap-2 py-6 tf-meta">
             <Loader2 className="w-4 h-4 animate-spin text-brand-blue" />

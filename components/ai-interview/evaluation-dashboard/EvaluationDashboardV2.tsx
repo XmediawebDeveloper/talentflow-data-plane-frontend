@@ -91,7 +91,6 @@ export function EvaluationDashboardV2({ data }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Sub-view switcher */}
       <div className="flex gap-2 border-b border-gray-200">
         {([
           { key: 'skills',    label: 'Skills' },
@@ -225,7 +224,6 @@ function SkillsListView({ data }: { data: DashboardData }) {
         key={rowKey}
         className={`grid grid-cols-3 ${cols} items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-3 ${notAssessed ? 'bg-gray-50/60' : ''}`}
       >
-        {/* Skill name */}
         <div className="col-span-3 @4xl:col-span-1 min-w-0">
           <div className={`text-sm font-semibold break-words ${notAssessed ? 'text-gray-500' : 'text-gray-900'}`}>{s.name}</div>
           {notAssessed && (
@@ -241,7 +239,6 @@ function SkillsListView({ data }: { data: DashboardData }) {
           </div>
         </div>
 
-        {/* Skill Weight / Score / Contribution */}
         <div className="@4xl:text-center">
           <div className={statLabel}>Skill Weight</div>
           <div className="tf-body tabular-nums">{tag.weight}</div>
@@ -255,7 +252,6 @@ function SkillsListView({ data }: { data: DashboardData }) {
           <div className="text-base font-bold tabular-nums" style={{ color }}>{notAssessed ? '—' : contribution}</div>
         </div>
 
-        {/* AI Analysis */}
         <div className={`col-span-3 @4xl:col-span-1 rounded-lg border px-3 py-2 text-xs leading-relaxed ${analysisTint}`}>
           <div className="text-gray-700">
             {notAssessed
@@ -360,7 +356,6 @@ function SkillsListView({ data }: { data: DashboardData }) {
             'text-indigo-700',
           )}
 
-          {/* Nice-to-Have Section — informational only per spec */}
           {nhSkills.length > 0 && renderSection(
             'nh',
             'Nice-to-Have Skills',
@@ -560,7 +555,6 @@ function SkillsGridView({ data }: { data: DashboardData }) {
             </div>
           )}
 
-          {/* Nice-to-Have Section — informational only per spec */}
           {nhSkills.length > 0 && (
             <div className="space-y-3 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1">
@@ -803,7 +797,6 @@ export function QuestionsView({ data, renderAnswerAction }: {
     const isHr = q.section === 'hr';
     return (
       <>
-        {/* 2. Candidate's answer */}
         <div className="border-l-2 border-brand-blue/20 pl-3">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
             <div className="tf-caption">
@@ -1873,7 +1866,6 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                         )}
                       </div>
 
-                      {/* AI summary derived from skill notes */}
                       <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 mb-4">
                         <div className="flex items-center gap-2 mb-2 text-sky-700">
                           <Brain className="w-4 h-4" />
@@ -1885,7 +1877,6 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                         </div>
                       </div>
 
-                      {/* Skill scoring breakdown */}
                       <div className="tf-row-title mb-2">Skill Scoring Breakdown</div>
                       <div className="space-y-2 mb-4">
                         {q.skills.map((s, idx) => {
@@ -1944,7 +1935,6 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                         })}
                       </div>
 
-                      {/* Step-by-step calculation */}
                       <div className="p-4 rounded-xl bg-indigo-50 border-2 border-indigo-200">
                         <div className="text-sm font-bold text-indigo-800 mb-2 flex items-center gap-2">
                           <Calculator className="w-4 h-4" />
@@ -2001,7 +1991,6 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
         );
       })}
 
-      {/* Section calculations */}
       {data.perQuestionDetails.length > 0 && (() => {
         // Denominator policy per spec: divide by PLANNED count (not delivered).
         // Undelivered/skipped slots contribute 0 to the numerator. Falls back
@@ -2099,7 +2088,6 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
         );
       })()}
 
-      {/* Transcript dialog */}
       {transcriptOpen && (
         <ModalA11y><div
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0"
@@ -2276,7 +2264,6 @@ export function FormulaView() {
               </span>
             </div>
 
-            {/* Skills + contributions */}
             <div className="space-y-1 mb-3">
               {sc.skills.map((sk, j) => (
                 <div key={j} className="tf-body font-mono">

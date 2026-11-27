@@ -73,6 +73,11 @@ export default function AdminAssignedPlanModal() {
   const planName = pendingPlan.new_plan_name || pendingPlan.plan_name || 'Your new plan';
   const billingInterval = (pendingPlan.billing_interval || 'MONTHLY').toUpperCase();
   const tierLabel = pendingPlan.plan_tier ? pendingPlan.plan_tier.toUpperCase() : null;
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = [
+    { label: 'AI Interview Recording Availability', days: pendingPlan.ai_interview_retention_days ?? 0 },
+    { label: 'Assessment Recording Availability', days: pendingPlan.assessment_retention_days ?? 0 },
+  ].filter(r => r.days > 0);
 
   // CP's payment_amount on the pending record is the tax-inclusive total; reverse
   // out the base + GST for the breakdown. If amount is missing (older CP shape),
@@ -97,7 +102,6 @@ export default function AdminAssignedPlanModal() {
       setPaymentStep('Preparing payment...');
       const order = await adminAssignedPlanService.createOrder();
 
-      // 2. Open Razorpay checkout
       setPaymentStep('Opening payment gateway...');
       const rzpResult = await openCheckout({
         orderId: order.order_id,
@@ -131,7 +135,6 @@ export default function AdminAssignedPlanModal() {
       }
       clearAfterPayment();
 
-      // Refresh dependent contexts that read plan/quota state
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('planChanged'));
       }
@@ -167,7 +170,6 @@ export default function AdminAssignedPlanModal() {
   return (
     <ModalA11y><div className="fixed inset-0 z-[88] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
@@ -187,7 +189,6 @@ export default function AdminAssignedPlanModal() {
           </IconButton>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive-subtle border border-destructive-line">
@@ -196,7 +197,6 @@ export default function AdminAssignedPlanModal() {
             </div>
           )}
 
-          {/* Plan summary */}
           <div className="bg-gray-50 border border-gray-200 rounded-xl p-5">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
@@ -245,15 +245,14 @@ export default function AdminAssignedPlanModal() {
             )}
           </div>
 
-          {/* Quotas — what the tenant gets with this plan */}
-          {pendingPlan.plan_quotas && Object.keys(pendingPlan.plan_quotas).length > 0 && (
+          {((pendingPlan.plan_quotas && Object.keys(pendingPlan.plan_quotas).length > 0) || retentionRows.length > 0) && (
             <div className="tf-panel p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Package className="w-4 h-4 text-indigo-600" />
                 <p className="tf-row-title">What&rsquo;s included</p>
               </div>
               <div className="tf-grid-2">
-                {Object.entries(pendingPlan.plan_quotas)
+                {Object.entries(pendingPlan.plan_quotas ?? {})
                   .filter(([, value]) => value !== null && value !== undefined && value !== '')
                   .map(([key, value]) => (
                     <div
@@ -264,6 +263,15 @@ export default function AdminAssignedPlanModal() {
                       <span className="font-medium text-gray-900">{formatQuotaValue(value)}</span>
                     </div>
                   ))}
+                {retentionRows.map(r => (
+                  <div
+                    key={r.label}
+                    className="flex items-center justify-between text-sm py-1.5 border-b border-gray-100 last:border-0 sm:border-0"
+                  >
+                    <span className="text-gray-600">{r.label}</span>
+                    <span className="font-medium text-gray-900">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -339,7 +347,6 @@ export default function AdminAssignedPlanModal() {
             </div>
           )}
 
-          {/* Reassurance copy */}
           <div className="flex items-start gap-2 tf-meta">
             <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
             <span>
@@ -350,7 +357,6 @@ export default function AdminAssignedPlanModal() {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
           <button
             onClick={handlePay}

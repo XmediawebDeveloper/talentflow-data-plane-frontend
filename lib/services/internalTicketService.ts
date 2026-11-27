@@ -7,7 +7,6 @@ import api from './api';
 
 const API_BASE = '/internal-tickets';
 
-// Types
 export interface UserInfo {
   id: string;
   name: string;
@@ -163,7 +162,6 @@ function triggerNotificationRefresh(): void {
   }
 }
 
-// Helper to build query string
 function buildQueryString(params: InternalTicketFilterParams): string {
   const queryParams = new URLSearchParams();
 
@@ -203,9 +201,7 @@ function buildQueryString(params: InternalTicketFilterParams): string {
 }
 
 export const internalTicketService = {
-  // ==========================================================================
   // USER ENDPOINTS (for all users - non-admin see only their own tickets)
-  // ==========================================================================
 
   /**
    * List tickets (users see their own, admin sees all)
@@ -276,9 +272,6 @@ export const internalTicketService = {
     return response.data as Blob;
   },
 
-  // ==========================================================================
-  // ADMIN ENDPOINTS (for tenant_admin only)
-  // ==========================================================================
 
   /**
    * [ADMIN] List all team tickets with advanced filters

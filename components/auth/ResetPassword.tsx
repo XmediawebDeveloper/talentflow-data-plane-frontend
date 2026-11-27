@@ -99,7 +99,6 @@ export default function ResetPassword() {
     }
   };
 
-  // ── Styles (mirrored from Login.tsx) ──────────────────────────────────────
 
   const containerStyle: React.CSSProperties = {
     minHeight: '100vh',
@@ -239,7 +238,6 @@ export default function ResetPassword() {
     color: isDark ? 'var(--raw-6b7280)' : 'var(--raw-9ca3af)',
   };
 
-  // ── Success screen ─────────────────────────────────────────────────────────
 
   if (success) {
     return (
@@ -272,17 +270,14 @@ export default function ResetPassword() {
     );
   }
 
-  // ── Main form ──────────────────────────────────────────────────────────────
 
   return (
     <div style={containerStyle}>
-      {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', bottom: -32, left: '50%', width: 288, height: 288, backgroundColor: 'var(--raw-a5b4fc)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
       <div style={contentStyle}>
-        {/* Left Side - Branding */}
         <div style={leftSideStyle}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
             <div style={logoBoxStyle}>
@@ -334,10 +329,8 @@ export default function ResetPassword() {
           </div>
         </div>
 
-        {/* Right Side - Form */}
         <div style={formContainerStyle}>
           <div style={formCardStyle}>
-            {/* Mobile logo */}
             <div style={{ display: isMobile ? 'flex' : 'none', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '32px' }}>
               <div style={{ ...logoBoxStyle, width: 48, height: 48 }}>
                 <Briefcase style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
@@ -351,7 +344,6 @@ export default function ResetPassword() {
             <h2 style={{ fontSize: '28px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginBottom: '8px' }}>Set Your Password</h2>
             <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', marginBottom: '32px' }}>Welcome! Please choose a new password to continue.</p>
 
-            {/* API error banner */}
             {error && (
               <div style={{
                 marginBottom: '24px',
@@ -369,7 +361,6 @@ export default function ResetPassword() {
             )}
 
             <form onSubmit={handleSubmit}>
-              {/* New Password */}
               <div style={{ marginBottom: '20px' }}>
                 <label style={labelStyle}>New Password</label>
                 <div style={{ position: 'relative' }}>
@@ -401,7 +392,6 @@ export default function ResetPassword() {
                 )}
               </div>
 
-              {/* Confirm Password */}
               <div style={{ marginBottom: '28px' }}>
                 <label style={labelStyle}>Confirm Password</label>
                 <div style={{ position: 'relative' }}>
@@ -443,7 +433,6 @@ export default function ResetPassword() {
                 )}
               </div>
 
-              {/* Submit */}
               <button
                 type="submit"
                 disabled={!canSubmit || isLoading}

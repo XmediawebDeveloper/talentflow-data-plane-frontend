@@ -114,7 +114,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
   const getTenantSubdomain = (): string | null =>
     detectSubdomain(typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : undefined);
 
-  // Resend timer countdown
   useEffect(() => {
     if (resendTimer > 0) {
       const timer = setTimeout(() => setResendTimer(resendTimer - 1), 1000);
@@ -122,7 +121,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     }
   }, [resendTimer]);
 
-  // Reset state when modal closes
   useEffect(() => {
     if (!isOpen) {
       setTimeout(() => {
@@ -142,7 +140,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     }
   }, [isOpen]);
 
-  // Password strength validation
   const getPasswordStrength = (password: string) => {
     let strength = 0;
     const checks = {
@@ -162,7 +159,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
 
   const { strength, checks } = getPasswordStrength(newPassword);
 
-  // Handle email submission
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -170,12 +166,10 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
 
     try {
       const res = await authService.forgotPassword(email, getTenantSubdomain());
-      // Organization suspended by super admin — block reset entirely.
       if (res?.account_suspended) {
         setStep('accountSuspended');
         return;
       }
-      // User deactivated by tenant admin — block reset entirely.
       if (res?.user_deactivated) {
         setStep('userDeactivated');
         return;
@@ -210,7 +204,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     }
   };
 
-  // Handle OTP input
   const handleOtpChange = (index: number, value: string) => {
     if (!/^\d*$/.test(value)) return;
 
@@ -218,18 +211,15 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     newOtp[index] = value;
     setOtpCode(newOtp);
 
-    // Auto-focus next input
     if (value && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
 
-    // Auto-verify when all digits entered
     if (newOtp.every(digit => digit) && newOtp.join('').length === 6) {
       handleOtpSubmit(newOtp.join(''));
     }
   };
 
-  // Handle OTP paste
   const handleOtpPaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
     // Digits only: the OTP email shows each digit in its own box, so a copy
@@ -243,14 +233,12 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     handleOtpSubmit(paste);
   };
 
-  // Handle OTP backspace
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
     if (e.key === 'Backspace' && !otpCode[index] && index > 0) {
       otpRefs.current[index - 1]?.focus();
     }
   };
 
-  // Handle OTP submission
   const handleOtpSubmit = async (code?: string) => {
     const otpValue = code || otpCode.join('');
     if (otpValue.length !== 6) {
@@ -275,7 +263,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     }
   };
 
-  // Handle password reset
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -306,7 +293,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
     }
   };
 
-  // Handle resend OTP
   const handleResendOtp = async () => {
     if (resendTimer > 0) return;
 
@@ -353,7 +339,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
         </IconButton>
 
         <div className="tf-fp-body max-auth-560:![padding:22px_18px] max-auth-560:[&_.tf-fp-btn]:![min-height:50px] max-auth-560:[&_.tf-fp-btn]:![font-size:15.5px]">
-          {/* Header */}
           <div
             className={`tf-fp-head max-auth-560:![padding-right:34px] max-auth-560:![gap:12px] ${
               step === 'otp' || step === 'password' ? ' tf-fp-head--badge' : ''
@@ -404,7 +389,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             {step === 'email' && <ResetPasswordArt />}
           </div>
           <div className="tf-fp-rule max-auth-560:![margin:18px_0_20px]" />
-          {/* Error Message */}
           {error && (
             <div className="tf-auth-alert tf-auth-alert--danger">
               <AlertCircle style={{ width: 17, height: 17 }} />
@@ -412,7 +396,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </div>
           )}
 
-          {/* Step 1: Email Entry */}
           {step === 'email' && (
             <form onSubmit={handleEmailSubmit}>
               <div className="tf-fp-field">
@@ -473,7 +456,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </form>
           )}
 
-          {/* Step 2: OTP Verification */}
           {step === 'otp' && (
             <div>
               <div className="tf-fp-prompt max-auth-420:![gap:12px]">
@@ -573,7 +555,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </div>
           )}
 
-          {/* Step 3: New Password */}
           {step === 'password' && (
             <form onSubmit={handlePasswordSubmit}>
               <div className="tf-fp-field">
@@ -768,7 +749,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </div>
           )}
 
-          {/* Account Suspended: tenant suspended by super admin */}
           {step === 'accountSuspended' && (
             <div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 14, marginBottom: 18 }}>
@@ -809,7 +789,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </div>
           )}
 
-          {/* User Deactivated: user deactivated by tenant admin */}
           {step === 'userDeactivated' && (
             <div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 14, marginBottom: 18 }}>
@@ -850,7 +829,6 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
             </div>
           )}
 
-          {/* Step 4: Success */}
           {step === 'success' && (
             <div className="tf-ok">
               <ResetSuccessArt />

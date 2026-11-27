@@ -114,10 +114,8 @@ interface ScoredResume {
   educationDetails?: any[];
   experienceDetails?: any[];
   languages?: any[];
-  // Explicit matched and missing skills (from scoring)
   matchedSkills?: string[];
   missingSkills?: string[];
-  // Additional fields from full resume
   projects?: any[];
   awards?: any[];
   achievements?: any[];
@@ -307,7 +305,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     return () => observer.disconnect();
   }, [breadcrumbBarEl]);
 
-  // Share Resume dialog state.
   const [showShareResumeModal, setShowShareResumeModal] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
@@ -422,7 +419,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // version to open, so the button can show a spinner instead of looking dead.
   const [loadingResumeDetail, setLoadingResumeDetail] = useState(false);
 
-  // Invite ▾ — THE invite popup (see openInviteDialogFor).
   const { open: openInvite } = useInviteDialog();
   /* The open tab survives a refresh (sessionStorage, this tab only). Read in
      the initializer: this view only mounts client-side, after the scores load. */
@@ -581,7 +577,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     return (a.version || 0) <= (b.version || 0) ? { older: a, newer: b } : { older: b, newer: a };
   })();
 
-  // Debug: Check props
   console.log('[CandidateScoringDetailPage] Props:', {
     hasResume: !!resume,
     jobTitle,
@@ -612,7 +607,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
           const { jdService } = await import('@/lib/services/jdService');
           const { resumeService } = await import('@/lib/services/resumeService');
 
-          // Fetch JD details for Overview tab
           jdService.get(jobId).then((jd: any) => {
             if (!cancelled) setJdDetails(jd);
           }).catch((err: any) => {
@@ -779,7 +773,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
               title: fr?.current_title || resumeProp.title || '',
               location: fr?.location || resumeProp.location || '',
               experience: fr?.experience_years ? `${fr.experience_years} years` : '',
-              // Additional fields from full resume
               projects: fr?.projects || [],
               awards: fr?.awards || [],
               achievements: fr?.achievements || [],
@@ -792,7 +785,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
               noticePeriod: fr?.notice_period || '',
               // Free-text block the parser couldn't file under a known section.
               additionalInfo: fr?.additional_info || '',
-              // File metadata, for the File Properties section.
               fileName: fr?.file_name || '',
               fileType: fr?.file_type || '',
               fileSizeKb: fr?.file_size_kb || undefined,
@@ -854,10 +846,8 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // matchedSkills should be from the explicit matchedSkills field, or fall back to skills arrays
   // strengths are AI-generated descriptions, not skills
   const matchedSkills = fullResumeData.matchedSkills || fullResumeData.technicalSkills || fullResumeData.skills || [];
-  // missingSkills should be from the explicit missingSkills field
   const missingSkills = fullResumeData.missingSkills || [];
 
-  // Use strengths directly from API without template prefixes
   const keyStrengths = fullResumeData.strengths && fullResumeData.strengths.length > 0
     ? fullResumeData.strengths
     : fullResumeData.scorePercentage >= 85
@@ -881,7 +871,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
         : 'Limited alignment with current job requirements. While the candidate shows promise in certain areas, there are significant gaps in required technical skills and experience.'
   );
 
-  // No static recommendations - removed hardcoded next steps
 
   const getScoreColor = (score: number) => {
     if (score >= 85) return 'text-success';
@@ -1024,7 +1013,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     .replace(/\*\*Certifications\*\*[:\s]*(?:None|None required|N\/A|Not required)\.?\s*/gi, '')
     .replace(/Certifications[:\s]*(?:None|None required|N\/A|Not required)\.?\s*/gi, '');
 
-  // Close the Version menu on outside click / Escape.
   useEffect(() => {
     if (!showVersionMenu) return;
     const onDown = (e: MouseEvent) => {
@@ -1041,7 +1029,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     };
   }, [showVersionMenu]);
 
-  // Close the Invite menu on outside click / Escape.
   useEffect(() => {
     if (!showInviteMenu) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -1348,14 +1335,12 @@ Best regards`);
   const fetchScorecardBlob = async (toastId: string | number): Promise<Blob | null> => {
     console.log('[Scorecard] Requesting PDF for score_id:', fullResumeData.id);
 
-    // Get token from localStorage
     const token = getAccessToken();
     if (!token) {
       toast.error('Please login to download scorecard', { id: toastId });
       return null;
     }
 
-    // Call the backend API to get PDF
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
     const response = await fetch(`${API_URL}/scoring/scores/${fullResumeData.id}/download-pdf`, {
       method: 'GET',
@@ -1416,7 +1401,6 @@ Best regards`);
       const blob = await fetchScorecardBlob(toastId);
       if (!blob) return;
 
-      // Create download link
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1424,7 +1408,6 @@ Best regards`);
       document.body.appendChild(a);
       a.click();
 
-      // Cleanup
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
 
@@ -1482,7 +1465,6 @@ Best regards`);
       <main className="tf-page min-w-0">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-            {/* Breadcrumb */}
             <div className="flex items-center gap-2 mb-4 md:mb-6">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-3" />
@@ -1491,7 +1473,6 @@ Best regards`);
               <Skeleton className="h-3 w-28" />
             </div>
 
-            {/* Header card — identity, contact badges, score display bar */}
             <div className="tf-card p-4 sm:p-5">
               <div className="flex items-start justify-between gap-4 mb-3">
                 <div className="min-w-0 space-y-2">
@@ -1511,7 +1492,6 @@ Best regards`);
                   <Skeleton className="h-8 w-24 rounded-lg" />
                 </div>
               </div>
-              {/* Score display bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 bg-gray-50 rounded-lg px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                   <Skeleton className="h-8 w-16" />
@@ -1522,7 +1502,6 @@ Best regards`);
               </div>
             </div>
 
-            {/* Tab strip */}
             <div className="pt-4 sm:pt-6">
               <div className="bg-white rounded-t-xl border-x-2 border-t-2 border-gray-200 shadow-sm">
                 <div className="flex gap-2 px-3 sm:px-6 pt-2 pb-2">
@@ -1532,7 +1511,6 @@ Best regards`);
                 </div>
               </div>
 
-              {/* Overview tab section cards */}
               <div className="bg-white rounded-b-xl border-x-2 border-b-2 border-gray-200 p-4 sm:p-6 lg:p-8 space-y-6">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div key={i} className="tf-panel p-6 space-y-3">
@@ -1592,7 +1570,6 @@ Best regards`);
         />
       )}
 
-      {/* Header */}
       <div>
         {/* Entity hero card — neutral card chrome + leading icon disc, matching
             the Job Openings master header and the Job Details hero so the detail
@@ -1943,7 +1920,6 @@ Best regards`);
             </div>
           </div>
 
-          {/* Score Display - Compact */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 bg-gray-50 rounded-lg px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200">
             <div className="flex flex-wrap items-center gap-2 sm:gap-4">
               <div className={`text-2xl sm:text-3xl font-bold ${getOverallScoreColor(fullResumeData.matchStatus || resume.matchStatus)}`}>
@@ -2077,7 +2053,6 @@ Best regards`);
           </div>
         </div>
 
-        {/* Content */}
         <div className="bg-white rounded-b-xl border-x-2 border-b-2 border-gray-200 p-4 sm:p-6 lg:p-8">
           {/* {activeTab === 'comparison' && (
             <div className="space-y-6">
@@ -2193,9 +2168,7 @@ Best regards`);
                 </div>
               )}
 
-              {/* Strengths & Weaknesses */}
               <div className="tf-grid-2">
-                {/* Strengths */}
                 <div className="bg-success-subtle border border-success-line rounded-xl p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4">
                     <ThumbsUp className="w-5 h-5 text-success" />
@@ -2215,7 +2188,6 @@ Best regards`);
                   )}
                 </div>
 
-                {/* Weaknesses */}
                 <div className="bg-destructive-subtle border border-destructive-line rounded-xl p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4">
                     <ThumbsDown className="w-5 h-5 text-destructive" />
@@ -2324,7 +2296,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Work Experience */}
               <div className="tf-card-soft p-4 sm:p-5">
                 <div className="flex items-center gap-2 mb-4 sm:mb-6">
                   <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2402,7 +2373,6 @@ Best regards`);
                 )}
               </div>
 
-              {/* Education */}
               <div className="tf-card-soft p-4 sm:p-5">
                 <div className="flex items-center gap-2 mb-4 sm:mb-6">
                   <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2499,7 +2469,6 @@ Best regards`);
                 );
               })()}
 
-              {/* Certifications */}
               {fullResumeData.certifications && fullResumeData.certifications.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2510,7 +2479,6 @@ Best regards`);
                   </div>
                   <div className="space-y-4">
                     {fullResumeData.certifications.map((cert, index) => {
-                      // Handle both string and object formats
                       const certName = typeof cert === 'string' ? cert : (cert.name || 'Certification');
                       const certIssuer = typeof cert === 'object' ? cert.issuer : null;
                       const certDate = typeof cert === 'object' ? cert.date : null;
@@ -2540,7 +2508,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Languages */}
               {fullResumeData.languages && fullResumeData.languages.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2551,7 +2518,6 @@ Best regards`);
                   </div>
                   <div className="tf-grid-3">
                     {fullResumeData.languages.map((language: any, index: number) => {
-                      // Handle both string and object formats
                       const langName = typeof language === 'string' ? language : (language.name || language.language || 'Unknown');
                       const proficiency = typeof language === 'object' ? (language.proficiency || language.level || 'Fluent') : 'Fluent';
                       return (
@@ -2565,7 +2531,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Projects */}
               {fullResumeData.projects && fullResumeData.projects.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2607,7 +2572,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Awards */}
               {fullResumeData.awards && fullResumeData.awards.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2641,7 +2605,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Achievements */}
               {fullResumeData.achievements && fullResumeData.achievements.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2661,7 +2624,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Hobbies & Interests */}
               {fullResumeData.hobbies && fullResumeData.hobbies.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2680,7 +2642,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Social Links */}
               {(fullResumeData.linkedinUrl || fullResumeData.githubUrl || fullResumeData.portfolioUrl) && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2712,7 +2673,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Notice Period */}
               {fullResumeData.noticePeriod && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4">
@@ -2725,7 +2685,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Volunteer Experience */}
               {fullResumeData.volunteerExperience && fullResumeData.volunteerExperience.length > 0 && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2752,7 +2711,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Objective */}
               {fullResumeData.objective && fullResumeData.objective !== fullResumeData.professionalSummary && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4">
@@ -2765,7 +2723,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* Additional Information */}
               {fullResumeData.additionalInfo && (
                 <div className="tf-card-soft p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-4">
@@ -2832,7 +2789,6 @@ Best regards`);
                                 date / uploader a ~40px strip at 320px. */}
                             <div className="flex items-start justify-between gap-3 max-lg:flex-col max-lg:items-stretch">
                               <div className="flex items-start gap-3 min-w-0">
-                                {/* Compare tick */}
                                 {resumeVersions.length > 1 && (
                                   <label className="flex items-center cursor-pointer flex-shrink-0 mt-2">
                                     <input
@@ -2925,7 +2881,6 @@ Best regards`);
                 </div>
               )}
 
-              {/* File Properties */}
               <div className="tf-card-soft p-4 sm:p-5">
                 <div className="flex items-center gap-2 mb-4 sm:mb-6">
                   <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -3163,7 +3118,6 @@ Best regards`);
                     </div>
                   </div>
 
-                  {/* Job Description */}
                   <div className="bg-gray-50 border border-gray-300 rounded-xl p-4 sm:p-6">
                     <h4 className="tf-section-title mb-3">Job Description</h4>
                     <div className="h-px bg-gray-200 mb-3"></div>
@@ -3191,7 +3145,6 @@ Best regards`);
                     </div>
                   )}
 
-                  {/* Internal Recruiter Notes & Assessment Guidance */}
                   <div className={`grid ${jdDetails.assessment_guidance ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-4`}>
                     <div className="bg-gray-50 border border-gray-300 rounded-xl p-4">
                       <h4 className="tf-row-title mb-3">Internal Recruiter Notes</h4>
@@ -3548,7 +3501,6 @@ Best regards`);
             return (
               <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-[60] p-3 sm:p-6">
                 <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] ${compareViewMode === 'side-by-side' ? 'sm:max-w-7xl' : 'sm:max-w-4xl'} h-[calc(100dvh-1.5rem)] sm:h-[85dvh] flex flex-col overflow-hidden transition-all duration-300`}>
-                  {/* Header */}
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 bg-gray-50 flex-shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="hidden sm:flex w-10 h-10 rounded-xl bg-brand-blue items-center justify-center shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 flex-shrink-0">
@@ -3606,7 +3558,6 @@ Best regards`);
                     </div>
                   </div>
 
-                  {/* Content */}
                   <div className="flex-1 overflow-hidden bg-gray-100">
                     {!olderText && !newerText ? (
                       <div className="text-center text-gray-500 py-12">
@@ -3625,7 +3576,6 @@ Best regards`);
                         {/* Side by side from md; below it the two versions stack
                             (older above newer), each scrolling on its own — two
                             ~140px columns at 320px left the text a thin strip. */}
-                        {/* Older */}
                         <div className="flex-1 flex flex-col border-r border-gray-300 min-w-0 min-h-0 max-md:border-r-0 max-md:border-b">
                           <div className="px-4 py-2.5 bg-destructive-subtle border-b border-gray-200 flex-shrink-0">
                             <div className="flex items-center gap-2">
@@ -3641,7 +3591,6 @@ Best regards`);
                             </div>
                           </div>
                         </div>
-                        {/* Newer */}
                         <div className="flex-1 flex flex-col min-w-0 min-h-0">
                           <div className="px-4 py-2.5 bg-success-subtle border-b border-gray-200 flex-shrink-0">
                             <div className="flex items-center gap-2">
@@ -3659,7 +3608,6 @@ Best regards`);
                         </div>
                       </div>
                     ) : (
-                      /* Unified */
                       <div className="h-full overflow-y-auto p-4 sm:p-6">
                         <div className="tf-card-soft p-6 max-sm:p-4 sm:p-8 max-w-3xl mx-auto">
                           {diff.lines.map((line, idx) => {
@@ -3733,7 +3681,6 @@ Best regards`);
                  phones, the centred panel from sm; the resume as a paper page on a light mat. */
               <div className="tf-preview-overlay z-[60]">
                 <div className="tf-preview-panel">
-                  {/* Header */}
                   <div className="tf-preview-head">
                     <div className="tf-preview-icon">
                       <Eye className="w-5 h-5" />
@@ -3775,7 +3722,6 @@ Best regards`);
                     </IconButton>
                   </div>
 
-                  {/* Resume content — a paper page on a light mat */}
                   <div className="tf-preview-mat">
                     {versionPreview.text ? (
                       <div className="tf-resume-doc">

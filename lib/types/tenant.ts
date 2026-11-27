@@ -1,4 +1,3 @@
-// Tenant and User Management Types
 
 // RBAC01-07: Extended role types
 export type UserRole =
@@ -8,7 +7,6 @@ export type UserRole =
   | 'billing_manager'   // RBAC03;
 
 export interface Permission {
-  // Job Descriptions - Granular CRUD
   canReadJD?: boolean;          // View/List Job Descriptions
   canCreateJD: boolean;         // Create Job Descriptions
   canUpdateJD?: boolean;        // Edit Job Descriptions
@@ -17,20 +15,17 @@ export interface Permission {
   canDisableJD?: boolean;       // Disable/Enable Job Descriptions
   canManageJD: boolean;         // Legacy: JD Management (composite)
 
-  // Resumes - Granular CRUD
   canViewResumes: boolean;      // View/Read Resumes
   canUploadResumes: boolean;    // Create/Upload Resumes
   canUpdateResumes?: boolean;   // Edit Resumes
   canDeleteResumes?: boolean;   // Delete Resumes
 
-  // Resume Database - Granular CRUD
   canAccessInternalDB: boolean; // Legacy: View/Read Internal Database
   canViewInternalDB?: boolean;  // Granular: View/Read Internal Database (RBAC)
   canCreateInternalDB?: boolean;// Create records in Internal Database
   canUpdateInternalDB?: boolean;// Update records in Internal Database
   canDeleteInternalDB?: boolean;// Delete records from Internal Database
 
-  // Assessments - Granular CRUD
   canViewAssessments?: boolean; // View/Read Assessments
   canCreateAssessments: boolean;// Create Assessments
   canUpdateAssessments?: boolean;// Edit Assessments
@@ -41,10 +36,8 @@ export interface Permission {
   canUpdateHRQuestionBank?: boolean;
   canDeleteHRQuestionBank?: boolean;
 
-  // Analytics & Reports
   canViewAnalytics: boolean;    // Reports & Analytics
 
-  // Settings & Admin
   canManageSettings: boolean;   // Settings (Admin only)
   canManageUsers: boolean;      // User Management (Admin only)
 
@@ -53,14 +46,12 @@ export interface Permission {
   canViewInvoices?: boolean;
   canViewUsage?: boolean;
 
-  // Granular billing section view permissions
   canViewCurrentPlan?: boolean;
   canViewPaymentMethods?: boolean;
   canViewBillingHistory?: boolean;
   canViewRefundHistory?: boolean;
   canViewDisputeHistory?: boolean;
 
-  // Granular settings section view permissions
   canViewGeneralSettings?: boolean;
   canViewPermissionsRoles?: boolean;
   canViewRoles?: boolean;
@@ -69,20 +60,17 @@ export interface Permission {
   canViewSecuritySettings?: boolean;
   canViewSupport?: boolean;
 
-  // Granular Action Permissions — Billing
   canUpgradePlan?: boolean;
   canExportUsage?: boolean;
   canAddPaymentMethod?: boolean;
   canEditPaymentMethod?: boolean;
   canDeletePaymentMethod?: boolean;
 
-  // Granular Action Permissions — Settings
   canManagePermissionsRoles?: boolean;
   canManageApiManagement?: boolean;
   canManageBranding?: boolean;
   canManageSecuritySettings?: boolean;
 
-  // Teams
   canViewTeams?: boolean;
   canCreateTeams?: boolean;
   canUpdateTeams?: boolean;
@@ -107,9 +95,7 @@ export interface Permission {
   canExport?: boolean;
   canApiAccess?: boolean;
 
-  // ---------------------------------------------------------------------------
   // Additional camelCase fields the UI relies on (User/Resume management).
-  // ---------------------------------------------------------------------------
   canViewUsers?: boolean;
   canCreateUsers?: boolean;
   canUpdateUsers?: boolean;
@@ -125,11 +111,9 @@ export interface Permission {
   can_assign_roles?: boolean;
   canManageResumes?: boolean;
 
-  // ---------------------------------------------------------------------------
   // Deprecated typo aliases (lowercase 'Jd' instead of canonical 'JD').
   // Kept optional so existing call sites compile; new code MUST use canonical
   // canDeleteJD / canUpdateJD / canArchiveJD / canDisableJD instead.
-  // ---------------------------------------------------------------------------
   /** @deprecated use canDeleteJD */
   canDeleteJd?: boolean;
   /** @deprecated use canUpdateJD */
@@ -139,10 +123,8 @@ export interface Permission {
   /** @deprecated use canDisableJD */
   canDisableJd?: boolean;
 
-  // ---------------------------------------------------------------------------
   // Deprecated snake_case aliases — used by legacy UI code that reads the
   // backend permission shape directly. Prefer the camelCase fields above.
-  // ---------------------------------------------------------------------------
   /** @deprecated use canManageUsers */
   can_manage_users?: boolean;
   /** @deprecated use canManageSettings */
@@ -232,7 +214,6 @@ export interface User {
   // RBAC06: Feature flags
   featureFlags?: FeatureFlags;
   enabledFeatures?: string[];
-  // UI control flags (for role-based UI rendering)
   can_upgrade_plan?: boolean;
   can_manage_billing?: boolean;
   // NOTE: read by Dashboard.tsx and Header.tsx to gate admin-only blocks. The backend
@@ -241,9 +222,7 @@ export interface User {
   // never render. Declared here to fix the compile error WITHOUT changing that - wiring
   // it up in the mapper would start rendering those sections, which is a behaviour change.
   is_tenant_admin?: boolean;
-  // Tenant info
   tenantName?: string;
-  // Tenant status info (for suspension/expiry display)
   tenantStatus?: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'PENDING_ACTIVATION' | 'PROVISIONING' | 'DELETED';
   suspensionReason?: string;
   suspensionNotes?: string;
@@ -300,9 +279,7 @@ export interface Tenant {
   registrationDate: string;
   subscription: Subscription;
   isActive: boolean;
-  // Tenant status for RBAC checks
   status?: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
-  // Feature flags for tenant-level feature control
   features?: {
     [key: string]: boolean;
   };
@@ -314,36 +291,29 @@ export const getPermissionsForRole = (role: UserRole): Permission => {
     case 'tenant_admin':
       // RBAC02: Owner has ALL permissions (full CRUD on everything)
       return {
-        // Job Descriptions - Full CRUD
         canReadJD: true,
         canCreateJD: true,
         canUpdateJD: true,
         canDeleteJD: true,
         canManageJD: true,
-        // Resumes - Full CRUD
         canViewResumes: true,
         canUploadResumes: true,
         canUpdateResumes: true,
         canDeleteResumes: true,
-        // Resume Database - Full CRUD
         canAccessInternalDB: true,
         canUpdateInternalDB: true,
         canDeleteInternalDB: true,
-        // Assessments - Full CRUD
         canViewAssessments: true,
         canCreateAssessments: true,
         canUpdateAssessments: true,
         canDeleteAssessments: true,
         canDownloadAssessmentPDF: true,
-        // Analytics & Admin
         canViewAnalytics: true,
         canManageSettings: true,
         canManageUsers: true,
-        // Billing
         canViewBilling: true,
         canViewInvoices: true,
         canViewUsage: true,
-        // Features
         canRunScoring: true,
         canRunAiInterviews: true,
         canRunAiMatch: true,
@@ -354,34 +324,27 @@ export const getPermissionsForRole = (role: UserRole): Permission => {
     case 'recruiter':
       // Recruiter gets operational permissions (Full CRUD on recruitment modules)
       return {
-        // Job Descriptions - Full CRUD
         canReadJD: true,
         canCreateJD: true,
         canUpdateJD: true,
         canDeleteJD: true,
         canManageJD: true,
-        // Resumes - Full CRUD
         canViewResumes: true,
         canUploadResumes: true,
         canUpdateResumes: true,
         canDeleteResumes: true,
-        // Resume Database - Full CRUD
         canAccessInternalDB: true,
         canUpdateInternalDB: true,
         canDeleteInternalDB: true,
-        // Assessments - Full CRUD
         canViewAssessments: true,
         canCreateAssessments: true,
         canUpdateAssessments: true,
         canDeleteAssessments: true,
         canDownloadAssessmentPDF: true,
-        // Analytics & Admin
         canViewAnalytics: true,
         canManageSettings: false,
         canManageUsers: false,
-        // Billing
         canViewBilling: false,
-        // Features
         canRunScoring: true,
         canRunAiInterviews: true,
         canRunAiMatch: true,
@@ -391,70 +354,56 @@ export const getPermissionsForRole = (role: UserRole): Permission => {
     case 'viewer':
       // RBAC05: Viewer has read-only access - no permission expansion allowed
       return {
-        // Job Descriptions - Read only
         canReadJD: true,
         canCreateJD: false,
         canUpdateJD: false,
         canDeleteJD: false,
         canManageJD: false,
-        // Resumes - Read only
         canViewResumes: true,
         canUploadResumes: false,
         canUpdateResumes: false,
         canDeleteResumes: false,
-        // Resume Database - No access
         canAccessInternalDB: false,
         canUpdateInternalDB: false,
         canDeleteInternalDB: false,
-        // Assessments - Read only
         canViewAssessments: true,
         canCreateAssessments: false,
         canUpdateAssessments: false,
         canDeleteAssessments: false,
         canDownloadAssessmentPDF: false,
-        // Analytics & Admin
         canViewAnalytics: true,
         canManageSettings: false,
         canManageUsers: false,
-        // Billing
         canViewBilling: false,
-        // Features
         canExport: false,
       };
     case 'billing_manager':
       // RBAC03: Billing Manager - read-only billing access, no operational capabilities
       return {
-        // No JD access
         canReadJD: false,
         canCreateJD: false,
         canUpdateJD: false,
         canDeleteJD: false,
         canManageJD: false,
-        // No Resume access
         canViewResumes: false,
         canUploadResumes: false,
         canUpdateResumes: false,
         canDeleteResumes: false,
-        // No Resume Database access
         canAccessInternalDB: false,
         canUpdateInternalDB: false,
         canDeleteInternalDB: false,
-        // No Assessment access
         canViewAssessments: false,
         canCreateAssessments: false,
         canUpdateAssessments: false,
         canDeleteAssessments: false,
-        // Analytics & Admin
         canViewAnalytics: true,
         canManageSettings: false,
         canManageUsers: false,
-        // Billing - Full access
         canViewBilling: true,
         canViewInvoices: true,
         canViewUsage: true,
       };
     default:
-      // Default: no permissions
       return {
         canReadJD: false,
         canCreateJD: false,
@@ -479,7 +428,6 @@ export const getPermissionsForRole = (role: UserRole): Permission => {
   }
 };
 
-// RBAC: Role metadata for UI
 export const ROLE_METADATA: Record<UserRole, { name: string; description: string; isAdmin: boolean; isReadOnly?: boolean; permissionExpansionBlocked?: boolean }> = {
   tenant_admin: {
     name: 'Owner',
@@ -536,12 +484,10 @@ export const PERMISSION_DEPENDENCIES: Record<string, string[]> = {
   jd_manage: ['jd_create'],
 };
 
-// Check if tenant subscription is active
 export const isSubscriptionActive = (subscription: Subscription): boolean => {
   return subscription.status === 'active';
 };
 
-// Check if units are available
 export const hasAvailableUnits = (
   type: 'resumeUploads' | 'jobPostings' | 'assessments' | 'aiInterviews',
   subscription: Subscription
@@ -562,7 +508,6 @@ export const hasAvailableUnits = (
   return false;
 };
 
-// Get remaining units
 export const getRemainingUnits = (
   type: 'resumeUploads' | 'jobPostings' | 'assessments' | 'aiInterviews',
   subscription: Subscription

@@ -34,7 +34,6 @@ import { IconButton } from '@/components/ui/icon-button';
 
 type CategoryFilter = 'all' | 'assessment_lifecycle' | 'candidate_activity';
 
-// Icon mapping for each activity type
 const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
   assessment_created: <Plus className="w-4 h-4" />,
   assessment_updated: <Edit className="w-4 h-4" />,
@@ -64,7 +63,6 @@ const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
   invite_edited: <Edit className="w-4 h-4" />,
 };
 
-// Color mapping for each activity type
 const ACTIVITY_COLORS: Record<string, { bg: string; text: string; icon: string; border: string }> = {
   assessment_created: { bg: 'bg-brand-blue/5', text: 'text-brand-blue', icon: 'text-brand-blue', border: 'border-brand-blue/20' },
   assessment_updated: { bg: 'bg-brand-cyan/5', text: 'text-brand-cyan', icon: 'text-brand-cyan', border: 'border-brand-cyan/20' },
@@ -164,7 +162,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
     }
   };
 
-  // Filters
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -180,7 +177,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const searchTerm = search.appliedQuery;
   const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
 
-  // Selected activity for details view
   const [selectedActivity, setSelectedActivity] = useState<string | null>(null);
 
   // Row selection — the AI Interviews Activity Logs tab's: ticked rows are
@@ -201,7 +197,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const toggleAllOnPage = () =>
     setSelectedKeys(() => (allOnPageSelected ? new Set<string>() : new Set(pageKeys)));
 
-  // Fetch audit trail data
   const loadAuditTrail = async () => {
     setIsLoading(true);
     try {
@@ -530,9 +525,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         </div>
       </div>
 
-      {/* Main Audit Trail */}
       <div className="bg-white rounded-2xl shadow-sm shadow-brand-blue/5 border border-gray-100 ring-1 ring-black/[0.02] tf-round-edges">
-        {/* Header */}
         <div className="p-3 sm:p-6 border-b border-gray-100">
           {/* No bottom margin: the search row that used to follow this line
               is portalled to the page's toolbar slot, so the header is now the
@@ -657,7 +650,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           })()}
         </div>
 
-        {/* Timeline View */}
         <div className="p-3 sm:p-6">
           {isLoading && displayMode === 'grid' ? (
             // Card view loads as card skeletons, not the timeline.
@@ -669,9 +661,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                   key={i}
                   className="tf-panel relative flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4"
                 >
-                  {/* Icon */}
                   <Skeleton className="flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full" />
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
                       <div className="min-w-0 flex-1">
@@ -864,7 +854,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                       className={`relative flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-lg border ${colors.border} ${colors.bg} hover:shadow-sm transition-shadow cursor-pointer`}
                       onClick={() => setSelectedActivity(isExpanded ? null : activity.id)}
                     >
-                      {/* Timeline line - hidden on mobile */}
                       {index < activities.length - 1 && (
                         <div className="hidden sm:block absolute left-[54px] top-[52px] w-0.5 h-[calc(100%+16px)] bg-gray-200" />
                       )}
@@ -881,12 +870,10 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                         )}
                       </IconButton>
 
-                      {/* Icon */}
                       <div className={`flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full ${colors.bg} border-2 ${colors.border} flex items-center justify-center ${colors.icon} relative z-10 bg-white`}>
                         {icon}
                       </div>
 
-                      {/* Content */}
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
                           <div className="min-w-0">
@@ -942,7 +929,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                       </div>
                     </div>
 
-                    {/* Expanded Details */}
                     {isExpanded && (
                       <div className="ml-0 sm:ml-14 p-3 sm:p-4 bg-slate-50 rounded-lg border border-gray-100 text-sm">
                         <div className="tf-grid-2">
@@ -996,7 +982,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           )}
         </div>
 
-        {/* Footer with Pagination */}
         <div className="p-3 sm:p-4 bg-slate-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-0">
           <div className="tf-body-secondary">
             Showing {activities.length} of {total} entries

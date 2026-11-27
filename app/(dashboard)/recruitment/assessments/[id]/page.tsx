@@ -29,7 +29,6 @@ function AssessmentDetailsSkeleton() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 flex items-center gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-3 w-3" />
@@ -38,7 +37,6 @@ function AssessmentDetailsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Summary card: id pill + title + status, facts row */}
           <div className="mb-5">
             <div className="rounded-xl border border-gray-100 p-4 sm:p-5">
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
@@ -62,7 +60,6 @@ function AssessmentDetailsSkeleton() {
             </div>
           </div>
 
-          {/* Sidebar nav + content grid */}
           <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6">
             <div className="min-w-0 rounded-xl border border-gray-100 p-2 sm:p-3 space-y-1.5">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -192,7 +189,6 @@ function AssessmentDetailsContent() {
     fetchAllIds();
   }, [pagerList, assessmentId]);
 
-  // Modal states
   /* Share opens THE invite popup (VersionInviteDialog) on this assessment —
      the popup every Assessment / AI Interview invite button opens. */
   const { open: openInviteDialog } = useInviteDialog();
@@ -250,7 +246,6 @@ function AssessmentDetailsContent() {
           version: response.version,
           sequence_number: response.sequence_number,
           short_id: response.short_id,
-          // Section configuration
           hr_enabled: response.hr_enabled,
           hr_percentage: response.hr_percentage,
           hr_topics: response.hr_topics,
@@ -266,7 +261,6 @@ function AssessmentDetailsContent() {
           published_at: response.published_at,
           created_at: response.created_at,
           updated_at: response.updated_at,
-          // JD-extracted metadata
           jd_experience_level: response.jd_experience_level,
           jd_complexity: response.jd_complexity,
           jd_primary_domain: response.jd_primary_domain,
@@ -499,7 +493,6 @@ function AssessmentDetailsContent() {
           draftLocked={isDraftLocked}
         />
 
-        {/* Modals */}
         {showPreviewModal && (
           <AssessmentPreviewModal
             isOpen={showPreviewModal}
@@ -534,7 +527,6 @@ function AssessmentDetailsContent() {
 }
 
 export default function AssessmentDetailsPage() {
-  // useSearchParams needs a Suspense boundary in the App Router.
   return (
     <Suspense
       fallback={<AssessmentDetailsSkeleton />}

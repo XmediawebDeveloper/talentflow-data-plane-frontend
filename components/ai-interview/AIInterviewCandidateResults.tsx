@@ -953,7 +953,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
                     {/* Same View / Download Report pair as the table row's Actions. */}
                     <div className="flex justify-end">
-                      <ResultRowActions session={row} onView={() => openSession(row)} />
+                      <ResultRowActions session={row} onView={() => openSession(row)} refund />
                     </div>
                   </div>
                 );
@@ -1235,7 +1235,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                         ))}
                         <td className="tf-td text-right whitespace-nowrap tf-sticky-col">
                           <div className="flex items-center justify-end gap-1.5">
-                            <ResultRowActions session={row} onView={() => openSession(row)} />
+                            <ResultRowActions session={row} onView={() => openSession(row)} refund />
                           </div>
                         </td>
                       </tr>
@@ -1289,7 +1289,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
-                    actions={<ResultRowActions session={row} onView={() => openSession(row)} />}
+                    actions={<ResultRowActions session={row} onView={() => openSession(row)} refund />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },
                       { icon: <Briefcase className="w-3.5 h-3.5" />, label: row._config_title },

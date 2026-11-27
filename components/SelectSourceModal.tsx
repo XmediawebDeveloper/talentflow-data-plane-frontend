@@ -72,7 +72,6 @@ const flattenFolders = (list: FolderType[]): FolderType[] => {
   return out;
 };
 
-// Progress item interface (internal)
 interface ProgressItem {
   resumeId: string;
   resumeVersion?: number;
@@ -196,7 +195,6 @@ export default function SelectSourceModal({
   // Resume sub-action the same way.
   const hasMyResumesScoreAccess = hasPermissionCode('my_resumes:score');
 
-  // Check if user has scoring permission
   const canRunScoring = isTenantAdmin || (user?.permissions?.canRunScoring ?? false);
 
   // Check if user has upload permission (matches My Resumes page RBAC check)
@@ -293,7 +291,6 @@ export default function SelectSourceModal({
     try { localStorage.setItem(FOLDER_PANE_STORAGE_KEY, String(width)); } catch { /* ignore */ }
   };
 
-  // Progress modal state
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
   /* The scoring batch behind the progress popup (Cancel / Retry act on it). */
@@ -399,7 +396,6 @@ export default function SelectSourceModal({
       if (activeTab === 'my-resumes') refreshTabCounts();
       else setTabCounts(prev => ({ ...prev, internalDb: loadedTotal }));
 
-      // Fetch folders only for my-resumes tab
       if (foldersPromise) {
         try {
           const folderResult = await foldersPromise;
@@ -448,11 +444,9 @@ export default function SelectSourceModal({
     return () => clearTimeout(timeoutId);
   }, [loading]);
 
-  // Filter resumes based on search and folder
   const getFilteredResumes = () => {
     let filtered = resumes;
 
-    // Filter by folder (only for my-resumes)
     if (activeTab === 'my-resumes' && selectedFolder !== 'all') {
       filtered = filtered.filter(r => r.folder_id === selectedFolder);
     }
@@ -463,7 +457,6 @@ export default function SelectSourceModal({
       filtered = filtered.filter(r => !r.is_archived);
     }
 
-    // Filter by search term
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       filtered = filtered.filter(resume =>
@@ -809,7 +802,6 @@ export default function SelectSourceModal({
       }
       return;
     }
-    // Several: confirm first (Download as ZIP), then runZipDownload.
     setBulkConfirm('zip');
   };
   const runZipDownload = async () => {
@@ -889,7 +881,6 @@ export default function SelectSourceModal({
     return out;
   }, [folderTree, selectedFolder]);
 
-  // Toggle resume selection
   const handleToggleResume = (resumeId: string) => {
     // Inside Archived Resumes, a tick picks the resume to unarchive.
     if (viewingArchivedFolder) {
@@ -921,7 +912,6 @@ export default function SelectSourceModal({
   // Ids on the table's current page — fed to "Select all on this page".
   const [pageResumeIds, setPageResumeIds] = useState<string[]>([]);
 
-  // Tab change
   const handleTabChange = (tab: 'my-resumes' | 'internal-db') => {
     setActiveTab(tab);
     // The selection is kept across tabs (like the Resume Database page): tick
@@ -995,7 +985,6 @@ export default function SelectSourceModal({
     onScoringFinished?.();
   };
 
-  // Submit for scoring with progress tracking
   const handleSubmitForScoring = async (reviewedIds?: string[], reviewedVersions?: (number | undefined)[]) => {
     // From the review step: the resumes still ticked, each on its chosen version.
     const idsToScore = reviewedIds ?? selectedResumes;
@@ -1018,7 +1007,6 @@ export default function SelectSourceModal({
           .join(', ');
 
         if (response.new_count === 0) {
-          // ALL resumes already scored - block entirely
           toast.error(
             `All ${response.existing_count} resume(s) already scored for "${response.jd_title}": ${alreadyScoredNames}`,
             { duration: 6000 }
@@ -1056,7 +1044,6 @@ export default function SelectSourceModal({
         };
       });
 
-      // Initialize progress items and show modal
       const initialItems: ProgressItem[] = resumeItems.map(item => ({
         resumeId: item.resumeId,
         resumeVersion: item.resumeVersion,
@@ -1095,7 +1082,6 @@ export default function SelectSourceModal({
     const item = progressItems.find(i => i.resumeId === resumeId);
     if (!item || item.status !== 'failed') return;
 
-    // Update to processing
     setProgressItems(prev => prev.map(i =>
       i.resumeId === resumeId ? { ...i, status: 'processing' as const, errorMessage: undefined } : i
     ));
@@ -1123,7 +1109,6 @@ export default function SelectSourceModal({
     }
   };
 
-  // Close progress modal
   const handleCloseProgress = () => {
     if (submitting) return;
     /* Closing is a dismissal: take the corner widget with it, or the X looks
@@ -1223,7 +1208,6 @@ export default function SelectSourceModal({
     // page — hide it rather than unmounting, so "expand" can bring it straight back.
     <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm ${isBulkProgressMinimized ? 'hidden' : 'flex'} items-center justify-center max-sm:items-end max-sm:p-0 z-50 p-3 sm:p-6`}>
       <div className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-[94vw] 2xl:max-w-[1680px] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] [@media(max-height:820px)]:sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
-        {/* Header */}
         <div className="flex items-start justify-between px-4 sm:px-6 py-3 sm:py-4 [@media(max-height:820px)]:sm:py-3 border-b border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 flex-shrink-0">
           <div className="flex items-start gap-2 sm:gap-4 min-w-0">
             <div className="hidden sm:flex h-10 w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg items-center justify-center flex-shrink-0">
@@ -1234,7 +1218,6 @@ export default function SelectSourceModal({
                 <span className="hidden sm:inline">Select Applicants to Score</span>
                 <span className="sm:hidden">Select Applicants</span>
               </h2>
-              {/* JD ID · job name · job version */}
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 {jobShortId && <JobIdBadge className="inline-flex items-center flex-shrink-0">{jobShortId}</JobIdBadge>}
                 <span className="tf-row-name truncate min-w-0 max-w-full" title={jobTitle}>{jobTitle}</span>
@@ -1452,9 +1435,7 @@ export default function SelectSourceModal({
           )}
 
 
-          {/* Main Content */}
           <div className="flex-1 flex flex-col max-md:flex-none md:overflow-hidden">
-            {/* Search and Bulk Actions */}
             {/* Left padding lines the Select All ▾ square up vertically with the
                 list's row checkboxes (measured): the phone/tablet cards sit 16px
                 further in, the md+ table runs edge to edge, so the toolbar's
@@ -1867,7 +1848,6 @@ export default function SelectSourceModal({
           </div>
         )}
 
-        {/* Footer */}
         <div className="border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 px-4 sm:px-6 py-3 flex-shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0">
             <div className="tf-body-secondary">
@@ -1935,7 +1915,6 @@ export default function SelectSourceModal({
         </div>
       </div>
 
-      {/* Progress Modal - Using BulkScoringProgressModal */}
       {showProgressModal && (
         <BulkScoringProgressModal
           headerJobVersion={jobVersion}

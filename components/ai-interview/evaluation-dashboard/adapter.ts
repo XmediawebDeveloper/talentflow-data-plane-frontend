@@ -112,7 +112,6 @@ function keywordsForSkill(skillName: string): string[] {
 // ["neural", "network", "architectures"]; "Lead generation and CRM" →
 // ["lead", "generation", "crm"].
 const SKILL_STOPWORDS = new Set([
-  // articles / prepositions / conjunctions
   'a', 'an', 'and', 'or', 'the', 'to', 'of', 'in', 'on', 'at', 'for', 'with',
   'by', 'from', 'as', 'is', 'are', 'was', 'be', 'been', 'being', 'into',
   // generic skill-name framing words that appear in many JD entries
@@ -120,7 +119,6 @@ const SKILL_STOPWORDS = new Set([
   'expertise', 'ability', 'skilled', 'skill', 'skills', 'mastery',
   'capable', 'capacity', 'awareness', 'fluency', 'practice', 'working',
   'demonstrated', 'strong', 'good', 'basic',
-  // generic connectives
   'such', 'like', 'including', 'etc', 'various', 'multiple', 'related',
   'using', 'use', 'used', 'use-case', 'use-cases', 'usage',
 ]);
@@ -181,7 +179,6 @@ function findSkillsInText(text: string, jdSkillNames: string[]): string[] {
     if (!matched) {
       const tokens = tokenizeSkillName(sl);
       if (tokens.length >= 2) {
-        // 2) Bigram match.
         for (let i = 0; i < tokens.length - 1; i++) {
           const bg = `${tokens[i]} ${tokens[i + 1]}`;
           if (wordBoundaryTest(bg, blob)) { matched = true; break; }
@@ -235,11 +232,8 @@ function recommendationFromString(raw: any, finalScore: number): Recommendation 
 function lookupSkillScore(skill: string, scoreMap: Record<string, number>): number {
   const sl = skill.toLowerCase().trim();
   const entries = Object.entries(scoreMap).map(([k, v]) => [k.toLowerCase().trim(), v] as const);
-  // 1. exact
   for (const [k, v] of entries) if (k === sl) return Number(v) || 0;
-  // 2. substring
   for (const [k, v] of entries) if (k.includes(sl) || sl.includes(k)) return Number(v) || 0;
-  // 3. token overlap
   const slTokens = new Set(sl.split(/[\s(),]+/).filter(t => t.length > 2));
   if (slTokens.size > 0) {
     for (const [k, v] of entries) {
@@ -689,7 +683,6 @@ function buildInterviewResponses(eval_: any): InterviewResponse[] {
 
 function formatTimestamp(raw: string): string {
   try {
-    // Extract HH:MM:SS from ISO
     const t = new Date(raw);
     return t.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   } catch { return raw; }
@@ -894,15 +887,12 @@ function isNoiseAssistantTurn(content: string): boolean {
     const wordCount = t.split(/\s+/).filter(Boolean).length;
     if (!hasQuestion && wordCount <= 12) return true;
   }
-  // Silence nudges / attention probes.
   if (
     t.startsWith('are you there') || t.startsWith('are you still there') ||
     t.startsWith('can you hear me') || /^(?:are you|still) with me\b/.test(t) ||
     (t.includes('take your time') && t.includes('share whatever'))
   ) return true;
-  // Bare filler transition with no actual question.
   if (/^let['’]?s move on to the next question\.?$/.test(t)) return true;
-  // Closing.
   if (
     t.includes('thank you for completing the interview') ||
     t.includes('thank you for your time today')
@@ -967,7 +957,6 @@ function buildPerQuestionDetails(
     return buildPerQuestionDetailsFromHistory(eval_, clusterPriorityBySkill, clusterCanonicalNameBySkill);
   }
 
-  // Pick the richest source.
   if (convoQApprox > Math.max(groupsCount, historyCount)) {
     return buildPerQuestionDetailsFromConversation(
       conversationTranscript,
@@ -1031,7 +1020,6 @@ function buildPerQuestionDetailsFromGroups(
     if (txt && !historyByText.has(txt)) historyByText.set(txt, h);
   }
 
-  // Greeting detection mirrors buildPerQuestionDetailsFromHistory.
   const _isGreeting = (txt: string): boolean => {
     const t = (txt || '').toLowerCase();
     return /\bi['’]?\s*m\s+linda\b/.test(t) || /\bi\s+am\s+linda\b/.test(t);
@@ -1544,7 +1532,6 @@ function buildPerQuestionDetailsFromHistory(
       baseNames = [];
     }
 
-    // Case-insensitive dedupe, preserve first-seen casing.
     const seen = new Set<string>();
     const skillNames: string[] = [];
     for (const s of baseNames) {
@@ -1772,14 +1759,11 @@ function buildPerQuestionDetailsFromConversation(
       || /\baligning? with your (?:career|professional|long.?term)\b/.test(t)
       || /\bmotivat(?:es|ed|ion)\b/.test(t)
       || /\bwhere do you see yourself\b/.test(t)
-      // Strengths / weaknesses / achievements
       || /\bgreatest (?:strength|weakness|achievement)\b/.test(t)
       || /\b(?:biggest|notable|proudest) (?:achievement|accomplishment)\b/.test(t)
-      // Behavioral stories — team / conflict / challenge
       || /\bteam(work)? (?:experience|collaboration|player)\b/.test(t)
       || /\bdescribe a (?:conflict|challenge|difficult|time when)\b/.test(t)
       || /\btell me about a time\b/.test(t)
-      // Logistics — availability / salary / notice / start date
       || /\bwould you be able to (?:start|join|relocate)\b/.test(t)
       || /\b(?:start|join) (?:immediately|right away|asap)\b/.test(t)
       || /\b(?:notice|joining) period\b/.test(t)
@@ -2009,9 +1993,7 @@ function buildPerQuestionDetailsFromConversation(
       });
       pending = null;
     }
-    // user message without pending assistant: ignore (orphan)
   }
-  // Trailing assistant message without a response
   if (pending) {
     const { skills, score } = buildAndScore(pending.question);
     out.push({
@@ -2068,7 +2050,6 @@ function buildPerQuestionDetailsLegacy(
     };
   });
 
-  // Reverse skill_question_map → per-question skill rows
   const perQ: Record<number, PerQuestionSkill[]> = {};
   for (const [topic, rows] of Object.entries(skillQMap || {})) {
     const priority = clusterPriorityBySkill[topic.toLowerCase().trim()] ?? null;
@@ -2360,7 +2341,6 @@ export function buildDashboardData(params: {
         : (typeof nthBackend === 'number' && nthBackend > 0 ? truncate1(nthBackend / 10) : 0));
   const hr = hrScoreFromEval(eval_);
 
-  // Determine which sections actually exist in this interview
   const sectionsPresent = {
     mustHave: mustHaveClusters.length > 0 || mustHaveAvg > 0,
     niceToHave: niceToHaveClusters.length > 0 || niceToHaveAvg > 0,
@@ -2676,7 +2656,6 @@ export function buildDashboardData(params: {
     const names: string[] = [];
     if (primary) names.push(primary);
     for (const s of secs) names.push(s);
-    // Case-insensitive dedupe.
     const seen = new Set<string>();
     const unique: string[] = [];
     for (const n of names) {
@@ -2697,7 +2676,6 @@ export function buildDashboardData(params: {
     });
   };
 
-  // ── Per-section cap: enforce the configured plan size ────────────────
 
   // ── Per-section cap: enforce the configured plan size ────────────────
   // Recruiter spec (2026-05-20): Question Analysis shows EXACTLY the
@@ -2871,7 +2849,6 @@ export function buildDashboardData(params: {
           const match = existingByName[ps.name.toLowerCase().trim()];
           if (match) {
             matchCount++;
-            // Preserve original per-skill score + flags exactly.
             return { ...match, priority: ps.priority, weight: ps.weight };
           }
           // Un-reached question, plan skill with no scored row → 0, not
@@ -3047,7 +3024,6 @@ export function buildDashboardData(params: {
         // Seed with whatever is here; will be upgraded by a good score below.
         qaSkillScore.set(key, sk.is_unscored || sk.is_skipped ? 0 : (sk.score ?? 0));
       } else if (!sk.is_unscored && !sk.is_skipped && sk.score > 0) {
-        // Overwrite with the first real score we encounter.
         qaSkillScore.set(key, sk.score);
       }
     }

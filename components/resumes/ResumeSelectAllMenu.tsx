@@ -75,7 +75,6 @@ export function ResumeBulkActions({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
-  /* Close on an outside click / Escape. */
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {

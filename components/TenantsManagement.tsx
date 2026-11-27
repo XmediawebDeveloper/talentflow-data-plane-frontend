@@ -96,7 +96,6 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
 
   return (
     <main className="flex-1 p-8 overflow-y-auto bg-gradient-to-br from-gray-50 via-white to-gray-50">
-      {/* Header */}
       <div className="mb-8">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -118,7 +117,6 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
         </div>
       </div>
 
-      {/* Search Bar */}
       <div className="mb-6">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-slate-500" />
@@ -132,7 +130,6 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
         </div>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-3 gap-6 mb-8">
         <div className="tf-card-soft p-6">
           <div className="flex items-center justify-between">
@@ -173,7 +170,6 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
         </div>
       </div>
 
-      {/* Tenants Table */}
       <div className="tf-card overflow-hidden tf-table-shell">
         <table className="w-full">
           <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
@@ -290,7 +286,6 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
         )}
       </div>
 
-      {/* Create Tenant Modal */}
       {isCreateModalOpen && (
         <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col">

@@ -49,7 +49,6 @@ function writeReconcileStamp(key: string, value: number | null) {
     if (value === null) window.sessionStorage.removeItem(key);
     else window.sessionStorage.setItem(key, String(value));
   } catch {
-    // storage unavailable: no throttle, same as before
   }
 }
 
@@ -240,7 +239,6 @@ export interface Resume {
   assigned_to?: string;
   created_at?: string;
   updated_at?: string;
-  // Additional sections (snake_case from backend)
   projects?: any[];
   publications?: any[];
   awards?: any[];
@@ -248,19 +246,15 @@ export interface Resume {
   references?: any[];
   volunteer_experience?: any[];
   achievements?: any[];
-  // Social/Portfolio Links (snake_case from backend)
   linkedin_url?: string;
   github_url?: string;
   portfolio_url?: string;
-  // Additional content
   objective?: string;
   additional_info?: string;
 
-  // ---------------------------------------------------------------------------
   // CamelCase aliases — kept optional for backwards compatibility with older UI
   // code paths. New code should prefer the snake_case fields above. These will
   // be removed once the consumer sweep is complete.
-  // ---------------------------------------------------------------------------
   /** @deprecated use candidate_name */
   candidateName?: string;
   /** @deprecated use candidate_name (legacy UI alias) */
@@ -334,7 +328,6 @@ export interface ResumeVersion {
   created_at?: string;
   // Optional: full extracted text for this version (populated by version-detail endpoint)
   extracted_text?: string;
-  // Legacy camelCase aliases — see Resume above.
   /** @deprecated use file_name */
   fileName?: string;
   /** @deprecated use created_at */
@@ -569,7 +562,6 @@ export const resumeService = {
       formData.append('folder_id', folderId);
     }
 
-    // Call endpoint which returns batch response
     const response = await api.post<UploadBatchResponse>('/resumes/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -577,18 +569,14 @@ export const resumeService = {
     const batchId = response.data.id;
     let batch = response.data;
 
-    // If already completed (synchronous upload), skip polling
     if (batch.pending === 0) {
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
 
-      // Check for errors
       if (batch.errors > 0 && batch.items && batch.items.length > 0) {
         const errorItem = batch.items[0];
         throw new Error(errorItem.error_message || 'Failed to process resume');
       }
 
-      // Extract resume from completed batch item
       if (batch.items && batch.items.length > 0) {
         const item = batch.items[0];
         if (item.resume_id) {
@@ -607,23 +595,18 @@ export const resumeService = {
 
       batch = await this.getBatchStatus(batchId);
 
-      // Check if processing is complete
       if (batch.pending === 0) {
-        // Dispatch event to refresh header quota display
         dispatchUnitsConsumed();
 
-        // Check for errors
         if (batch.errors > 0 && batch.items && batch.items.length > 0) {
           const errorItem = batch.items[0];
           throw new Error(errorItem.error_message || 'Failed to process resume');
         }
 
-        // Check for duplicates
         if (batch.duplicates > 0) {
           throw new Error('Duplicate resume detected');
         }
 
-        // Extract resume from completed batch item
         if (batch.items && batch.items.length > 0) {
           const item = batch.items[0];
 
@@ -632,7 +615,6 @@ export const resumeService = {
             const resume = await this.get(item.resume_id);
             return resume;
           } else {
-            // Construct resume from batch item data
             return {
               id: item.resume_id || '',
               candidate_name: item.candidate_name || file.name.replace(/\.[^/.]+$/, ''),
@@ -678,7 +660,6 @@ export const resumeService = {
       const response = await api.post<UploadBatchResponse>('/resumes/upload/bulk', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
       dispatchResumesChanged();
       return response.data;
@@ -815,7 +796,6 @@ export const resumeService = {
     const response = await api.post<Resume>('/resumes/upload/resolve-duplicate-upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    // Same reasoning as resolveDuplicate above.
     if (action !== 'discard') dispatchUnitsConsumed();
     return response.data;
   },
@@ -1156,7 +1136,6 @@ export async function archiveResumeToArchivedFolder(
       stash[resumeId] = fromFolderId;
       localStorage.setItem(ARCHIVED_PREV_FOLDER_KEY, JSON.stringify(stash));
     } catch {
-      // localStorage unavailable / quota — unarchive will default to Root.
     }
   }
   // skipAudit on the move: the archive endpoint logs "Resume archived"

@@ -64,7 +64,6 @@ export default function NotificationCenter({
 
   return (
     <div className="relative">
-      {/* Notification Bell */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
@@ -77,18 +76,14 @@ export default function NotificationCenter({
         )}
       </button>
 
-      {/* Notification Panel */}
       {isOpen && (
         <>
-          {/* Backdrop */}
           <div 
             className="fixed inset-0 z-40"
             onClick={() => setIsOpen(false)}
           />
 
-          {/* Panel */}
           <div className="fixed inset-x-3 top-[60px] sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-2rem)] bg-popover text-popover-foreground rounded-xl shadow-2xl border border-border z-50 animate-scale-in max-h-[calc(100dvh-5rem)] overflow-hidden flex flex-col">
-            {/* Header */}
             <div className="px-4 py-3 border-b border-border flex-shrink-0">
               <div className="flex items-center justify-between mb-1.5">
                 <h3 className="text-foreground font-semibold text-sm">Notifications</h3>
@@ -118,7 +113,6 @@ export default function NotificationCenter({
               )}
             </div>
 
-            {/* Notifications List */}
             <div className="flex-1 min-h-0 overflow-y-auto">
               {notifications.length === 0 ? (
                 <div className="px-4 py-12 text-center">
@@ -138,12 +132,10 @@ export default function NotificationCenter({
                       onClick={() => !notification.read && onMarkAsRead(notification.id)}
                     >
                       <div className="flex gap-3">
-                        {/* Icon */}
                         <div className="flex-shrink-0 mt-0.5">
                           {getIcon(notification.type)}
                         </div>
 
-                        {/* Content */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex-1">
@@ -164,7 +156,6 @@ export default function NotificationCenter({
                               </div>
                             </div>
 
-                            {/* Delete Button */}
                             <IconButton bare label="Delete notification"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -176,7 +167,6 @@ export default function NotificationCenter({
                             </IconButton>
                           </div>
 
-                          {/* Action Button */}
                           {notification.actionLabel && notification.onAction && (
                             <button
                               onClick={(e) => {

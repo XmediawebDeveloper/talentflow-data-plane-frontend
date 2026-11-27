@@ -79,7 +79,6 @@ export function Typewriter({
           });
         };
 
-        // Caret parked just before the first character.
         const placeStart = () => {
           place(chars[0]);
           gsap.set(caret, { x: (chars[0]?.offsetLeft ?? 0) - 2 });
@@ -98,7 +97,6 @@ export function Typewriter({
         tl.call(placeStart, [], 0);
         tl.set(caret, { autoAlpha: 1 }, 0);
 
-        // Type.
         chars.forEach((char, i) => {
           // A slightly longer beat after sentence ends reads as a typist.
           const prev = chars[i - 1]?.textContent ?? "";
@@ -107,11 +105,9 @@ export function Typewriter({
           tl.call(place, [char], "<");
         });
 
-        // Hold with a blinking caret (ends visible).
         tl.to(caret, { autoAlpha: 0, duration: 0.01, repeat: loop ? 13 : 5, yoyo: true, repeatDelay: 0.4 }, ">0.15");
 
         if (loop) {
-          // Backspace, faster than typing, then go round again.
           for (let i = chars.length - 1; i >= 0; i--) {
             tl.set(chars[i], { autoAlpha: 0 }, `>${speed * 0.45}`);
             if (i > 0) tl.call(place, [chars[i - 1]], "<");
@@ -141,7 +137,6 @@ export function Typewriter({
         return () => window.removeEventListener("resize", onResize);
       });
 
-      // No motion: nothing hidden, call through straight away.
       mm.add("(prefers-reduced-motion: reduce)", () => {
         onDone?.();
       });
@@ -290,7 +285,6 @@ export function RevealHeading({
     <Tag ref={root} id={id} className={className} aria-label={text}>
     {text.split(" ").map((word, i, words) => (
       <span key={i} aria-hidden="true">
-        {/* The mask: padding keeps descenders from being clipped. */}
         <span className="-mb-[0.14em] inline-block overflow-hidden pb-[0.14em] align-bottom">
           <span data-word className="inline-block">
             {word}

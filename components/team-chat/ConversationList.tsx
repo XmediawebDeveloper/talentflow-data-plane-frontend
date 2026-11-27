@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { Conversation, Person } from './types';
 import { Avatar, TeamTile, listTime } from './ui';
 import { lastMessageOf, otherOf, personById, titleOf } from './people';
+import { plainText } from '@/components/support/desk/format';
 
 export default function ConversationList({
   title, conversations, me, activeId, onOpen, query, onQuery, nav, state, onRetry,
@@ -50,7 +51,7 @@ export default function ConversationList({
       ? <span className="italic text-brand-blue">{personById(typing[0]).name.split(' ')[0]} is typing…</span>
       : !last ? <span className="italic">No messages yet</span>
         : last.authorId === 'system' ? <span className="italic">{last.text}</span>
-          : <>{last.authorId === me.id ? 'You: ' : c.kind === 'team' ? `${personById(last.authorId).name.split(' ')[0]}: ` : ''}{last.deleted ? 'Message deleted' : last.text || (last.attachments?.length ? `📎 ${last.attachments[0].name}` : '')}</>;
+          : <>{last.authorId === me.id ? 'You: ' : c.kind === 'team' ? `${personById(last.authorId).name.split(' ')[0]}: ` : ''}{last.deleted ? 'Message deleted' : plainText(last.text) || (last.attachments?.length ? `📎 ${last.attachments[0].name}` : '')}</>;
     return (
       <li key={c.id}>
         <button type="button" onClick={() => onOpen(c.id)} aria-current={active ? 'true' : undefined}

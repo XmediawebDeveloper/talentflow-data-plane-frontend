@@ -56,7 +56,6 @@ export function handleQuotaError(
   const quotaError = getQuotaErrorDetails(error);
 
   if (quotaError) {
-    // Show quota error with action buttons
     toast.error(quotaError.message, {
       duration: 8000,
       action: {
@@ -66,7 +65,6 @@ export function handleQuotaError(
       description: quotaError.action_message,
     });
 
-    // Optionally show a second toast for addon option
     setTimeout(() => {
       toast.info('Or purchase addon credits', {
         duration: 6000,

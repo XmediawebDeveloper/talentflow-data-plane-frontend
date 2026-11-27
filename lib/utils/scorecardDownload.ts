@@ -53,7 +53,6 @@ const safeName = (s: string) => s.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g
 /** One scorecard PDF, saved under `fileName`. */
 export async function downloadScorecardPdf(row: ScorecardRow, fileName: string): Promise<void> {
   const rawBlob = await scoringService.downloadScorecard(row.id);
-  // Correct MIME type for cross-platform PDF rendering.
   triggerDownload(new Blob([rawBlob], { type: 'application/pdf' }), fileName);
 }
 

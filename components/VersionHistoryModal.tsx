@@ -21,7 +21,6 @@ interface VersionHistoryModalProps {
   onDownload?: (versionId: string) => void;
   /** False greys out the Download buttons (see-only roles). */
   canDownload?: boolean;
-  // Job-specific props
   isOpen?: boolean;
   jobTitle?: string;
   versionHistory?: any[];
@@ -66,7 +65,6 @@ export default function VersionHistoryModal({
     return null;
   }
 
-  // Determine if this is for a job or a resume
   const isJobVersion = jobTitle !== undefined;
   const displayTitle = isJobVersion ? jobTitle : candidateName;
   const versionData = isJobVersion ? versionHistory : versions;
@@ -91,7 +89,6 @@ export default function VersionHistoryModal({
   // Ensure versionData is an array before sorting
   const versionArray = Array.isArray(versionData) ? versionData : [];
 
-  // Sort versions by upload date (newest first)
   const sortedVersions = [...versionArray].sort((a, b) =>
     new Date(b.uploadDate || b.date || b.timestamp).getTime() - new Date(a.uploadDate || a.date || a.timestamp).getTime()
   );
@@ -145,7 +142,6 @@ export default function VersionHistoryModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center">
@@ -170,7 +166,6 @@ export default function VersionHistoryModal({
         </div>
 
         {comparison ? (
-          /* ---- Comparison view ------------------------------------------ */
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <div className="grid grid-cols-[1fr_1fr] gap-2 sm:gap-3 mb-4 tf-eyebrow tracking-wider">
               <span>Older · {labelForVersion(comparison.older.id)}</span>
@@ -239,7 +234,6 @@ export default function VersionHistoryModal({
             )}
           </div>
         ) : (
-        /* ---- Version timeline ------------------------------------------- */
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {sortedVersions.length === 0 ? (
             <div className="text-center py-12">
@@ -258,14 +252,12 @@ export default function VersionHistoryModal({
                   key={version.id}
                   className="relative pl-8 pb-6 border-l-2 border-gray-200 dark:border-slate-700 last:border-l-0 last:pb-0"
                 >
-                  {/* Timeline Dot */}
                   <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 ${
                     index === 0
                       ? 'bg-brand-blue border-brand-blue'
                       : 'bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700'
                   }`} />
 
-                  {/* Version Card */}
                   <div className={`bg-white dark:bg-slate-900 rounded-xl border ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 transition-all hover:shadow-md ${
                     selectedIds.includes(version.id)
                       ? 'border-brand-blue ring-brand-blue/20'
@@ -274,7 +266,6 @@ export default function VersionHistoryModal({
                         : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-blue/30'
                   }`}>
                     <div className="p-4">
-                      {/* Header Row */}
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           {canCompare && (
@@ -386,7 +377,6 @@ export default function VersionHistoryModal({
                         </div>
                       </div>
 
-                      {/* Details Row */}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 border-t border-gray-100 dark:border-slate-700/60">
                         <div className="flex items-center gap-2 min-w-0">
                           <User className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500 flex-shrink-0" />
@@ -408,7 +398,6 @@ export default function VersionHistoryModal({
         </div>
         )}
 
-        {/* Footer */}
         <div className="flex-shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950">
           {comparison ? (
             <button

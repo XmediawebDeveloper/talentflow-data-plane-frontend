@@ -257,13 +257,11 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
         <div className="score-table-modal-body flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
           {loading ? (
             <div className="space-y-4">
-              {/* Overall score summary row */}
               <div className="flex items-center gap-4">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-8 w-16" />
                 <Skeleton className="h-4 w-32" />
               </div>
-              {/* Rubric table: header + criterion rows */}
               <div className="rounded-lg border border-gray-200 overflow-hidden">
                 <div className="flex items-center gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3">
                   <Skeleton className="h-3.5 flex-[2]" />
@@ -278,7 +276,6 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
                   </div>
                 ))}
               </div>
-              {/* AI reasoning block */}
               <div className="space-y-2">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3.5 w-full" />

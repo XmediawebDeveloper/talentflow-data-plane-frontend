@@ -189,7 +189,6 @@ export default function SearchFilterBarCompact({
     'Professional Certification'
   ];
 
-  // Map display values to backend filter codes
   const mapEducationToBackendCode = (displayValue: string): string | null => {
     if (!displayValue || displayValue === 'Any') return null;
 
@@ -205,7 +204,6 @@ export default function SearchFilterBarCompact({
     return mapping[displayValue] || displayValue;
   };
 
-  // Map backend codes back to display values
   const mapBackendCodeToDisplay = (backendCode: string | null | undefined): string => {
     if (!backendCode) return 'Any';
 

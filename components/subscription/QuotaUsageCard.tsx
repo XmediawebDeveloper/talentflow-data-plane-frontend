@@ -63,7 +63,6 @@ export default function QuotaUsageCard({
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm tf-round-edges">
-      {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200">
         <div className="flex items-center justify-between">
           <div>
@@ -83,7 +82,6 @@ export default function QuotaUsageCard({
         </div>
       </div>
 
-      {/* Quota List */}
       <div className="p-6 space-y-4">
         {quotas.map((quota, index) => {
           const percentageUsed = quota.limit > 0 ? (quota.used / quota.limit) * 100 : 0;
@@ -92,7 +90,6 @@ export default function QuotaUsageCard({
 
           return (
             <div key={index} className="space-y-2">
-              {/* Label and Stats */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className={`text-gray-600 ${warningLevel === 'critical' || warningLevel === 'high' ? 'text-red-600' : ''}`}>
@@ -116,7 +113,6 @@ export default function QuotaUsageCard({
                 </div>
               </div>
 
-              {/* Progress Bar */}
               <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div
                   className={`h-full transition-all ${getProgressColor(percentageUsed)}`}
@@ -186,7 +182,6 @@ export default function QuotaUsageCard({
         })}
       </div>
 
-      {/* Footer Action */}
       <div className="px-6 py-4 border-t border-gray-200 bg-gray-50">
         <div className="flex items-center justify-between">
           <p className="tf-body-secondary">

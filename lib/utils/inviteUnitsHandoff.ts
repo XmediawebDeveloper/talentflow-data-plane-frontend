@@ -95,7 +95,6 @@ export function readInviteUnitsHandoff(): InviteUnitsHandoff | null {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const h = JSON.parse(raw) as InviteUnitsHandoff;
-    // Only a same-app path is followed back.
     if (!h?.request?.kind || !h.returnUrl?.startsWith('/') || h.returnUrl.startsWith('//')
       || Date.now() - (h.createdAt || 0) > MAX_AGE_MS) {
       sessionStorage.removeItem(KEY);
@@ -111,7 +110,6 @@ export function clearInviteUnitsHandoff(): void {
   try {
     sessionStorage.removeItem(KEY);
   } catch {
-    /* ignore */
   }
 }
 

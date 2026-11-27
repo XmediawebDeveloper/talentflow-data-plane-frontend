@@ -21,9 +21,11 @@ import { formatIST } from '@/lib/utils/dateUtils';
 import {
   DisputeRecordSummary,
   ErrorOriginBadge,
+  JobLine,
   RefundOutlookNotice,
   UnitTypeIcon,
   defaultReasonFor,
+  ownTitle,
   reasonOptionsFor,
   shortRef,
   type DisputeRecord,
@@ -66,6 +68,8 @@ export type DisputeStateByRecord = Map<string, 'PENDING_REVIEW' | 'APPROVED'>;
 export interface DisputeTarget {
   unitType: 'AIU' | 'AS' | 'RS' | 'RU';
   recordId?: string;
+  /** The AI interview session / assessment attempt — opens exactly its charge. */
+  sessionId?: string;
   candidateEmail?: string;
   title?: string;
   /** "Riya · Data Engineer" — what the note above the list names. */
@@ -79,7 +83,8 @@ interface Props {
    *  "sent" screen — closing is onClose, from Done. */
   onSubmitted?: () => void;
   /** Where "View my disputes" on the sent screen goes; null hides it (the
-   *  Unit Disputes list itself). */
+   *  Unit Disputes list itself). Default: the user's own Unit Disputes tab —
+   *  Support Tickets for a tenant admin, Help Desk for everyone else. */
   disputesHref?: string | null;
   /** Disputes already filed (the Unit Disputes list passes it); elsewhere the
    *  API's own "already exists" answer covers a repeat. */
@@ -91,8 +96,49 @@ interface Props {
  *  (/subscription/unit-disputes and the Support "Unit Disputes" tab). */
 export function useCanFileDispute(): boolean {
   const { isTenantAdmin, hasPermission } = useAuth();
-  return isTenantAdmin || hasPermission('canViewUsage');
+  // Same flag the API checks on /disputes/records and /disputes/request-refund.
+  return isTenantAdmin || hasPermission('canUpgradePlan');
 }
+
+/** Tooltip on a greyed "Request unit refund" (RBAC: shown, never hidden). */
+export const NO_UNIT_REFUND_PERMISSION = 'You do not have permission to request unit refunds';
+
+/**
+ * "Request unit refund" on any results / invitations row: the permission, the
+ * greyed reason, and the dispute form opened on that row's own charge.
+ * Render `modal` once in the host.
+ */
+export function useUnitRefund() {
+  const canFile = useCanFileDispute();
+  const [target, setTarget] = useState<DisputeTarget | null>(null);
+  return {
+    canFile,
+    deniedReason: canFile ? undefined : NO_UNIT_REFUND_PERMISSION,
+    request: (t: DisputeTarget) => { if (canFile) setTarget(t); },
+    modal: <FileDisputeModal open={!!target} target={target} onClose={() => setTarget(null)} />,
+  };
+}
+
+/** AI interview session / invitation row → its charge (the row id is the session id). */
+export const aiInterviewRefundTarget = (s: { id: string; candidate_email?: string | null; candidate_name?: string | null; jd_title?: string | null; position?: string | null }): DisputeTarget => ({
+  unitType: 'AIU',
+  sessionId: s.id,
+  candidateEmail: s.candidate_email || undefined,
+  title: s.jd_title || s.position || undefined,
+  label: s.candidate_name || s.candidate_email || undefined,
+});
+
+/** Assessment attempt → its charge. */
+export const assessmentRefundTarget = (attemptId: string, email?: string | null, name?: string | null, title?: string | null): DisputeTarget => ({
+  unitType: 'AS',
+  sessionId: attemptId,
+  candidateEmail: email || undefined,
+  title: title || undefined,
+  label: name || email || undefined,
+});
+
+/** AI interview statuses that used a unit (the interview was started). */
+export const AI_UNIT_USED_STATUSES = new Set(['in_progress', 'completed', 'terminated']);
 
 /** Pages scanned (of SCAN_PAGE_SIZE) when looking for a target's charge. */
 const SCAN_PAGES = 10;
@@ -116,13 +162,16 @@ const blockedReasonText = (r: DisputeRecord, state: 'PENDING_REVIEW' | 'APPROVED
 
 /** Does a record match the search box (candidate, CID, job / assessment / file, type)? */
 const recordMatches = (r: DisputeRecord, q: string) =>
-  [r.candidate_name, r.candidate_email, r.candidate_cid, r.title, r.unit_label, r.outcome]
+  [r.jd_code, r.jd_title, r.candidate_name, r.candidate_email, r.candidate_cid, r.title, r.unit_label, r.outcome]
     .some(v => (v || '').toLowerCase().includes(q));
 
 export default function FileDisputeModal({
-  open, onClose, onSubmitted, disputesHref = '/subscription/unit-disputes', disputeStateByRecord = NO_DISPUTES, target,
+  open, onClose, onSubmitted, disputesHref: disputesHrefProp, disputeStateByRecord = NO_DISPUTES, target,
 }: Props) {
   const router = useRouter();
+  const { isTenantAdmin } = useAuth();
+  const disputesHref = disputesHrefProp !== undefined ? disputesHrefProp
+    : isTenantAdmin ? '/support-tickets?tab=unit-disputes' : '/help-desk?tab=unit-disputes';
   const [step, setStep] = useState<1 | 2 | 'sent'>(1);
   /** The sent dispute's id (for its reference), when the API returned one. */
   const [sentId, setSentId] = useState<string | null>(null);
@@ -199,7 +248,7 @@ export default function FileDisputeModal({
         if (!res.ok) throw new Error('load failed');
         const body = await res.json();
         const items: DisputeRecord[] = body.data?.items || [];
-        const exact = t.recordId ? items.find((r) => r.id === t.recordId) : undefined;
+        const exact = items.find((r) => (t.recordId && r.id === t.recordId) || (t.sessionId && r.session_id === t.sessionId));
         if (exact) { matches.splice(0, matches.length, exact); break; }
         if (email) matches.push(...items.filter((r) => r.candidate_email?.trim().toLowerCase() === email));
         const total = body.data?.total || 0;
@@ -210,10 +259,13 @@ export default function FileDisputeModal({
       setLoading(false);
       return;
     }
-    // Several charges for one candidate: the one for this job / assessment.
-    const title = t.title?.trim().toLowerCase();
-    const sameTitle = title ? matches.filter((r) => r.title?.trim().toLowerCase() === title) : [];
-    const found = sameTitle.length ? sameTitle : matches;
+    // No exact charge (older API, or past the scan): the candidate's charges
+    // for this job / assessment ("… - Version 1" ignored). A row that named its
+    // session never falls back to every charge the candidate has.
+    const norm = (v?: string | null) => (v || '').trim().toLowerCase().replace(/\s*-\s*version\s*\d+$/, '');
+    const title = norm(t.title);
+    const sameTitle = title ? matches.filter((r) => norm(r.title) === title || norm(r.jd_title) === title) : [];
+    const found = sameTitle.length ? sameTitle : t.sessionId ? [] : matches;
     const state = found.length === 1 ? disputeStateByRecord.get(found[0].id) : undefined;
     if (found.length === 1 && found[0].disputable && !state) {
       // Straight to step 2 for it (what choose() does from the list).
@@ -518,6 +570,7 @@ export default function FileDisputeModal({
                 >
                   <UnitTypeIcon unitType={r.unit_type} />
                   <span className="min-w-0 flex-1">
+                    <JobLine record={r} className="mb-1" />
                     <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                       <span className="tf-row-title">
                         {r.unit_label}{r.candidate_name ? ` · ${r.candidate_name}` : ''}
@@ -529,7 +582,7 @@ export default function FileDisputeModal({
                         {[r.candidate_email, r.candidate_cid].filter(Boolean).join(' · ')}
                       </span>
                     )}
-                    {r.title && <span className="block truncate tf-meta">{r.title}</span>}
+                    {ownTitle(r) && <span className="block truncate tf-meta">{ownTitle(r)}</span>}
                     <span className="mt-1 flex flex-wrap items-center gap-2">
                       <span className="tf-body-secondary">{r.outcome}</span>
                       <ErrorOriginBadge origin={r.error_origin} />

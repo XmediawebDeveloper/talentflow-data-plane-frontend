@@ -43,13 +43,11 @@ interface UsageTransparencyDashboardProps {
 }
 
 export default function UsageTransparencyDashboard({ onBack }: UsageTransparencyDashboardProps) {
-  // State
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<UsageTransparencyResponse | null>(null);
   const [summary, setSummary] = useState<UsageTransparencySummaryResponse | null>(null);
 
-  // Filters
   const [showFilters, setShowFilters] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
 
@@ -110,7 +108,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     }
   };
 
-  // Fetch data
   const fetchData = async () => {
     setLoading(true);
     setError(null);
@@ -139,7 +136,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     fetchData();
   }, [selectedUnitType, selectedCategory, includeNonDeductions, includePartialDeductions, page, days]);
 
-  // Filter entries by search query
   const filteredEntries = data?.items.filter(entry => {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
@@ -151,7 +147,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     );
   }) || [];
 
-  // Get icon for unit type
   const getUnitTypeIcon = (unitType: UnitType) => {
     switch (unitType) {
       case 'RS':
@@ -165,7 +160,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     }
   };
 
-  // Get icon for deduction category
   const getDeductionIcon = (category: DeductionCategory) => {
     switch (category) {
       case 'FULL':
@@ -213,7 +207,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
   if (loading && !data) {
     return (
       <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100/30">
-        {/* Header */}
         <div className="bg-white border-b border-gray-200 shadow-sm">
           <div className="max-w-7xl mx-auto px-6 py-6">
             <div className="flex items-center justify-between">
@@ -233,10 +226,8 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
         </div>
 
         <div className="max-w-7xl mx-auto px-6 py-8">
-          {/* Summary */}
           <div className="mb-8">
             <Skeleton className="h-6 w-64 mb-4" />
-            {/* Category Summary Cards */}
             <div className="grid grid-cols-3 gap-4 mb-6">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="bg-white border-2 border-gray-200 rounded-xl p-5">
@@ -249,7 +240,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 </div>
               ))}
             </div>
-            {/* Unit Type Breakdown */}
             <div className="grid grid-cols-3 gap-4">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="tf-panel p-4">
@@ -270,7 +260,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Filters Section */}
           <div className="tf-card-soft p-6 mb-6">
             <div className="flex items-center justify-between gap-4">
               <Skeleton className="h-10 w-64 rounded-lg" />
@@ -278,7 +267,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Data Table */}
           <div className="tf-card-soft p-6">
             <div className="flex items-center gap-3 mb-6">
               <Skeleton className="w-5 h-5 rounded" />
@@ -316,7 +304,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
 
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100/30">
-      {/* Header */}
       <div className="bg-white border-b border-gray-200 shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-6">
           <div className="flex items-center justify-between">
@@ -369,7 +356,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
       </div>
 
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Error Alert */}
         {error && (
           <div className="mb-6 p-4 bg-destructive-subtle border border-destructive-line rounded-xl flex items-center gap-3">
             <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0" />
@@ -380,7 +366,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           </div>
         )}
 
-        {/* Summary Cards */}
         {summary && (
           <div className="mb-8">
             <h2 className="tf-section-title mb-4 flex items-center gap-2">
@@ -388,9 +373,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
               Deduction Summary ({summary.period.days} Days)
             </h2>
 
-            {/* Category Summary Cards */}
             <div className="grid grid-cols-3 gap-4 mb-6">
-              {/* Full Deductions */}
               <div className="bg-white border-2 border-success-line rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-success">Full Deductions</span>
@@ -404,7 +387,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <p className="text-xs text-success mt-1">1.0 unit per action</p>
               </div>
 
-              {/* Partial Deductions */}
               <div className="bg-white border-2 border-warning-line rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-warning">Partial Deductions</span>
@@ -418,7 +400,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <p className="text-xs text-warning mt-1">0.5 unit per action</p>
               </div>
 
-              {/* Non-Deductions */}
               <div className="bg-white border-2 border-gray-200 rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="tf-label">Non-Deductions</span>
@@ -433,7 +414,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
               </div>
             </div>
 
-            {/* Unit Type Breakdown */}
             <div className="grid grid-cols-3 gap-4">
               {(['RS', 'AS', 'AIU'] as UnitType[]).map(unitType => {
                 const typeData = summary.summary.by_unit_type?.[unitType];
@@ -474,7 +454,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           </div>
         )}
 
-        {/* Filters Section */}
         <div className="tf-card-soft p-6 mb-6">
           <ListToolbar
             searchValue={search.query}
@@ -504,7 +483,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           {showFilters && (
             <div className="mt-4 sm:mt-5 pt-4 sm:pt-5 border-t border-brand-blue/10">
             <div className="tf-grid-4">
-              {/* Unit Type Filter */}
               <div>
                 <label className="block tf-label mb-2">Unit Type</label>
                 <FilterSelect
@@ -521,7 +499,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 />
               </div>
 
-              {/* Category Filter */}
               <div>
                 <label className="block tf-label mb-2">Deduction Category</label>
                 <FilterSelect
@@ -538,7 +515,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 />
               </div>
 
-              {/* Time Period */}
               <div>
                 <label className="block tf-label mb-2">Time Period</label>
                 <FilterSelect
@@ -556,7 +532,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 />
               </div>
 
-              {/* Checkboxes */}
               <div className="col-span-2 lg:col-span-4 flex gap-6 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -585,7 +560,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           )}
         </div>
 
-        {/* Data Table */}
         <div className="tf-card-soft p-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -599,7 +573,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Table */}
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full">
               <thead>
@@ -707,7 +680,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             )}
           </div>
 
-          {/* Pagination */}
           {data && data.total > limit && (
             <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200 max-sm:flex-col max-sm:justify-center max-sm:gap-2">
               <div className="tf-body-secondary max-sm:text-center">
@@ -755,7 +727,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           )}
         </div>
 
-        {/* Legend */}
         <div className="tf-card-soft mt-6 p-6">
           <h4 className="tf-row-title mb-4">Deduction Categories Explained</h4>
           <div className="grid grid-cols-3 gap-4">

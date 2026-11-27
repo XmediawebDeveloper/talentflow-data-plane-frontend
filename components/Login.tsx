@@ -104,7 +104,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
     }
   };
 
-  // Styles
   const containerStyle: React.CSSProperties = {
     minHeight: '100vh',
     background: 'linear-gradient(135deg, var(--raw-f8fafc) 0%, var(--raw-eef2ff) 50%, var(--raw-e0e7ff) 100%)',
@@ -395,13 +394,11 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
 
   return (
     <div style={containerStyle}>
-      {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', bottom: -32, left: '50%', width: 288, height: 288, backgroundColor: 'var(--raw-a5b4fc)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
       <div style={contentStyle}>
-        {/* Left Side - Branding */}
         <div style={leftSideStyle}>
           <div style={logoContainerStyle}>
             <div style={logoBoxStyle}>
@@ -453,10 +450,8 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
           </div>
         </div>
 
-        {/* Right Side - Form */}
         <div style={formContainerStyle}>
           <div style={formCardStyle}>
-            {/* Back Button */}
             {onBackToPublic && (
               <button type="button" onClick={onBackToPublic} style={backButtonStyle}>
                 <ArrowLeft style={{ width: 16, height: 16 }} />
@@ -464,7 +459,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
               </button>
             )}
 
-            {/* Mobile Logo */}
             <div style={mobileLogoStyle}>
               <div style={{ ...logoBoxStyle, width: 48, height: 48 }}>
                 <Briefcase style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
@@ -486,7 +480,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
             )}
 
             <form onSubmit={handleSubmit}>
-              {/* Subdomain */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Company Subdomain</label>
                 <div style={inputContainerStyle}>
@@ -504,7 +497,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
                 <p style={{ marginTop: 6, fontSize: 12, color: 'var(--raw-6b7280)' }}>Enter your company's subdomain to sign in</p>
               </div>
 
-              {/* Email */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Email Address</label>
                 <div style={inputContainerStyle}>
@@ -520,7 +512,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
                 </div>
               </div>
 
-              {/* Password */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Password</label>
                 <div style={inputContainerStyle}>
@@ -539,7 +530,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
                 </div>
               </div>
 
-              {/* Remember & Forgot */}
               <div style={rememberRowStyle}>
                 <label style={checkboxLabelStyle}>
                   <input type="checkbox" style={{ borderRadius: 4 }} />
@@ -548,7 +538,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
                 <button type="button" style={forgotLinkStyle}>Forgot password?</button>
               </div>
 
-              {/* Submit */}
               <button
                 type="submit"
                 disabled={isLoading}
@@ -572,7 +561,6 @@ export default function Login({ onLogin, onSwitchToSignUp, onBackToPublic }: Log
               </button>
             </form>
 
-            {/* Footer */}
             <div style={footerStyle}>
               {onSwitchToSignUp && (
                 <p style={footerTextStyle}>

@@ -44,7 +44,6 @@ export function TimedEvaluationBreakdown({ data }: Props) {
       </div>
 
       <div className="space-y-8">
-        {/* STEP 1 — Skill score */}
         <Step n={1} title="Skill Score (0–10)">
           <p className="tf-body-secondary">
             Every skill assigned to a question is rated independently by the LLM evaluator (0–10)
@@ -52,7 +51,6 @@ export function TimedEvaluationBreakdown({ data }: Props) {
           </p>
         </Step>
 
-        {/* STEP 2 — Weighted contribution */}
         <Step n={2} title="Weighted Contribution per Skill">
           <p className="tf-body-secondary mb-3">
             Each skill's contribution to its question is its score scaled by its priority weight.
@@ -94,7 +92,6 @@ export function TimedEvaluationBreakdown({ data }: Props) {
           )}
         </Step>
 
-        {/* STEP 4 — Section scores */}
         <Step n={4} title="Section Score">
           <p className="tf-body-secondary mb-3">
             Each section's score is the simple average of its question scores.
@@ -120,7 +117,6 @@ export function TimedEvaluationBreakdown({ data }: Props) {
           </div>
         </Step>
 
-        {/* STEP 5 — Final gate */}
         <Step n={5} title="Final Result">
           <div
             className={`p-5 rounded-xl border-2 flex items-start gap-4 ${
@@ -168,7 +164,6 @@ export function TimedEvaluationBreakdown({ data }: Props) {
   );
 }
 
-// ── Small presentation helpers ─────────────────────────────────────────────
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (

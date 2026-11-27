@@ -45,14 +45,12 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
   const [auditTrail, setAuditTrail] = useState<AgreementAuditLog[]>([]);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  // Filters
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [emailFilter, setEmailFilter] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
 
-  // Pagination
   const [page, setPage] = useState(0);
   const [limit] = useState(10);
 
@@ -166,7 +164,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
   return (
     <div className="tf-card-soft">
-      {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -190,7 +187,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       </div>
 
-      {/* Filters */}
       {!compact && (
         <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
           <div className="flex flex-wrap items-center gap-4">
@@ -269,7 +265,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Table */}
       <div className="overflow-x-auto tf-table-shell">
         <table className="w-full">
           <thead className="bg-white">
@@ -361,7 +356,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </table>
       </div>
 
-      {/* Empty State */}
       {logs.length === 0 && !isLoading && (
         <div className="text-center py-12">
           <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
@@ -369,7 +363,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Pagination */}
       {totalPages > 1 && (
         <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:gap-2">
           <p className="tf-body-muted max-sm:text-center">
@@ -416,7 +409,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Detail Modal */}
       {selectedLog && showAuditTrail && (
         <ModalA11y><div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
@@ -510,7 +502,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
                   )}
                 </div>
 
-                {/* Audit Trail */}
                 <div className="mt-6">
                   <h4 className="font-medium text-gray-900 mb-3">Audit Trail</h4>
                   <div className="space-y-2">

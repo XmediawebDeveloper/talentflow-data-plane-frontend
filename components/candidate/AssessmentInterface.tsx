@@ -222,7 +222,6 @@ export function AssessmentInterface({
   const localLockStatus = answerStatuses.get(`question_${currentQuestion.question_number}`)?.isLocked || false;
   const isCurrentAnswerLocked = currentQuestion.previous_answer?.is_locked || localLockStatus;
 
-  // Auto-save state
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [lastAutoSaveTime, setLastAutoSaveTime] = useState<Date | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'offline' | 'retrying'>('idle');
@@ -387,7 +386,6 @@ export function AssessmentInterface({
       }
     } catch {}
 
-    // Normal wall-clock calculation
     const startTime = parseBackendTs(startedAt);
     assessmentStartTimeRef.current = startTime;
     const elapsed = Math.floor((Date.now() - startTime) / 1000);
@@ -438,7 +436,6 @@ export function AssessmentInterface({
   const [autoSubmitCountdown, setAutoSubmitCountdown] = useState(5); // Countdown timer for auto-submit
   const violationCountRef = useRef(0); // Use ref for immediate access in event handlers
 
-  // Disqualification state - for actual fullscreen exit
   const [showDisqualificationModal, setShowDisqualificationModal] = useState(false);
   const [isDisqualified, setIsDisqualified] = useState(false);
 
@@ -905,11 +902,9 @@ export function AssessmentInterface({
 
         setIsFullscreen(false);
 
-        // VIOLATIONS DISABLED: Just log fullscreen changes, no penalties
         if (!isDisqualified && !showCompleteConfirm) {
           console.log('[PROCTORING] Fullscreen exited - logging only (no penalties)');
 
-          // Report to server for record-keeping only
           candidateService.reportProctorEvent(token, {
             event_type: 'fullscreen_exit',
             timestamp: new Date().toISOString(),
@@ -1056,42 +1051,36 @@ export function AssessmentInterface({
         return false;
       }
 
-      // Block Ctrl+Shift+I (DevTools)
       if (e.ctrlKey && e.shiftKey && e.key === 'I') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+Shift+I blocked - DevTools not allowed');
         return false;
       }
 
-      // Block Ctrl+Shift+J (Console)
       if (e.ctrlKey && e.shiftKey && e.key === 'J') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+Shift+J blocked - Console not allowed');
         return false;
       }
 
-      // Block Ctrl+Shift+C (Inspect Element)
       if (e.ctrlKey && e.shiftKey && e.key === 'C') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+Shift+C blocked - Inspect not allowed');
         return false;
       }
 
-      // Block Ctrl+U (View Source)
       if (e.ctrlKey && e.key === 'u') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+U blocked - View Source not allowed');
         return false;
       }
 
-      // Block Ctrl+S (Save Page)
       if (e.ctrlKey && e.key === 's') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+S blocked - Save Page not allowed');
         return false;
       }
 
-      // Block Ctrl+P (Print)
       if (e.ctrlKey && e.key === 'p') {
         e.preventDefault();
         console.warn('[LOCKDOWN] Ctrl+P blocked - Print not allowed');
@@ -1137,7 +1126,6 @@ export function AssessmentInterface({
         devtoolsOpen = true;
         console.warn('[LOCKDOWN] DevTools detected!');
 
-        // Report violation
         if (token) {
           candidateService.reportProctorEvent(token, {
             event_type: 'devtools_detected',
@@ -1256,7 +1244,6 @@ export function AssessmentInterface({
       return;
     }
 
-    // Timer runs continuously - no pausing (ESC is blocked)
 
     if (globalTimeRemaining <= 0 || isGlobalTimeExpired) {
       if (!isGlobalTimeExpired) {
@@ -1331,7 +1318,6 @@ export function AssessmentInterface({
         }
       }
 
-      // Resync question timer
       const limit = currentQuestion.time_limit_seconds;
       if (limit && limit > 0 && questionWallStartRef.current) {
         const elapsed = Math.floor((Date.now() - questionWallStartRef.current) / 1000);
@@ -1345,12 +1331,10 @@ export function AssessmentInterface({
 
   // Time-based unit deduction removed — 1 AS unit is deducted upfront at assessment start.
 
-  // Track when all questions are answered
   useEffect(() => {
     setAllQuestionsAnswered(progress.answered >= progress.total && progress.total > 0);
   }, [progress.answered, progress.total]);
 
-  // Set video stream when available
   useEffect(() => {
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
@@ -1377,7 +1361,6 @@ export function AssessmentInterface({
       setAnswer({ question_id: currentQuestion.question_id });
     }
 
-    // Update ALL question statuses from backend (if available)
     if (currentQuestion.all_question_statuses && currentQuestion.all_question_statuses.length > 0) {
       setAnswerStatuses(prev => {
         const newMap = new Map(prev);
@@ -1401,7 +1384,6 @@ export function AssessmentInterface({
       });
     }
 
-    // Mark this question as visited
     setVisitedQuestions(prev => {
       const next = new Set(prev);
       next.add(currentQuestion.question_number);
@@ -1437,7 +1419,6 @@ export function AssessmentInterface({
     return () => clearInterval(timer);
   }, [currentQuestion.question_id, currentQuestion.time_limit_seconds]);
 
-  // Save answer as draft (auto-save) - editable
   const handleSaveDraft = async () => {
     if (isSubmitting || isCurrentAnswerLocked) return;
     cancelPendingAutoSave();
@@ -1450,7 +1431,6 @@ export function AssessmentInterface({
     try {
       await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true });
 
-      // Update answer status - use question NUMBER as key
       setAnswerStatuses(prev => {
         const newMap = new Map(prev);
         newMap.set(`question_${currentQuestion.question_number}`, { hasDraft: true, isLocked: false });
@@ -1532,7 +1512,6 @@ export function AssessmentInterface({
     showErrorToast(error, "Couldn't save your answer", { id: 'assessment-navigate-error' });
   };
 
-  // Navigate to previous question (save as draft, editable)
   const handlePrevious = async () => {
     if (isNavigating || currentQuestion.question_number <= 1) return;
     cancelPendingAutoSave();
@@ -1551,7 +1530,6 @@ export function AssessmentInterface({
         });
       }
 
-      // Navigate to previous question
       await onNavigate(currentQuestion.question_number - 1);
     } catch (error) {
       console.error('Failed to navigate to previous:', error);
@@ -1561,7 +1539,6 @@ export function AssessmentInterface({
     }
   };
 
-  // Navigate to next question (save as draft, editable)
   const handleNext = async () => {
     if (isNavigating || isLastQuestion) return;
     cancelPendingAutoSave();
@@ -1641,7 +1618,6 @@ export function AssessmentInterface({
       setIsSubmitting(true);
       try {
         await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: false });
-        // Mark current question as locked in local tracking
         setAnswerStatuses(prev => {
           const newMap = new Map(prev);
           newMap.set(`question_${currentQuestion.question_number}`, { hasDraft: true, isLocked: true });
@@ -1682,7 +1658,6 @@ export function AssessmentInterface({
     setShowCompleteConfirm(true);
   };
 
-  // Legacy handleSubmit for auto-submit on timer expire
   const handleSubmit = async (autoSubmit = false) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
@@ -1710,31 +1685,26 @@ export function AssessmentInterface({
     if (isCompleting) return;
     setIsCompleting(true);
     setShowCompleteConfirm(false);
-    // Exit fullscreen when assessment completes
     await exitAssessmentFullscreen();
     onComplete();
   };
 
-  // Handle disqualification acknowledgment - submit and exit
   const handleDisqualificationAcknowledgment = async () => {
     console.log('[DISQUALIFICATION] User acknowledged disqualification, submitting assessment...');
     setShowDisqualificationModal(false);
 
     try {
-      // Submit current answer as draft if exists
       const hasAnswer = answer.text_response || answer.selected_options?.length || answer.code_submission;
       if (hasAnswer) {
         console.log('[DISQUALIFICATION] Submitting current answer...');
         await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true });
       }
 
-      // Complete the assessment and exit fullscreen
       console.log('[DISQUALIFICATION] Completing assessment due to disqualification...');
       await exitAssessmentFullscreen();
       onComplete();
     } catch (error) {
       console.error('[DISQUALIFICATION] Error during submission:', error);
-      // Still complete even if submission fails
       await exitAssessmentFullscreen();
       onComplete();
     }
@@ -1744,7 +1714,6 @@ export function AssessmentInterface({
   const isAnswerValid = (): boolean => {
     const { round_type, question_type, starter_code } = currentQuestion;
 
-    // For coding questions
     if (round_type === 'coding' || question_type === 'coding') {
       const code = answer.code_submission?.trim() || '';
 
@@ -1781,14 +1750,12 @@ export function AssessmentInterface({
 
     // For HR/Technical rounds without explicit question type, check both answer types
     if (round_type === 'hr' || round_type === 'technical') {
-      // If there are selected options, consider it valid
       if ((answer.selected_options?.length || 0) > 0) return true;
       // Otherwise require text response
       const textAnswer = answer.text_response?.trim() || '';
       return textAnswer.length > 0;
     }
 
-    // Default: allow submission (for any unknown question types)
     return true;
   };
 
@@ -1844,21 +1811,17 @@ export function AssessmentInterface({
 
   return (
     <div className={`${CANDIDATE_PAGE} relative`}>
-      {/* DISQUALIFICATION Modal - Shows when fullscreen is exited */}
       {showDisqualificationModal && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/98 backdrop-blur-lg flex items-center justify-center z-[10000]">
           <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full mx-4 p-5 sm:p-8 text-center border-4 sm:border-8 border-destructive max-h-[calc(100dvh-2rem)] overflow-y-auto">
-            {/* Disqualification Icon */}
             <div className="w-20 h-20 sm:w-28 sm:h-28 bg-destructive rounded-full flex items-center justify-center mx-auto mb-5 sm:mb-6">
               <ShieldAlert className="w-10 h-10 sm:w-14 sm:h-14 text-white" />
             </div>
 
-            {/* Title */}
             <h2 className="text-2xl sm:text-4xl font-bold text-destructive mb-4 sm:mb-6 uppercase tracking-wide sm:tracking-wider break-words">
               DISQUALIFIED
             </h2>
 
-            {/* Main Message */}
             <div className="bg-destructive-subtle border-2 sm:border-4 border-destructive rounded-xl p-4 sm:p-6 mb-4 sm:mb-6">
               <p className="text-base sm:text-xl font-bold text-destructive-strong mb-3 sm:mb-4">
                 Critical Assessment Violation
@@ -1871,7 +1834,6 @@ export function AssessmentInterface({
               </p>
             </div>
 
-            {/* Consequence Notice */}
             <div className="bg-gray-100 border border-gray-400 rounded-xl p-4 sm:p-6 mb-5 sm:mb-6">
               <p className="tf-section-title sm:text-lg mb-2 sm:mb-3">
                 Your assessment has been terminated
@@ -1881,7 +1843,6 @@ export function AssessmentInterface({
               </p>
             </div>
 
-            {/* Acknowledge Button */}
             <Button
               variant="primary"
               onClick={handleDisqualificationAcknowledgment}
@@ -1890,7 +1851,6 @@ export function AssessmentInterface({
               I UNDERSTAND
             </Button>
 
-            {/* Footer Notice */}
             <p className="tf-meta mt-4 sm:mt-6">
               Click "I Understand" to submit your assessment and view your completion status.
             </p>
@@ -1907,18 +1867,15 @@ export function AssessmentInterface({
               <ShieldAlert className="w-16 h-16 text-white" />
             </div>
 
-            {/* Title - AUTO-SUBMITTING */}
             <h2 className="text-xl sm:text-3xl font-bold text-destructive mb-3 sm:mb-4 uppercase break-words">
               💀 3 VIOLATIONS - AUTO-SUBMITTING 💀
             </h2>
 
-            {/* Violation Count */}
             <div className="bg-destructive-subtle border-2 border-destructive-line rounded-xl p-4 mb-4">
               <p className="text-6xl font-bold text-destructive mb-2">{violationCount}</p>
               <p className="text-sm font-semibold text-destructive-strong">VIOLATIONS DETECTED</p>
             </div>
 
-            {/* Main Message */}
             <div className="bg-destructive-subtle border-2 border-destructive rounded-xl p-6 mb-6">
               <p className="text-xl font-bold text-destructive-strong mb-3">
                 Maximum Violations Reached
@@ -1928,7 +1885,6 @@ export function AssessmentInterface({
               </p>
             </div>
 
-            {/* Violations List */}
             <div className="bg-warning-subtle border-2 border-warning-line rounded-xl p-4 mb-6 text-left">
               <p className="font-bold text-warning-strong mb-2 flex items-center gap-2">
                 <AlertCircle className="w-5 h-5" />
@@ -1941,7 +1897,6 @@ export function AssessmentInterface({
               </ul>
             </div>
 
-            {/* Countdown Timer - NO CONTINUE BUTTON */}
             <div className="bg-destructive text-white rounded-xl p-5 sm:p-8 mb-5 sm:mb-6">
               <p className="text-3xl sm:text-5xl font-bold mb-3 sm:mb-4 tabular-nums">
                 {autoSubmitCountdown}
@@ -1951,7 +1906,6 @@ export function AssessmentInterface({
               </p>
             </div>
 
-            {/* Final Notice */}
             <div className="bg-gray-100 border-2 border-gray-400 rounded-xl p-4">
               <p className="tf-row-title">
                 Your assessment will be automatically submitted. All answers up to this point have been recorded and will be evaluated.
@@ -1973,7 +1927,6 @@ export function AssessmentInterface({
           header and step form are ~150px, a quarter of the screen, so there
           they scroll away and the question gets the whole viewport. */}
       <div ref={stickyHeaderRef} className="relative z-50 sm:sticky sm:top-0">
-        {/* Network Status Banner */}
         {/* Two different facts, two different messages. A backend restart used
             to render as "No internet connection", which blames the candidate's
             connection for something happening on our side — alarming, and
@@ -1997,7 +1950,6 @@ export function AssessmentInterface({
           </div>
         )}
 
-        {/* Connection Restored Banner */}
         {isOnline && queueSize > 0 && isProcessing && (
           <div className="bg-brand-blue text-white px-4 py-2 flex items-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin" />
@@ -2136,7 +2088,6 @@ export function AssessmentInterface({
                 )}
 
                 <div className="flex flex-col lg:flex-row-reverse lg:items-stretch gap-4 lg:gap-5">
-                  {/* ── Right column ── */}
                   <aside className="lg:w-80 shrink-0 flex flex-col gap-4 lg:sticky lg:top-40 lg:self-start">
                     {/* Camera, then the candidate's details. Side by side on a
                         tablet; stacked on a phone and in the desktop column. */}
@@ -2235,7 +2186,6 @@ export function AssessmentInterface({
                     </div>
                   </aside>
 
-                  {/* ── Question ── */}
                   <div className="min-w-0 flex-1 flex flex-col">
                     {/* Review Mode Banner — informational only; Submit & Confirm
                         on the question card is the sole submission path. */}
@@ -2252,7 +2202,6 @@ export function AssessmentInterface({
                     )}
 
                     <div className="tf-card-soft flex-1 flex flex-col overflow-hidden">
-                      {/* Round header */}
                       <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3 min-w-0">
                           <div className={`w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl ${getRoundColor(currentQuestion.round_type)} flex items-center justify-center shadow-sm`}>
@@ -2297,7 +2246,6 @@ export function AssessmentInterface({
                         )}
                       </div>
 
-                      {/* Actions — inside the card, under the options. */}
                       <div className="px-4 sm:px-5 py-4 sm:py-5 flex items-center justify-between gap-2 flex-wrap">
                         <div>
                           {currentQuestion.question_number > 1 && (
@@ -2315,7 +2263,6 @@ export function AssessmentInterface({
                         {/* Wraps on a narrow phone rather than pushing a
                             button past the screen edge. */}
                         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-                          {/* Submit - locks the answer (optional for candidate) */}
                           {!isCurrentAnswerLocked && isAnswerValid() && (
                             <Button
                               variant="outline"
@@ -2338,7 +2285,6 @@ export function AssessmentInterface({
                           )}
 
                           {!isLastQuestion ? (
-                            /* Next - auto-saves draft and moves on */
                             <Button
                               variant="primary"
                               onClick={handleNext}
@@ -2349,7 +2295,6 @@ export function AssessmentInterface({
                               <ChevronRight className="w-4 h-4" />
                             </Button>
                           ) : (
-                            /* Submit & Confirm - shown on the last question */
                             <Button
                               variant="primary"
                               onClick={handleFinalSubmit}
@@ -2432,7 +2377,6 @@ export function AssessmentInterface({
         </div>
       </main>
 
-      {/* Unanswered Questions Popup */}
       {/* REMOVED: Separate unanswered popup - now combined with Complete Confirmation Modal */}
 
       {/* Complete Confirmation Modal - Combined with Unanswered Questions Warning */}
@@ -2481,7 +2425,6 @@ export function AssessmentInterface({
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           {/* Header and footer stay put; only the middle scrolls. */}
           <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-xl w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-            {/* Sticky header */}
             <div className="relative z-10 shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-border shadow-sm">
             <div className="flex items-center gap-3 sm:gap-4">
               <div className={`w-12 h-12 shrink-0 ${unansweredCount > 0 ? 'bg-warning-subtle' : 'bg-success-subtle'} rounded-full flex items-center justify-center`}>
@@ -2504,9 +2447,7 @@ export function AssessmentInterface({
 
             </div>
 
-            {/* Scrolling content */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4">
-            {/* Every question, coloured by its status. */}
             <div className={`rounded-xl border p-3 sm:p-4 mb-3 ${unansweredCount > 0 ? 'border-destructive-line' : 'border-success-line'}`}>
               {unansweredCount > 0 ? (
                 <>
@@ -2534,7 +2475,6 @@ export function AssessmentInterface({
               </div>
             </div>
 
-            {/* The three counts. */}
             {/* What happens to each status on submit. Three across from `sm`;
                 stacked single-line rows on phones, where three columns would
                 split "12 Unanswered" over two lines. */}
@@ -2572,7 +2512,6 @@ export function AssessmentInterface({
 
             </div>
 
-            {/* Sticky footer — Cancel + Submit, auto width, bottom-right. */}
             <div className="relative z-10 shrink-0 flex items-center justify-end gap-2 sm:gap-3 px-5 sm:px-6 py-4 border-t border-border shadow-[0_-1px_2px_0_rgb(0_0_0_/_0.05)]">
               <Button
                 variant="outline"

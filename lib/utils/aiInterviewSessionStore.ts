@@ -40,7 +40,6 @@ function safeSessionSet(key: string, value: string): void {
   try {
     window.sessionStorage.setItem(key, value);
   } catch {
-    /* ignore */
   }
 }
 
@@ -48,7 +47,6 @@ function safeSessionRemove(key: string): void {
   try {
     window.sessionStorage.removeItem(key);
   } catch {
-    /* ignore */
   }
 }
 
@@ -75,7 +73,6 @@ function safeLocalSet(key: string, value: string, ttlMs: number): void {
     const payload: Persisted = { value, expiresAt: Date.now() + ttlMs };
     window.localStorage.setItem(key, JSON.stringify(payload));
   } catch {
-    /* ignore */
   }
 }
 
@@ -83,7 +80,6 @@ function safeLocalRemove(key: string): void {
   try {
     window.localStorage.removeItem(key);
   } catch {
-    /* ignore */
   }
 }
 

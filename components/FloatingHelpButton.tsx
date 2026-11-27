@@ -12,18 +12,14 @@ export default function FloatingHelpButton({ onNavigateToSupport }: FloatingHelp
 
   return (
     <>
-      {/* Floating Button */}
       <div className="fixed bottom-6 right-6 z-30">
-        {/* Menu */}
         {showMenu && (
           <>
-            {/* Backdrop */}
             <div 
               className="fixed inset-0 z-40" 
               onClick={() => setShowMenu(false)}
             />
             
-            {/* Menu Options */}
             <div className="absolute bottom-16 right-0 bg-white rounded-lg shadow-xl border border-gray-200 py-2 w-56 max-w-[calc(100vw-3rem)] max-h-[70dvh] overflow-y-auto z-50">
               <button
                 onClick={() => {
@@ -76,7 +72,6 @@ export default function FloatingHelpButton({ onNavigateToSupport }: FloatingHelp
         </button>
       </div>
 
-      {/* Support Panel */}
       <SupportTicketPanel 
         isOpen={isPanelOpen}
         onClose={() => setIsPanelOpen(false)}

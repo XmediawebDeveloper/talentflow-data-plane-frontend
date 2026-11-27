@@ -35,7 +35,6 @@ import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/ill
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
 
 const UNIT_COLORS: Record<string, string> = {
   RS:  'text-blue-600   bg-blue-50   border-blue-200',
@@ -59,8 +58,6 @@ const STATUS_STYLES: Record<string, string> = {
   BLOCKED:            'bg-gray-100 text-gray-700',
 };
 
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function getCount(team: TeamUsageSummary, key: 'RS' | 'AS' | 'AIU' | 'RU') {
   return team.by_type[key]?.consumption_count ?? 0;
@@ -89,7 +86,6 @@ function formatUnits(units: number) {
   return Number.isInteger(units) ? String(units) : units.toFixed(1);
 }
 
-// ─── Measure: actions (how many times) or units (how much was consumed) ─────
 
 type Measure = 'actions' | 'units';
 type UnitKey = 'RS' | 'AS' | 'AIU' | 'RU';
@@ -150,7 +146,6 @@ const ENTRY_UNIT_BADGE_EXTENDED: Record<string, string> = {
   max_seats: 'bg-slate-100 text-slate-600',
 };
 
-// ─── Consumption log entries (member drill-down detail) ───────────────────────
 
 interface LogPaging {
   /** Entries in the range on the server — more than `entries.length` means more to load. */
@@ -382,7 +377,6 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
             itemLabel="entries"
           />
         </div>
-        {/* Filters only see loaded entries — offer the rest. */}
         {f.active && allEntries.length < serverTotal && (
           <LoadMoreHistory shown={allEntries.length} total={serverTotal} onLoadMore={onLoadMore} loadingMore={loadingMore} className="mt-2" />
         )}
@@ -391,7 +385,6 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
   );
 }
 
-// ─── Data hooks (shared by the desktop rows and the phone cards) ─────────────
 
 /** A member's consumption log, fetched on first expand. */
 function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string) {
@@ -452,7 +445,6 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
     }
   };
 
-  // Reset when either end of the range changes
   useEffect(() => { setEntries(null); setTotal(0); setExpanded(false); }, [fromDate, toDate]);
 
   return { expanded, toggle, entries, loading, total, loadMore, loadingMore };
@@ -490,7 +482,6 @@ function useTeamMembers(teamId: string, expanded: boolean, fromDate: string, toD
   return { members, loadingMembers: loadingMembers || (expanded && members === null) };
 }
 
-// ─── Member list: search, sort, Top / No-usage markers ─────────────────────────
 
 type MemberSort = 'usage' | 'name' | 'recent';
 
@@ -566,7 +557,6 @@ function MemberBadges({ member, isTop }: { member: TeamMemberUsage; isTop: boole
   );
 }
 
-// ─── Single member row ────────────────────────────────────────────────────────
 
 type MemberLogView = 'activity' | 'history';
 
@@ -614,7 +604,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
         onClick={toggle}
         className="cursor-pointer hover:bg-brand-blue/[0.04] dark:hover:bg-slate-800 transition-colors border-t border-gray-100 dark:border-slate-700/60 select-none"
       >
-        {/* Member */}
         <td className="tf-td whitespace-nowrap">
           <div className="flex items-center gap-2">
             <div className="text-muted-foreground dark:text-slate-500 shrink-0">
@@ -631,7 +620,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
           </div>
         </td>
 
-        {/* RU */}
         <td className="tf-td whitespace-nowrap">
           <div className="flex flex-col items-center gap-1">
             <span className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-md text-sm font-bold
@@ -641,7 +629,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
           </div>
         </td>
 
-        {/* RS */}
         <td className="tf-td whitespace-nowrap">
           <div className="flex flex-col items-center gap-1">
             <span className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-md text-sm font-bold
@@ -651,7 +638,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
           </div>
         </td>
 
-        {/* AS */}
         <td className="tf-td whitespace-nowrap">
           <div className="flex flex-col items-center gap-1">
             <span className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-md text-sm font-bold
@@ -661,7 +647,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
           </div>
         </td>
 
-        {/* AIU */}
         <td className="tf-td whitespace-nowrap">
           <div className="flex flex-col items-center gap-1">
             <span className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-md text-sm font-bold
@@ -671,7 +656,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
           </div>
         </td>
 
-        {/* Last active */}
         <td className="tf-td whitespace-nowrap tf-meta">
           {member.last_activity ? formatISTDate(member.last_activity) : 'Never'}
         </td>
@@ -697,7 +681,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
         </tr>
       )}
 
-      {/* Loading — mirrors MemberLogEntries: label + entry rows */}
       {expanded && logView === 'history' && loading && (
         <tr>
           <td colSpan={6} className="tf-td bg-gray-50 dark:bg-slate-800/50 border-b border-gray-100 dark:border-slate-700/60">
@@ -723,12 +706,10 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
         </tr>
       )}
 
-      {/* Log entries */}
       {expanded && logView === 'history' && !loading && entries !== null && entries.length > 0 && (
         <MemberLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} memberName={member.user_name || member.user_email} fromDate={fromDate} toDate={toDate} />
       )}
 
-      {/* Empty */}
       {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && (
         <tr>
           <td colSpan={6} className="tf-td bg-gray-50 dark:bg-slate-800/50 tf-body-muted italic border-b border-gray-100 dark:border-slate-700/60">
@@ -740,7 +721,6 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
   );
 }
 
-// ─── % of total: a team's part of all teams' units, as a bar and a number ────
 
 function ShareBar({ team, grandTotal, className = '' }: { team: TeamUsageSummary; grandTotal: number; className?: string }) {
   const measure = useContext(MeasureContext);
@@ -762,7 +742,6 @@ function ShareBar({ team, grandTotal, className = '' }: { team: TeamUsageSummary
   );
 }
 
-// ─── Team row (outer table — 7 cols) + nested member table (10 cols) ──────────
 
 function TeamRow({
   team,
@@ -804,7 +783,6 @@ function TeamRow({
       >
         <td className="tf-td whitespace-nowrap">
           <div className="flex items-center gap-3">
-            {/* The only expand affordance — the whole row toggles. */}
             {canExpand && (
               <div className={expanded ? 'text-brand-blue' : 'text-gray-500 dark:text-slate-500'} aria-label={expanded ? 'Hide members' : 'Show members'}>
                 {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -921,7 +899,6 @@ function TeamRow({
   );
 }
 
-// ─── Phone cards (<md) — same data and drill-down as the tables above ────────
 
 function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, memberName, fromDate, toDate }: { entries: ConsumptionLogEntry[]; memberName: string; fromDate: string; toDate: string } & LogPaging) {
   const { shown: entries, total } = unitHistory(allEntries, serverTotal);
@@ -1132,7 +1109,6 @@ function MobileTeamCard({
   );
 }
 
-// ─── Members view: every member in one table ─────────────────────────────────
 
 /** One row per person. Someone in two teams appears once, with both teams listed
  *  (their usage is their own, so it isn't added up twice). */
@@ -1228,7 +1204,6 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
   const visible = rows.filter((r) =>
     !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.teams.some((t) => t.toLowerCase().includes(q)),
   );
-  // Default: most units first.
   const sorted = sort.sortKey
     ? sortRows(visible, sort.sortKey, sort.sortDir, {
         name: (r) => r.name,
@@ -1377,7 +1352,6 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
   );
 }
 
-// ─── Export ───────────────────────────────────────────────────────────────────
 
 // Units for the four unit modules, as on screen; Total is the sum of all four.
 const TEAM_EXPORT_HEADERS = ['Team', 'Resume Units', 'Resume Scoring', 'AI Assessment', 'AI Interview', 'Total Units'];
@@ -1440,7 +1414,6 @@ async function exportUsers(format: ExportFileFormat, teams: TeamUsageSummary[], 
 
 const isUsageView = (v: unknown): v is 'teams' | 'members' => v === 'teams' || v === 'members';
 
-// ─── Main component ───────────────────────────────────────────────────────────
 
 interface TeamUsageAnalyticsProps {
   /** Team to open on arrival (e.g. clicked in the Analytics tab). */

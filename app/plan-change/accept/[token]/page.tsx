@@ -45,7 +45,6 @@ export default function PlanChangeAcceptPage() {
     <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4 sm:p-6">
       <div className="max-w-md w-full">
         <div className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden">
-          {/* Header */}
           <div className={`px-5 sm:px-7 py-5 sm:py-6 ${
             status === 'success' ? 'bg-gradient-to-r from-green-600 to-emerald-600'
             : status === 'error' ? 'bg-gradient-to-r from-red-600 to-orange-600'
@@ -68,7 +67,6 @@ export default function PlanChangeAcceptPage() {
             </div>
           </div>
 
-          {/* Content */}
           <div className="px-5 sm:px-7 py-6 sm:py-8">
             <p className="tf-body leading-relaxed">{message || 'Processing your acceptance...'}</p>
 

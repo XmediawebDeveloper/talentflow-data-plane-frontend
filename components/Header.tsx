@@ -141,7 +141,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   }, [showPlanMenu, showNotifications, showUserMenu]);
   const [tenantStatus, setTenantStatus] = useState<string | null>(null);
 
-  // Notification state
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   /* Every notification the user has, read or not. Kept apart from
@@ -245,7 +244,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
      has since left (or an older poll) can't overwrite the newer list. */
   const notificationsFetchSeqRef = useRef(0);
 
-  // Fetch notifications
   const fetchNotifications = useCallback(async () => {
     if (!user) return;
     const seq = ++notificationsFetchSeqRef.current;
@@ -363,7 +361,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     };
   }, [user?.id, fetchChatUnread]);
 
-  // Handle new notification from WebSocket - stable callback
   const handleNewNotification = useCallback((notification: any) => {
     console.log('[Header] New notification via WebSocket:', notification);
     // Chat messages aren't shown in the bell's popup — they go to the chat
@@ -381,7 +378,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       });
       return;
     }
-    // Increment unread count
     setUnreadCount(prev => prev + 1);
     // Dispatch event to trigger refresh if panel is open
     window.dispatchEvent(new CustomEvent('wsNotificationReceived'));
@@ -405,7 +401,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     return () => window.removeEventListener('wsNotificationReceived', handleWsNotification);
   }, [fetchNotifications]);
 
-  // WebSocket connection for real-time notifications
   const { isConnected: wsConnected, connectionError: wsError } = useNotificationWebSocket({
     token: wsToken,
     onNewNotification: handleNewNotification,
@@ -432,7 +427,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     }
   }, [wsConnected, wsError]);
 
-  // Fetch notifications on mount and when dropdown opens
   useEffect(() => {
     if (showNotifications) {
       fetchNotifications();
@@ -565,7 +559,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   // Fallback polling: Only when WebSocket is not connected
   useEffect(() => {
-    // Skip if no user or WebSocket is connected
     if (!user || wsConnected) {
       if (wsConnected) {
         console.log('[Header] WebSocket connected - polling disabled');
@@ -601,7 +594,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     return () => window.removeEventListener('notificationTrigger', handleNotificationTrigger);
   }, [fetchNotificationCount, fetchNotifications, showNotifications]);
 
-  // Handle mark notification as read
   const handleMarkAsRead = async (notificationId: string) => {
     try {
       await notificationService.markAsRead([notificationId]);
@@ -614,7 +606,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     }
   };
 
-  // Handle mark all as read
   const handleMarkAllAsRead = async () => {
     try {
       await notificationService.markAllAsRead();
@@ -625,7 +616,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     }
   };
 
-  // Handle notification click
   const handleNotificationClick = async (notification: Notification) => {
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
@@ -636,7 +626,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     }
   };
 
-  // Get icon and colors for notification type
   const getNotificationStyle = (type: string) => {
     switch (type) {
       case 'success':
@@ -718,7 +707,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     unitTypes.forEach(quotaType => {
       if (quotas[quotaType]) {
         const quota = quotas[quotaType];
-        // Skip unlimited quotas in the calculation
         if ((quota as any).is_unlimited) return;
 
         const limit = (quota.subscription?.limit as number || 0) + (quota.addon?.total_purchased || 0);
@@ -748,7 +736,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   const totalUnits = calculateTotalUnits();
 
-  // Determine plan name based on status
   const getPlanDisplayName = () => {
     if (loadingQuota) return 'Loading...';
     if (tenantStatus === 'PENDING') return 'Account Pending';
@@ -953,7 +940,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       {/* px-4 / md:px-8: the same 16px / 32px gutter as every page panel, so
           the header's edges line up with the content under it. */}
       <div className="mx-auto flex h-full w-full max-w-[1400px] items-center justify-between px-4 md:px-8">
-      {/* Hamburger Menu Button - Only on Mobile */}
       {onMenuClick && (
         <IconButton bare label={isMobileMenuOpen ? "Close menu" : "Open menu"}
           onClick={onMenuClick}
@@ -1004,7 +990,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
           </Tooltip>
         )}
 
-        {/* Quick Tour Button - Hidden on mobile and tablet */}
         {onOpenTour && (
           <Button
             variant="primary"
@@ -1248,7 +1233,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     </div>
                   )}
 
-                  {/* Unit balance breakdown */}
                   <div className="px-3 pt-1.5 text-2xs font-semibold tracking-wider text-gray-500 uppercase">
                     Unit Balance Breakdown
                   </div>
@@ -1293,7 +1277,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                           <div className="flex-1 min-w-0">
                             <div className="tf-row-title !text-[0.8125rem] truncate">{meta.label}</div>
                             {!isUnlimited && limit != null && limit > 0 && (
-                              /* Used share, as a bar and its percentage. */
                               <div className="mt-0.5 flex items-center gap-1.5" title={`${percentLabel(pct, remaining ?? 0)} of ${meta.label} used`}>
                                 <div
                                   role="progressbar"
@@ -1487,7 +1470,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
                       Notifications
-                      {/* Real-time connection indicator */}
                       <Tooltip content={wsConnected ? 'Real-time connected' : 'Using polling'} position="bottom">
                         <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-success' : 'bg-warning'}`} aria-label={wsConnected ? 'Real-time connected' : 'Using polling'} />
                       </Tooltip>
@@ -1608,7 +1590,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                                 </span>
                               )}
                             </span>
-                            {/* Unread marker */}
                             {unread && (
                               <span className="absolute right-2 bottom-2.5 h-1.5 w-1.5 rounded-full bg-brand-blue dark:bg-blue-400" aria-label="Unread" />
                             )}

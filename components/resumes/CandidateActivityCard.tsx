@@ -491,7 +491,6 @@ export default function CandidateActivityCard({
           <div role="tablist" className="flex gap-1 overflow-x-auto overflow-y-hidden scrollbar-auto-hide scrollbar-light border-b border-gray-100 mb-4 -mx-1 px-1">
             {tabs.map(({ key, label, Icon, plan }) => {
               const planLocked = isPlanLocked(plan);
-              // Plan message wins when both apply.
               const permissionLocked = !planLocked && !data[key].allowed;
               const locked = planLocked || permissionLocked;
               const selected = active === key;

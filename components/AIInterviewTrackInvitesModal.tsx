@@ -606,7 +606,6 @@ export default function AIInterviewTrackInvitesModal({
           cancelled: sum((o) => o.cancelled),
           revoked: sum((o) => o.revoked),
           expired: sum((o) => o.expired),
-          // The overview endpoint has no failed-invite count.
           failed: 0,
         });
         setLoadedAt(Date.now());
@@ -860,7 +859,6 @@ export default function AIInterviewTrackInvitesModal({
              the table's sticky header / pinned columns paint that same surface. */
           ? 'bg-white dark:bg-[var(--surface)] [--tf-sticky-surface:var(--surface)] w-full flex flex-col'
           : `${TRACKER_DIALOG_PANEL_CLASS} ${look ? TRACKER_LOOK_PANEL_CLASS : paginationBelowTable ? NO_INNER_SCROLL_PANEL : ''}`}>
-        {/* Header */}
         <div className={`${paginationBelowTable || look ? 'tf-tracker-header ' : ''}px-3 sm:px-6 py-2.5 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between flex-shrink-0`}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 sm:gap-3">
@@ -880,7 +878,6 @@ export default function AIInterviewTrackInvitesModal({
                     </>
                   )}
                 </h2>
-                {/* JD ID · job title · job version */}
                 {/* overflow-hidden: on phones nothing here may run under the
                     Refresh / Export buttons; the scope note truncates. */}
                 <p className="flex items-center gap-2 tf-body-muted mt-0.5 min-w-0 overflow-hidden">
@@ -923,7 +920,6 @@ export default function AIInterviewTrackInvitesModal({
               aria-label="Refresh"
               icon={<RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isRefreshing ? 'animate-spin' : ''}`} />}
             >
-              {/* Label hugs its text — no reserved width. */}
               <span className="hidden sm:inline">
                 {isRefreshing ? 'Refreshing...' : 'Refresh'}
               </span>
@@ -1273,7 +1269,6 @@ export default function AIInterviewTrackInvitesModal({
           isLoading={!!(resendingId && resendingId === resendTarget?.id)}
         />
 
-        {/* Revoke — the old link stops working immediately. */}
         <RevokeLinkModal
           isOpen={!!revokeTarget}
           kind="interview"
@@ -1299,7 +1294,6 @@ export default function AIInterviewTrackInvitesModal({
           }}
         />
 
-        {/* Bulk revoke — selected Invited candidates only. */}
         <RevokeLinkModal
           isOpen={showBulkRevokeConfirm}
           kind="interview"
@@ -1310,7 +1304,6 @@ export default function AIInterviewTrackInvitesModal({
           isLoading={isBulkRevoking}
         />
 
-        {/* Bulk resend confirmation — selected Expired candidates only. */}
         <ResendLinkModal
           isOpen={showBulkResendConfirm}
           kind="interview"

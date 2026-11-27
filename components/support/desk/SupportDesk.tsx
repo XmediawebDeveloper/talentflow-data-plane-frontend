@@ -21,6 +21,7 @@ import { TicketDrawer } from './ui';
 import TableView from './TableView';
 import KanbanView from './KanbanView';
 import CreateTicketDialog from './CreateTicketDialog';
+import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
 type Tab = Scope | 'disputes';
 const VIEW_KEY = 'support-tickets:view';
@@ -98,7 +99,8 @@ export default function SupportDesk() {
       ]
     : [
         { key: 'requests', label: 'My Requests', icon: <ListChecks className="h-4 w-4" /> },
-        ...(canViewDisputes ? [{ key: 'disputes' as Tab, label: 'Unit Disputes', icon: <Scale className="h-4 w-4" /> }] : []),
+        // Greyed with a tooltip without billing access — never hidden (RBAC rule).
+        { key: 'disputes', label: 'Unit Disputes', icon: <Scale className="h-4 w-4" />, locked: !canViewDisputes },
       ];
   const allowed = tabs.filter(t => !t.locked).map(t => t.key);
 
@@ -136,17 +138,21 @@ export default function SupportDesk() {
         : 'Ask for units back when a session failed because of a platform problem.';
 
   return (
-    <div className="tf-page">
+    // Same Info-blue palette as Chat: CHAT_THEME re-points brand-blue inside this page (the ticket drawer too).
+    <div className="tf-page" style={CHAT_THEME}>
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]} />
+          <PageBreadcrumb className="mb-4 md:mb-6" items={
+            tab === 'disputes'
+              ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets', onClick: () => setTab(allowed[0]) }, { label: 'Unit Disputes' }]
+              : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]
+          } />
 
           <div className="mb-5">
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">Support Tickets</h1>
             <p className="mt-1 tf-body-secondary">{subtitle}</p>
           </div>
 
-          {/* Areas · view switch */}
           {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
           <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
             <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
@@ -179,7 +185,6 @@ export default function SupportDesk() {
             <>
               <DeskArea key={tab} scope={tab} view={view} userId={user.id} openTicketId={ticketLink} />
 
-              {/* Help — Knowledge Base + contact details */}
               {tab === 'support' && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900 md:flex-row md:items-center">
                   <span className="flex items-center gap-2 font-medium text-gray-800 dark:text-slate-200"><BookOpen className="h-4 w-4 text-brand-blue" />Knowledge base <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold uppercase text-gray-600 dark:bg-slate-700 dark:text-slate-300">Coming soon</span></span>

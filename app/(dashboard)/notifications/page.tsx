@@ -160,14 +160,12 @@ export default function NotificationsPage() {
       });
       window.dispatchEvent(new CustomEvent('notificationTrigger'));
       if (filter === 'all' && !categoryFilter) {
-        // Everything is gone — no need to refetch.
         ++fetchSeqRef.current;
         setNotifications([]);
         setHasMore(false);
         setUnreadCount(0);
         setTotal(0);
       } else {
-        // Only a subset was removed; refetch for accurate counts.
         await fetchNotifications(true);
         if (filter !== 'all') {
           const all = await notificationService.getNotifications(1, 0);
@@ -230,6 +228,7 @@ export default function NotificationsPage() {
     { value: 'assessment', label: 'Assessments' },
     { value: 'candidate', label: 'Candidates' },
     { value: 'team', label: 'Team' },
+    { value: 'chat', label: 'Chat' },
     { value: 'system', label: 'System' },
     { value: 'billing', label: 'Billing' },
   ];
@@ -239,7 +238,6 @@ export default function NotificationsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Notifications' }]} />
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -283,7 +281,6 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-5">
         <div role="tablist" aria-label="Notification filter" className="flex bg-gray-100 rounded-lg p-1">
           <button
@@ -323,7 +320,6 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* Notifications List */}
       <div className="tf-card-soft overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-10 tf-loader-center">
@@ -412,7 +408,6 @@ export default function NotificationsPage() {
           </div>
         )}
 
-        {/* Load More */}
         {hasMore && !loading && (
           <div className="p-4 border-t border-gray-100">
             <button

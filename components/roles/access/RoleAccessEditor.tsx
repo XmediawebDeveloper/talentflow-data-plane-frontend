@@ -158,7 +158,6 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
       const entry = m.entries.find((e) => e.code === c);
       return entry ? `${shortLabel(c)} on ${moduleName(entry.host)}` : shortLabel(c);
     };
-    // What choosing Access here also switches on.
     const alsoGives = level === 'none'
       ? Array.from(new Set([...moduleNeeds(m).map((n) => n.name), ...(NEEDS_FULL[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name ?? id)]))
       : [];

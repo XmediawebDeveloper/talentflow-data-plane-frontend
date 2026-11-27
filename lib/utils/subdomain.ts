@@ -17,10 +17,8 @@ export function getSubdomain(): string | null {
 
   const host = window.location.hostname;
 
-  // Plain root domain or www → no subdomain
   if (host === BASE_DOMAIN || host === `www.${BASE_DOMAIN}`) return null;
 
-  // Plain localhost (no prefix) → no subdomain
   if (host === 'localhost') return null;
 
   // Local dev: acme.localhost → "acme"

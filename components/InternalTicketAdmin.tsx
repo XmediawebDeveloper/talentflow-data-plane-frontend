@@ -99,7 +99,6 @@ export default function InternalTicketAdmin() {
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [replySending, setReplySending] = useState(false);
 
-  // Data states
   const [tickets, setTickets] = useState<InternalTicket[]>([]);
   const [stats, setStats] = useState<InternalTicketAdminStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -168,17 +167,14 @@ export default function InternalTicketAdmin() {
     fetchStats();
   }, []);
 
-  // Handle ticket ID from URL query parameter
   useEffect(() => {
     if (ticketIdFromUrl && !hasHandledUrlTicket.current) {
       hasHandledUrlTicket.current = true;
-      // Fetch and open the specific ticket
       const openTicketFromUrl = async () => {
         try {
           const ticket = await internalTicketService.getTicket(ticketIdFromUrl);
           setSelectedTicket(ticket);
           setView('detail');
-          // Clear the query parameter from URL
           router.replace('/organization/internal-tickets', { scroll: false });
         } catch (error) {
           console.error('Error fetching ticket from URL:', error);
@@ -439,7 +435,6 @@ export default function InternalTicketAdmin() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Internal Tickets' }]} />
-      {/* SaaS Hero Header */}
       <div className="px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8">
         <div className="mx-auto max-w-[1400px]">
           <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
@@ -472,9 +467,7 @@ export default function InternalTicketAdmin() {
         </div>
       </div>
 
-      {/* Content */}
       <div className="p-4 sm:p-6 lg:p-8 mx-auto max-w-[1400px]">
-        {/* Overview */}
         {view === 'overview' && (
           <div className="space-y-6">
             {/* Stats Cards — clicking a card drills into the tickets list pre-filtered by that status */}
@@ -555,7 +548,6 @@ export default function InternalTicketAdmin() {
               </button>
             </div>
 
-            {/* Category Breakdown */}
             {stats?.tickets_by_category && Object.keys(stats.tickets_by_category).length > 0 && (
               <div className="tf-card-soft p-6">
                 <h3 className="font-semibold text-gray-900 mb-4">Tickets by Category</h3>
@@ -576,7 +568,6 @@ export default function InternalTicketAdmin() {
               </div>
             )}
 
-            {/* Quick Actions */}
             <div className="tf-grid-3">
               <button
                 onClick={() => { setFilterAssignment('unassigned'); setView('tickets'); }}
@@ -618,7 +609,6 @@ export default function InternalTicketAdmin() {
               </button>
             </div>
 
-            {/* Recent Tickets */}
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="font-semibold text-gray-900">Recent Team Tickets</h3>
@@ -690,7 +680,6 @@ export default function InternalTicketAdmin() {
           </div>
         )}
 
-        {/* All Tickets List */}
         {view === 'tickets' && (
           <div>
             <button
@@ -702,7 +691,6 @@ export default function InternalTicketAdmin() {
             </button>
 
             <div className="tf-card-soft">
-              {/* Filters */}
               <div className="p-6 border-b border-gray-200">
                 <div className="flex flex-col md:flex-row gap-4">
                   <div className="flex-1 relative">
@@ -739,7 +727,6 @@ export default function InternalTicketAdmin() {
                 </div>
               </div>
 
-              {/* Tickets Table */}
               {loading ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
@@ -880,7 +867,6 @@ export default function InternalTicketAdmin() {
                 </MobileRecordList>
                 </>
               )}
-              {/* Pagination (server total, not just this page) */}
               {!loading && total > 0 && (
                 <ListPagination
                   currentPage={page}
@@ -895,7 +881,6 @@ export default function InternalTicketAdmin() {
           </div>
         )}
 
-        {/* Ticket Detail View */}
         {view === 'detail' && selectedTicket && (
           <div className="max-w-5xl mx-auto">
             <button
@@ -907,9 +892,7 @@ export default function InternalTicketAdmin() {
             </button>
 
             <div className="tf-grid-3">
-              {/* Main Content */}
               <div className="lg:col-span-2 space-y-6">
-                {/* Ticket Header */}
                 <div className="tf-card-soft p-6">
                   <div className="flex items-start justify-between mb-4">
                     <div>
@@ -955,7 +938,6 @@ export default function InternalTicketAdmin() {
                   </div>
                 </div>
 
-                {/* Conversation */}
                 <div className="tf-card-soft p-6">
                   <h3 className="font-semibold text-gray-900 mb-6">Conversation</h3>
 
@@ -993,13 +975,11 @@ export default function InternalTicketAdmin() {
                     ))}
                   </div>
 
-                  {/* Attachments (shared with the forwarded ticket, if any) */}
                   <div className="mt-6 pt-6 border-t border-gray-200">
                     <h4 className="tf-label mb-3">Attachments ({selectedTicket.attachments?.length || 0})</h4>
                     <AttachmentList files={selectedTicket.attachments || []} onDownload={handleDownload} />
                   </div>
 
-                  {/* Reply Box */}
                   {selectedTicket.status !== 'closed' && (
                     <div className="mt-6 pt-6 border-t border-gray-200">
                       <label className="block tf-label mb-2">Reply to User</label>
@@ -1034,9 +1014,7 @@ export default function InternalTicketAdmin() {
                 </div>
               </div>
 
-              {/* Sidebar */}
               <div className="space-y-6">
-                {/* Ticket Info */}
                 <div className="tf-card-soft p-6">
                   <h4 className="tf-row-title mb-4">Ticket Information</h4>
 
@@ -1072,7 +1050,6 @@ export default function InternalTicketAdmin() {
                   </div>
                 </div>
 
-                {/* Update Priority */}
                 {selectedTicket.status !== 'closed' && (
                   <div className="tf-card-soft p-6">
                     <h4 className="tf-row-title mb-4">Update Priority</h4>
@@ -1085,7 +1062,6 @@ export default function InternalTicketAdmin() {
                   </div>
                 )}
 
-                {/* Actions */}
                 <div className="tf-card-soft p-6">
                   <h4 className="tf-row-title mb-4">Actions</h4>
 

@@ -348,7 +348,6 @@ export default function BulkScoringProgressModal({
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [completedTimes, setCompletedTimes] = useState<number[]>([]);
 
-  // Check if user has Internal DB access permission
   const hasInternalDBAccess = user?.permissions?.canAccessInternalDB || user?.permissions?.canViewInternalDB || false;
 
   // A parent that controls minimise via the `minimized` prop must be able to
@@ -358,7 +357,6 @@ export default function BulkScoringProgressModal({
     if (!minimized) setIsMinimizedInternal(false);
   }, [minimized]);
 
-  // Track start time when first item starts processing
   useEffect(() => {
     const hasStarted = progressData.some(item =>
       item.status === 'Scoring in progress' || item.status === 'Scored successfully' || item.status === 'Failed'
@@ -369,7 +367,6 @@ export default function BulkScoringProgressModal({
     }
   }, [progressData, startTime]);
 
-  // Calculate average time per resume and ETA
   const calculateETA = () => {
     if (!startTime) return null;
 
@@ -387,7 +384,6 @@ export default function BulkScoringProgressModal({
     // Show ETA as soon as first item starts processing
     if (completedOrFailed === 0 && inProgress === 0) return null;
 
-    // Remaining resumes (including currently processing ones)
     const remaining = progressData.filter(
       item => item.status === 'Queued' || item.status === 'Scoring in progress'
     ).length;
@@ -397,7 +393,6 @@ export default function BulkScoringProgressModal({
     // Calculate average time based on completed items, or use estimate if none completed yet
     let avgTimePerResume: number;
     if (completedOrFailed > 0) {
-      // Use actual average from completed items
       avgTimePerResume = elapsedMinutes / completedOrFailed;
     } else {
       // First item still processing - estimate 2 minutes per resume as baseline
@@ -514,7 +509,6 @@ export default function BulkScoringProgressModal({
      is named in the header, and the table keeps just its Job Version. */
   const showJobIdTitleColumns = showJobColumns && !headerJob;
 
-  // Calculate summary stats
   const totalResumes = progressData.length;
   const queuedCount = progressData.filter(item => item.status === 'Queued').length;
   const inProgressCount = progressData.filter(item => item.status === 'Scoring in progress').length;
@@ -574,7 +568,6 @@ export default function BulkScoringProgressModal({
     setScoredTo('');
   };
 
-  // Filter data
   const filteredData = progressData.filter(item => {
     const query = searchQuery.trim().toLowerCase();
     const matchesSearch = query === '' ||
@@ -648,7 +641,6 @@ export default function BulkScoringProgressModal({
   const canSelect = progressData.some(canPick);
   const picked = progressData.filter(item => selected.has(item.id) && canPick(item));
   const filteredIds = new Set(filteredData.map(item => item.id));
-  /* Ticked rows the current pill / search / filters hide. */
   const hiddenPicked = statusFilter === 'selected' ? 0 : picked.filter(item => !filteredIds.has(item.id)).length;
   const allPickable = filteredData.filter(canPick);
   const pagePickable = pagedData.filter(canPick);
@@ -666,7 +658,6 @@ export default function BulkScoringProgressModal({
     if (ids.length) setConfirmRetryIds(ids);
   };
 
-  /* ── Failure summary: failed rows grouped by reason ── */
   const failGroups = (() => {
     const groups = new Map<string, ScoringProgressItem[]>();
     progressData.filter(item => item.status === 'Failed').forEach(item => {
@@ -831,10 +822,8 @@ export default function BulkScoringProgressModal({
 
             Capped at 880px so it does not stretch absurdly on a tall monitor;
             `h` and `max-h` together still resolve to a definite height. */}
-        {/* Header with Overall Progress */}
         <div className="border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 rounded-t-2xl shrink-0">
           <div className="px-4 sm:px-6 py-3 sm:py-4">
-          {/* Top row: icon+title and action buttons */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
               {onBack && (
@@ -866,7 +855,6 @@ export default function BulkScoringProgressModal({
                   <h2 className="tf-section-title sm:text-xl break-words sm:truncate min-w-0" title={scopedToJobTitle ? headerJob!.title : undefined}>
                     {scopedToJobTitle ? headerJob!.title : 'Bulk Scoring Progress'}
                   </h2>
-                  {/* The JD version(s) these rows are scored against. */}
                   {scopedToJobTitle && headerVersions.map(v => (
                     <span
                       key={v}
@@ -894,7 +882,6 @@ export default function BulkScoringProgressModal({
               </div>
             </div>
 
-            {/* Action buttons - always visible */}
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {/* Cancel every resume still waiting (confirm first). Those being
                   scored now finish; finished scores stay. */}
@@ -1330,7 +1317,6 @@ export default function BulkScoringProgressModal({
           </div>
         )}
 
-        {/* Table / Cards */}
         {/* pt lives on the children so the sticky table header can pin flush to the scrollport top */}
         {/* One scroll container per breakpoint, and this wrapper is not it.
             It used to scroll BOTH axes on top of the table shell inside it, in
@@ -1444,7 +1430,6 @@ export default function BulkScoringProgressModal({
                             </td>
                           </>
                         )}
-                        {/* 1. Candidate */}
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex flex-col gap-1">
                             {/* The name opens the resume (the eye opens the score table). */}
@@ -1473,7 +1458,6 @@ export default function BulkScoringProgressModal({
                             )}
                           </div>
                         </td>
-                        {/* 2. Status */}
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex flex-col gap-1">
                             <span className={`${TABLE_BADGE} ${getStatusBadgeClass(item.status)}`}>
@@ -1512,20 +1496,17 @@ export default function BulkScoringProgressModal({
                             )}
                           </td>
                         )}
-                        {/* 5. Resume Version */}
                         <td className="tf-td whitespace-nowrap text-center">
                           <span className={`${TABLE_BADGE} bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700`}>
                             v{item.resumeVersion ?? 1}
                           </span>
                         </td>
-                        {/* 6. Source */}
                         <td className="tf-td whitespace-nowrap">
                           <span className={`${TABLE_BADGE} bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700`}>
                             {item.source === 'Internal DB' ? <Database className="w-3 h-3" /> : <FolderOpen className="w-3 h-3" />}
                             {item.source}
                           </span>
                         </td>
-                        {/* 7. Scored Date — date, then time. */}
                         <td className="tf-td whitespace-nowrap">
                           {scoredAt ? (
                             <div className="tf-body">
@@ -1544,7 +1525,6 @@ export default function BulkScoringProgressModal({
                         </td>
                         <td className="tf-td whitespace-nowrap tf-sticky-col">
                           <div className="flex items-center gap-2">
-                            {/* Eye — only once scored: opens the score table. */}
                             {item.status === 'Scored successfully' && item.resumeId && (
                               <IconButton label={`View ${item.candidateName}'s score table`} tooltip="View score table"
                                 variant="secondary"
@@ -1753,13 +1733,11 @@ export default function BulkScoringProgressModal({
                 aria-label="No records"
                 className="w-44 sm:w-56 h-auto text-brand-blue"
               >
-                {/* backdrop blob */}
                 <path
                   fill="currentColor"
                   className="opacity-[0.07] dark:opacity-[0.13]"
                   d="M52 66c6-26 27-46 55-49 25-3 39 11 60 15 20 4 42 14 43 38 1 26-19 41-41 51-24 11-52 17-73 8-22-9-50-32-44-63Z"
                 />
-                {/* dashed sheet behind the folder */}
                 <path
                   fill="none"
                   stroke="currentColor"
@@ -1769,18 +1747,14 @@ export default function BulkScoringProgressModal({
                   d="M108 34h32l14 14v44h-46z"
                 />
                 <path fill="currentColor" className="opacity-70" d="M140 34l14 14h-14z" />
-                {/* folder back + front */}
                 <path fill="currentColor" className="opacity-70" d="M74 62h34l9 11h49a5 5 0 0 1 5 5v10H69V67a5 5 0 0 1 5-5Z" />
                 <rect x="78" y="78" width="90" height="54" rx="8" fill="currentColor" />
-                {/* document badge on the folder */}
                 <circle cx="123" cy="105" r="15" fill="var(--raw-ffffff)" className="opacity-30" />
                 <path
                   fill="var(--raw-ffffff)"
                   d="M117 97h8l5 5v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V99a2 2 0 0 1 2-2Zm3 8h8v2h-8zm0 5h8v2h-8z"
                 />
-                {/* ground shadow */}
                 <ellipse cx="123" cy="138" rx="52" ry="5" fill="currentColor" className="opacity-20" />
-                {/* accents */}
                 <circle cx="182" cy="44" r="3" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-60" />
                 <circle cx="63" cy="52" r="3" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-60" />
                 <path stroke="currentColor" strokeWidth="2" className="opacity-60" d="M191 76h8M195 72v8M56 88h8M60 84v8" />

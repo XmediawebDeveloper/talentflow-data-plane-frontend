@@ -159,7 +159,6 @@ export function clearInviteHandoff(): void {
   try {
     sessionStorage.removeItem(KEY);
   } catch {
-    /* ignore */
   }
 }
 

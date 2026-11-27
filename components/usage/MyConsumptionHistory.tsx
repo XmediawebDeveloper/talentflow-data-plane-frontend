@@ -59,7 +59,6 @@ export default function MyConsumptionHistory() {
   const [history, setHistory] = useState<ConsumptionLogEntry[]>([]);
   const [filteredHistory, setFilteredHistory] = useState<ConsumptionLogEntry[]>([]);
 
-  // Filters
   const [selectedType, setSelectedType] = useState<UnitType | 'all'>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [dateRange, setDateRange] = useState<number>(30); // days
@@ -188,7 +187,6 @@ export default function MyConsumptionHistory() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        {/* Header + summary stat cards */}
         <div className="tf-card-soft p-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -217,7 +215,6 @@ export default function MyConsumptionHistory() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="tf-card-soft p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -288,7 +285,6 @@ export default function MyConsumptionHistory() {
         </span>
       </div>
 
-      {/* Filters */}
       <div className="tf-card-soft p-6">
         <div className="flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-2">
@@ -340,7 +336,6 @@ export default function MyConsumptionHistory() {
         </div>
       </div>
 
-      {/* Consumption History Table */}
       <div className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
         <div className="overflow-x-auto tf-table-shell">
           <table className="w-full">
@@ -457,7 +452,6 @@ export default function MyConsumptionHistory() {
       </>
       )}
 
-      {/* Info Banner */}
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
         <div className="flex items-start gap-3">
           <User className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />

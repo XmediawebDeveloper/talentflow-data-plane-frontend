@@ -34,7 +34,6 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
       <div className="min-h-[100dvh] bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-3 sm:p-6">
         <div className="w-full max-w-2xl">
           <div className="bg-white rounded-3xl shadow-2xl shadow-blue-900/10 border border-blue-100 overflow-hidden">
-            {/* Header */}
             <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 px-5 py-5 sm:px-8 sm:py-7">
               <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
               <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-16 h-48 w-72 rounded-full bg-indigo-400/20" />
@@ -49,11 +48,8 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
               </div>
             </div>
 
-            {/* Content */}
             <div className="px-4 py-5 sm:px-8 sm:py-7">
-              {/* Notice */}
               <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 p-4 sm:p-6 mb-6">
-                {/* Document + shield illustration */}
                 <div aria-hidden="true" className="relative mx-auto sm:mx-0 h-24 w-28 shrink-0">
                   <div className="absolute left-0 top-6 h-16 w-16 rounded-full bg-blue-100" />
                   <div className="absolute left-4 top-1 h-[84px] w-16 rotate-[-6deg] rounded-xl bg-white shadow-lg shadow-blue-900/10 ring-1 ring-blue-100 px-2.5 py-3 space-y-1.5">
@@ -117,7 +113,6 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                 )}
               </div>
 
-              {/* Actions */}
               <div className="flex flex-col sm:flex-row gap-3">
                 {isTenantAdmin && (
                   <button
@@ -139,7 +134,6 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                 </button>
               </div>
 
-              {/* Support footer */}
               <div className="mt-6 pt-5 border-t border-gray-100">
                 <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center tf-body-muted">
                   <Headphones className="w-4 h-4 text-gray-500" aria-hidden="true" />

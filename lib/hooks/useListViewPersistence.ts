@@ -80,7 +80,6 @@ export function useScrollRestoration<T extends HTMLElement = HTMLDivElement>(
       }
     }
 
-    // Track (throttled to one write per frame).
     let raf = 0;
     const onScroll = () => {
       if (raf) return;

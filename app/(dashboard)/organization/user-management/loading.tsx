@@ -8,7 +8,6 @@ export default function Loading() {
     <div>
       <HeaderSkeleton actions={2} breadcrumb={false} />
 
-      {/* Status pills + seat usage, then search + count */}
       <div className="mb-4 sm:mb-5 tf-panel p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">

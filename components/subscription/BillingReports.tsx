@@ -191,14 +191,12 @@ export default function BillingReports<T extends ReportInvoice>({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Report filters */}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Select label="Group by" value={groupBy} onChange={(v) => setGroupBy(v as 'month' | 'quarter')} options={[{ value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }]} />
         <Select label="Year" value={activeYear} onChange={changeYear} options={(years.length ? years : [new Date().getFullYear()]).map(y => ({ value: String(y), label: String(y) }))} />
         <Select label="Module" value={moduleFilter} onChange={changeModule} options={moduleOptions} />
       </div>
 
-      {/* Charts */}
       <div className="tf-grid-3">
         <div className={cardClass}>
           <h3 className="tf-row-title">{groupBy === 'month' ? 'Monthly' : 'Quarterly'} Billing Amount</h3>
@@ -283,7 +281,6 @@ export default function BillingReports<T extends ReportInvoice>({
         </div>
       </div>
 
-      {/* Table filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -310,7 +307,6 @@ export default function BillingReports<T extends ReportInvoice>({
         </div>
       </div>
 
-      {/* Invoice table */}
       {tableRows.length === 0 ? (
         <div className="tf-card-soft p-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">

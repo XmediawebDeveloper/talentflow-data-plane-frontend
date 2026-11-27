@@ -63,7 +63,6 @@ const UNIT_TYPE_ICONS: Record<UnitType, LucideIcon> = {
   AIU: Video,
 };
 
-// Colors for each unit type
 const UNIT_TYPE_COLORS: Record<UnitType, { bg: string; text: string; bar: string }> = {
   RS: { bg: 'bg-blue-50', text: 'text-blue-700', bar: 'bg-blue-500' },
   AS: { bg: 'bg-purple-50', text: 'text-purple-700', bar: 'bg-purple-500' },
@@ -95,14 +94,11 @@ function getEntityLink(entityType: string | null, entityId: string | null, jobDe
   }
 }
 
-// Export format type
 type ExportFormat = 'csv' | 'excel';
 
-// Export type
 type ExportType = 'consumption' | 'summary';
 
 export default function TenantUnitPool({ compact = false, showHistory = true }: TenantUnitPoolProps) {
-  // Role-based access control
   const { user, isTenantAdmin, isBillingManager, isRecruiter } = useAuth();
   const canExport = isTenantAdmin || isRecruiter;
 
@@ -114,7 +110,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
   const [selectedType, setSelectedType] = useState<UnitType | null>(null);
 
-  // Export modal state
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportType, setExportType] = useState<ExportType>('consumption');
   const [exportFormat, setExportFormat] = useState<ExportFormat>('csv');
@@ -132,7 +127,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
   const loadData = async () => {
     setIsLoading(true);
     try {
-      // Role-based data fetching
       if (isTenantAdmin || isRecruiter) {
         // Tenant Admin & Recruiter: Full access to pool status and summary
         const [poolsData, summaryData] = await Promise.all([
@@ -142,7 +136,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         setPools(poolsData);
         setSummary(summaryData);
       } else if (isBillingManager) {
-        // Billing Manager: Only billing summary (filtered by API)
         const [poolsData, summaryData] = await Promise.all([
           unitPoolService.getPoolStatus(),
           unitPoolService.getUsageSummary(30),
@@ -151,9 +144,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         setSummary(summaryData);
       }
     } catch (error: any) {
-      // Handle permission errors gracefully
       if (error?.response?.status === 403) {
-        // Permission denied - expected for users without usage access
         console.log('Role-based access restriction applied');
       } else {
         showErrorToast(error, "Couldn't load unit pool data", { id: 'tenant-unit-pool-load', retry: loadData });
@@ -187,7 +178,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
     }
   };
 
-  // Export handler
   const handleExport = async () => {
     setIsExporting(true);
     try {
@@ -212,7 +202,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         filename = `usage-summary-${exportDays}days-${timestamp}.${exportFormat === 'excel' ? 'xlsx' : 'csv'}`;
       }
 
-      // Download the file
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -231,7 +220,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
     }
   };
 
-  // Reset export modal state
   const resetExportModal = () => {
     setExportType('consumption');
     setExportFormat('csv');
@@ -242,7 +230,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
     setExportDays(30);
   };
 
-  // Calculate overall usage status
   const overallStatus = useMemo(() => {
     if (!pools) return 'normal';
     const poolArray = Object.values(pools.pools);
@@ -254,7 +241,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
   if (isLoading) {
     return (
       <div className="tf-card-soft">
-        {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <div className="space-y-2">
             <Skeleton className="h-5 w-32" />
@@ -282,7 +268,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                   <Skeleton className="h-7 w-16" />
                   <Skeleton className="h-4 w-20" />
                 </div>
-                {/* progress bar */}
                 <Skeleton className="mt-2 h-2 w-full rounded-full" />
                 <div className="mt-3 flex items-center justify-between">
                   <Skeleton className="h-3 w-16" />
@@ -361,7 +346,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
 
   return (
     <div className="tf-card-soft">
-      {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
         <div>
           <h2 className="tf-section-title">
@@ -415,7 +399,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         </div>
       </div>
 
-      {/* Unit Cards */}
       <div className="tf-grid-3 p-6">
         {unitTypes.map(type => {
           const pool = pools.pools[type];
@@ -491,7 +474,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                   </div>
                 )}
 
-                {/* Last consumption hidden for Billing Manager */}
                 {!isBillingManager && pool.last_consumption_at && (
                   <div className="mt-2 flex items-center gap-1 tf-hint">
                     <Clock className="w-3 h-3" />
@@ -500,7 +482,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                 )}
               </div>
 
-              {/* View History button hidden for Billing Manager */}
               {showHistory && !isBillingManager && (
                 <button
                   onClick={() => loadHistory(type)}
@@ -529,7 +510,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         </div>
       )}
 
-      {/* Billing Cycle Info */}
       {pools.pools.RS.billing_cycle_end && (
         <div className="px-6 pb-6">
           <div className="p-4 bg-gray-50 rounded-lg flex items-center gap-3">
@@ -548,7 +528,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         </div>
       )}
 
-      {/* Consumption History Panel */}
       {showHistoryPanel && (
         <div className="border-t border-gray-200">
           <div className="px-6 py-4 flex items-center justify-between bg-gray-50">
@@ -586,12 +565,10 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                   const Icon = UNIT_TYPE_ICONS[entry.unit_type];
                   const isSuccess = entry.status === 'SUCCESS';
 
-                  // Failed & Abandoned Action Logging: Status-based styling
                   const isAbandoned = entry.status === 'ABANDONED';
                   const isInterrupted = entry.status === 'INTERRUPTED';
                   const isFailed = !isSuccess && !isAbandoned && !isInterrupted;
 
-                  // Determine border/background color based on status
                   const getStatusStyle = () => {
                     if (isSuccess) return 'border-gray-200';
                     if (isAbandoned) return 'border-yellow-200 bg-yellow-50';
@@ -599,7 +576,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                     return 'border-red-200 bg-red-50';
                   };
 
-                  // Determine status badge color
                   const getStatusBadgeVariant = (): 'success' | 'warning' | 'destructive' => {
                     if (isSuccess) return 'success';
                     if (isAbandoned) return 'warning';
@@ -632,7 +608,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                                 </span>
                               )}
                             </div>
-                            {/* Feature-Level Unit Deduction Recording: Clickable entity link */}
                             {(() => {
                               const entityLink = getEntityLink(entry.entity_type, entry.entity_id, entry.job_description_id);
                               const entityText = entry.entity_type && entry.entity_name
@@ -701,7 +676,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         </div>
       )}
 
-      {/* Export Modal */}
       <AppModal
         mobileSheet
         open={showExportModal}
@@ -722,7 +696,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
         ]}
       >
                 <div className="space-y-4">
-                  {/* Export Type Selection */}
                   <div>
                     <label className="block tf-label mb-2">Export Type</label>
                     <div className="grid grid-cols-2 gap-3">
@@ -757,7 +730,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                     </div>
                   </div>
 
-                  {/* Export Format Selection */}
                   <div>
                     <label className="block tf-label mb-2">Format</label>
                     <div className="grid grid-cols-2 gap-3">
@@ -786,7 +758,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                     </div>
                   </div>
 
-                  {/* Filters for Consumption History */}
                   {exportType === 'consumption' && (
                     <>
                       <div className="grid grid-cols-2 gap-4">
@@ -842,7 +813,6 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                     </>
                   )}
 
-                  {/* Days selection for Summary */}
                   {exportType === 'summary' && (
                     <div>
                       <label className="block tf-label mb-1">Period</label>

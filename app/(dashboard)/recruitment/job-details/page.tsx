@@ -79,7 +79,6 @@ function JobDetailsSkeleton() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb + pager */}
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="h-4 w-72 max-w-[60%] rounded bg-gray-200 animate-pulse" />
             <div className="flex items-center gap-2">
@@ -88,7 +87,6 @@ function JobDetailsSkeleton() {
             </div>
           </div>
 
-          {/* Header card */}
           <div className="mb-5">
             <div className="rounded-xl border border-brand-blue/30 ring-1 ring-brand-blue/10 shadow-sm p-4 sm:p-5">
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
@@ -106,7 +104,6 @@ function JobDetailsSkeleton() {
                     ))}
                   </div>
                 </div>
-                {/* Action icons */}
                 <div className="flex items-center gap-2 shrink-0">
                   {Array.from({ length: 3 }).map((_, i) => (
                     <div key={i} className="h-9 w-9 rounded-lg bg-gray-100 animate-pulse" />
@@ -116,14 +113,12 @@ function JobDetailsSkeleton() {
             </div>
           </div>
 
-          {/* Tab strip */}
           <div className="mb-5 flex flex-wrap gap-4 sm:gap-6 border-b border-gray-200 pb-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="h-5 w-28 rounded bg-gray-200 animate-pulse" />
             ))}
           </div>
 
-          {/* Content — two columns */}
           <div className="tf-grid-3">
             {/* Left (2/3): description + two half-cards + summary bar */}
             <div className="lg:col-span-2 space-y-4 sm:space-y-5">
@@ -410,7 +405,6 @@ function JobDetailsContent() {
         return;
       }
 
-      // Convert JDResponse to Job type
       const convertedJob: ExtendedJob = {
         id: data.id,
         job_id: data.job_id,  // Human-readable ID like JD-076
@@ -478,7 +472,6 @@ function JobDetailsContent() {
         const scoredResponse = await jdService.getScoredResumes(jobId, { page_size: 1 });
         convertedJob.hasScoredResumes = (scoredResponse.total || 0) > 0;
       } catch (e) {
-        // Ignore error
       }
       if (isStale()) return;
 
@@ -487,7 +480,6 @@ function JobDetailsContent() {
         const usageStatus = await jdService.getUsageStatus(jobId);
         convertedJob.usageStatus = usageStatus;
       } catch (e) {
-        // Usage status not available
         console.warn('Could not fetch usage status:', e);
       }
       if (isStale()) return;
@@ -868,7 +860,6 @@ function JobDetailsContent() {
 
   return (
     <div className="tf-page relative flex flex-col">
-      {/* Disable Confirmation Modal */}
       {/* Disable confirm — the shared component. This page used to render its
           own header-bar modal that never named the JD being disabled. */}
       <DisableJobModal

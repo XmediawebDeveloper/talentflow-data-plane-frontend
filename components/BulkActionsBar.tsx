@@ -323,7 +323,6 @@ export default function BulkActionsBar({
     <>
                 {showFolderMenu && folderMenuAnchor && typeof document !== 'undefined' && createPortal(
                   <>
-                    {/* Backdrop to close menu */}
                     <div
                       className="fixed inset-0 z-40"
                       onClick={closeFolderMenu}
@@ -461,7 +460,6 @@ export default function BulkActionsBar({
       fn();
       onAction?.();
     };
-    /* Every folder, subfolders indented under their parent. */
     const moveTargets: { folder: Folder; depth: number }[] = [];
     const walk = (list: Folder[], depth: number) => list.forEach(folder => {
       if (folder.id === 'all') return;
@@ -503,7 +501,6 @@ export default function BulkActionsBar({
                       style={{ paddingLeft: `${1.75 + Math.min(depth, 3) * 0.75}rem` }}
                       title={folder.name}
                     >
-                      {/* Root cyan, Archived amber, folders orange, count muted. */}
                       {isRoot
                         ? <FolderRoot className="w-4 h-4 shrink-0 text-brand-cyan" />
                         : isArchived

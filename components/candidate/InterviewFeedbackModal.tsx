@@ -115,7 +115,6 @@ function StarRating({ label, hint, Icon, iconClass, value, onChange, disabled }:
           const half = !full && shown >= star - 0.5;
           return (
             <span key={star} className="relative inline-block w-7 h-7">
-              {/* Empty outline underneath. */}
               <Star className="absolute inset-0 w-7 h-7 fill-transparent text-muted-foreground dark:text-gray-300" />
               {/* Filled star clipped to 50% for a half, 100% for a full one.
                   Clipping a real star keeps the shape identical to the outline
@@ -129,7 +128,6 @@ function StarRating({ label, hint, Icon, iconClass, value, onChange, disabled }:
                   <Star className="w-7 h-7 fill-warning text-warning transition-colors" />
                 </span>
               )}
-              {/* Two invisible hit areas stacked over the glyph. */}
               {[star - 0.5, star].map((v, idx) => (
                 <button
                   key={v}
@@ -353,7 +351,6 @@ export default function InterviewFeedbackModal({
               )}
             </div>
 
-            {/* Footer — actions on the right, always in reach. */}
             <div className="shrink-0 flex items-center justify-end gap-2 sm:gap-3 px-5 sm:px-6 py-4 border-t border-border">
               <Button
                 type="button"

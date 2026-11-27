@@ -296,7 +296,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   return (
     <ModalA11y><div className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 ${zIndexClassName} p-3 sm:p-4`}>
       <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full ${viewMode === 'side-by-side' ? 'max-w-7xl' : 'max-w-4xl'} h-[85dvh] max-sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden transition-all duration-300`}>
-        {/* Header */}
         {/* Stacks below sm: title + view toggle + diff counts in one row
             pushed the close button off a phone screen. On phones the close
             button is pinned to the top-right corner (`relative` here). */}
@@ -369,7 +368,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
           </div>
         </div>
 
-        {/* Content */}
         {/* Phones: ONE scroll for the whole body. With the cards, the banner and
             the pane headers each in fixed slices of a phone-height popup, the
             document was left a strip a few lines tall. Below sm the body
@@ -405,7 +403,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
             /* Phones: the two versions stack (older above, newer below), each
                at full width, instead of two unreadably narrow columns. */
             <div className="flex max-sm:flex-col h-full max-sm:h-auto gap-0">
-              {/* Older */}
               <div className="flex-1 max-sm:flex-none flex flex-col border-r max-sm:border-r-0 max-sm:border-b border-gray-300 min-w-0 min-h-0">
                 <div className="px-4 max-sm:px-3 py-2.5 max-sm:py-2 bg-red-50 border-b border-gray-200 flex-shrink-0">
                   <div className="flex items-center gap-2 whitespace-nowrap">
@@ -423,7 +420,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                   </div>
                 </div>
               </div>
-              {/* Newer */}
               <div className="flex-1 max-sm:flex-none flex flex-col min-w-0 min-h-0">
                 <div className="px-4 max-sm:px-3 py-2.5 max-sm:py-2 bg-green-50 border-b border-gray-200 flex-shrink-0">
                   <div className="flex items-center gap-2 whitespace-nowrap">
@@ -443,7 +439,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               </div>
             </div>
           ) : (
-            /* Unified */
             <div className="h-full max-sm:h-auto overflow-y-auto max-sm:overflow-visible p-6 max-sm:p-2">
               <div className="tf-card-soft p-8 max-sm:p-3 max-w-3xl mx-auto">
                 {shouldRenderMarkdown ? diff.lines.map((line, idx) => (

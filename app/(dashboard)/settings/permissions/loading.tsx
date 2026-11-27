@@ -21,7 +21,6 @@ export default function Loading() {
           </section>
 
           <div className="tf-grid-3">
-            {/* Roles list */}
             <div className="tf-panel p-3 sm:p-4 lg:p-6">
               <Skeleton className="h-5 w-20 mb-4" />
               <div className="space-y-3">
@@ -38,7 +37,6 @@ export default function Loading() {
               </div>
             </div>
 
-            {/* Permissions grid */}
             <div className="tf-panel lg:col-span-2 p-3 sm:p-4 lg:p-6">
               <div className="flex items-center justify-between gap-3 mb-6">
                 <div className="space-y-2">

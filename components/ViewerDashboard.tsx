@@ -89,13 +89,11 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           <WelcomeBanner user={user} tenant={tenant} />
         </div>
 
-        {/* Read-only context strip */}
         <div className="mb-6 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-slate-800 tf-meta">
           <Eye className="w-3.5 h-3.5" />
           Read-only view · Hiring insights
         </div>
 
-        {/* KPI tiles */}
         <div className="tf-grid-4 mb-6">
           <KpiTile
             label="Active JDs"
@@ -131,7 +129,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           />
         </div>
 
-        {/* Pipeline + Hiring trends */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2 p-6">
             <div className="flex items-center justify-between mb-4">
@@ -185,7 +182,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           </div>
         </div>
 
-        {/* JD leaderboard + Source of hire */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2">
             <div className="p-6 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between">
@@ -271,7 +267,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           </div>
         </div>
 
-        {/* Recent assessments (read-only) */}
         <div className="tf-card-soft mb-6">
           <div className="p-6 border-b border-gray-100 dark:border-slate-700/60">
             <h2 className="tf-section-title">Recent assessments</h2>

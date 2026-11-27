@@ -144,7 +144,6 @@ function toListRow(r: ApiResume): Resume {
     previousCompany: r.previous_company,
     noticePeriod: r.notice_period,
     lastUpdated: r.updated_at,
-    // Extended fields for detailed view
     professionalSummary: r.professional_summary,
     technicalSkills: r.technical_skills,
     softSkills: r.soft_skills,
@@ -212,7 +211,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   /* Header badge: the whole Shared Database, never the filtered view. */
   const [libraryTotal, setLibraryTotal] = useState<number | null>(null);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(10);
 
@@ -306,17 +304,14 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
   };
 
-  // Track if initial load is done
   const initialLoadDone = useRef(false);
 
-  // Modal states
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [showUploadHistory, setShowUploadHistory] = useState(false);
   const [uploadHistory, setUploadHistory] = useState<any[]>([]);
   const [viewingResume, setViewingResume] = useState<Resume | null>(null);
   const [quickViewResume, setQuickViewResume] = useState<Resume | null>(null);
 
-  // Apply to Job modal states
   const [showApplyToJobModal, setShowApplyToJobModal] = useState(false);
   const [resumesForApply, setResumesForApply] = useState<Resume[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -330,7 +325,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   /* The picked job, shown back as a summary (scored / skipped / units) before scoring starts. */
   const [scoringRequest, setScoringRequest] = useState<ScoringStartRequest | null>(null);
 
-  // Version History modal state
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [selectedResumeForVersion, setSelectedResumeForVersion] = useState<Resume | null>(null);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
@@ -480,7 +474,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   ): Promise<{ success: boolean; error?: string }> => {
     setIsUploadModalOpen(false);
 
-    // For single file, use single upload endpoint
     if (files.length === 1) {
       try {
         const r = await resumeService.upload(files[0], folderId);
@@ -496,7 +489,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     try {
       const toastId = toast.loading(`Uploading ${files.length} resumes...`);
 
-      // Start bulk upload - returns immediately with batch info
       const batch = await resumeService.uploadBulk(files, folderId);
 
       toast.loading(`Processing ${batch.total_files} resumes...`, { id: toastId });
@@ -512,7 +504,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
 
           toast.loading(`Processing resumes: ${processed}/${total} (${percentage}%)`, { id: toastId });
 
-          // Check if batch is complete
           if (status.status === 'completed' || status.pending === 0) {
             clearInterval(pollInterval);
 
@@ -603,7 +594,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     })),
   });
 
-  // Fetch jobs for Apply to Job modal
   const fetchJobs = async () => {
     try {
       const response = await fetchAllRows((page_size, page) => jdService.list({ page_size, page, source: 'my-jds' }));
@@ -665,7 +655,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // concept, which doesn't exist here.
   const isResumeArchived = (resume: Resume): boolean => !!(resume.is_archived ?? resume.isArchived);
 
-  // Handle Apply to Job for single resume
   const handleApplyToJob = (resume: Resume) => {
     if (isResumeArchived(resume)) {
       toast.error('Archived resume cannot be applied to any job. Please select an active resume.');
@@ -680,7 +669,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     setShowApplyToJobModal(true);
   };
 
-  // Handle Apply to Job for bulk selected resumes
   const handleBulkApplyToJob = () => {
     const selectedResumesList = selectedRows;
     if (selectedResumesList.length === 0) {
@@ -751,7 +739,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      // Original fileName keeps the real extension (pdf, docx, …).
       link.download = resume.fileName || `${resume.name || 'resume'}.pdf`;
       document.body.appendChild(link);
       link.click();
@@ -829,7 +816,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
   };
 
-  // ✅ NEW: Handle bulk Resume Scoring
   const handleBulkResumeScoring = () => {
     const selectedResumesList = selectedRows;
     if (selectedResumesList.length === 0) {
@@ -933,7 +919,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Start Scoring from the summary: only the resumes it found to score.
   const startScoring = async (jobId: string, resumeIds: string[], names: Record<string, string>) => {
     try {
-      // Start async bulk scoring via Celery
       const response = await scoringService.startBulkScoringAsync(jobId, resumeIds);
 
       const resumeItems = resumeIds.map(id => ({
@@ -1002,7 +987,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
   }, [paged.loading, paged.refreshing, resumes.length, totalResumes, currentPage, calculatedTotalPages]);
 
-  // Calculate active filter count
   const activeFilterCount = Object.entries(filters).filter(([key, value]) => {
     if (key === 'skills' && Array.isArray(value)) return value.length > 0;
     if (key === 'experienceRange') return value && ((value as any).min !== undefined || (value as any).max !== undefined);
@@ -1010,7 +994,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     return value !== null && value !== undefined && value !== '';
   }).length;
 
-  // Pagination handlers
   const handlePageChange = (page: number) => {
     if (page >= 1 && page <= calculatedTotalPages) {
       setCurrentPage(page);
@@ -1018,7 +1001,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
   };
 
-  // Handle showing version history
   const handleShowVersionHistory = async (resume: Resume) => {
     setIsLoadingVersions(true);
     try {
@@ -1063,7 +1045,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             {/* Breadcrumb + tab strip — rendered for real even while the list
                 loads, so switching tabs stays possible and nothing shifts. */}
             {withHeader(
-              /* Header: icon, title + count pill, description */
               <div className="flex items-start gap-3 mb-5">
                 <Skeleton className="hidden sm:block h-9 w-9 rounded-lg shrink-0" />
                 <div className="space-y-2">
@@ -1075,7 +1056,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 </div>
               </div>
             )}
-            {/* Search + table card */}
             <div className="tf-card tf-round-edges overflow-hidden">
               <div className="p-3 flex gap-2 items-center border-b border-gray-200">
                 <Skeleton className="h-9 flex-1 rounded-lg" />
@@ -1217,7 +1197,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           />
         </div>
 
-        {/* Loading indicator for filter changes */}
         {loading && (
           <div className="flex items-center justify-center py-3 border-b border-gray-100 dark:border-slate-700 bg-brand-blue/5 dark:bg-brand-blue/10">
             <Loader2 className="w-4 h-4 animate-spin text-brand-blue mr-2" />
@@ -1225,7 +1204,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           </div>
         )}
 
-        {/* Search Results Summary */}
         {(appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all') && !loading && (
           <div className="py-3 border-b border-gray-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1368,7 +1346,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       )}
 
 
-      {/* Version History Modal */}
       {showVersionHistory && selectedResumeForVersion && (
         <VersionHistoryModal
           // VersionHistoryModal takes candidateName + versions, not a whole resume.
@@ -1403,7 +1380,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           }}
         />
       )}
-      {/* Delete Resume Confirmation Dialog */}
       <DeleteResumeDialog
         open={!!deleteConfirm}
         names={deleteConfirm?.names ?? []}
@@ -1417,18 +1393,14 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         }}
       />
 
-      {/* ZIP Download Confirmation Modal */}
       {isZipDownloadModalOpen && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/50 z-50 animate-in fade-in duration-200"
             onClick={() => !isDownloadingSelection && setIsZipDownloadModalOpen(false)}
           />
-          {/* Modal */}
           <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-              {/* Header */}
               <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 bg-brand-blue/10 rounded-2xl flex items-center justify-center flex-shrink-0">
@@ -1441,7 +1413,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 </div>
               </div>
 
-              {/* Content */}
               <div className="p-4 sm:p-6 flex items-center gap-4 border-b border-gray-200">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 bg-brand-blue/5 rounded-2xl flex items-center justify-center flex-shrink-0">
                   <Users className="w-7 h-7 text-brand-blue" />
@@ -1457,7 +1428,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 </div>
               </div>
 
-              {/* Info */}
               <div className="flex items-center gap-3 px-6 py-4">
                 <div className="w-7 h-7 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
                   <Info className="w-4 h-4 text-brand-blue" />
@@ -1467,7 +1437,6 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 </p>
               </div>
 
-              {/* Footer */}
               <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 rounded-b-2xl border-t border-gray-200">
                 <button
                   onClick={() => setIsZipDownloadModalOpen(false)}

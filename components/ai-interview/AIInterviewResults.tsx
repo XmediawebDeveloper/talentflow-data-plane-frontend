@@ -71,7 +71,7 @@ import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -417,7 +417,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [sortField, setSortField] = useState<'name' | 'score' | 'date'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   // With a Source filter the list is fetched whole and paged here (see
@@ -481,7 +480,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     // restored value is neither counted nor applied there.
     countFilters: (f) =>
       [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource,
-        /* Embedded, Status sits in More Filters. */
         !!toolbarPortal && f.status !== DEFAULT_RESULT_STATUS].filter(Boolean).length,
   });
 
@@ -1133,14 +1131,16 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
-        {canFileDispute && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+        {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <DropdownMenuItem
-              className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-              title="Ask for the unit back if the interview failed because of a platform problem"
-              onClick={() => setDisputeTarget({
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canFileDispute}
+              title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the interview failed because of a platform problem'}
+              onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                 unitType: 'AIU',
+                sessionId: session.id,
                 candidateEmail: session.candidate_email,
                 title: (session as { jd_title?: string }).jd_title || jdTitle || undefined,
                 label: session.candidate_name || session.candidate_email,
@@ -1990,7 +1990,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                           </span>
                         )}
                       </div>
-                      {/* Mini skill coverage bar for live sessions */}
                       {sc && (
                         <div className="mt-1.5">
                           <div className="flex items-center gap-1 mb-0.5">
@@ -2102,7 +2101,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       )}
                     </>
                   }
-                  /* Labelled lines, as on the Assessment Results card. */
                   fields={[
                     { label: 'Email', value: session.candidate_email ? <span className="[overflow-wrap:anywhere]">{session.candidate_email}</span> : null },
                     { label: 'Started', value: session.started_at ? formatIST(session.started_at) : null },
@@ -2239,7 +2237,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                                 </span>
                               )}
                             </div>
-                            {/* Mini skill coverage bar for live sessions */}
                             {session.status === 'in_progress' && session.skill_coverage && (() => {
                               const sc = session.skill_coverage;
                               const total = sc.covered.length + sc.medium_covered.length + sc.low_covered.length + sc.uncovered.length;

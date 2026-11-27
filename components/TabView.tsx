@@ -8,7 +8,6 @@ interface TabViewProps {
 export default function TabView({ activeTab, onTabChange }: TabViewProps) {
   const { user } = useAuth();
 
-  // Check if user has Internal DB access permission
   const hasInternalDBAccess = user?.permissions?.canAccessInternalDB || user?.permissions?.canViewInternalDB || false;
   return (
     <div className="border-b border-gray-200">

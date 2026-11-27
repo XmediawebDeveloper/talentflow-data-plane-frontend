@@ -8,7 +8,6 @@ function base64Encode(str: string): string {
   if (typeof btoa !== 'undefined') {
     return btoa(str);
   }
-  // Node.js environment
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(str, 'utf-8').toString('base64');
   }
@@ -21,7 +20,6 @@ function base64Decode(str: string): string {
   if (typeof atob !== 'undefined') {
     return atob(str);
   }
-  // Node.js environment
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(str, 'base64').toString('utf-8');
   }
@@ -34,7 +32,6 @@ export function encodePlanId(planId: string | number): string {
 
   try {
     const planIdStr = String(planId);
-    // Add a salt and timestamp for additional obfuscation
     const timestamp = Date.now().toString(36);
     const data = `${planIdStr}:${timestamp}`;
 
@@ -53,7 +50,6 @@ export function decodePlanId(encoded: string): string | null {
     // Base64 decode using polyfill
     const decoded = base64Decode(encoded);
 
-    // Extract plan ID (before the colon)
     const [planId] = decoded.split(':');
     return planId;
   } catch (error) {

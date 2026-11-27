@@ -97,7 +97,6 @@ export default function LegalCompliancePage() {
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
@@ -236,7 +235,6 @@ export default function LegalCompliancePage() {
       <div className="tf-page-sheet space-y-4 sm:space-y-6">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Legal & Compliance' }]} />
 
-      {/* SaaS Hero Header */}
       <section className="relative overflow-hidden tf-card-soft p-4 sm:p-6">
         <div className="relative flex items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -249,7 +247,6 @@ export default function LegalCompliancePage() {
         </div>
       </section>
 
-      {/* Content */}
       <div className="tf-card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-5 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -457,7 +454,6 @@ export default function LegalCompliancePage() {
         )
       )}
 
-      {/* Document View Modal */}
       <AppModal
         open={modalOpen}
         onCancel={closeModal}

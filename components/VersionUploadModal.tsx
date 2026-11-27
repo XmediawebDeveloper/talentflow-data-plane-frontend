@@ -15,7 +15,6 @@ const DuplicateResolutionModal = dynamic(() => import('./DuplicateResolutionModa
   loading: () => <div>Loading...</div>
 });
 
-// File validation constants
 const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB
 const ALLOWED_FORMATS = [
   'application/pdf',
@@ -88,7 +87,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
     files.forEach(file => {
       const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
       
-      // Validate file format
       if (!ALLOWED_FORMATS.includes(file.type) && !ALLOWED_EXTENSIONS.includes(fileExtension)) {
         errors.push({
           fileName: file.name,
@@ -98,7 +96,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
         return;
       }
 
-      // Validate file size
       if (file.size > MAX_FILE_SIZE) {
         errors.push({
           fileName: file.name,
@@ -119,7 +116,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
         return;
       }
 
-      // File is valid
       validFiles.push(file);
     });
 
@@ -170,7 +166,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
           </div>
 
           <div className="flex-1 overflow-y-auto p-6">
-            {/* Info Banner */}
             <div className="mb-6 p-4 bg-brand-blue/5 border border-brand-blue/15 rounded-xl ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
               <div className="flex items-start gap-3">
                 <GitBranch className="w-5 h-5 text-brand-blue flex-shrink-0 mt-0.5" />
@@ -188,7 +183,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
               </div>
             </div>
 
-            {/* Upload Area */}
             <div {...clickableProps}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
@@ -220,7 +214,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
               />
             </div>
 
-            {/* Selected Files */}
             {selectedFiles.length > 0 && (
               <div className="mt-6">
                 <div className="flex items-center justify-between mb-3">
@@ -264,7 +257,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
               </div>
             )}
 
-            {/* Validation Errors */}
             {validationErrors.length > 0 && (
               <div className="mt-6">
                 <div className="flex items-center justify-between mb-3">
@@ -290,7 +282,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
             )}
           </div>
 
-          {/* Footer */}
           <div className="flex-shrink-0 flex items-center justify-end gap-3 px-4 sm:px-6 py-3 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950">
             <button
               onClick={handleProceedToResolution}
@@ -304,7 +295,6 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
         </div>
       </div></ModalA11y>
 
-      {/* Resolution Modal */}
       {showResolutionModal && (
         <DuplicateResolutionModal
           duplicateFiles={selectedFiles.map((file, index) => ({

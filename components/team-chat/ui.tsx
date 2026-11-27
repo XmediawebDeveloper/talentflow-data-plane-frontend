@@ -1,6 +1,5 @@
 'use client';
 
-/* Team Chat — small shared pieces. */
 
 import type { ReactNode } from 'react';
 import {

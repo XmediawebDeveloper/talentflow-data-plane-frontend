@@ -64,7 +64,6 @@ export interface NavSection {
  */
 export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
   return [
-    // ADMINISTRATION
     {
       id: 'administration',
       label: 'ADMINISTRATION',
@@ -73,7 +72,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // RECRUITMENT
     {
       id: 'recruitment',
       label: 'RECRUITMENT',
@@ -84,7 +82,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // EVALUATION
     {
       id: 'evaluation',
       label: 'EVALUATION',
@@ -95,7 +92,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // RESUME MANAGEMENT
     {
       id: 'resume-management',
       label: 'RESUME MANAGEMENT',
@@ -111,7 +107,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // USER MANAGEMENT
     {
       id: 'user-management-section',
       label: 'USER MANAGEMENT',
@@ -133,7 +128,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // ORGANIZATION
     {
       id: 'organization',
       label: 'ORGANIZATION',
@@ -142,7 +136,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // SETTINGS - Permission-based access
     {
       id: 'settings',
       label: 'SETTINGS',
@@ -153,7 +146,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // AUDITS & TRAIL - Tenant Admin Only
     {
       id: 'audits',
       label: 'AUDITS & TRAIL',
@@ -163,7 +155,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // SUPPORT
     {
       id: 'support',
       label: 'SUPPORT',

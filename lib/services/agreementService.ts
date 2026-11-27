@@ -10,9 +10,6 @@
 
 import api from './api';
 
-// =============================================================================
-// TYPES
-// =============================================================================
 
 export type AgreementType =
   | 'TERMS_OF_SERVICE'
@@ -120,9 +117,6 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-// =============================================================================
-// API FUNCTIONS
-// =============================================================================
 
 function handleApiError(error: any): Error {
   if (error.response?.data?.detail) {
@@ -138,9 +132,6 @@ function handleApiError(error: any): Error {
 }
 
 export const agreementService = {
-  // =========================================================================
-  // AGREEMENT LOGGING (Public - for signup/activation)
-  // =========================================================================
 
   /**
    * Log single agreement acceptance
@@ -196,9 +187,6 @@ export const agreementService = {
     }
   },
 
-  // =========================================================================
-  // AGREEMENT VERIFICATION
-  // =========================================================================
 
   /**
    * Check if specific agreement has been accepted
@@ -265,9 +253,6 @@ export const agreementService = {
     }
   },
 
-  // =========================================================================
-  // COMPLIANCE REPORTING (Authenticated - for tenant admins)
-  // =========================================================================
 
   /**
    * Get agreement logs for compliance reporting
@@ -320,7 +305,6 @@ export const agreementService = {
   },
 };
 
-// Helper function to get agreement type display name
 export function getAgreementTypeName(type: string): string {
   const names: Record<string, string> = {
     TERMS_OF_SERVICE: 'Terms of Service',

@@ -72,7 +72,6 @@ export function PrivacyHeroStage() {
       <div className="phs-shadow" aria-hidden="true" />
 
       <div ref={sceneRef} className="phs-scene [--phs-scale:.86] max-xl:[--phs-scale:.8] max-sm:[--phs-scale:.68] max-sm:[--phs-tilt-x:3deg] max-sm:[--phs-tilt-y:-5deg] max-xs:[--phs-scale:.6]" aria-hidden="true">
-        {/* the policy document */}
         <div className="phs-doc">
           <div className="phs-doc-head">
             <span className="phs-doc-ico">
@@ -114,7 +113,6 @@ export function PrivacyHeroStage() {
           </div>
         </div>
 
-        {/* the shield */}
         <div className="phs-shield">
           <span className="phs-pulse" />
           <svg viewBox="0 0 120 140" fill="none">
@@ -141,7 +139,6 @@ export function PrivacyHeroStage() {
           </svg>
         </div>
 
-        {/* your rights */}
         {RIGHTS.map((r, i) => (
           <span key={r} className={`phs-right phs-right-${i}`}>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
@@ -151,7 +148,6 @@ export function PrivacyHeroStage() {
           </span>
         ))}
 
-        {/* cookie preference */}
         <span className="phs-cookie -left-[14px] max-sm:left-[10px]">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
             <path d="M13.9 8.6A6 6 0 1 1 7.4 2.1a2 2 0 0 0 2.4 2.4 2 2 0 0 0 2.4 2.4 2 2 0 0 0 1.7 1.7Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />

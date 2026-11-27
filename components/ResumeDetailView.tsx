@@ -55,7 +55,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
     }
   };
 
-  // Handle apply to job with version detection
   const handleApplyToJob = () => {
     if (resume.versions && resume.versions.length > 1) {
       setShowVersionSelector(true);
@@ -64,7 +63,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
     }
   };
 
-  // Handle version selection
   const handleVersionSelect = (versionId: string) => {
     toast.success(`Applying with ${resume.name}'s resume (${versionId})`);
     onApplyToJob?.(resume);
@@ -192,11 +190,9 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
         </div>
         )}
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           <div className="space-y-6">
             
-            {/* Personal Info Card */}
             <div className="bg-white border-2 border-blue-200 rounded-xl p-6 shadow-lg">
               <div className="flex items-start gap-6">
                 <div className="w-24 h-24 rounded-full bg-brand-blue flex items-center justify-center text-white text-3xl flex-shrink-0">
@@ -233,7 +229,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                     </div>
                   </div>
 
-                  {/* Contact Info */}
                   <div className="grid grid-cols-2 gap-3 mb-4">
                     <div className="flex items-center gap-2 tf-body">
                       <Mail className="w-4 h-4 text-blue-600" />
@@ -261,7 +256,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                     )}
                   </div>
 
-                  {/* Tags */}
                   <div className="flex flex-wrap gap-2">
                     {resume.skills?.slice(0, 8).map((skill, index) => (
                       <span key={index} className="tf-badge bg-blue-50 text-blue-700 border border-blue-200">
@@ -273,7 +267,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Professional Summary */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-4">
                 <Star className="w-5 h-5 text-warning" />
@@ -282,7 +275,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               <p className="text-gray-700 leading-relaxed">{detailedResume.summary}</p>
             </div>
 
-            {/* Work Experience */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-6">
                 <Briefcase className="w-5 h-5 text-blue-600" />
@@ -328,7 +320,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Education */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-6">
                 <GraduationCap className="w-5 h-5 text-purple-600" />
@@ -362,14 +353,12 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Skills */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-6">
                 <Code className="w-5 h-5 text-success" />
                 <h2 className="text-gray-900">Skills</h2>
               </div>
               
-              {/* Technical Skills */}
               <div className="mb-6">
                 <h3 className="text-gray-900 mb-4">Technical Skills</h3>
                 <div className="grid grid-cols-2 gap-4">
@@ -395,7 +384,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                 </div>
               </div>
 
-              {/* Soft Skills */}
               <div>
                 <h3 className="text-gray-900 mb-4">Soft Skills</h3>
                 <div className="flex flex-wrap gap-2">
@@ -408,7 +396,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Certifications */}
             {detailedResume.certifications.length > 0 && (
               <div className="tf-panel p-6">
                 <div className="flex items-center gap-2 mb-6">
@@ -447,7 +434,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             )}
 
-            {/* Languages */}
             {detailedResume.languages.length > 0 && (
               <div className="tf-panel p-6">
                 <div className="flex items-center gap-2 mb-6">
@@ -465,7 +451,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             )}
 
-            {/* Version Chain */}
             {resume.versions && resume.versions.length > 0 && (
               <div className="tf-panel p-6">
                 <div className="flex items-center gap-2 mb-6">
@@ -531,7 +516,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             )}
 
-            {/* File Properties */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-6">
                 <File className="w-5 h-5 text-gray-600" />
@@ -633,7 +617,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Upload History */}
             <div className="tf-panel p-6">
               <div className="flex items-center gap-2 mb-6">
                 <Clock className="w-5 h-5 text-orange-600" />
@@ -701,7 +684,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               </div>
             </div>
 
-            {/* Metadata Summary */}
             <div className="bg-gradient-to-r from-gray-50 to-blue-50 border-2 border-gray-300 rounded-lg p-4">
               <div className="tf-grid-stats text-sm">
                 <div className="text-center">
@@ -728,7 +710,6 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
         </div>
       </div>
 
-      {/* Version Selector Modal */}
       {showVersionSelector && resume.versions && resume.versions.length > 1 && (
         <ResumeVersionSelector
           resume={resume}

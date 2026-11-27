@@ -63,7 +63,6 @@ export default function AdminDashboard({
           setError('Failed to load dashboard data');
         }
 
-        // Set default stats on error
         setStats({
           total_resumes: 0,
           my_resumes: 0,
@@ -137,14 +136,11 @@ export default function AdminDashboard({
     return (
       <main className="tf-page">
         <div className="tf-page-pad w-full max-w-[1400px] mx-auto">
-          {/* Welcome Banner */}
           <div className="mb-8">
             <Skeleton className="h-28 sm:h-32 w-full rounded-2xl" />
           </div>
 
-          {/* Quick Actions & Recent Activity */}
           <div className="tf-grid-3">
-            {/* Quick Actions */}
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2.5 mb-4">
                 <Skeleton className="h-8 w-8 rounded-lg" />
@@ -163,7 +159,6 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            {/* Recent Activity */}
             <div className="tf-card-soft md:col-span-2 overflow-hidden">
               <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-gray-100 bg-gray-50">
                 <div className="space-y-2">
@@ -202,7 +197,6 @@ export default function AdminDashboard({
   return (
     <main className="tf-page">
       <div className="tf-page-pad w-full max-w-[1400px] mx-auto">
-      {/* Welcome Banner */}
       <div className="mb-8">
         <WelcomeBanner user={user} tenant={tenant} />
       </div>
@@ -213,7 +207,6 @@ export default function AdminDashboard({
         </div>
       )}
 
-      {/* Stats Cards */}
 
       {false && (
       <div className="tf-grid-4 mb-8">
@@ -246,7 +239,6 @@ export default function AdminDashboard({
           </div>
         </div>}</PlanLockedOverlay>}
 
-        {/* Job Descriptions Card - Clickable with status filters */}
         <div className="tf-card-soft group relative overflow-hidden p-6 hover:shadow-lg hover:shadow-brand-cyan/10 hover:border-brand-cyan/30 hover:-translate-y-0.5 transition-all">
           <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-brand-cyan/5 blur-2xl group-hover:bg-brand-cyan/10 transition-colors" />
           <div className="relative flex items-center justify-between">
@@ -289,7 +281,6 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        {/* Users Card - Clickable for admins */}
         <div {...clickableProps}
           className={`group relative overflow-hidden bg-white rounded-2xl shadow-sm shadow-brand-blue/5 border border-gray-100 ring-1 ring-black/[0.02] p-6 ${canManageUsers ? 'cursor-pointer hover:shadow-lg hover:shadow-brand-teal/10 hover:border-brand-teal/30 hover:-translate-y-0.5 transition-all' : 'hover:shadow-md transition-shadow'}`}
           onClick={() => canManageUsers && onNavigateToUsers?.()}
@@ -347,7 +338,6 @@ export default function AdminDashboard({
             <h2 className="tf-section-title">Available Units</h2>
           </div>
           <div className="tf-grid-stats-5">
-            {/* Resume Upload Units */}
             {subscriptionUnits.RU && <PlanLockedOverlay locked={isPlanLocked('resume_upload')}>{(
               <div {...clickableLinkProps}
                 className="tf-card-soft group cursor-pointer p-4 hover:shadow-md hover:shadow-brand-blue/10 hover:border-brand-blue/30 hover:-translate-y-0.5 transition-all"
@@ -378,7 +368,6 @@ export default function AdminDashboard({
               </div>
             )}</PlanLockedOverlay>}
 
-            {/* Resume Scoring Units */}
             {subscriptionUnits.RS && <PlanLockedOverlay locked={isPlanLocked('resume_scoring')}>{(
               <div {...clickableLinkProps}
                 className="tf-card-soft group cursor-pointer p-4 hover:shadow-md hover:shadow-brand-cyan/10 hover:border-brand-cyan/30 hover:-translate-y-0.5 transition-all"
@@ -409,7 +398,6 @@ export default function AdminDashboard({
               </div>
             )}</PlanLockedOverlay>}
 
-            {/* Assessment Units */}
             {subscriptionUnits.AS && <PlanLockedOverlay locked={isPlanLocked('assessment')}>{(
               <div {...clickableLinkProps}
                 className="tf-card-soft group cursor-pointer p-4 hover:shadow-md hover:shadow-brand-orange/10 hover:border-brand-orange/30 hover:-translate-y-0.5 transition-all"
@@ -440,7 +428,6 @@ export default function AdminDashboard({
               </div>
             )}</PlanLockedOverlay>}
 
-            {/* AI Interview Units */}
             {subscriptionUnits.AIU && <PlanLockedOverlay locked={isPlanLocked('ai_interview')}>{(
               <div {...clickableLinkProps}
                 className="tf-card-soft group cursor-pointer p-4 hover:shadow-md hover:shadow-brand-blue/10 hover:border-brand-blue-2/30 hover:-translate-y-0.5 transition-all"
@@ -471,7 +458,6 @@ export default function AdminDashboard({
               </div>
             )}</PlanLockedOverlay>}
 
-            {/* Max Users */}
             {subscriptionUnits.max_seats && (
               <div {...clickableProps}
                 className={`group bg-white rounded-2xl shadow-sm shadow-brand-blue/5 border border-gray-100 ring-1 ring-black/[0.02] p-4 hover:shadow-md hover:shadow-brand-teal/10 hover:border-brand-teal/30 transition-all ${canManageUsers ? 'cursor-pointer hover:-translate-y-0.5' : ''}`}
@@ -544,9 +530,7 @@ export default function AdminDashboard({
         </div>
       )}
 
-      {/* Quick Actions & Recent Activity */}
       <div className="tf-grid-3">
-        {/* Quick Actions */}
         <div className="tf-card-soft p-4 sm:p-6">
           <h2 className="flex items-center gap-2.5 tf-section-title sm:text-lg mb-4">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-cyan/15 ring-1 ring-brand-cyan/20">
@@ -682,7 +666,6 @@ export default function AdminDashboard({
           {filteredRecentActivity.length > 0 ? (
             <ul className="divide-y divide-gray-100 max-h-[28rem] overflow-y-auto scrollbar-auto-hide">
               {filteredRecentActivity.map((activity) => {
-                // Build details display based on activity type
                 const getDetailsDisplay = () => {
                   const details = activity.details || {};
                   const actionLower = activity.action?.toLowerCase() || '';

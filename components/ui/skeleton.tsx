@@ -135,7 +135,6 @@ function TableSkeleton({
         </div>
       )}
 
-      {/* Table header */}
       <div
         className="hidden md:grid border-b border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800/30 px-4 py-3 sm:px-6 gap-4"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -145,7 +144,6 @@ function TableSkeleton({
         ))}
       </div>
 
-      {/* Desktop rows */}
       <div className="divide-y divide-gray-100 dark:divide-slate-800">
         {Array.from({ length: rows }).map((_, r) => (
           <div
@@ -159,7 +157,6 @@ function TableSkeleton({
           </div>
         ))}
 
-        {/* Mobile card-style rows */}
         {Array.from({ length: rows }).map((_, r) => (
           <div key={`m-${r}`} className="md:hidden p-4 space-y-2">
             <div className="flex items-center justify-between">

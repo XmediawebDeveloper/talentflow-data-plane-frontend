@@ -54,7 +54,6 @@ export function modeFromConfig(
         : specialInstructions;
       if (si && typeof si.interview_mode === 'string') siMode = si.interview_mode;
     } catch {
-      /* ignore malformed JSON */
     }
   }
   if (siMode === 'flexible') return 'flexible';

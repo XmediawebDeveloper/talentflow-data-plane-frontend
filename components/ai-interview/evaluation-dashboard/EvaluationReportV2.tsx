@@ -55,14 +55,12 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
   const totalSkills = flatMustHave.length + flatNiceToHave.length;
   const totalQuestions = perQuestionDetails.length;
 
-  // Strengths/weaknesses-style recommendations
   const niceToHaveStrong = scores.niceToHave >= 7.5 ? 'strong' : 'adequate';
   const evalId = evaluationId
     ?? `EV-${(interview.date || '').replace(/[^0-9]/g, '').slice(0, 8) || 'XXXXXXXX'}`;
 
   return (
     <div className="bg-white max-w-[1200px] mx-auto space-y-6">
-      {/* ── Report Header ───────────────────────────────────────────── */}
       <div className="rounded-lg border-2 border-indigo-600 p-8">
         <div className="flex items-start justify-between mb-6 gap-6 flex-wrap">
           <div className="flex items-center gap-4">
@@ -151,7 +149,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         </div>
       </div>
 
-      {/* ── Executive Summary ───────────────────────────────────────── */}
       <div className="rounded-2xl border border-gray-200 overflow-hidden">
         <div className="bg-gray-50 border-b border-gray-200 px-5 py-3">
           <div className="tf-section-title">Executive Summary</div>
@@ -196,7 +193,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         </div>
       </div>
 
-      {/* ── Detailed Score Breakdown ────────────────────────────────── */}
       <div className="rounded-2xl border border-gray-200 overflow-hidden">
         <div className="bg-gray-50 border-b border-gray-200 px-5 py-3">
           <div className="tf-section-title">Detailed Score Breakdown</div>
@@ -260,7 +256,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         </div>
       </div>
 
-      {/* ── Skills Assessment Summary ───────────────────────────────── */}
       <div className="rounded-2xl border border-gray-200 overflow-hidden">
         <div className="bg-gray-50 border-b border-gray-200 px-5 py-3">
           <div className="tf-section-title">Skills Assessment Summary</div>
@@ -333,7 +328,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         )}
       </div>
 
-      {/* ── Question-by-Question Performance ────────────────────────── */}
       <div className="rounded-2xl border border-gray-200 overflow-hidden">
         <div className="bg-gray-50 border-b border-gray-200 px-5 py-3">
           <div className="tf-section-title">Question-by-Question Performance</div>
@@ -391,7 +385,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         )}
       </div>
 
-      {/* ── Recommendations & Next Steps ────────────────────────────── */}
       <div className="rounded-2xl border border-gray-200 overflow-hidden">
         <div className="bg-gray-50 border-b border-gray-200 px-5 py-3">
           <div className="tf-section-title">Recommendations & Next Steps</div>
@@ -429,7 +422,6 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
         </div>
       </div>
 
-      {/* ── Footer (Methodology + Confidentiality) ──────────────────── */}
       <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-6">
         <p className="text-xs text-indigo-800 leading-relaxed mb-3">
           <strong>Evaluation Methodology:</strong> This report was generated using AI-powered automated assessment technology.
