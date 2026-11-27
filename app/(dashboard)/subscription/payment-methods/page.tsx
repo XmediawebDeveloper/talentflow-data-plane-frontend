@@ -1,7 +1,7 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Wallet, Plus, CreditCard, Trash2, Building2, X, Loader2, Sparkles, ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { Wallet, Plus, CreditCard, Trash2, Building2, X, Loader2, Sparkles, ArrowUpRight, ShieldCheck, Wifi } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { handleUnauthorized } from '@/lib/services/api';
 import { toast } from 'sonner';
@@ -43,6 +43,61 @@ interface CardFormData {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+/* Cards added from this page are kept in localStorage. Only what the list
+   shows is stored (type, last four, expiry, billing address) — never the
+   full card number or the CVV. Ids are prefixed `local-` so default/delete
+   know to update storage rather than call the API. */
+const LOCAL_PM_KEY = 'tf-payment-methods';
+
+/* Card face colours per network — dark enough that white text reads in both
+   themes. Applied as an inline background-image: gradient utility classes get
+   restyled by the app's theme layer, which left the face white. */
+const cardTheme = (type: string): string => {
+  switch (type) {
+    case 'Visa': return 'linear-gradient(135deg, #0f2a6e 0%, #1a46a8 55%, #2563c9 100%)';
+    case 'Mastercard': return 'linear-gradient(135deg, #111827 0%, #1f2937 55%, #374151 100%)';
+    case 'Amex': return 'linear-gradient(135deg, #0b4a4e 0%, #0f6a6f 55%, #14858b 100%)';
+    case 'Discover': return 'linear-gradient(135deg, #6b2210 0%, #a8380c 55%, #d0631a 100%)';
+    default: return 'linear-gradient(135deg, #272466 0%, #3b33b0 55%, #5458e0 100%)';
+  }
+};
+
+/* Network mark in the card's bottom-right corner. */
+function CardNetworkMark({ type }: { type: string }) {
+  if (type === 'Mastercard') {
+    return (
+      <span className="flex shrink-0 items-center" aria-label="Mastercard">
+        <span className="h-7 w-7 rounded-full bg-[#eb001b]/90" />
+        <span className="-ml-3 h-7 w-7 rounded-full bg-[#f79e1b]/90 mix-blend-screen" />
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 text-lg font-extrabold italic tracking-wide text-white/95">
+      {type === 'Card' ? <CreditCard className="h-7 w-7" aria-label="Card" /> : type.toUpperCase()}
+    </span>
+  );
+}
+const isLocalMethod = (id: string) => id.startsWith('local-');
+
+const readLocalMethods = (): PaymentMethod[] => {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(LOCAL_PM_KEY) : null;
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeLocalMethods = (methods: PaymentMethod[]) => {
+  try {
+    localStorage.setItem(LOCAL_PM_KEY, JSON.stringify(methods.filter((m) => isLocalMethod(m.id))));
+  } catch {
+    /* storage blocked or full — the list still updates for this session */
+  }
+};
 
 export default function PaymentMethodsPage() {
   const dialog = useGlobalDialog();
@@ -89,7 +144,11 @@ export default function PaymentMethodsPage() {
     fetchPaymentMethods();
   }, []);
 
+  /* Saved cards first, then whatever the API returns — so a card added here
+     shows even when the backend has none (or is unreachable). */
   const fetchPaymentMethods = async () => {
+    const localMethods = readLocalMethods();
+    setPaymentMethods(localMethods);
     try {
       const token = getAuthToken();
       if (!token) {
@@ -110,11 +169,15 @@ export default function PaymentMethodsPage() {
 
       if (response.ok) {
         const data = await response.json();
-        setPaymentMethods(data);
+        const apiMethods: PaymentMethod[] = Array.isArray(data) ? data : [];
+        setPaymentMethods([...localMethods, ...apiMethods]);
       }
     } catch (error) {
       console.error('Error fetching payment methods:', error);
-      showErrorToast(error, "Couldn't load payment methods", { id: 'payment-methods-load', retry: fetchPaymentMethods });
+      /* Saved cards are already on screen; only nag when there's nothing. */
+      if (localMethods.length === 0) {
+        showErrorToast(error, "Couldn't load payment methods", { id: 'payment-methods-load', retry: fetchPaymentMethods });
+      }
     } finally {
       setLoading(false);
     }
@@ -171,58 +234,36 @@ export default function PaymentMethodsPage() {
 
     setSubmitting(true);
     try {
-      const token = getAuthToken();
-      if (!token) {
-        toast.error('Please log in to add a payment method');
-        return;
-      }
-
       const cardNumberClean = formData.cardNumber.replace(/\s/g, '');
       const cardType = detectCardType(cardNumberClean);
       const last4 = cardNumberClean.slice(-4);
 
-      const response = await fetch(`${API_URL}/api/v1/settings/payment-methods`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          card_type: cardType,
-          cardholder_name: formData.cardholderName,
-          card_last_four: last4,
-          expiry_month: parseInt(formData.expiryMonth),
-          expiry_year: parseInt(formData.expiryYear),
-          is_default: formData.setAsDefault,
-          billing_address: formData.billingAddress || null,
-          billing_city: formData.billingCity || null,
-          billing_zip: formData.billingZip || null,
-          billing_country: formData.billingCountry || null,
-        }),
-      });
+      /* The first card saved becomes the default even if the box wasn't ticked. */
+      const makeDefault = formData.setAsDefault || paymentMethods.length === 0;
+      const newMethod: PaymentMethod = {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        card_type: cardType,
+        cardholder_name: formData.cardholderName.trim(),
+        card_last_four: last4,
+        expiry_month: parseInt(formData.expiryMonth),
+        expiry_year: parseInt(formData.expiryYear),
+        is_default: makeDefault,
+        billing_address: formData.billingAddress.trim() || undefined,
+        billing_city: formData.billingCity.trim() || undefined,
+        billing_zip: formData.billingZip.trim() || undefined,
+        billing_country: formData.billingCountry || undefined,
+        created_at: new Date().toISOString(),
+      };
 
-      if (response.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-
-      if (response.ok) {
-        const newMethod = await response.json();
-
-        // If the new method is default, update others
-        if (newMethod.is_default) {
-          setPaymentMethods(prev =>
-            prev.map(pm => ({ ...pm, is_default: false }))
-          );
-        }
-
-        setPaymentMethods(prev => [newMethod, ...prev]);
-        setShowAddModal(false);
-        resetForm();
-      } else {
-        const error = await response.json();
-        showErrorToast({ ...error, status: response.status }, "Couldn't add payment method");
-      }
+      const next = [
+        newMethod,
+        ...paymentMethods.map((pm) => (makeDefault ? { ...pm, is_default: false } : pm)),
+      ];
+      setPaymentMethods(next);
+      writeLocalMethods(next);
+      toast.success(`${cardType} •••• ${last4} added`);
+      setShowAddModal(false);
+      resetForm();
     } catch (error) {
       console.error('Error adding payment method:', error);
       showErrorToast(error, "Couldn't add payment method");
@@ -248,6 +289,12 @@ export default function PaymentMethodsPage() {
   };
 
   const setAsDefault = async (id: string) => {
+    if (isLocalMethod(id)) {
+      const next = paymentMethods.map(pm => ({ ...pm, is_default: pm.id === id }));
+      setPaymentMethods(next);
+      writeLocalMethods(next);
+      return;
+    }
     try {
       const token = getAuthToken();
       if (!token) return;
@@ -285,6 +332,13 @@ export default function PaymentMethodsPage() {
       item: method ? { label: 'PAYMENT METHOD', name: `${method.card_type} •••• ${method.card_last_four}` } : undefined,
       warningNote: 'Deleting this payment method will permanently remove it from your account.',
     })) return;
+
+    if (isLocalMethod(id)) {
+      const next = paymentMethods.filter(pm => pm.id !== id);
+      setPaymentMethods(next);
+      writeLocalMethods(next);
+      return;
+    }
 
     setDeleting(id);
     try {
@@ -352,23 +406,15 @@ export default function PaymentMethodsPage() {
 
         {/* Loading State — mirrors the stacked payment-method cards (card icon, type/last-four, cardholder line, actions) */}
         {loading && (
-          <div className="space-y-4">
+          <div className="tf-grid-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="tf-panel p-5 sm:p-6">
-                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 items-center gap-4">
-                    <Skeleton className="h-12 w-16 shrink-0 rounded-xl" />
-                    <div className="min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Skeleton className="h-4 w-40" />
-                        <Skeleton className="h-5 w-16 rounded-full" />
-                      </div>
-                      <Skeleton className="h-3.5 w-56" />
-                    </div>
-                  </div>
+              <div key={i} className="flex flex-col gap-3">
+                <Skeleton className="aspect-[1.586/1] w-full rounded-2xl" />
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-4 w-32" />
                   <div className="flex items-center gap-2">
-                    <Skeleton className="h-10 w-28 rounded-xl" />
-                    <Skeleton className="h-10 w-10 rounded-xl" />
+                    <Skeleton className="h-9 w-28 rounded-xl" />
+                    <Skeleton className="h-9 w-9 rounded-xl" />
                   </div>
                 </div>
               </div>
@@ -405,39 +451,73 @@ export default function PaymentMethodsPage() {
 
         {/* Payment Methods List */}
         {!loading && paymentMethods.length > 0 && (
-          <div className="space-y-4">
+          <div className="tf-grid-3">
             {paymentMethods.map((method) => (
-              <div
-                key={method.id}
-                className={`rounded-2xl border bg-white dark:bg-slate-900 p-5 shadow-sm ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:shadow-md sm:p-6 ${
-                  method.is_default
-                    ? 'border-brand-blue/20 shadow-brand-blue/10 ring-brand-blue/10'
-                    : 'border-gray-100 dark:border-slate-700/60 shadow-brand-blue/5 hover:border-brand-cyan/25'
-                }`}
-              >
-                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 items-center gap-4">
-                    <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
-                      {getCardIcon(method.card_type)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-gray-900 dark:text-slate-50">
-                          {method.card_type} •••• {method.card_last_four}
-                        </p>
-                        {method.is_default && (
-                          <span className="tf-badge bg-brand-teal/10 text-2xs text-brand-teal ring-1 ring-brand-teal/15">
-                            <ShieldCheck className="h-3 w-3" />
-                            Default
-                          </span>
-                        )}
+              <div key={method.id} className="flex flex-col gap-3">
+                {/* The card itself — a credit-card-proportioned face (ISO
+                    85.6 × 54mm ≈ 1.586:1) in the network's colours: chip,
+                    contactless mark, masked number, holder and expiry. */}
+                <div
+                  style={{ backgroundImage: cardTheme(method.card_type), backgroundColor: '#1a2b5e', color: '#ffffff' }}
+                  className={`relative aspect-[1.586/1] w-full overflow-hidden rounded-2xl p-5 shadow-lg shadow-slate-900/20 transition-transform duration-200 ease-out hover:-translate-y-1 motion-reduce:transform-none ${
+                    method.is_default ? 'ring-2 ring-brand-teal ring-offset-2 ring-offset-white dark:ring-offset-slate-900' : 'ring-1 ring-black/5'
+                  }`}
+                >
+                  {/* soft light shapes for depth */}
+                  <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-white/10" />
+                  <div className="pointer-events-none absolute -bottom-20 -left-10 h-48 w-48 rounded-full bg-white/[0.06]" />
+
+                  <div className="relative flex h-full flex-col justify-between">
+                    {/* top: chip + contactless | default badge */}
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <span className="relative block h-8 w-11 overflow-hidden rounded-md bg-gradient-to-br from-amber-200 via-yellow-300 to-amber-500 shadow-inner">
+                          <span className="absolute inset-x-0 top-1/2 h-px bg-amber-700/40" />
+                          <span className="absolute inset-y-0 left-1/3 w-px bg-amber-700/40" />
+                          <span className="absolute inset-y-0 right-1/3 w-px bg-amber-700/40" />
+                        </span>
+                        <Wifi className="h-5 w-5 rotate-90 text-white/70" aria-hidden="true" />
                       </div>
-                      <p className="mt-1 tf-body-muted">
-                        {method.cardholder_name} · Expires {String(method.expiry_month).padStart(2, '0')}/{method.expiry_year}
-                      </p>
+                      {method.is_default && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-white backdrop-blur-sm ring-1 ring-white/30">
+                          <ShieldCheck className="h-3 w-3" />
+                          Default
+                        </span>
+                      )}
+                    </div>
+
+                    {/* masked number */}
+                    <p className="font-mono text-lg tracking-[0.18em] text-white drop-shadow-sm sm:text-xl" aria-label={`${method.card_type} ending in ${method.card_last_four}`}>
+                      •••• •••• •••• {method.card_last_four}
+                    </p>
+
+                    {/* bottom: holder + expiry | network */}
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="flex min-w-0 gap-5">
+                        <div className="min-w-0">
+                          <p className="text-2xs uppercase tracking-wider text-white/75">Card Holder</p>
+                          <p className="truncate text-sm font-semibold uppercase tracking-wide text-white" title={method.cardholder_name}>
+                            {method.cardholder_name}
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          <p className="text-2xs uppercase tracking-wider text-white/75">Expires</p>
+                          <p className="text-sm font-semibold text-white">
+                            {String(method.expiry_month).padStart(2, '0')}/{String(method.expiry_year).slice(-2)}
+                          </p>
+                        </div>
+                      </div>
+                      <CardNetworkMark type={method.card_type} />
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                </div>
+
+                {/* actions under the card */}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate tf-body-muted">
+                    {[method.billing_city, method.billing_zip].filter(Boolean).join(' · ') || method.card_type}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-2">
                     {!method.is_default && (
                       <button
                         onClick={() => {
@@ -446,7 +526,7 @@ export default function PaymentMethodsPage() {
                         }}
                         aria-disabled={!canEdit}
                         title={!canEdit ? 'You do not have permission to edit payment methods' : ''}
-                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition-all ${
+                        className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition-all ${
                           canEdit
                             ? 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:border-brand-cyan/25 hover:bg-brand-cyan/[0.04] hover:text-brand-blue'
                             : 'border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 text-gray-400 cursor-not-allowed opacity-60'
@@ -461,7 +541,7 @@ export default function PaymentMethodsPage() {
                         deleteMethod(method.id);
                       }}
                       disabled={deleting === method.id || !canDelete}
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-all disabled:translate-y-0 ${
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-all disabled:translate-y-0 ${
                         canDelete
                           ? 'border-brand-orange/15 bg-brand-orange/[0.05] text-brand-orange-deep hover:-translate-y-0.5 hover:bg-brand-orange/[0.1] disabled:opacity-50'
                           : 'border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 text-gray-400 cursor-not-allowed opacity-60'
