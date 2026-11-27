@@ -660,8 +660,6 @@ export default function AIInterview() {
     max_violations: 5,
     violation_low_threshold: 3,
     violation_medium_threshold: 8,
-    retention_days: 30,
-    view_days: 7,
   });
   const [proctoringLoading, setProctoringLoading] = useState(false);
 
@@ -1226,9 +1224,6 @@ export default function AIInterview() {
         max_violations: settings.max_violations_before_flag ?? 5,
         violation_low_threshold: settings.violation_low_threshold ?? 3,
         violation_medium_threshold: settings.violation_medium_threshold ?? 8,
-        // Platform policy from the backend .env (read-only here).
-        retention_days: settings.recording_retention_days ?? 30,
-        view_days: settings.recording_view_days ?? 7,
       });
     } catch (error) {
       console.error('Failed to load proctoring settings:', error);
