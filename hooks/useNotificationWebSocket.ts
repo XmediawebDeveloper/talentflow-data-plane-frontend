@@ -15,7 +15,7 @@ const WS_CLOSE_ACCOUNT_INACTIVE = 4403;
 const WS_CLOSE_SESSION_ENDED = 4401;
 
 interface WebSocketMessage {
-  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed';
+  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed' | 'support_ticket_updated';
   data?: any;
 }
 
@@ -254,6 +254,11 @@ export function useNotificationWebSocket({
               case 'company_profile_updated':
                 console.log('[WebSocket] Company profile updated by admin - dispatching event');
                 window.dispatchEvent(new CustomEvent('company-profile-updated'));
+                break;
+
+              case 'support_ticket_updated':
+                // Platform support replied / changed a ticket → open ticket page re-fetches now
+                window.dispatchEvent(new CustomEvent('support-ticket-updated', { detail: message.data }));
                 break;
             }
           } catch (e) {
