@@ -948,7 +948,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   });
 
   return (
-    <header className="h-14 sm:h-16 lg:h-[72px] bg-white border-b border-gray-200">
+    <header className="h-14 sm:h-16 lg:h-[72px] short:h-14 bg-white border-b border-gray-200">
       {/* px-4 / md:px-8: the same 16px / 32px gutter as every page panel, so
           the header's edges line up with the content under it. */}
       <div className="mx-auto flex h-full w-full max-w-[1400px] items-center justify-between px-4 md:px-8">

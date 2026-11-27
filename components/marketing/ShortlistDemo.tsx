@@ -290,7 +290,7 @@ export function ShortlistDemo() {
                   {applicant.role}
                 </span>
               </span>
-              <span className="hidden h-1.5 w-14 shrink-0 overflow-hidden rounded-full sm:w-20 bg-slate-900/[0.06] dark:bg-white/10 min-[420px]:block">
+              <span className="hidden h-1.5 w-14 shrink-0 overflow-hidden rounded-full sm:w-20 bg-slate-900/[0.06] dark:bg-white/10 xs:block">
                 <span
                   data-bar
                   className={`block h-full w-full origin-left scale-x-0 rounded-full ${

@@ -90,10 +90,11 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
     : steps.indexOf(ASSESSMENT_STEPS[currentProp - 1]) + 1;
   return (
     <div className={`w-full bg-white ${bordered ? 'border-b border-gray-200' : ''}`}>
-      <div className={`${RECRUITER_BAR_ROW} py-3 sm:py-4`}>
+      <div className={`${RECRUITER_BAR_ROW} py-3 sm:py-4 short:py-2`}>
         {/* Phones and tablets: the position in words, so "Step X - Name" reads
-            at a glance whatever the row below has room for. */}
-        <p className="xl:hidden text-sm font-medium text-brand-blue mb-3 text-center" aria-live="polite">
+            at a glance whatever the row below has room for. Short (landscape)
+            screens: screen readers only — the dot labels already name the step. */}
+        <p className="xl:hidden text-sm font-medium text-brand-blue mb-3 text-center short:sr-only" aria-live="polite">
           Step {current} of {steps.length}: {steps[current - 1]}
         </p>
 

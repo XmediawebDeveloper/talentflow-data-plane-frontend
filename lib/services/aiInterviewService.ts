@@ -1849,6 +1849,9 @@ export const aiInterviewService = {
      *  `kept`. The caller removes these from the saved main-skill list so the
      *  same pair isn't re-sent (and re-judged) on every regeneration. */
     removed_duplicates?: { skill: string; kept: string; bucket: 'mth' | 'nth' }[];
+    /** Set when the model call failed and the skills were grouped by rule. */
+    used_fallback?: boolean;
+    warning?: string;
   }> {
     try {
       const response = await api.post('/ai-interview/generate-clusters', {
@@ -1925,6 +1928,9 @@ export const aiInterviewService = {
     mth_clusters: { id: string; name: string; priority: number; skills: string[]; reason?: string }[];
     nth_clusters: { id: string; name: string; priority: number; skills: string[]; reason?: string }[];
     capacity?: ClusterCapacityReport;
+    /** Set when the model call failed and the skills were regrouped by rule. */
+    used_fallback?: boolean;
+    warning?: string;
   }> {
     try {
       const response = await api.post('/ai-interview/refine-clusters', {

@@ -124,7 +124,7 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
       {/* Header + stepper: the shared pair. The logo here was `h-10` while
           Assessment Details drew it at `h-16`, so it grew as the candidate
           moved to the next screen. */}
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={1} />
       </div>

@@ -1591,13 +1591,19 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     } catch (err) {
       console.warn('[Portal] Device capability detection failed (using defaults):', err);
     }
-    // Record system check (fire-and-forget)
-    candidateAIInterviewService.recordSystemCheck(token, {
-      camera: 'granted',
-      microphone: 'granted',
-      network: 'stable',
-      ai_engine: 'ready',
-    }).catch(() => {});
+    // Record system check. Not awaited, but retried: the server refuses to
+    // start an interview whose check it never received.
+    const recordCheck = (attempt: number) => {
+      candidateAIInterviewService.recordSystemCheck(token, {
+        camera: 'granted',
+        microphone: 'granted',
+        network: 'stable',
+        ai_engine: 'ready',
+      }).catch(() => {
+        if (attempt < 3) setTimeout(() => recordCheck(attempt + 1), 2000 * attempt);
+      });
+    };
+    recordCheck(1);
     // Skip intro_video step entirely if no video is configured
     if (interview?.introduction_video_url) {
       setStep('intro_video');
@@ -2175,6 +2181,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       const detail = err?.response?.data?.detail || 'Failed to start interview';
       if (detail.includes('completed') || detail.includes('cancelled') || detail.includes('expired')) {
         await loadInterview();
+      } else if (detail.includes('system check')) {
+        // The server has no passed check for this interview: run it again. The
+        // saved step is dropped so a refresh does not skip back past it.
+        clearInterviewStep(token);
+        setStep('system_check');
+        toast.error(detail, { id: 'ai-interview-start-error', duration: 8000 });
       } else {
         // A 409 means the job behind this interview is disabled — the backend's
         // reason is shown as the description, and there is no Retry button.
@@ -3729,7 +3741,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     if (screenReshareOnResume) {
       return (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[9999] bg-black flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+          <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="w-16 h-16 bg-blue-100 dark:bg-blue-500/15 rounded-full flex items-center justify-center mx-auto mb-5">
               <Monitor className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             </div>
@@ -3778,7 +3790,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         {/* Screen share stopped — blocking overlay (higher z-index than fullscreen overlay) */}
         {screenShareStopped && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <div className="w-16 h-16 bg-destructive-subtle rounded-full flex items-center justify-center mx-auto mb-5">
                 <AlertTriangle className="w-8 h-8 text-destructive" />
               </div>
@@ -3810,7 +3822,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             before the hard-pause overlay kicks in. Silent otherwise. */}
         {!IS_PRODUCTION_ENV && !screenShareStopped && fullscreenGraceRemaining !== null && isFullscreenActive && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[999] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <Maximize2 className="w-12 h-12 text-warning mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-900 mb-2">Return to Fullscreen</h2>
               <p className="tf-body-secondary mb-4">
@@ -3839,7 +3851,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             Production uses the unified "return to the interview" pause below. */}
         {!IS_PRODUCTION_ENV && !screenShareStopped && !isFullscreenActive && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[999] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <Maximize2 className="w-12 h-12 text-warning mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-900 mb-2">Fullscreen Required</h2>
               <p className="tf-body-secondary mb-4">

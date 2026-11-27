@@ -2474,7 +2474,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         }}
       >
         <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <div className="flex items-start gap-4">
               <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
                 <Ban className="h-6 w-6 text-red-600" />
@@ -2517,7 +2517,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         }}
       >
         <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <div className="flex items-start gap-4">
               <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
                 <Ban className="h-6 w-6 text-red-600" />
@@ -2555,7 +2555,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         }}
       >
         <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <div className="flex items-start gap-4">
               <div className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ${
                 uploadHistoryBulk.mode === 'cancel' ? 'bg-red-100 text-red-600' : 'bg-brand-blue/10 text-brand-blue'
