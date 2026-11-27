@@ -88,6 +88,9 @@ interface PlanDetails {
     AIU?: number;
     api_rate_limit?: number;
   };
+  // Plan recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 // onSwitchToLogin stays in SignUpProps for callers; the in-card "Sign in" link was removed.
@@ -332,6 +335,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   discount_percentage: (groupedPlan as any).discount_percentage ?? planVariant.discount_percentage,
                   features: planVariant.features,
                   quotas: planVariant.quotas,
+                  ai_interview_retention_days: planVariant.ai_interview_retention_days ?? 0,
+                  assessment_retention_days: planVariant.assessment_retention_days ?? 0,
                 });
               }
               break;
@@ -1584,6 +1589,13 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         ([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined
       )
     : [];
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = selectedPlanDetails
+    ? [
+        { label: 'AI Interview Recording Availability', days: selectedPlanDetails.ai_interview_retention_days ?? 0 },
+        { label: 'Assessment Recording Availability', days: selectedPlanDetails.assessment_retention_days ?? 0 },
+      ].filter((r) => r.days > 0)
+    : [];
 
   const planDescription = freeTrialAcknowledged
     ? 'Try TalentFlow before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
@@ -1665,6 +1677,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                         <div key={key}>
                           <dt>{getQuotaLabel(key)}</dt>
                           <dd>{formatQuotaValue(key, value as number | string | undefined)}</dd>
+                        </div>
+                      ))}
+                      {retentionRows.map((r) => (
+                        <div key={r.label}>
+                          <dt>{r.label}</dt>
+                          <dd>{r.days} {r.days === 1 ? 'day' : 'days'}</dd>
                         </div>
                       ))}
                     </dl>

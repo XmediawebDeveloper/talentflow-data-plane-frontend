@@ -184,7 +184,7 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
   const acceptChange = useCallback(async (): Promise<boolean> => {
     if (!currentChange) return false;
     try {
-      await planChangeService.acceptChange(currentChange.id);
+      const accepted = await planChangeService.acceptChange(currentChange.id);
 
       setPendingChanges((prev) => {
         const updated = prev.filter((c) => c.id !== currentChange.id);
@@ -199,7 +199,17 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
         window.dispatchEvent(new CustomEvent('planChanged'));
       }
 
-      toast.success('Plan changes accepted. Your subscription continues with the updated terms.');
+      // CP wraps the payload in `data` (success_response); accept both shapes.
+      const acceptedData = ((accepted as unknown as { data?: typeof accepted })?.data ?? accepted);
+      const effectiveFrom = acceptedData?.effective_from || acceptedData?.new_billing_cycle_start;
+      const effectiveLabel = effectiveFrom
+        ? new Date(effectiveFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+        : null;
+      toast.success(
+        acceptedData?.applies === 'next_billing_cycle'
+          ? `Plan changes accepted. They take effect from your next billing cycle${effectiveLabel ? ` (${effectiveLabel})` : ''}.`
+          : 'Plan changes accepted. Your subscription continues with the updated terms.'
+      );
       return true;
     } catch (error) {
       console.error('[PlanChange] Failed to accept change:', error);

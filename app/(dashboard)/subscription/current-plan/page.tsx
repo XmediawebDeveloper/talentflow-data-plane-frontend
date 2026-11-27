@@ -3373,6 +3373,12 @@ function CurrentPlanContent() {
                 { label: 'Assessments', icon: ClipboardCheck, value: rawQuotas.AS ?? rawQuotas.assessments },
                 { label: 'AI Interviews', icon: Video, value: rawQuotas.AIU ?? rawQuotas.ai_interviews ?? rawQuotas.ai_interview },
               ].filter(row => row.value != null && formatQuotaValue(row.value) !== '-') : [];
+              // Plan recording availability, same rule as the plan cards (0 days = module off, hidden)
+              const modalRetention = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
+              const retentionRows = [
+                { label: 'AI Interview Recording Availability', days: modalRetention?.ai ?? 0 },
+                { label: 'Assessment Recording Availability', days: modalRetention?.as ?? 0 },
+              ].filter(r => r.days > 0);
               const features = isYearly
                 ? (plan.annualFeatures?.length ? plan.annualFeatures : plan.features)
                 : (plan.monthlyFeatures?.length ? plan.monthlyFeatures : plan.features);
@@ -3528,6 +3534,13 @@ function CurrentPlanContent() {
                                 </li>
                               );
                             })}
+                            {retentionRows.map(r => (
+                              <li key={r.label} className="flex items-center gap-3">
+                                <Clock className="h-4 w-4 shrink-0 text-brand-blue" />
+                                <span className="flex-1 text-gray-700 dark:text-slate-300">{r.label}</span>
+                                <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                              </li>
+                            ))}
                           </ul>
                         )}
 

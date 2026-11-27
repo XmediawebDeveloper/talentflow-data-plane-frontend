@@ -8,7 +8,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CreditCard, AlertCircle, Loader2, CheckCircle, ShieldCheck, ArrowLeft, ArrowRight, Check, Lock,
-  Package, Star, BarChart3, FileText, Database, Bot, Briefcase, Users, UserRound, Smartphone, Landmark, Wallet
+  Package, Star, BarChart3, FileText, Database, Bot, Briefcase, Users, UserRound, Smartphone, Landmark, Wallet, Clock
 } from 'lucide-react';
 import type { IconComponent } from '@/lib/types/icon';
 import { toast } from 'sonner';
@@ -61,6 +61,9 @@ interface PlanDetails {
     AIU?: number;
     api_rate_limit?: number;
   };
+  // Plan recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 function CompletePaymentContent() {
@@ -150,6 +153,8 @@ function CompletePaymentContent() {
                   discount_percentage: (groupedPlan as any).discount_percentage ?? planVariant.discount_percentage,
                   features: planVariant.features,
                   quotas: planVariant.quotas,
+                  ai_interview_retention_days: planVariant.ai_interview_retention_days ?? 0,
+                  assessment_retention_days: planVariant.assessment_retention_days ?? 0,
                 });
                 found = true;
               }
@@ -187,6 +192,8 @@ function CompletePaymentContent() {
                 discount_percentage: plan.discount_percentage ?? undefined,
                 features: plan.features,
                 quotas: plan.quotas,
+                ai_interview_retention_days: plan.ai_interview_retention_days ?? 0,
+                assessment_retention_days: plan.assessment_retention_days ?? 0,
               });
               if (pending.total_amount != null && pending.amount_due != null) {
                 setInvoiceAmounts({
@@ -451,6 +458,11 @@ function CompletePaymentContent() {
   const busy = paymentProcessing || razorpayProcessing;
   const quotaEntries = Object.entries(planDetails.quotas ?? {})
     .filter(([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined);
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = [
+    { label: 'AI Interview Recording Availability', days: planDetails.ai_interview_retention_days ?? 0 },
+    { label: 'Assessment Recording Availability', days: planDetails.assessment_retention_days ?? 0 },
+  ].filter(r => r.days > 0);
   const enabledFeatures = (planDetails.features ?? []).filter(f => f.is_enabled);
   const sectionTitle = 'flex items-center gap-2 text-[0.9375rem] font-semibold text-gray-900 dark:text-gray-100 mb-2.5';
   const panel = 'rounded-2xl border border-gray-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50';
@@ -551,7 +563,7 @@ function CompletePaymentContent() {
           </div>
         </div>
 
-        {quotaEntries.length > 0 && (
+        {(quotaEntries.length > 0 || retentionRows.length > 0) && (
           <div className="mb-6">
             <h4 className={sectionTitle}><Package className="w-5 h-5 text-blue-600" aria-hidden="true" />Plan Quotas</h4>
             <div className={`${panel} p-2.5 grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2.5`}>
@@ -567,6 +579,15 @@ function CompletePaymentContent() {
                   </div>
                 );
               })}
+              {retentionRows.map(r => (
+                <div key={r.label} className="flex items-center gap-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2">
+                  <span className="h-8 w-8 shrink-0 rounded-lg bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center">
+                    <Clock className="h-4 w-4 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-gray-600 dark:text-gray-400" title={r.label}>{r.label}</span>
+                  <span className="shrink-0 text-sm font-bold text-gray-900 dark:text-gray-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                </div>
+              ))}
             </div>
           </div>
         )}

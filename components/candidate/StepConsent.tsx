@@ -53,7 +53,6 @@ interface StepConsentProps {
    *  process before interview starts where they will be requiring their
    *  mobile to complete proxy verification process"). */
   environmentVerificationEnabled?: boolean;
-  /** RECORDING_STORAGE_DAYS from the backend .env. */
   /** Plan retention days (0 = not viewable after the interview; null = unknown). */
   recordingStorageDays?: number | null;
   /** Days after the viewing period until the files are permanently deleted. */

@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { getLoginUrl } from '@/lib/services/authService';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
-import type { PlanChangeSummary } from '@/lib/types/planChanges';
+import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
+import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/planChanges';
 
 const QUOTA_LABELS: Record<string, string> = {
   RU: 'Resume Storage',
@@ -34,7 +35,7 @@ const QUOTA_LABELS: Record<string, string> = {
  * `number | null`, and .toLocaleString() on a null throws just as it did on undefined.
  * quota_changes entries are plain numbers, so they need no such guard.
  */
-function ChangeSummaryInline({ summary }: { summary: PlanChangeSummary }) {
+function ChangeSummaryInline({ summary, retentionRows = [] }: { summary: PlanChangeSummary; retentionRows?: PlanChangeRetentionRow[] }) {
   return (
     <div className="space-y-3">
       {summary.price_change && (
@@ -56,6 +57,23 @@ function ChangeSummaryInline({ summary }: { summary: PlanChangeSummary }) {
               </span>
               <span className="text-gray-700">
                 {change.old} → {change.new}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* New plan's recording availability (0 days = module off, hidden) */}
+      {retentionRows.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-orange-600 font-medium text-sm">Recording availability:</span>
+          {retentionRows.map((r) => (
+            <div key={r.label} className="flex items-center gap-2 text-sm pl-4">
+              <span className="text-gray-600">
+                {r.label}:
+              </span>
+              <span className="text-gray-700">
+                {r.old > 0 && r.old !== r.new ? `${formatRetentionDays(r.old)} → ${formatRetentionDays(r.new)}` : formatRetentionDays(r.new)}
               </span>
             </div>
           ))}
@@ -119,7 +137,7 @@ export default function PlanChangeSuspendedBlock() {
                   <Clock className="w-4 h-4 text-orange-500" />
                   Pending Changes
                 </h3>
-                <ChangeSummaryInline summary={currentChange.change_summary} />
+                <ChangeSummaryInline summary={currentChange.change_summary} retentionRows={getPlanChangeRetentionRows(currentChange)} />
               </div>
             )}
 

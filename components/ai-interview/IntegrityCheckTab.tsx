@@ -965,7 +965,7 @@ type VoiceClip = { stage: string; label: string; speech_seconds?: number | null;
  * is fetched through GET /ai-interview/{id}/voice-enrollment/{stage}/audio
  * with the auth header, so it plays from a local blob URL. Hidden when the
  * interview has no enrollment; shows the expiry note once the viewing window
- * (RECORDING_VIEW_DAYS) has closed.
+ * (the plan's AI Interview retention days) has closed.
  */
 function VoiceEnrollmentSection({ interviewId }: { interviewId: string }) {
   const [data, setData] = useState<{ clips: VoiceClip[]; expired: boolean; view_days: number; view_until: string | null } | null>(null);
