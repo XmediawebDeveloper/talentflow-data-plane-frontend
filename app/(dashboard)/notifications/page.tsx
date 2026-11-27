@@ -230,6 +230,7 @@ export default function NotificationsPage() {
     { value: 'assessment', label: 'Assessments' },
     { value: 'candidate', label: 'Candidates' },
     { value: 'team', label: 'Team' },
+    { value: 'chat', label: 'Chat' },
     { value: 'system', label: 'System' },
     { value: 'billing', label: 'Billing' },
   ];
