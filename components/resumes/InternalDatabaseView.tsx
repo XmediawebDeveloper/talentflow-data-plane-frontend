@@ -19,6 +19,7 @@ import { FOLDER_NAME_MAX_LENGTH } from '@/components/FolderTree';
 import ResumeDetailView from '@/components/ResumeDetailView';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import VersionHistoryModal from '@/components/VersionHistoryModal';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
@@ -876,10 +877,22 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   };
 
   // Handle actual apply action from modal - using async Celery scoring
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     popup on the same candidates, as far as it had got. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('internal-db', (h) => {
+    rememberRows(h.resumes);
+    setResumesForApply(h.resumes);
+    setScoringRestore(h.restore);
+    fetchJobs();
+    setShowApplyToJobModal(true);
+  });
+
   const handleApply = (resumeIds: string[], jobIds: string[], jobRecords?: Job[], sourceResumeIds?: string[], resumeVersions?: (number | undefined)[]) => {
     if (jobIds.length === 0 || resumeIds.length === 0) return;
 
     setShowApplyToJobModal(false);
+    setScoringRestore(undefined);
 
     /* The dialog reads the job list itself, so take the record it hands back;
        the local list is only a fallback. */
@@ -1315,8 +1328,11 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           onClose={() => {
             setShowApplyToJobModal(false);
             setResumesForApply([]);
+            setScoringRestore(undefined);
           }}
           onApply={handleApply}
+          unitsReturn={{ host: 'internal-db' }}
+          restore={scoringRestore}
         />
       )}
 

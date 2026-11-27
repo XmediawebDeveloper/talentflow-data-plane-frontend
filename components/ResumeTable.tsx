@@ -46,7 +46,7 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
     <div>
       <div className="hidden lg:block overflow-hidden">
         <table className="w-full min-w-[1280px] table-auto">
-          <thead className="[&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
+          <thead className="[&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200">
             <tr>
               <th className="tf-th-cell w-10"><Skeleton className="h-4 w-4 rounded" /></th>
               {headers.map((h) => (
@@ -689,7 +689,7 @@ export default function ResumeTable({
             positioned cell already paints above those at the same z. Anything
             higher there raced this header on the way past and won, hiding the
             select-all box behind the first row's checkbox. */}
-        <thead className="sticky top-0 z-30 [&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
+        <thead className="sticky top-0 z-30 [&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200">
           <tr>
             {/* Drag handle column — pinned too, so it stays beside the ticks.
                 Same hard 40px as the body cell. */}
@@ -1197,7 +1197,7 @@ export default function ResumeTable({
           <MobileRecordCard
             key={resume.id}
             /* A team member's email: greyed out, not selectable, no actions. */
-            className={isBlocked ? '!bg-gray-50 !border-gray-200 opacity-60 grayscale-[0.4]' : undefined}
+            className={isBlocked ? '!bg-gray-50 dark:!bg-[var(--surface)] !border-gray-200 dark:!border-[var(--border)] opacity-60 grayscale-[0.4]' : undefined}
             selected={!isBlocked && selectedResumes.includes(resume.id)}
             select={!hideCheckboxes ? (
               <input

@@ -14,7 +14,8 @@ import { useResumeActivityTrail, readScoringOrigin, clearScoringOrigin, type Tra
 import ScoredResumesTable, { candidateGroupKey } from './ScoredResumesTable';
 import { VersionScopeStrip, VersionScopeSwitch } from '@/components/resume-scoring/VersionScope';
 import ListPagination from './ListPagination';
-import SelectSourceModal from './SelectSourceModal';
+import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
 import JobEligibilityNote from './jobs/JobEligibilityNote';
 import ResumeScoringStatusPanel from './ResumeScoringStatusPanel';
@@ -2518,6 +2519,16 @@ export default function ResumeScoringPage({
     if (selectedJobData && !modalJobSnapshot) setModalJobSnapshot(selectedJobData);
   }, [showResumeSelectionModal, selectedJobData, modalJobSnapshot]);
   const modalJobData = showResumeSelectionModal ? (modalJobSnapshot ?? selectedJobData) : undefined;
+  /* Back from Usage & Quotas (the Score review's Add-ons): reopen "Select
+     Applicants to Score" for that job, on its review as it was left. */
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    const saved = h.payload as SelectSourceUnitsPayload | undefined;
+    if (!saved?.host?.jobId) return;
+    setSelectSourceReturn(h);
+    setModalJobSnapshot({ id: saved.host.jobId, title: saved.host.title, job_id: saved.host.jobShortId, current_version: saved.host.version ?? undefined } as NonNullable<typeof selectedJobData>);
+    setShowResumeSelectionModal(true);
+  });
   /* Bumped to open a fresh "Select Applicants to Score" popup (its key). */
   const [selectionNonce, setSelectionNonce] = useState(0);
   /* Popups of earlier runs that are still going (or finished while
@@ -2714,8 +2725,10 @@ export default function ResumeScoringPage({
       jobTitle={modalJobData.title}
       jobShortId={modalJobData.job_id}
       jobVersion={modalJobData.current_version && modalJobData.current_version > 0 ? modalJobData.current_version : null}
+      unitsReturn={selectSourceReturn}
       onClose={() => {
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         if (scoredInPopupRef.current) clearPickAfterScoring();
       }}
       /* A run finished (2026-11-17): let go of the job and reload the job
@@ -2730,11 +2743,13 @@ export default function ResumeScoringPage({
       onScoringComplete={() => {
         void refreshScoresInPlace();
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         clearPickAfterScoring();
       }}
       onViewResult={(item) => {
         const jobIdForResult = modalJobData.id;
         setShowResumeSelectionModal(false);
+        setSelectSourceReturn(undefined);
         setPendingViewResult({ jobId: jobIdForResult, resumeId: item.resumeId });
         const known = scoredHistory
           .find(h => h.jobId === jobIdForResult)?.scoredResumes
@@ -4413,7 +4428,7 @@ export default function ResumeScoringPage({
                 <ChevronDown className="w-4 h-4" />
               </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
               {(() => {
                 const guard = (): boolean => {
                   if (!globalLoaded) { toast.info('Candidates are still loading — try again in a moment'); return false; }

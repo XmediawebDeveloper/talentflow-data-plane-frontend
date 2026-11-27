@@ -1365,7 +1365,7 @@ export default function StepSystemCheck({
     const wsUrl = API_BASE_URL
       .replace(/^https:\/\//i, 'wss://')
       .replace(/^http:\/\//i, 'ws://')
-      .replace(/\/api\/v1\/?$/, '') + `/api/v1/ws/ai-interview/${token}`;
+      .replace(/\/api\/v1\/?$/, '') + `/api/v1/ws/ai-interview/${token}?probe=1`;
     await new Promise<void>((resolve) => {
       const TIMEOUT_MS = 7000;
       let settled = false;

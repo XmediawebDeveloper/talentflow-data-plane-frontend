@@ -24,10 +24,12 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import PermissionLockedOverlay from '@/components/shared/PermissionLockedOverlay';
 import { useRouter } from 'next/navigation';
 import { inviteUnitsReturnUrl, useInviteUnitsHandoff } from '@/lib/utils/inviteUnitsHandoff';
+import { scoringUnitsReturnUrl, useScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import { getAccessToken } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState, type UnitState } from '@/components/ui/units';
+import { useBillingOriginCrumb } from '@/lib/navigation/billingOrigin';
 
 interface Addon {
   id: number;
@@ -258,17 +260,27 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
      that page's own, then Usage & Quotas, and a banner leads back to the
      popup — "Continue to invite" once units were bought here. */
   const router = useRouter();
-  const inviteHandoff = useInviteUnitsHandoff();
+  const invitePopupHandoff = useInviteUnitsHandoff();
+  /* The Resume Scoring popup's Add-ons (?from=scoring) takes the same round
+     trip — same trail and banner, in scoring's words. */
+  const scoringHandoff = useScoringUnitsHandoff();
+  const inviteHandoff = invitePopupHandoff
+    ?? (scoringHandoff ? { noun: 'Resume Scoring', crumbs: scoringHandoff.crumbs, candidateCount: scoringHandoff.candidateCount } : null);
+  const forScoring = !invitePopupHandoff && !!scoringHandoff;
+  const originCrumb = useBillingOriginCrumb();
   const [boughtForInvite, setBoughtForInvite] = useState(false);
-  const inviteBackUrl = inviteHandoff ? inviteUnitsReturnUrl(inviteHandoff) : null;
+  const inviteBackUrl = invitePopupHandoff ? inviteUnitsReturnUrl(invitePopupHandoff)
+    : scoringHandoff ? scoringUnitsReturnUrl(scoringHandoff) : null;
   const breadcrumbItems = inviteHandoff && inviteBackUrl
     ? [
         ...(inviteHandoff.crumbs.length
           ? inviteHandoff.crumbs.map((c, i, all) => (i === all.length - 1 ? { label: c.label, href: inviteBackUrl } : c))
-          : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Back to invite', href: inviteBackUrl }]),
+          : [{ label: 'Dashboard', href: '/dashboard' }, { label: forScoring ? 'Back to scoring' : 'Back to invite', href: inviteBackUrl }]),
         { label: 'Usage & Quotas' },
       ]
-    : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Usage & Quotas' }];
+    : originCrumb
+      ? [{ label: 'Dashboard', href: '/dashboard' }, originCrumb, { label: 'Usage & Quotas' }]
+      : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Usage & Quotas' }];
 
   // "Is this feature in the PLAN at all?" — read from the raw is_enabled flags,
   // NOT hasPlanFeature(), which also turns false when the feature's quota is
@@ -710,6 +722,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       <main className="flex-1 bg-white dark:bg-slate-950">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
+            {/* Breadcrumb — none when embedded: Upgrade Plans shows its own */}
+            {!hideSubscriptionSummary && (
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-3" />
@@ -717,6 +731,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               <Skeleton className="h-3 w-3" />
               <Skeleton className="h-3 w-28" />
             </div>
+            )}
 
             <div className="space-y-6">
               <div className="tf-card-soft overflow-hidden">
@@ -1027,7 +1042,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     <main ref={rootRef} className="flex-1 bg-white dark:bg-slate-950">
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
-        <PageBreadcrumb className="mb-4 md:mb-6" items={breadcrumbItems} />
+        {/* Embedded in Upgrade Plans (hideSubscriptionSummary): that page's breadcrumb is the only one. */}
+        {!hideSubscriptionSummary && <PageBreadcrumb className="mb-4 md:mb-6" items={breadcrumbItems} />}
 
         {inviteHandoff && inviteBackUrl && (
           <div
@@ -1042,12 +1058,14 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 : <Info className="h-5 w-5 shrink-0" aria-hidden="true" />}
               <span className="min-w-0">
                 <span className="block font-semibold">
-                  {boughtForInvite ? 'Units added — continue your invite' : `Adding ${inviteHandoff.noun} units for your invite`}
+                  {forScoring
+                    ? (boughtForInvite ? 'Units added — continue scoring' : `Adding ${inviteHandoff.noun} units for your scoring`)
+                    : (boughtForInvite ? 'Units added — continue your invite' : `Adding ${inviteHandoff.noun} units for your invite`)}
                 </span>
                 <span className="block font-medium text-foreground">
                   {boughtForInvite
-                    ? 'The invite popup reopens where you left it.'
-                    : `${inviteHandoff.candidateCount > 0 ? `${inviteHandoff.candidateCount.toLocaleString()} candidate${inviteHandoff.candidateCount === 1 ? '' : 's'} selected. ` : ''}Buy ${inviteHandoff.noun} units below, then go back — the invite popup reopens where you left it.`}
+                    ? `The ${forScoring ? 'Resume Scoring' : 'invite'} popup reopens where you left it.`
+                    : `${inviteHandoff.candidateCount > 0 ? `${inviteHandoff.candidateCount.toLocaleString()} candidate${inviteHandoff.candidateCount === 1 ? '' : 's'} selected. ` : ''}Buy ${inviteHandoff.noun} units below, then go back — the ${forScoring ? 'Resume Scoring' : 'invite'} popup reopens where you left it.`}
                 </span>
               </span>
             </span>
@@ -1057,7 +1075,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               onClick={() => router.push(inviteBackUrl)}
               className="shrink-0 w-full sm:w-auto"
             >
-              {boughtForInvite ? 'Continue to invite' : 'Back to invite'}
+              {forScoring
+                ? (boughtForInvite ? 'Continue scoring' : 'Back to scoring')
+                : (boughtForInvite ? 'Continue to invite' : 'Back to invite')}
             </Button>
           </div>
         )}

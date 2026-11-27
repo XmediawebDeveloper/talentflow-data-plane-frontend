@@ -2136,7 +2136,7 @@ Best regards`);
         </DropdownMenuSubTrigger>
         {/* w-64 with the "Create / Send …" labels (onOpenInviteDialog) — the
             width the selection Actions menu gives the same two labels. */}
-        <DropdownMenuSubContent className={`${onOpenInviteDialog ? 'w-64' : 'w-44'} max-w-[calc(100vw-1rem)] !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+        <DropdownMenuSubContent className={`${onOpenInviteDialog ? 'w-64' : 'w-44'} max-w-[calc(100vw-1rem)] !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
           {renderInviteMenuItems(resume)}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
@@ -2545,7 +2545,7 @@ Best regards`);
           <ChevronDown className="w-4 h-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+      <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
         {/* Light grey header strip: how many the actions run on. */}
         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
           {(isGrouped ? new Set(effectiveSelectedRows.map(candidateGroupKey)).size : effectiveSelectedRows.length).toLocaleString()} selected
@@ -3104,7 +3104,7 @@ Best regards`);
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                     >
                       {renderRowMenuItems(resume, groupRows)}
                     </DropdownMenuContent>
@@ -3383,7 +3383,7 @@ Best regards`);
                                   <MoreVertical className="w-4 h-4 text-gray-600" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+                              <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
                                 {renderRowMenuItems(row)}
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -3547,7 +3547,7 @@ Best regards`);
                                 <MoreVertical className="w-4 h-4 text-gray-600" />
                               </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                               {renderActionsMenuItems(primary, rows)}
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -3614,7 +3614,7 @@ Best regards`);
                                               <MoreVertical className="w-4 h-4 text-gray-600" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
-                                          <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}>
+                                          <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
                                             {renderRowMenuItems(row)}
                                           </DropdownMenuContent>
                                         </DropdownMenu>
@@ -3714,7 +3714,7 @@ Best regards`);
                           <MoreVertical className="w-4 h-4 text-gray-600" />
                         </IconButton>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                         {renderActionsMenuItems(primary, rows)}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -3762,7 +3762,7 @@ Best regards`);
                                   <MoreVertical className="w-4 h-4 text-gray-600 dark:text-slate-300" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                              <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                                 {renderActionsMenuItems(row)}
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -3892,7 +3892,7 @@ Best regards`);
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                      className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                     >
                       {renderRowMenuItems(resume)}
                     </DropdownMenuContent>
@@ -4091,7 +4091,7 @@ Best regards`);
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
-                  className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white !py-1 !px-0 !shadow-xl`}
+                  className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}
                 >
                   {renderRowMenuItems(resume)}
                 </DropdownMenuContent>

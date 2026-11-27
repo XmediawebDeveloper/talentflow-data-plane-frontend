@@ -1121,7 +1121,7 @@ export default function InternalTicketAdmin() {
                       <button
                         onClick={() => handleReopenTicket(selectedTicket.id)}
                         disabled={actionLoading === selectedTicket.id}
-                        className="w-full px-4 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm text-left flex items-center gap-2 disabled:bg-gray-50"
+                        className="w-full px-4 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm text-left flex items-center gap-2 disabled:bg-gray-50 dark:disabled:bg-[var(--surface)]"
                       >
                         {actionLoading === selectedTicket.id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />

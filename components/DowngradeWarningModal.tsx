@@ -57,7 +57,7 @@ export default function DowngradeWarningModal({
           <IconButton bare label="Close"
             onClick={onClose}
             disabled={isDowngrading}
-            className="p-1.5 hover:bg-white/50 rounded-lg transition-colors disabled:opacity-50 flex-shrink-0">
+            className="p-1.5 hover:bg-white/50 dark:hover:bg-[var(--surface-hover)] rounded-lg transition-colors disabled:opacity-50 flex-shrink-0">
             <X className="w-5 h-5 text-gray-500 dark:text-slate-500" />
           </IconButton>
         </div>

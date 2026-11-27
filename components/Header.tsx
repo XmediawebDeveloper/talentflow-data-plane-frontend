@@ -32,6 +32,7 @@ import { getAccessToken } from '@/lib/services/api';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState } from '@/components/ui/units';
 import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /* Highest unread count the bell badge spells out. 1-9 show as themselves;
    anything from 10 up reads "9+" — the count keeps growing behind the scenes
@@ -1186,7 +1187,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       onClick={() => {
                         if (!canBuyForPlan) return;
                         setShowPlanMenu(false);
-                        router.push('/subscription/current-plan');
+                        router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname));
                       }}
                       aria-disabled={!canBuyForPlan}
                       title={canBuyForPlan ? undefined : BUY_BLOCKED_MESSAGE}
@@ -1370,7 +1371,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       onClick={() => {
                         if (!canBuyForPlan) return;
                         setShowPlanMenu(false);
-                        router.push('/subscription/current-plan?section=usage-quotas');
+                        router.push(withBillingOrigin('/subscription/current-plan?section=usage-quotas', window.location.pathname));
                       }}
                       aria-disabled={!canBuyForPlan}
                       title={canBuyForPlan ? undefined : BUY_BLOCKED_MESSAGE}

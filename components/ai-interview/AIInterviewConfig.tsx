@@ -3677,7 +3677,7 @@ export default function AIInterviewConfig() {
                         title={tab.label}
                         onClick={() => setAdditionalTab(tab.key)}
                         className={`tf-tab-pill tf-focus flex items-center justify-center gap-1.5 min-w-0 px-2 sm:px-4 py-2 whitespace-nowrap cursor-pointer ${
-                          active ? 'tf-tab-pill-active' : 'hover:bg-white/80 hover:text-brand-blue'
+                          active ? 'tf-tab-pill-active' : 'hover:bg-white/80 dark:hover:bg-[var(--surface-hover)] hover:text-brand-blue'
                         }`}
                       >
                         <tab.icon className="hidden xs:block w-4 h-4 flex-shrink-0" />

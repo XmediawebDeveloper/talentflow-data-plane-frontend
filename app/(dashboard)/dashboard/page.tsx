@@ -1020,7 +1020,7 @@ export default function DashboardPage() {
                     <Link
                       key={item.id}
                       href={item.href}
-                      className="group flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/30 hover:bg-slate-50/60"
+                      className="group flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/30 hover:bg-slate-50/60 dark:hover:bg-[var(--surface-hover)]"
                     >
                       <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${item.accent}`}>
                         <ItemIcon className="h-4 w-4" />
@@ -1141,7 +1141,7 @@ export default function DashboardPage() {
                     return (
                       <div
                         key={activity.id}
-                        className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition-all hover:border-brand-blue/30 hover:bg-slate-50/60"
+                        className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition-all hover:border-brand-blue/30 hover:bg-slate-50/60 dark:hover:bg-[var(--surface-hover)]"
                       >
                         <div className={`flex h-9 w-9 items-center justify-center rounded-lg ring-1 ${visual.accent}`}>
                           <Icon className="h-4 w-4" />

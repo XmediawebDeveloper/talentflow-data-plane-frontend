@@ -2624,7 +2624,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             // active row is light, so the badge reverts there.
                             ? tab.badge > 0 && tab.badgeTone === 'critical'
                               ? 'bg-white/20 text-white lg:bg-destructive-subtle lg:text-destructive lg:ring-1 lg:ring-destructive-line'
-                              : 'bg-white/20 text-white lg:bg-slate-100 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
+                              : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
                             : tab.badge > 0 && tab.badgeTone === 'critical'
                               ? 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line'
                               : 'bg-slate-100 text-slate-500 ring-1 ring-slate-200'
@@ -3360,7 +3360,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     <div key={cardKey} className={`bg-white rounded-xl border border-gray-100 ring-1 ring-black/[0.02] shadow-sm shadow-brand-blue/5 ${isSkipped ? 'bg-slate-50/50' : ''}`}>
                       <button
                         onClick={() => toggleQuestion(cardKey)}
-                        className="w-full text-left p-4 hover:bg-gray-50/50 rounded-xl transition-colors"
+                        className="w-full text-left p-4 hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] rounded-xl transition-colors"
                       >
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">
@@ -3501,7 +3501,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     <div key={cardKey} className="tf-card-soft">
                       <button
                         onClick={() => toggleQuestion(cardKey)}
-                        className="w-full text-left p-4 hover:bg-gray-50/50 rounded-xl transition-colors"
+                        className="w-full text-left p-4 hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] rounded-xl transition-colors"
                       >
                         <div className="flex items-start gap-3">
                           <div className="flex-1 min-w-0">

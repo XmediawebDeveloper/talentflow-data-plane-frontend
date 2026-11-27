@@ -51,6 +51,7 @@ import { formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
 type CreationMode = 'ai' | 'manual';
 type Step = 'create' | 'extract' | 'review';
@@ -2867,6 +2868,7 @@ const aiFailureReason = (error: unknown) => {
 
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onClose, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
   const router = useRouter();
+  const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
   const [step, setStep] = useState<Step>(editingJD?.creation_stage || 'create');
   // Mirror of `step` for use inside async callbacks (streaming generation
@@ -9563,7 +9565,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
-                            <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link> to create more jobs.
+                            <Link href={billingHref('/subscription/current-plan')} className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
                         </div>
                       </div>
@@ -10853,7 +10855,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         placeholder="e.g. Marine Logistics"
                         maxLength={60}
                         disabled={isRegenerating}
-                        className="tf-input disabled:bg-gray-100"
+                        className="tf-input disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
                       />
                       <div className="mt-1.5 flex flex-wrap items-center gap-3">
                         <button

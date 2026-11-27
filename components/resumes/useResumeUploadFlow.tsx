@@ -2252,7 +2252,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                             disabled={retryingBatches.has(record.id)}
                                             onClick={(e) => handleRetryBatch(record.id, e)}
                                             title={isCancelled && !isProcessing ? 'Put the cancelled files back in the queue' : 'Try the failed or stuck files again'}
-                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-brand-blue bg-brand-blue/[0.08] hover:bg-brand-blue/[0.14] disabled:text-gray-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-brand-blue bg-brand-blue/[0.08] hover:bg-brand-blue/[0.14] disabled:text-gray-500 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)] disabled:cursor-not-allowed"
                                           >
                                             <RefreshCw className={`w-3.5 h-3.5 ${retryingBatches.has(record.id) ? 'animate-spin' : ''}`} />
                                             {retryingBatches.has(record.id)
@@ -2272,7 +2272,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                               if (e.key === ' ') e.preventDefault();
                                             }}
                                             title="Stop the files still waiting — files already added stay"
-                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-destructive bg-destructive-subtle hover:brightness-95 disabled:text-gray-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors text-destructive bg-destructive-subtle hover:brightness-95 disabled:text-gray-500 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)] disabled:cursor-not-allowed"
                                           >
                                             <X className="w-3.5 h-3.5" />
                                             {cancellingBatches.has(record.id) ? 'Cancelling…' : `Cancel ${record.pending} waiting`}

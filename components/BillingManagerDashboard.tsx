@@ -161,7 +161,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={() => router.push('/subscription/billing-history')}
-                  className="px-5 py-2.5 bg-white text-brand-blue rounded-xl text-sm font-semibold hover:bg-white/90 transition-colors inline-flex items-center gap-2"
+                  className="px-5 py-2.5 bg-white text-brand-blue rounded-xl text-sm font-semibold hover:bg-white/90 dark:hover:bg-[var(--surface-hover)] transition-colors inline-flex items-center gap-2"
                 >
                   <CreditCard className="w-4 h-4" />
                   Pay now
@@ -393,7 +393,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {invoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-gray-50/60 transition-colors">
+                  <tr key={inv.id} className="hover:bg-gray-50/60 dark:hover:bg-[var(--surface-hover)] transition-colors">
                     <td className="tf-td tf-row-name">{inv.id}</td>
                     <td className="tf-td tf-body-secondary">{formatISTDate(inv.date)}</td>
                     <td className="tf-td tf-body text-right tabular-nums">${inv.amount.toLocaleString()}</td>

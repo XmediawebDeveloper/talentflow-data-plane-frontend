@@ -212,7 +212,7 @@ function InlinePageNav({ page, totalPages, onPageChange }: { page: number; total
   };
 
   const navBtnClass =
-    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
+    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
 
   return (
     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -932,7 +932,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       job: assessment.jd_id
         ? { jdId: assessment.jd_id, jdTitle, jdCode: assessment.jd_short_id || undefined, versionNumber: typeof versionNumber === 'number' ? versionNumber : undefined }
         : undefined,
-      versionId: assessment.id,
+      /* Invite More from a whole job's tracker (Configured Jobs' Track) opens
+         on step 1, Select assessment version; everywhere else on this version. */
+      versionId: returnTo?.job ? undefined : assessment.id,
       onSent: () => {
         void reloadAssessments();
         void refreshInviteSurfaces();
@@ -10289,7 +10291,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             onChange={(e) => updateProctoringSettings({ max_tab_switches: parseInt(e.target.value) || 3 })}
                             disabled={savingProctoringKeys.has('max_tab_switches') || !proctoringSettings.proctoring_enabled || !canUpdateAssessment}
                             title={!canUpdateAssessment ? 'You do not have permission to edit assessment settings' : undefined}
-                            className="tf-input disabled:bg-slate-100"
+                            className="tf-input disabled:bg-slate-100 dark:disabled:bg-gray-800"
                             min="1"
                             max="10"
                           />
@@ -10302,7 +10304,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             onChange={(e) => updateProctoringSettings({ max_violations_before_flag: parseInt(e.target.value) || 5 })}
                             disabled={savingProctoringKeys.has('max_violations_before_flag') || !proctoringSettings.proctoring_enabled || !canUpdateAssessment}
                             title={!canUpdateAssessment ? 'You do not have permission to edit assessment settings' : undefined}
-                            className="tf-input disabled:bg-slate-100"
+                            className="tf-input disabled:bg-slate-100 dark:disabled:bg-gray-800"
                             min="1"
                             max="20"
                           />
