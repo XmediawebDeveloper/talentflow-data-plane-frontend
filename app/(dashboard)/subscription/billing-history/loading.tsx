@@ -54,7 +54,7 @@ export default function Loading() {
                 </div>
                 <div>
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[200px_160px_minmax(0,1fr)_160px_130px_100px_100px] items-center gap-4 px-5 py-5 even:bg-gray-50/60">
+                    <div key={r} className="grid grid-cols-[200px_160px_minmax(0,1fr)_160px_130px_100px_100px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
                       <div className="flex items-center gap-2.5">
                         <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
                         <Skeleton className="h-4 w-28" />

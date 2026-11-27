@@ -1,7 +1,8 @@
 'use client';
 
-import { CheckCircle, Briefcase, Loader2 } from 'lucide-react';
+import { CheckCircle, Briefcase, Loader2, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Resume, Job } from '@/lib/types/types';
 import JobOpeningPickerList, { JobSelection } from '@/components/jobs/JobOpeningPickerList';
 import JobEligibilityNote, { MATCH_ELIGIBILITY } from '@/components/jobs/JobEligibilityNote';
@@ -10,6 +11,10 @@ import CandidateVersionPicker from './CandidateVersionPicker';
 import { Button } from '@/components/ui/button';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { useModuleQuota } from '@/contexts/QuotaContext';
+import { UnitsNotice, UnitsPill, unitState, noUnitsReason, useCanBuyUnits, USAGE_QUOTAS_URL } from '@/components/ui/units';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
+import { saveScoringUnitsHandoff, USAGE_QUOTAS_FROM_SCORING_URL, type ScoringUnitsHost, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 
 /**
  * One radio group across the whole dialog — the job cards AND every Version
@@ -83,6 +88,15 @@ interface ApplyToJobModalProps {
    * Published-only list.
    */
   excludeDraftsOnly?: boolean;
+  /**
+   * Scoring: Add-ons saves this popup (and `payload`, the host's own data to
+   * reopen it) and goes to Usage & Quotas; back from there, the host reopens
+   * it with `restore` — the invite popup's round trip (scoringUnitsHandoff).
+   * Omitted: Add-ons just opens Usage & Quotas.
+   */
+  unitsReturn?: { host: ScoringUnitsHost; payload?: unknown };
+  /** Back from Usage & Quotas: how far the popup had got. */
+  restore?: ScoringUnitsRestore;
 }
 
 export default function ApplyToJobModal({
@@ -99,6 +113,8 @@ export default function ApplyToJobModal({
   jobOnly = false,
   fixedJob,
   excludeDraftsOnly = false,
+  unitsReturn,
+  restore,
 }: ApplyToJobModalProps) {
   // Default titles based on mode
   const defaultTitle =
@@ -125,7 +141,7 @@ export default function ApplyToJobModal({
      as selected whichever of its versions was picked. Owned here (not by the
      job list) because the footer and info box below also need it. */
   const [selection, setSelection] = useState<JobSelection>(
-    fixedJob ? { job: fixedJob, lineage: fixedJob.job_id || fixedJob.id } : null,
+    fixedJob ? { job: fixedJob, lineage: fixedJob.job_id || fixedJob.id } : (restore?.selection ?? null),
   );
   const [isApplying, setIsApplying] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -133,7 +149,7 @@ export default function ApplyToJobModal({
   /* Candidate list state. Everything handed in starts ticked — the user
      already chose these on the previous screen — and unticking here is how you
      drop one without going back. */
-  const [excludedIds, setExcludedIds] = useState<string[]>([]);
+  const [excludedIds, setExcludedIds] = useState<string[]>(restore?.excludedIds ?? []);
 
   const isIncluded = (id: string) => !excludedIds.includes(id);
   const includedResumes = resumes.filter(r => isIncluded(r.id));
@@ -146,13 +162,50 @@ export default function ApplyToJobModal({
      Nothing here means "the latest", which is the default the tip promises.
      A version is itself a resume record, so applying a chosen version means
      sending ITS id — the substitution the resume table makes too. */
-  const [versionChoice, setVersionChoice] = useState<Record<string, { id: string; number: number; total: number }>>({});
+  const [versionChoice, setVersionChoice] = useState<Record<string, { id: string; number: number; total: number }>>(restore?.versionChoice ?? {});
 
   const submittedIdFor = (resume: Resume) => versionChoice[resume.id]?.id || resume.id;
 
   /* A job picker has no candidates to require — the flow that opened it picks
      them next. Everywhere else both halves are still needed. */
   const canSubmit = !!selection && (jobOnly || includedResumes.length > 0);
+
+  /* Resume Scoring units (scoring mode only): the badge in the header, what
+     this run uses in the footer, a notice only when low / not enough. Same
+     shared units pieces as the Resume Scoring page. */
+  const rsQuota = useModuleQuota('RS');
+  const rsAvailable = rsQuota.availableUnits;
+  const rsState = !isScoringMode ? null
+    : rsQuota.isUnlimited ? 'unlimited'
+      : rsAvailable === null ? null
+        : unitState(rsAvailable, rsQuota.totalUnits);
+  const rsKnown = rsState !== null && rsState !== 'unlimited' && rsQuota.isActivePlan;
+  const scoreCount = includedResumes.length;
+  // Not enough for every ticked resume. Not blocking: resumes already scored
+  // for this job are skipped and units are used only when scoring completes.
+  const rsShort = rsKnown && scoreCount > 0 && scoreCount > rsAvailable! && rsAvailable! > 0;
+  // None left at all: nothing can be scored.
+  const rsOut = rsKnown && rsState === 'out';
+  const router = useRouter();
+  const canAddUnits = useCanBuyUnits();
+  /* Add-ons: with a host that can reopen this popup, save it first (what it
+     was given and how far the recruiter got) — back from Usage & Quotas it
+     opens again as it was, as the invite popup does. */
+  const addUnits = () => {
+    if (!unitsReturn) {
+      router.push(withBillingOrigin(USAGE_QUOTAS_URL, window.location.pathname));
+      return;
+    }
+    saveScoringUnitsHandoff({
+      host: unitsReturn.host,
+      payload: unitsReturn.payload,
+      resumes,
+      restore: { selection: fixedJob ? null : selection, excludedIds, versionChoice },
+      candidateCount: includedResumes.length,
+    });
+    onClose();
+    router.push(USAGE_QUOTAS_FROM_SCORING_URL);
+  };
 
   const handleApply = async () => {
     if (canSubmit) {
@@ -197,7 +250,7 @@ export default function ApplyToJobModal({
           list, only the candidates, so it is a step narrower. */}
       <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-2xl md:max-w-4xl ${fixedJob ? 'lg:max-w-4xl' : 'lg:max-w-6xl'} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col`}>
         {/* Header */}
-        <div className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
+        <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
               <Briefcase className="w-4 h-4 text-brand-blue" />
@@ -211,7 +264,7 @@ export default function ApplyToJobModal({
                   {fixedJob.job_id && (
                     <JobIdBadge className="inline-flex h-6 items-center flex-shrink-0">{fixedJob.job_id}</JobIdBadge>
                   )}
-                  <span className="tf-label truncate">{fixedJob.title}</span>
+                  <span className="tf-label truncate" title={fixedJob.title}>{fixedJob.title}</span>
                   <span className="px-2 py-0.5 rounded-md font-semibold text-xs text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 dark:bg-brand-blue/20 dark:text-blue-300 dark:ring-brand-blue/35 flex-shrink-0">
                     v{fixedJob.versionNumber ?? 1}
                   </span>
@@ -223,6 +276,22 @@ export default function ApplyToJobModal({
           </div>
           {/* No X — the footer's Cancel closes, as in the Invite to
               Assessment / AI Interview dialogs. */}
+          {/* Resume Scoring units — the compact pill, then Add-ons. */}
+          {isScoringMode && (rsQuota.isUnlimited || rsQuota.totalUnits > 0 || !rsQuota.loaded) && (
+            <div className="flex shrink-0 items-center gap-2">
+              <UnitsPill
+                module="Resume Scoring"
+                available={rsAvailable}
+                total={rsQuota.totalUnits}
+                unlimited={rsQuota.isUnlimited}
+              />
+              {canAddUnits && !rsQuota.isUnlimited && rsQuota.loaded && (
+                <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} title="Add-ons — get more units" className="h-8 px-3 gap-1 text-xs whitespace-nowrap">
+                  Add-ons
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Content */}
@@ -315,6 +384,20 @@ export default function ApplyToJobModal({
           )}
         </div>
 
+        {/* Units notice — only when there is a problem; above the footer so
+            it stays in view whatever the list is scrolled to. */}
+        {(rsOut || rsShort || (rsKnown && rsState === 'low')) && (
+          <div className="shrink-0 px-4 sm:px-6 pb-3">
+            {rsOut ? (
+              <UnitsNotice kind="out" module="Resume Scoring" paused="Scoring resumes" onAddUnits={addUnits} />
+            ) : rsShort ? (
+              <UnitsNotice kind="short" module="Resume Scoring" available={rsAvailable!} need={scoreCount} onAddUnits={addUnits} />
+            ) : (
+              <UnitsNotice kind="low" module="Resume Scoring" available={rsAvailable!} total={rsQuota.totalUnits} onAddUnits={addUnits} />
+            )}
+          </div>
+        )}
+
         {/* Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-6 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 shrink-0">
           <div className="tf-body">
@@ -352,7 +435,8 @@ export default function ApplyToJobModal({
             <Button
               variant="primary"
               onClick={handleApply}
-              disabled={!canSubmit || isApplying}
+              disabled={!canSubmit || isApplying || rsOut}
+              title={rsOut ? noUnitsReason('Resume Scoring') : undefined}
               className="flex-1 sm:flex-none"
             >
               {isApplying ? (

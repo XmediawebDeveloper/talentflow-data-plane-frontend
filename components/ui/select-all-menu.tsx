@@ -90,7 +90,7 @@ export function SelectAllMenu({
           <ChevronDown className="w-4 h-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-2rem)] !rounded-lg !bg-white !py-1 !px-0 !shadow-lg">
+      <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-2rem)] !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-lg">
         <DropdownMenuItem
           className="!rounded-none !px-3 !py-2 text-sm text-gray-700"
           role="menuitemcheckbox"

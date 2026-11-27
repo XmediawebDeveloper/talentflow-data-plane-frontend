@@ -74,6 +74,8 @@ import AIInterviewVersionHistoryModal from './ai-interview/AIInterviewVersionHis
 import AssessmentVersionHistoryModal from './assessments/AssessmentVersionHistoryModal';
 import type { Resume as ResumeRecord } from '@/lib/types/types';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
+import type { SelectSourceUnitsPayload } from './SelectSourceModal';
 import AIInterviewResults from './ai-interview/AIInterviewResults';
 import CandidateResultsView from './ai-interview/CandidateResultsView';
 import { aiInterviewService, AIInterviewResponse, AIInterviewVersionHistoryItem, isInterviewConfigArchived } from '@/lib/services/aiInterviewService';
@@ -888,6 +890,22 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   // AI Talent Match tab's Score Selected / Score All: reviewed in the shared
   // Candidates Selected dialog (this job fixed) before the batch starts.
   const [aiMatchScoreReview, setAiMatchScoreReview] = useState<MatchedCandidate[] | null>(null);
+  /* Back from Usage & Quotas (a Resume Scoring popup's Add-ons): reopen the
+     popup it came from — the AI Talent Match review, or Score Resumes (Select
+     Source) on its review — as far as it had got. Only for this job. */
+  const [scoreReviewRestore, setScoreReviewRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('job-details-match', (h) => {
+    const saved = h.payload as { jobId?: string; candidates?: MatchedCandidate[] } | undefined;
+    if (saved?.jobId !== job.id || !saved.candidates?.length) return;
+    setScoreReviewRestore(h.restore);
+    setAiMatchScoreReview(saved.candidates);
+  });
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    if ((h.payload as SelectSourceUnitsPayload | undefined)?.host.jobId !== job.id) return;
+    setSelectSourceReturn(h);
+    setShowSelectSourceModal(true);
+  });
   const aiMatchScoringStartingRef = useRef(false);
   /* Starts true, not false: the mount effect below always fetches this (when
      the plan has the feature) before the first paint settles, so a `false`
@@ -5051,15 +5069,17 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              published version of this job, starting on this page's own. */
           job={job}
           cancelInFooter
-          onClose={() => setShowSelectSourceModal(false)}
+          unitsReturn={selectSourceReturn}
+          onClose={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onScoringFinished={() => {
             // Run settled, popup still up: bring Scored Resumes in behind it.
             fetchScoredResumes();
             setActiveTab('scored-resumes');
           }}
-          onScoringComplete={() => setShowSelectSourceModal(false)}
+          onScoringComplete={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onViewResult={(item) => {
             setShowSelectSourceModal(false);
+            setSelectSourceReturn(undefined);
             const row = scoredResumes.find((r: any) => r.resumeId === item.resumeId || r.id === item.resumeId);
             if (row) {
               setViewingScoredResume(toCandidateDetail(row));
@@ -5116,10 +5136,13 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               phone: c.phone,
             }) as unknown as ResumeRecord)}
           fixedJob={{ ...job, versionNumber: job.versionNumber }}
-          onClose={() => setAiMatchScoreReview(null)}
+          onClose={() => { setAiMatchScoreReview(null); setScoreReviewRestore(undefined); }}
+          unitsReturn={{ host: 'job-details-match', payload: { jobId: job.id, candidates: aiMatchScoreReview } }}
+          restore={scoreReviewRestore}
           onApply={(resumeIds, _jobIds, _jobs, sourceResumeIds) => {
             const reviewed = aiMatchScoreReview;
             setAiMatchScoreReview(null);
+            setScoreReviewRestore(undefined);
             // Each picked id may be an older version of the candidate's resume.
             const toScore = resumeIds
               .map((resumeId, index) => {
@@ -5945,7 +5968,7 @@ function AIMatchTabContent({
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selectedIds.size.toLocaleString()} selected
                 </div>
@@ -6355,7 +6378,7 @@ function AIMatchTabContent({
                               <MoreVertical className="w-4 h-4" />
                             </IconButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                             {onViewCandidate && (
                               <DropdownMenuItem className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={openCandidate}>
                                 <Eye className="w-4 h-4 text-menu-icon-view" />

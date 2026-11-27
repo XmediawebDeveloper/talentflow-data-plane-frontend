@@ -1090,7 +1090,7 @@ function TeamWiseTab({
                     <td className="tf-td text-right text-gray-700 font-medium">{aiuConsumed ? aiuConsumed.toLocaleString() : '—'}</td>
                   </tr>
                   {isExpanded && (
-                    <tr className="bg-gradient-to-b from-brand-blue/[0.03] to-slate-50/70">
+                    <tr className="bg-gradient-to-b from-brand-blue/[0.03] to-slate-50/70 dark:to-gray-900/70">
                       <td colSpan={6} className="tf-td">
                         <InlineTeamMembersUsage
                           teamId={team.team_id}

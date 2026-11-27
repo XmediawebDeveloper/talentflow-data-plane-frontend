@@ -1173,7 +1173,7 @@ export default function CoverageTab({
                               return (
                                 <div key={skill}>
                                   <div {...clickableProps}
-                                    className={`flex items-center gap-3 px-8 py-2.5 cursor-pointer hover:bg-white/70 transition-colors ${isExpanded ? cfg.bg : ''}`}
+                                    className={`flex items-center gap-3 px-8 py-2.5 cursor-pointer hover:bg-white/70 dark:hover:bg-[var(--surface-hover)] transition-colors ${isExpanded ? cfg.bg : ''}`}
                                     onClick={() => toggleSkill(skill)}
                                   >
                                     {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-gray-500" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-500" />}

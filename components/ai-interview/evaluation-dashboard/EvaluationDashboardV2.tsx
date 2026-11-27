@@ -1000,7 +1000,7 @@ export function QuestionsView({ data, renderAnswerAction }: {
                           </thead>
                           <tbody className="divide-y divide-gray-100">
                             {q.skills.map((s, i) => (
-                              <tr key={i} className="hover:bg-gray-50/70">
+                              <tr key={i} className="hover:bg-gray-50/70 dark:hover:bg-[var(--surface-hover)]">
                                 <td className="px-3 py-2">
                                   <span className={`inline-block text-2xs font-bold px-2 py-0.5 rounded-md border ${priorityChipClass(s.priority)}`}>
                                     {priorityLabel(s.priority)}

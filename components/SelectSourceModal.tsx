@@ -20,6 +20,7 @@ import FolderTree, { FOLDER_NAME_MAX_LENGTH } from './FolderTree';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import ApplyToJobModal from './ApplyToJobModal';
+import type { ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import type { Job as SharedJob, Resume as SharedResume } from '@/lib/types/types';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
 import { scoringService, normalizeScoringStatus, type BatchScoringStatus } from '@/lib/services/scoringService';
@@ -113,6 +114,18 @@ interface SelectSourceModalProps {
   /** Swap the header's Close (X) icon for a Cancel button beside Score
    *  Resumes in the footer. Both just call `onClose` — nothing is scored. */
   cancelInFooter?: boolean;
+  /** Back from Usage & Quotas (the Score review's Add-ons): open on the review
+   *  as it was left — the job version, the ticked resumes, the tab. */
+  unitsReturn?: ScoringUnitsHandoff;
+}
+
+/** What this popup saves for the Add-ons round trip (scoringUnitsHandoff's
+ *  `payload`); `host` is the job the page opened it for, to open it again. */
+export interface SelectSourceUnitsPayload {
+  host: { jobId: string; title: string; jobShortId?: string; version: number | null };
+  target: { id: string; title: string; version: number | null };
+  selectedIds: string[];
+  tab: 'my-resumes' | 'internal-db';
 }
 
 export default function SelectSourceModal({
@@ -125,8 +138,10 @@ export default function SelectSourceModal({
   onScoringFinished,
   onScoringComplete,
   onViewResult,
-  cancelInFooter = false
+  cancelInFooter = false,
+  unitsReturn,
 }: SelectSourceModalProps) {
+  const unitsBack = unitsReturn?.payload as SelectSourceUnitsPayload | undefined;
   const router = useRouter();
 
   /* THE JD VERSION THIS RUN SCORES AGAINST. Each job version is its own JD row,
@@ -138,7 +153,7 @@ export default function SelectSourceModal({
      version that was picked. A run already started keeps the id it started with
      (its closures captured it), and the picker is locked while one is going. */
   const [scoringTarget, setScoringTarget] = useState<{ id: string; title: string; version: number | null }>(
-    () => ({ id: hostJobId, title: hostJobTitle, version: hostJobVersion ?? null }),
+    () => unitsBack?.target ?? ({ id: hostJobId, title: hostJobTitle, version: hostJobVersion ?? null }),
   );
   const jobId = scoringTarget.id;
   const jobTitle = scoringTarget.title;
@@ -204,14 +219,16 @@ export default function SelectSourceModal({
   // back to 'internal-db' only when My Resumes' own Score Resume permission
   // is off but Internal Database's is on.
   const [activeTab, setActiveTab] = useState<'my-resumes' | 'internal-db'>(
-    hasMyResumesScoreAccess ? 'my-resumes' : (hasInternalDBAccess ? 'internal-db' : 'my-resumes')
+    unitsBack?.tab ?? (hasMyResumesScoreAccess ? 'my-resumes' : (hasInternalDBAccess ? 'internal-db' : 'my-resumes'))
   );
   const [resumes, setResumes] = useState<Resume[]>([]);
   /* Every row either tab has loaded, by id. The selection is kept across the
      My Resumes / Shared Database tabs, so ticked resumes are read from here
      rather than from the list currently on screen. A stable Map (never
      replaced); the latest copy of a row wins. */
-  const [seenRows] = useState<Map<string, Resume>>(() => new Map());
+  const [seenRows] = useState<Map<string, Resume>>(
+    () => new Map((unitsReturn?.resumes ?? []).map((r) => [r.id, r as unknown as Resume])),
+  );
   resumes.forEach(r => seenRows.set(r.id, r));
   const rowOf = (id: string): Resume | undefined => seenRows.get(id);
   const [folders, setFolders] = useState<FolderType[]>([]);
@@ -221,10 +238,12 @@ export default function SelectSourceModal({
   const [foldersLoaded, setFoldersLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [selectedResumes, setSelectedResumes] = useState<string[]>([]);
+  const [selectedResumes, setSelectedResumes] = useState<string[]>(unitsBack?.selectedIds ?? []);
   // Review step before scoring — the shared Candidates Selected dialog with
   // this job fixed: untick to drop a resume, pick another version, then Score.
-  const [showScoreReview, setShowScoreReview] = useState(false);
+  const [showScoreReview, setShowScoreReview] = useState(!!unitsBack);
+  // The review's own picks, once, when it reopens from the round trip.
+  const [reviewRestore, setReviewRestore] = useState(unitsReturn?.restore);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   /* Ticks made inside Archived Resumes — kept apart from `selectedResumes`
@@ -2020,9 +2039,20 @@ export default function SelectSourceModal({
             skills: [],
             versionNumber: jobVersion ?? undefined,
           } as SharedJob}
-          onClose={() => setShowScoreReview(false)}
+          onClose={() => { setShowScoreReview(false); setReviewRestore(undefined); }}
+          unitsReturn={{
+            host: 'select-source',
+            payload: {
+              host: { jobId: hostJobId, title: hostJobTitle, jobShortId, version: hostJobVersion ?? null },
+              target: scoringTarget,
+              selectedIds: selectedResumes,
+              tab: activeTab,
+            } satisfies SelectSourceUnitsPayload,
+          }}
+          restore={reviewRestore}
           onApply={(resumeIds, _jobIds, _jobs, _sourceIds, resumeVersions) => {
             setShowScoreReview(false);
+            setReviewRestore(undefined);
             void handleSubmitForScoring(resumeIds, resumeVersions);
           }}
         />

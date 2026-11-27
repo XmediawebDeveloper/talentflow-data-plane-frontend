@@ -147,7 +147,7 @@ interface ScoredResume {
  *  Scorecard), copied from the Previous / Next pager in the breadcrumb bar:
  *  white, brand-blue outline + text, filling solid brand-blue on hover. */
 const HEADER_ACTION_BTN =
-  'inline-flex items-center justify-center gap-2 h-9 px-2.5 sm:h-10 sm:px-4 text-sm font-semibold whitespace-nowrap rounded-lg border-2 border-brand-blue/60 bg-white text-brand-blue shadow-sm cursor-pointer transition-colors hover:bg-brand-blue hover:text-white hover:border-brand-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-brand-blue disabled:hover:border-brand-blue/60';
+  'inline-flex items-center justify-center gap-2 h-9 px-2.5 sm:h-10 sm:px-4 text-sm font-semibold whitespace-nowrap rounded-lg border-2 border-brand-blue/60 bg-white text-brand-blue shadow-sm cursor-pointer transition-colors hover:bg-brand-blue hover:text-white hover:border-brand-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:text-brand-blue disabled:hover:border-brand-blue/60';
 /** HEADER_ACTION_BTN when the user lacks the permission: shown, greyed, no hover colour. */
 const HEADER_ACTION_BTN_LOCKED =
   'inline-flex items-center justify-center gap-2 h-9 px-2.5 sm:h-10 sm:px-4 text-sm font-semibold whitespace-nowrap rounded-lg border-2 border-gray-200 bg-gray-50 text-gray-400 shadow-sm cursor-not-allowed opacity-60';
@@ -2068,7 +2068,7 @@ Best regards`);
                 className={`shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm transition-colors rounded-t-lg whitespace-nowrap cursor-pointer border-x border-t-2 ${
                   activeTab === tab.id
                     ? 'font-semibold text-brand-blue bg-white border-x-gray-200 border-t-brand-blue'
-                    : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70'
+                    : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70 dark:hover:bg-[var(--surface-hover)]'
                 }`}
               >
                 {tab.label}

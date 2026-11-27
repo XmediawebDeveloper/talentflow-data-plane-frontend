@@ -576,7 +576,7 @@ function ClusterRow({
                 value={cluster.name}
                 onChange={(e) => onUpdate(cluster.id, { name: e.target.value })}
                 disabled={isReadOnly}
-                className={`mt-1 w-full px-3 h-9 text-sm bg-white/80 backdrop-blur-sm border border-gray-200/80 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue/60 focus:bg-white transition-all ${isReadOnly ? 'bg-gray-50/70 text-gray-500 cursor-not-allowed' : ''}`}
+                className={`mt-1 w-full px-3 h-9 text-sm bg-white/80 backdrop-blur-sm border border-gray-200/80 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue/60 focus:bg-white dark:focus:bg-[var(--surface)] transition-all ${isReadOnly ? 'bg-gray-50/70 text-gray-500 cursor-not-allowed' : ''}`}
                 placeholder="e.g. Core Backend Skills"
               />
             </div>
@@ -833,7 +833,7 @@ function CategorySection({
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-brand-blue/30 to-transparent" />
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-gray-100/80 bg-gradient-to-br from-slate-50/80 via-white to-brand-blue/[0.02]">
+      <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-gray-100/80 bg-gradient-to-br from-slate-50/80 dark:from-gray-900/80 via-white to-brand-blue/[0.02]">
         <div className="flex items-start gap-3 min-w-0">
           <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-brand-blue/15 to-brand-blue/5 ring-1 ring-brand-blue/15 text-brand-blue shadow-sm shadow-brand-blue/10 flex-shrink-0">
             {icon}

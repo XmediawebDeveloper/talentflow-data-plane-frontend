@@ -1174,7 +1174,7 @@ export default function AIInterview() {
    *  (version cards hidden). Without: the popup's own picker of every
    *  published AI interview. `returnToTracker` reopens the Candidate
    *  Invitations popup on close (the "Invite More" round trip). */
-  const openInterviewInvite = useCallback((config?: AIInterviewResponse | null, returnToTracker = false) => {
+  const openInterviewInvite = useCallback((config?: AIInterviewResponse | null, returnToTracker = false, chooseVersion = false) => {
     openInvite({
       kind: 'interview',
       job: config?.jd_id
@@ -1186,7 +1186,8 @@ export default function AIInterview() {
             status: isJdDisabled(config.jd_status) ? 'Disabled' : config.jd_status,
           }
         : undefined,
-      versionId: config?.id,
+      // chooseVersion: open on step 1 (Select AI interview version), not this version.
+      versionId: chooseVersion ? undefined : config?.id,
       onSent: () => inviteSentRefreshRef.current(),
       onClose: returnToTracker && config ? () => setViewInvitationsConfig(config) : undefined,
     });
@@ -4615,7 +4616,7 @@ export default function AIInterview() {
                           <ChevronDown className="w-4 h-4" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-72 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                      <DropdownMenuContent align="start" className="w-72 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                           {selectedStatusRows.length.toLocaleString()} selected
                         </div>
@@ -5430,7 +5431,8 @@ export default function AIInterview() {
             onInviteMore={inviteBlockedReason ? undefined : () => {
               // The tracker reopens when the invite popup closes.
               setViewInvitationsConfig(null);
-              openInterviewInvite(config, true);
+              // From a whole job's tracker (Configured Jobs' Track): start on step 1.
+              openInterviewInvite(config, true, !!trackerJobScope);
             }}
             inviteMoreDeniedReason={inviteBlockedReason || undefined}
           />

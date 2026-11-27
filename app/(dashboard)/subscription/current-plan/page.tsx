@@ -34,6 +34,7 @@ import DisputeHistoryPage from '@/app/(dashboard)/subscription/dispute-history/p
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useBillingOriginCrumb } from '@/lib/navigation/billingOrigin';
 
 // Use backend API - no direct Admin API calls
 const BILLING_API_URL = process.env.NEXT_PUBLIC_BILLING_API_URL || 'http://localhost:8001';
@@ -663,6 +664,7 @@ export function CurrentPlanLoadingSkeleton() {
 function CurrentPlanContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const originCrumb = useBillingOriginCrumb();
   const { logout, user, isTenantAdmin, hasPermission } = useAuth();
   const canUpgradePlan = hasPermission('canUpgradePlan');
   // Plan changes follow the Upgrade Plan permission only. Billing Manager has
@@ -2223,7 +2225,7 @@ function CurrentPlanContent() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
-        <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Upgrade Plans' }]} />
+        <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, ...(originCrumb ? [originCrumb] : []), { label: 'Upgrade Plans' }]} />
 
         {/* Shared Current Plan Card (shown on every tab) — mild brand-palette gradient border (1px gradient frame around the white card) */}
         <div className="mb-4 rounded-xl bg-gradient-to-r from-brand-blue/35 via-brand-teal/35 to-brand-cyan/35 p-px shadow-md shadow-brand-blue/10 dark:from-brand-blue/50 dark:via-brand-teal/40 dark:to-brand-cyan/40 dark:shadow-black/30">

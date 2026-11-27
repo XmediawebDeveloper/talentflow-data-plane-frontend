@@ -363,7 +363,7 @@ function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel:
     <div className={`border rounded-lg overflow-hidden ${cfg.border}`}>
       {/* Main question header */}
       <div {...clickableProps}
-        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50/50 transition-colors ${cfg.bg}`}
+        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] transition-colors ${cfg.bg}`}
         onClick={() => setShowAnswer(!showAnswer)}
       >
         <div className="flex-shrink-0 mt-0.5">
@@ -807,7 +807,7 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
                         <div key={skill}>
                           {/* Skill accordion header */}
                           <div {...clickableProps}
-                            className={`flex items-center gap-3 px-5 py-3 cursor-pointer hover:bg-gray-50/50 transition-colors ${isExpanded ? cfg.bg : ''}`}
+                            className={`flex items-center gap-3 px-5 py-3 cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] transition-colors ${isExpanded ? cfg.bg : ''}`}
                             onClick={() => toggleSkill(skill)}
                           >
                             <div className="flex-shrink-0">

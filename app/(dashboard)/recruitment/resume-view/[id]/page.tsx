@@ -207,6 +207,7 @@ import { resumeService, Resume as ApiResume, folderService, isArchivedFolder, ar
 import { jdService } from '@/lib/services/jdService';
 import { scoringService } from '@/lib/services/scoringService';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { trackScoringBatch, applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import AITalentMatchSelectJobModal from '@/components/AITalentMatchSelectJobModal';
@@ -1039,6 +1040,17 @@ Best regards`);
      match's JD — no job search/list, and the resume versions are picked inside
      the dialog itself (all listed, latest pre-selected). */
   const [aiMatchScoringJob, setAiMatchScoringJob] = useState<Job | null>(null);
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     popup — same job (when it was fixed), version and picks. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('resume-view', (h) => {
+    const saved = (h.payload ?? {}) as { fixedJob?: Job | null; versionId?: string | null };
+    setAiMatchScoringJob(saved.fixedJob ?? null);
+    setSelectedVersionForApply(saved.versionId ?? null);
+    setScoringRestore(h.restore);
+    if (!saved.fixedJob) void fetchPublishedJobs();
+    setIsApplyToJobModalOpen(true);
+  });
   // App-wide scoring progress popup — the AI Talent Match flow's scoring is
   // tracked there so it follows the user to the job's page.
   const scoringProgress = useScoringProgress();
@@ -1266,6 +1278,7 @@ Best regards`);
     if (jobIds.length === 0 || resumeIds.length === 0) return;
 
     setIsApplyToJobModalOpen(false);
+    setScoringRestore(undefined);
 
     const jobId = jobIds[0];
     // Use selected version if available, otherwise use current resume
@@ -1847,7 +1860,7 @@ Best regards`);
                   className={`shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm transition-colors rounded-t-lg whitespace-nowrap cursor-pointer border-x border-t-2 ${
                     detailsTab === tab.id
                       ? 'font-semibold text-brand-blue bg-white border-x-gray-200 border-t-brand-blue'
-                      : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70'
+                      : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70 dark:hover:bg-[var(--surface-hover)]'
                   }`}
                 >
                   {tab.label}
@@ -2845,8 +2858,11 @@ Best regards`);
           onClose={() => {
             setIsApplyToJobModalOpen(false);
             setSelectedVersionForApply(null);
+            setScoringRestore(undefined);
           }}
           onApply={handleApplyToJobSubmit}
+          unitsReturn={{ host: 'resume-view', payload: { fixedJob: aiMatchScoringJob, versionId: selectedVersionForApply } }}
+          restore={scoringRestore}
         />
       )}
 
