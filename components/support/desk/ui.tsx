@@ -7,8 +7,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, Bug, CheckCircle2, ChevronDown, ChevronUp, Circle, CircleDashed, Clock3, CreditCard,
-  Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
-  MessageSquare, Minimize2, MoreHorizontal, Paperclip, RefreshCw, ShieldCheck, Upload, User, UserCheck, Users, WifiOff, X,
+  Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, Keyboard, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
+  MessageSquare, Minimize2, MoreHorizontal, Paperclip, RefreshCw, ShieldCheck, Smile, Upload, User, UserCheck, Users, WifiOff, X,
   XCircle, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,7 +28,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { can, categoriesOf, categoryLabel, priorityOptions, statusLabel, type Priority, type Reply, type Scope, type Status, type Ticket } from './model';
 import type { Desk, Filters } from './useDesk';
-import ReplyBox from './ReplyBox';
+import ReplyBox, { EMOJI_FONT } from './ReplyBox';
+import { QUICK_EMOJIS } from '@/components/team-chat/MessageList';
 import { FormattedMessage } from './format';
 
 export const dateTimeOf = (iso: string) => formatIST(iso);
@@ -233,7 +234,38 @@ function Divider({ children, tone = 'muted' }: { children: ReactNode; tone?: 'mu
 const SEEN_PREFIX = 'support-tickets:seen:';
 const readSeen = (key: string | null) => { if (!key) return 0; try { return Number(localStorage.getItem(SEEN_PREFIX + key)) || 0; } catch { return 0; } };
 
-function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
+/* Reactions on ticket messages — the chat page's quick emojis. The ticket API
+   has no reactions, so they are kept in this browser only (per user + ticket). */
+const REACTIONS_PREFIX = 'support-tickets:reactions:';
+type Reactions = Record<string, string[]>;
+const readReactions = (key: string | null): Reactions => {
+  if (!key) return {};
+  try { return JSON.parse(localStorage.getItem(REACTIONS_PREFIX + key) || '{}') as Reactions; } catch { return {}; }
+};
+
+function ReactionBar({ picked, mine, onReact }: { picked: string[]; mine: boolean; onReact: (emoji: string) => void }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        {/* No tooltip on purpose (it covered the messages); the name is for screen readers. */}
+        <button type="button" aria-label="React to this message"
+          className="self-center rounded-full p-1.5 text-gray-500 opacity-0 transition-opacity hover:bg-gray-100 hover:text-brand-blue focus-visible:opacity-100 group-hover/bubble:opacity-100 data-[state=open]:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 dark:hover:bg-slate-800">
+          <Smile className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align={mine ? 'end' : 'start'} className={`!z-[60] !min-w-0 rounded-full p-1 ${MENU_PANEL_BORDER_CLASS}`}>
+        <div className="flex items-center gap-0.5">
+          {QUICK_EMOJIS.map(e => (
+            <DropdownMenuItem key={e} aria-label={`React ${e}`} onSelect={() => onReact(e)} style={{ fontFamily: EMOJI_FONT }}
+              className={`flex h-9 w-9 items-center justify-center rounded-full p-0 text-xl leading-none ${picked.includes(e) ? 'bg-brand-blue/10' : ''}`}>{e}</DropdownMenuItem>
+          ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Bubble({ r, scope, picked = [], onReact }: { r: Reply; scope: Scope; picked?: string[]; onReact?: (emoji: string) => void }) {
   const agent = r.role === 'agent';
   const mine = isMine(r, scope);
   const agentLabel = scope === 'support' ? 'Support' : 'Admin';
@@ -249,9 +281,22 @@ function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
         {/* overflow-wrap:anywhere (not just break-words) so one long unbroken
             word can't set the bubble's min width and push the whole
             conversation and Send Reply off-screen. */}
-        <div className={`break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${!mine ? 'rounded-tl-md bg-white text-gray-800 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 [&_a]:text-brand-blue' : 'rounded-tr-md bg-brand-blue text-white'}`}>
-          <FormattedMessage text={r.message} />
+        <div className={`group/bubble flex max-w-full items-start gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
+          <div className={`min-w-0 break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${!mine ? 'rounded-tl-md bg-white text-gray-800 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 [&_a]:text-brand-blue' : 'rounded-tr-md bg-brand-blue text-white'}`}>
+            <FormattedMessage text={r.message} />
+          </div>
+          {onReact && <ReactionBar picked={picked} mine={mine} onReact={onReact} />}
         </div>
+        {picked.length > 0 && onReact && (
+          <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
+            {picked.map(e => (
+              <button key={e} type="button" onClick={() => onReact(e)} title="You reacted · click to remove" aria-label={`Remove your ${e} reaction`}
+                className="inline-flex h-6 items-center gap-1 rounded-full border border-brand-blue/40 bg-brand-blue/10 px-2 text-xs text-brand-blue hover:bg-brand-blue/15">
+                <span style={{ fontFamily: EMOJI_FONT }}>{e}</span><span className="tabular-nums">1</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -264,7 +309,13 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
   // Read once when the ticket opens: replies from the other side after this get a "New" line.
   const [seenAt] = useState(() => readSeen(draftKey));
   const firstNew = seenAt ? t.replies.findIndex(r => !isMine(r, t.scope) && Date.parse(r.at) > seenAt) : -1;
-  const reopening = desk.actions.busy === `reopen:${t.id}`;
+  const [reactions, setReactions] = useState<Reactions>(() => readReactions(draftKey));
+  const toggleReaction = (id: string, emoji: string) => {
+    const cur = reactions[id] ?? [];
+    const next = { ...reactions, [id]: cur.includes(emoji) ? cur.filter(e => e !== emoji) : [...cur, emoji] };
+    setReactions(next);
+    if (draftKey) { try { localStorage.setItem(REACTIONS_PREFIX + draftKey, JSON.stringify(next)); } catch { /* private mode */ } }
+  };
 
   // Open at the latest message, and follow new ones (yours after Send, theirs on refresh).
   useEffect(() => {
@@ -293,7 +344,7 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
             <div key={r.id} className="space-y-4">
               {day && day !== dayKey(messages[i - 1]?.at ?? '') && <Divider>{dayLabel(r.at)}</Divider>}
               {i - 1 === firstNew && <Divider tone="new">New</Divider>}
-              <Bubble r={r} scope={t.scope} />
+              <Bubble r={r} scope={t.scope} picked={reactions[r.id]} onReact={draftKey ? e => toggleReaction(r.id, e) : undefined} />
             </div>
           );
         })}
@@ -307,12 +358,11 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
         {desk.detailFailed && <p className="py-2 text-center text-xs text-destructive">Couldn’t load the full ticket — showing the summary.</p>}
       </div>
       {t.status === 'closed' ? (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
-          <span className="inline-flex items-center gap-2"><Lock className="h-4 w-4" />{can.reopen(t.scope) ? 'This ticket is closed — reopen it to reply.' : 'This ticket is closed.'}</span>
-          {can.reopen(t.scope) && (
-            <Button size="sm" variant="secondary" disabled={!!desk.actions.busy} icon={reopening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              onClick={() => void desk.actions.reopen(t)}>Reopen</Button>
-          )}
+        <div className="box-content flex h-11 items-center justify-center border-t border-gray-200 bg-gray-50 px-4 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
+          {/* 44px + the 1px top border — the same height as the Activity bar beside it.
+              Keyboard tip from sm up; phones (no Esc key) keep the "closed" line. */}
+          <span className="hidden items-center gap-2 sm:inline-flex"><Keyboard className="h-4 w-4" aria-hidden="true" />Tip: Use Esc to close the side panel</span>
+          <span className="inline-flex items-center gap-2 sm:hidden"><Lock className="h-4 w-4" aria-hidden="true" />{can.reopen(t.scope) ? 'This ticket is closed — reopen it to reply.' : 'This ticket is closed.'}</span>
         </div>
       ) : (
         <ReplyBox scope={t.scope} draftKey={draftKey} onTicket={t.attachments.length} onDraftChange={onDraftChange} onSend={({ text, files }) => desk.actions.reply(t, text, files)} />
@@ -482,7 +532,7 @@ export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply
     if (!await dialog.confirm({
       title: `Resolve ticket #${t.number}?`,
       message: `It will be marked as resolved. Replies can still be added.${unsent}`,
-      variant: 'confirm', confirmText: 'Resolve', cancelText: 'Cancel',
+      variant: 'confirm', confirmText: 'Resolve', cancelText: 'Cancel', compact: true,
     })) return;
     void desk.actions.resolve(t);
   };
@@ -490,7 +540,7 @@ export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply
     if (!await dialog.confirm({
       title: `Close ticket #${t.number}?`,
       message: `No more replies can be added ${can.reopen(t.scope) ? 'until it is reopened' : 'after this'}.${unsent}`,
-      variant: 'warning', confirmText: 'Close ticket', cancelText: 'Keep open',
+      variant: 'warning', confirmText: 'Close ticket', cancelText: 'Keep open', compact: true,
     })) return;
     void desk.actions.close(t);
   };
@@ -540,10 +590,10 @@ export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply
      wide   (≥ 760px)  conversation left; Details / Attachments / Activity in a side column
    Phones: always full width, no handle. */
 const DRAWER_TABS = [
-  { key: 'conversation', label: 'Conversation', icon: <MessageSquare className="h-4 w-4" /> },
-  { key: 'details', label: 'Details', icon: <Info className="h-4 w-4" /> },
-  { key: 'attachments', label: 'Attachments', icon: <Paperclip className="h-4 w-4" /> },
-  { key: 'activity', label: 'Activity', icon: <Activity className="h-4 w-4" /> },
+  { key: 'conversation', label: 'Conversation', short: 'Chat', icon: <MessageSquare className="h-3.5 w-3.5" /> },
+  { key: 'details', label: 'Details', short: 'Details', icon: <Info className="h-3.5 w-3.5" /> },
+  { key: 'attachments', label: 'Attachments', short: 'Files', icon: <Paperclip className="h-3.5 w-3.5" /> },
+  { key: 'activity', label: 'Activity', short: 'Activity', icon: <Activity className="h-3.5 w-3.5" /> },
 ] as const;
 type DrawerTab = (typeof DRAWER_TABS)[number]['key'];
 
@@ -571,6 +621,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
   const [width, setWidth] = useState(readWidth);
   const [dragging, setDragging] = useState(false);
   const [pendingReply, setPendingReply] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const wide = width >= 760;
 
   // Previous / next ticket in the loaded list (buttons, or K / J).
@@ -684,13 +735,19 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
           </div>
         </div>
         <div className="mt-3 max-sm:hidden @min-[760px]:hidden"><TicketActions t={t} desk={desk} onForward={onForward} pendingReply={pendingReply} /></div>
-        <div role="tablist" className="mt-3 flex gap-3 overflow-x-auto @min-[760px]:hidden">
+        {/* Rounded segmented tabs (narrow panel / phones). data-tf-tabs="cards" opts out of the
+            global phone tab restyle in globals.css, which squeezed these into boxes. */}
+        <div role="tablist" aria-label="Ticket sections" data-tf-tabs="cards" className="relative mb-3 mt-3 grid grid-cols-4 gap-1 rounded-full bg-gray-100 p-1 dark:bg-slate-800 @min-[760px]:hidden">
+          {/* The white pill slides to the picked tab (4 equal columns, 4px gaps, 4px inset). */}
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-1 left-1 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none dark:bg-slate-700"
+            style={{ width: 'calc((100% - 1.25rem) / 4)', transform: `translateX(calc(${DRAWER_TABS.findIndex(d => d.key === tab)} * (100% + 0.25rem)))` }} />
           {DRAWER_TABS.map(d => (
             <button key={d.key} type="button" role="tab" aria-selected={tab === d.key} onClick={() => setTab(d.key)}
-              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 text-sm font-medium ${tab === d.key ? 'border-brand-blue text-brand-blue' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'}`}>
-              {d.icon}{d.label}
+              className={`relative flex h-8 min-w-0 items-center justify-center gap-1 rounded-full px-1.5 text-xs font-medium transition-colors duration-300 motion-reduce:transition-none ${tab === d.key ? 'text-brand-blue dark:text-white' : 'text-gray-600 hover:text-gray-900 dark:text-slate-300 dark:hover:text-white'}`}>
+              <span className="shrink-0" aria-hidden="true">{d.icon}</span>
+              <span className="truncate @min-[520px]:hidden">{d.short}</span><span className="hidden truncate @min-[520px]:inline">{d.label}</span>
               {(d.key === 'conversation' || d.key === 'attachments') && (
-                <span className="rounded-full bg-gray-100 px-1.5 text-2xs dark:bg-slate-800">{d.key === 'conversation' ? t.replies.length + 1 : t.attachments.length}</span>
+                <span className={`shrink-0 rounded-full px-1.5 text-2xs font-semibold tabular-nums ${tab === d.key ? 'bg-brand-blue/10 text-brand-blue dark:bg-white/15 dark:text-white' : 'bg-white text-gray-600 dark:bg-slate-700 dark:text-slate-300'}`}>{d.key === 'conversation' ? t.replies.length + 1 : t.attachments.length}</span>
               )}
             </button>
           ))}
@@ -703,17 +760,32 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
           pushed the conversation and Send Reply past the drawer's edge. */}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @min-[760px]:grid-cols-[minmax(0,1fr)_minmax(280px,34%)]">
         {/* Conversation — always mounted (keeps a half-typed reply); on its tab, or always when wide */}
-        <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-h-0 flex-col bg-slate-50/50 dark:bg-slate-950/30 @min-[760px]:flex`}>
+        <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-h-0 flex-col bg-slate-50/50 animate-in fade-in duration-200 motion-reduce:animate-none dark:bg-slate-950/30 @min-[760px]:flex`}>
           <Conversation t={t} desk={desk} draftKey={draftKey} onDraftChange={setPendingReply} />
         </div>
-        {tabPanel && <div className="overflow-y-auto p-4 @min-[760px]:hidden">{tabPanel}</div>}
-        <aside className="hidden min-h-0 space-y-6 overflow-y-auto border-l border-gray-200 p-5 dark:border-slate-700 @min-[760px]:block">
-          <section>{sectionTitle('Details')}<TicketProperties t={t} desk={desk} /></section>
-          <section>
-            {sectionTitle('Attachments', <span className="rounded-full bg-gray-100 px-1.5 text-2xs text-gray-600 dark:bg-slate-800">{t.attachments.length}</span>)}
-            <AttachmentsList t={t} desk={desk} />
+        {tabPanel && <div key={tab} className="overflow-y-auto p-4 animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none @min-[760px]:hidden">{tabPanel}</div>}
+        {/* Side column: Details + Attachments on top; Activity is a bar pinned to
+            the bottom that, when opened, grows up to fill the whole column. */}
+        <aside className="hidden min-h-0 flex-col border-l border-gray-200 dark:border-slate-700 @min-[760px]:flex">
+          <div inert={activityOpen} className={`min-h-0 basis-0 space-y-6 overflow-y-auto px-5 transition-[flex-grow,padding] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${activityOpen ? 'grow-0 py-0' : 'grow py-5'}`}>
+            <section>{sectionTitle('Details')}<TicketProperties t={t} desk={desk} /></section>
+            <section>
+              {sectionTitle('Attachments', <span className="rounded-full bg-gray-100 px-1.5 text-2xs text-gray-600 dark:bg-slate-800">{t.attachments.length}</span>)}
+              <AttachmentsList t={t} desk={desk} />
+            </section>
+          </div>
+          <section className={`flex min-h-0 basis-auto flex-col border-t border-gray-200 transition-[flex-grow] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none dark:border-slate-700 ${activityOpen ? 'grow' : 'grow-0'}`}>
+            <button type="button" onClick={() => setActivityOpen(o => !o)} aria-expanded={activityOpen} aria-controls={`activity-${t.id}`}
+              className="flex h-11 w-full shrink-0 items-center gap-1.5 px-5 text-left text-2xs font-semibold uppercase tracking-wide text-gray-500 hover:bg-gray-50 hover:text-brand-blue dark:hover:bg-slate-800/60">
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />Activity
+              <span className="rounded-full bg-gray-100 px-1.5 text-2xs text-gray-600 dark:bg-slate-800">{t.replies.length + 1 + (t.forwarded?.at ? 1 : 0)}</span>
+              <span className="ml-auto inline-flex items-center gap-1 normal-case tracking-normal">
+                {activityOpen ? 'Collapse' : 'Expand'}
+                <ChevronUp className={`h-4 w-4 transition-transform duration-300 motion-reduce:transition-none ${activityOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </span>
+            </button>
+            {activityOpen && <div id={`activity-${t.id}`} className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1"><ActivityLog t={t} /></div>}
           </section>
-          <section>{sectionTitle('Activity')}<ActivityLog t={t} /></section>
         </aside>
       </div>
     </aside>

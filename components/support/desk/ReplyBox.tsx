@@ -20,12 +20,12 @@ import {
 } from '@/lib/supportAttachments';
 import type { Scope } from './model';
 
-const EMOJI_GROUPS: { group: string; items: string[] }[] = [
+export const EMOJI_GROUPS: { group: string; items: string[] }[] = [
   { group: 'Smileys', items: ['😀', '😊', '🙂', '😉', '😅', '😂', '🤔', '😐', '😕', '😟', '😢', '😡'] },
   { group: 'Gestures', items: ['👍', '👎', '👏', '🙏', '👋', '🙌', '🤝', '💪'] },
   { group: 'Symbols', items: ['✅', '❌', '⚠️', '❗', '❓', '💡', '🔥', '⭐', '🎉', '🚀', '📌', '📎', '⏳', '🐞', '🔒', '❤️'] },
 ];
-const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif';
+export const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif';
 
 /* The reply templates ("Use Template"). The requester's and the support
    user's lists are the same; the admin answering a team ticket has its own. */

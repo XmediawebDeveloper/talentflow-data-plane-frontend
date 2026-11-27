@@ -14,6 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
+import { plainText } from '@/components/support/desk/format';
 
 /**
  * The header's chat icon.
@@ -277,7 +278,7 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
                                 {conv.type !== 'direct' && conv.last_message_by && (
                                   <span className="font-medium text-gray-800 dark:text-slate-200">{conv.last_message_by}: </span>
                                 )}
-                                {conv.last_message || 'New message'}
+                                {plainText(conv.last_message || '') || 'New message'}
                               </p>
                               <span className="shrink-0 rounded-full bg-brand-blue px-1.5 py-px text-2xs font-semibold tabular-nums text-white">
                                 {conv.unread_count > 99 ? '99+' : conv.unread_count}
