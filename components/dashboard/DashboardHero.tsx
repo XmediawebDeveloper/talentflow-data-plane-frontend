@@ -59,7 +59,7 @@ export default function DashboardHero() {
             <Calendar className="h-3 w-3 text-brand-cyan" />
             {dateLabel}
           </div>
-          <h1 className="tf-page-title">
+          <h1 className="tf-page-title !text-white">
             {timeOfDayGreeting()}, {firstName}
             <span aria-hidden className="ml-2 inline-block">👋</span>
           </h1>

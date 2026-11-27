@@ -78,7 +78,7 @@ export default function LeaveJDDialog({
     : `Undo what you changed and go back to ${discardTarget}. The JD stays in Job Descriptions.`;
 
   return (
-    <AppModal
+    <AppModal mobileSheet
       open={open}
       onCancel={onCancel}
       cancelDisabled={busy !== null}

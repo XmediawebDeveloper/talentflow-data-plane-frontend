@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import JobIdBadge, { JOB_ID_BADGE_CLASS, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
 import { CREATE_SEND_BUTTON_CLASS, CANDIDATE_ACTION_BUTTON_CLASS } from '@/lib/constants/createSendActions';
@@ -52,6 +53,7 @@ interface ScoredResume {
   /** The account owner deleted this resume: score erased, page shows only the notice. */
   resumeDeleted?: boolean;
   candidateName: string;
+  candidateCid?: string | null;
   email: string;
   phone: string;
   // Whether the underlying resume has been archived — blocks inviting this
@@ -764,6 +766,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
               // Full resume data for Personal Info tab (prioritize full resume over scored resume)
               // Note: Backend returns snake_case, we map to camelCase for frontend
               candidateName: fr?.candidate_name || resumeProp.candidateName,
+              candidateCid: resumeProp.candidateCid ?? completeResumeData.candidate_cid ?? null,
               professionalSummary: fr?.professional_summary || '', // Don't fall back to AI summary
               experienceDetails: fr?.experience || [],
               educationDetails: fr?.education || [],
@@ -1603,6 +1606,11 @@ Best regards`);
             <div className="min-w-0">
               <h1 className="tf-page-title mb-2 truncate flex items-center gap-2">
                 <span className="truncate">{resume.candidateName}</span>
+                {resume.candidateCid && (
+                  <span className="inline-flex items-center shrink-0 whitespace-nowrap text-xs font-mono font-medium bg-brand-blue/5 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 rounded">
+                    {resume.candidateCid}
+                  </span>
+                )}
                 {resumeArchived && <ResumeArchivedBadge />}
               </h1>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -2287,9 +2295,9 @@ Best regards`);
                     <p className="text-brand-orange-deep font-medium">Limited resume data available</p>
                     <p className="tf-body mt-1">
                       Some details may be missing. View the full resume in{' '}
-                      <a href={`/recruitment/resume-view/${fullResumeData.resumeId || resume.resumeId || resume.id}`} className="text-brand-blue underline hover:text-brand-blue-2">
+                      <Link href={`/recruitment/resume-view/${fullResumeData.resumeId || resume.resumeId || resume.id}`} className="text-brand-blue underline hover:text-brand-blue-2">
                         Resume Details
-                      </a>{' '}
+                      </Link>{' '}
                       for complete information, or re-upload the resume to refresh data.
                     </p>
                   </div>
@@ -3253,8 +3261,8 @@ Best regards`);
               page open. The eye reuses View Resume, whose preview sits at
               z-[60], so it opens above this. */}
           {showShareResumeModal && (
-            <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-              <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+              <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                 <div className="px-5 sm:px-7 pt-5 sm:pt-7 pb-5">
                   <div className="flex items-start justify-between gap-3 mb-6">
                     <div className="flex items-center gap-3 min-w-0">
@@ -3403,8 +3411,8 @@ Best regards`);
           {/* The scorecard, read in place. z-[60] puts it over the share
               dialog, the same level the resume preview uses. */}
           {scorecardPreviewUrl && (
-            <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6">
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[90dvh] flex flex-col overflow-hidden">
+            <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl h-[calc(100dvh-1.5rem)] sm:h-[90dvh] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                 {/* Header — the resume preview's, with the scorecard's own
                     subtitle. */}
                 <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 bg-gray-50 flex-shrink-0">
@@ -3538,8 +3546,8 @@ Best regards`);
             };
 
             return (
-              <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6">
-                <div className={`bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] ${compareViewMode === 'side-by-side' ? 'sm:max-w-7xl' : 'sm:max-w-4xl'} h-[calc(100dvh-1.5rem)] sm:h-[85dvh] flex flex-col overflow-hidden transition-all duration-300`}>
+              <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-[60] p-3 sm:p-6">
+                <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] ${compareViewMode === 'side-by-side' ? 'sm:max-w-7xl' : 'sm:max-w-4xl'} h-[calc(100dvh-1.5rem)] sm:h-[85dvh] flex flex-col overflow-hidden transition-all duration-300`}>
                   {/* Header */}
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 bg-gray-50 flex-shrink-0">
                     <div className="flex items-center gap-3 min-w-0">

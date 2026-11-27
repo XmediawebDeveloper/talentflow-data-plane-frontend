@@ -2,7 +2,7 @@
 
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
-import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -319,6 +319,13 @@ const SCORE_INPUT_CLASS = 'w-full min-w-0 h-9 px-3 text-sm text-black dark:text-
 const RESULT_STATUSES = new Set(['in_progress', 'completed', 'terminated']);
 const isResultStatus = (v: unknown) => RESULT_STATUS_OPTIONS.some((o) => o.value === v);
 
+const BELOW_LG_QUERY = '(max-width: 1023px)';
+const subscribeBelowLg = (onChange: () => void) => {
+  const mq = window.matchMedia(BELOW_LG_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+};
+
 export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -399,14 +406,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>('list');
   /* Below lg (phones / tablets) List view shows the cards, one per row, as
      Scored Resumes does — the table only fits from lg. */
-  const [belowLg, setBelowLg] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    const sync = () => setBelowLg(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
+  /* Read during render, so a phone gets the cards on the first frame (an effect
+     flashed the table first). */
+  const belowLg = useSyncExternalStore(subscribeBelowLg, () => window.matchMedia(BELOW_LG_QUERY).matches, () => false);
   /* Sort — the toolbar's Sort by control, matching the AI Talent Match
      reference. Default (date desc = newest first) mirrors the server's own
      order; any other choice is applied client-side over the full fetched set
@@ -786,7 +788,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     setExpandedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else return new Set([id]);
       return next;
     });
   /* ⋮ › Download Report — ResultRowActions' download, from the menu. */
@@ -1074,7 +1076,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      row's candidate, Download Report. Same menu as the Assessment results row;
      the table row and the list card both use it. */
   const renderRowMenu = (session: AIInterviewResponse) => (
-    <DropdownMenu>
+    <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${session.candidate_name || 'candidate'}`} tooltip="Actions"
           type="button"

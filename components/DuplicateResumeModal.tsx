@@ -334,8 +334,8 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
 
     return (
       <>
-      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] flex flex-col">
+      <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
           {/* Header */}
           <div className="flex items-start justify-between gap-4 p-4 sm:p-6 flex-shrink-0">
             <div className="flex items-start gap-3 sm:gap-4 min-w-0">
@@ -462,7 +462,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
 
   return (
     <>
-    <ModalA11y onClose={isSubmitting ? undefined : onClose}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6">
+    <ModalA11y onClose={isSubmitting ? undefined : onClose}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-3 sm:p-6 max-sm:items-end max-sm:p-0 max-sm:[&>*:first-child]:!max-w-full max-sm:[&>*:first-child]:!max-h-[92dvh] max-sm:[&>*:first-child]:!rounded-b-none max-sm:[&>*:first-child]:!rounded-t-2xl max-sm:[&>*:first-child]:!mb-0">
       {/* The one "Resume Update Detected" look, shared with Upload History's
           bulk New version popup (BulkVersionResolutionModal). */}
       <ResumeUpdatePanel

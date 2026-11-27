@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { QrVerificationEmptyState, RecordingExpiredEmptyState } from './IllustratedEmptyState';
 // Shared with the assessment results page — one duration probe for all four recordings.
 import { VideoWithDuration, type VideoMarker } from '@/components/recording/RecordingPlayer';
+import { RecordingExpiryCountdown } from '@/components/recording/RecordingExpiryCountdown';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +54,7 @@ import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE } from '@/
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import api from '@/lib/services/api';
-import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
 import RecordPager from '@/components/RecordPager';
@@ -364,6 +365,9 @@ function RecordingTabContent({
   );
   const [candidateDuration, setCandidateDuration] = useState<number | null>(null);
   const [screenDuration, setScreenDuration] = useState<number | null>(null);
+  // Flipped by the live countdown when the plan retention time is reached
+  // while the page is open; the backend refuses the recording from then on.
+  const [expiredLive, setExpiredLive] = useState(false);
 
   // A seek requested from the Event Log: jump to the sub-view that actually has
   // a recording (prefer the Interview View / screen recording) before seeking.
@@ -395,19 +399,26 @@ function RecordingTabContent({
   const statusLabel = interview.recording_file_path || interview.screen_recording_file_path
     ? 'Transcribed'
     : interview.recording_view_expired ? 'Expired' : 'Unavailable';
-  const expiredText = interview.recording_view_expired
-    ? `Recordings can be viewed for ${interview.recording_view_days ?? 7} days after the interview.`
-      + (interview.recording_view_until ? ` This one expired on ${formatISTDate(interview.recording_view_until)}.` : '')
+  const expiredText = interview.recording_view_expired || expiredLive
+    ? (interview.recording_view_until
+      ? `Recording expired on ${formatISTStamp(interview.recording_view_until)} IST`
+      : 'Recording expired')
     : null;
 
   /* The viewing window has passed and both files are gone: one card in
      place of the players, instead of an empty pane under each sub-tab. */
-  if (expiredText && !interview.recording_file_path && !interview.screen_recording_file_path) {
+  if (expiredText && (expiredLive || (!interview.recording_file_path && !interview.screen_recording_file_path))) {
     return <RecordingExpiredEmptyState message={expiredText} />;
   }
 
   return (
     <div className="space-y-4">
+      {(interview.recording_file_path || interview.screen_recording_file_path) && (
+        <RecordingExpiryCountdown
+          until={interview.recording_view_until}
+          onExpire={() => setExpiredLive(true)}
+        />
+      )}
       {/* Sub-tab pills — Interview View (the default) first. Equal-width
           columns so one white indicator can slide between them. */}
       <div className="relative inline-grid grid-cols-2 bg-slate-100 rounded-lg p-1 ring-1 ring-slate-200">
@@ -3768,13 +3779,13 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
             {envFrameViewer && (
               <ModalA11y closeOnEscape={false}><div
-                className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6"
+                className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6 max-sm:items-end max-sm:p-0"
                 onClick={() => setEnvFrameViewer(null)}
               >
                 <IconButton bare label="Close"
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setEnvFrameViewer(null); }}
-                  className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
+                  className="absolute top-4 right-4 sm:top-6 sm:right-6 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
                 >
                   <X className="w-6 h-6" />
                 </IconButton>
@@ -3787,7 +3798,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   <ChevronLeft className="w-8 h-8" />
                 </IconButton>
                 <div className="flex flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <img src={envFrameViewer.urls[envFrameViewer.index]} alt="Frame preview" className="max-w-full max-h-[80vh] rounded-lg" />
+                  <img src={envFrameViewer.urls[envFrameViewer.index]} alt="Frame preview" className="max-w-full max-h-[80dvh] rounded-lg" />
                   <span className="text-white/70 text-xs font-mono">{envFrameViewer.index + 1} / {envFrameViewer.urls.length}</span>
                 </div>
                 <IconButton bare label="Next frame"
@@ -4122,7 +4133,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       candidateName,
                       status: detail('Status'),
                       mode: detail('Mode'),
-                      identity: [detail('CID'), detail('Email'), detail('Job')],
+                      identity: [detail('CID') || 'CID —', detail('Email'), detail('Job')],
                       timing: [
                         detail('Completed') && `Completed ${detail('Completed')}`,
                         detail('Time Taken') && `Time taken: ${detail('Time Taken')}`,
@@ -4605,7 +4616,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                               {transcriptExpanded
                                 ? <ChevronsDownUp className="w-3.5 h-3.5" />
                                 : <ChevronsUpDown className="w-3.5 h-3.5" />}
-                              {transcriptExpanded ? 'Collapse all' : 'Expand all'}
+                              {transcriptExpanded ? 'Collapse' : 'Expand'}
                             </Button>
                             <Button
                               variant="primary"
@@ -4628,7 +4639,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                           {/* Scrolls on its own (max 70vh) so the header row can
                               stay pinned to the top while the rows scroll. */}
-                          <div className={`overflow-auto max-h-[70vh] tf-card-soft tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+                          <div className={`overflow-auto max-h-[70vh] tf-card tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                             <table className="w-full text-sm">
                               <thead className="bg-white tf-meta">
                                 <tr>
@@ -5313,7 +5324,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                   ) : (
                     <>
-                      <div className={`tf-card-soft overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+                      <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                         <table className="w-full text-sm">
                           <thead className="bg-white border-b border-gray-100">
                             <tr>

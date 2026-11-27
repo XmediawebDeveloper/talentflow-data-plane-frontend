@@ -46,6 +46,8 @@ export interface AIMatchResultItem {
      absent (older backend, or the join failed) means the row still needs
      `enrichCandidatesWithResumeDetails`. */
   email?: string;
+  /** Global Candidate ID (candidates.cid), e.g. "CID-0001". */
+  candidate_cid?: string | null;
   phone?: string;
   location?: string;
   current_company?: string;
@@ -242,6 +244,7 @@ export interface AIMatchCandidateItem {
   name?: string | null;
   title?: string | null;
   email: string;
+  candidate_cid?: string | null;
   phone: string;
   location: string;
   experience_years?: number | null;
@@ -277,6 +280,8 @@ export interface MatchedCandidate {
   name: string;
   title: string;
   email: string;
+  /** Global Candidate ID (CID), when the resume is linked to a candidate. */
+  candidateCid?: string;
   phone: string;
   location: string;
   experience: string;
@@ -352,6 +357,7 @@ function transformResultToCandidate(result: AIMatchResultItem): MatchedCandidate
     name: result.candidate_name || 'Unknown Candidate',
     title: result.candidate_title || 'Not specified',
     email: '', // Will be populated from resume details
+    candidateCid: result.candidate_cid || undefined,
     phone: '',
     location: '',
     experience: result.experience_years ? `${result.experience_years} years` : 'Not specified',

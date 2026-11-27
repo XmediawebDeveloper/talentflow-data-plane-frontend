@@ -14,6 +14,7 @@
    yet, so it is not shown. */
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   AlertTriangle, CheckCircle2, ClipboardList, FileText, Layers, Loader2, Minus, RotateCcw, Search, Square, Video, XCircle,
 } from 'lucide-react';
@@ -123,6 +124,7 @@ export default function ActivitiesOverviewModal({
   /** Fetch the sends older than yesterday. */
   onLoadOlder?: () => void;
 }) {
+  const router = useRouter();
   const [pill, setPill] = useState<Pill>('all');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -245,7 +247,7 @@ export default function ActivitiesOverviewModal({
       >
         <div className="space-y-4">
           {/* Module cards — pick one; each shows its own jobs and progress. */}
-          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module">
+          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module" data-tf-tabs="cards">
             {KINDS.map(k => {
               const mm = ACTIVITY_MODULE[k];
               const kr = rows.filter(r => r.kind === k);
@@ -426,6 +428,7 @@ export default function ActivitiesOverviewModal({
               onCancel={r => { void onCancel([r]); }}
               onToggleDock={onToggleDock}
               loadItems={loadItems}
+              onOpenHref={href => { onClose(); router.push(href); }}
             />
           )}
 
@@ -461,7 +464,7 @@ export default function ActivitiesOverviewModal({
       </AppModal>
 
       {/* Units confirm for Send again / Re-score across jobs. */}
-      <AppModal
+      <AppModal mobileSheet
         open={!!confirmRetry}
         onCancel={() => { if (!busy) setConfirmRetry(null); }}
         size="sm"

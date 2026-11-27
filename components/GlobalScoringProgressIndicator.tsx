@@ -821,6 +821,7 @@ export default function GlobalScoringProgressIndicator() {
   const widgetHint = !widgetHintSeen && !expanded && (
     <div
       role="note"
+      data-activity-layer=""
       className={`fixed bottom-[4.25rem] ${rightCls} z-40 w-52 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] text-[var(--accent-foreground)] shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300`}
     >
       <p>Your scoring, invites and AI matching keep running here. Click to see them all.</p>
@@ -842,6 +843,7 @@ export default function GlobalScoringProgressIndicator() {
         <section
           ref={listRef}
           aria-label="My Activities"
+          data-activity-layer=""
           aria-hidden={!expanded}
           inert={!expanded}
           /* bottom-[4.75rem]: the round button is bottom-6 + h-10 = 4rem tall
@@ -858,7 +860,7 @@ export default function GlobalScoringProgressIndicator() {
             {lookCount > 0 && <span className={`tf-stat-chip tf-stat-chip-warning ${CHIP_SM} max-sm:!hidden`}>{lookCount} need a look</span>}
             {overviewRows.length > 1 && (
               <Button variant="secondary" size="sm" className={BTN_SM} onClick={() => openOverview(firstKind)} title="Every job in one popup">
-                <Maximize2 /><span className="max-[359px]:sr-only">View all</span>
+                <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
             {/* Close: hides the list back into the round button. Tasks keep
@@ -997,6 +999,7 @@ export default function GlobalScoringProgressIndicator() {
         /* globals.css reads this to leave room under the page so the
            button never sits on top of the last row's buttons. */
         data-activity-dock=""
+        data-activity-layer=""
         onClick={() => { setListOpen(!expanded); setMinimized(expanded); dismissWidgetHint(); }}
         aria-expanded={expanded}
         aria-label={runningCount
@@ -1045,7 +1048,7 @@ export default function GlobalScoringProgressIndicator() {
         onMinimize={() => setOverviewKind(null)}
       />
 
-      <AppModal
+      <AppModal mobileSheet
         open={!!confirmScoringCancel}
         onCancel={() => { if (!scoringBusy) { setConfirmScoringCancel(null); settleScoringCancel(null); } }}
         cancelLabel="Keep scoring"

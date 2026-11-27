@@ -816,8 +816,8 @@ export default function BulkScoringProgressModal({
   }
 
   return (
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-[min(95vw,1400px)] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] max-h-[880px] flex flex-col overflow-hidden">
+    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-[min(95vw,1400px)] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] max-h-[880px] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* A DEFINITE height, not just a max-height. `flex-1` can only hand out
             space a parent actually has, and a content-sized dialog has none to
             hand out — so the table region either collapsed to a couple of rows
@@ -1817,7 +1817,7 @@ export default function BulkScoringProgressModal({
             its own repeated it while taking height off the table — which is
             what pushed the rows and the overlay scrollbar under it. */}
       </div>
-      <AppModal
+      <AppModal mobileSheet
         open={confirmCancelAll}
         onCancel={() => { if (batchBusy !== 'cancel:all') setConfirmCancelAll(false); }}
         cancelLabel="Keep scoring"
@@ -1879,7 +1879,7 @@ export default function BulkScoringProgressModal({
         const known = !rsQuota.isUnlimited && available !== null && available >= 0;
         const short = known && n > available!;
         return (
-          <AppModal
+          <AppModal mobileSheet
             open={!!confirmRetryIds}
             onCancel={() => { if (!batchBusy) setConfirmRetryIds(null); }}
             cancelLabel="Not now"

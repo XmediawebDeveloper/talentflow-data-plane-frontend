@@ -139,8 +139,8 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
   return (
     /* Below `sm` this is a full-screen docked page (edge to edge, back arrow,
        slides up from the bottom) rather than a floating card. */
-    <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-0 sm:p-6">
-      <div className="bg-white sm:rounded-2xl sm:shadow-2xl w-full sm:max-w-6xl h-dvh sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:animate-in max-sm:fade-in max-sm:slide-in-from-bottom-8 max-sm:duration-200">
+    <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-0 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white sm:rounded-2xl sm:shadow-2xl w-full sm:max-w-6xl h-dvh sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:animate-in max-sm:fade-in max-sm:slide-in-from-bottom-8 max-sm:duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-gray-100 bg-white sm:bg-gray-50 flex-shrink-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <IconButton bare label="Back"
@@ -160,9 +160,9 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
                   <h2 className="tf-section-title sm:text-lg tracking-tight truncate min-w-0">
                     {resume.candidateName || 'Candidate'}
                   </h2>
-                  {header.candidateId && (
+                  {(header.candidateId ?? detail?.candidate_cid ?? resume.candidateCid) && (
                     <span className="inline-flex items-center whitespace-nowrap text-xs font-mono font-medium bg-brand-blue/5 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 rounded flex-shrink-0">
-                      {header.candidateId}
+                      {header.candidateId ?? detail?.candidate_cid ?? resume.candidateCid}
                     </span>
                   )}
                 </div>

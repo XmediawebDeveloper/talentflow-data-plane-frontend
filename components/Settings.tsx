@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -31,6 +33,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { IconButton } from '@/components/ui/icon-button';
+import AppModal from '@/components/ui/app-modal';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 
 // ApiError (handleApiError) carries the backend `detail` as its message.
 const noopSubscribe = () => () => {};
@@ -55,6 +59,7 @@ const errorMessage = (error: unknown, fallback: string) =>
 
 export default function Settings() {
   const { user, logout, hasPermission, hasPermissionCode, isTenantAdmin, refreshUser } = useAuth();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -86,6 +91,8 @@ export default function Settings() {
   const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
   const [isAvatarBusy, setIsAvatarBusy] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  // Retry after a failed load re-runs the load below, without reloading the page.
+  const [reloadKey, setReloadKey] = useState(0);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const profileFormFromApi = (profile: UserProfile) => ({
@@ -145,6 +152,8 @@ export default function Settings() {
   // not on this page — so nothing here reads or applies it.
   const isProfileDirty = isAvatarDirty || (Object.keys(emptyProfile) as (keyof typeof emptyProfile)[])
     .some(k => (profileData[k] || '') !== savedProfile[k]);
+  // Unsaved My Profile changes: browser prompt on reload / close, Leave dialog (below) on in-app links.
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave } = useLeaveGuard(isProfileDirty);
 
   // Load user profile and settings on mount
   useEffect(() => {
@@ -214,7 +223,7 @@ export default function Settings() {
     };
 
     loadData();
-  }, []);
+  }, [reloadKey]);
 
   const validateProfile = (): string | null => {
     const name = (profileData.full_name || '').trim();
@@ -394,8 +403,8 @@ export default function Settings() {
   const adminSettingsLinks: { id: string; label: string; icon: typeof User; href: string; visible: boolean; hidden?: boolean; deniedMessage: string }[] = [
     { id: 'permissions', label: 'Permissions & Roles', icon: Shield, href: '/settings/permissions', visible: isTenantAdmin || hasPermission('canViewRoles'), hidden: true, deniedMessage: 'You do not have permission to view roles and permissions' },
     { id: 'api-management', label: 'API Management', icon: Key, href: '/settings/api-management', visible: isTenantAdmin || hasPermission('canViewApiManagement'), deniedMessage: 'You do not have permission to view API management', hidden: true },
-    { id: 'branding', label: 'Branding & White Label', icon: Palette, href: '/settings/branding', visible: isTenantAdmin || hasPermission('canViewBranding'), deniedMessage: 'You do not have permission to view branding settings' },
     { id: 'security', label: 'Security Settings', icon: Lock, href: '/settings/security', visible: isTenantAdmin || hasPermission('canViewSecuritySettings'), deniedMessage: 'You do not have permission to view security settings' },
+    { id: 'branding', label: 'Branding & White Label', icon: Palette, href: '/settings/branding', visible: isTenantAdmin || hasPermission('canViewBranding'), deniedMessage: 'You do not have permission to view branding settings' },
     { id: 'legal', label: 'Legal & Compliance', icon: ScrollText, href: '/settings/legal', visible: isTenantAdmin || hasPermission('canManageSettings'), deniedMessage: 'You do not have permission to view legal & compliance settings' },
   ];
   const shownAdminSettingsLinks = adminSettingsLinks.filter(link => !link.hidden);
@@ -522,7 +531,10 @@ export default function Settings() {
         {/* Left Sidebar - Tabs */}
         <div className="w-full lg:w-64 flex-shrink-0">
           <div className="tf-card-soft p-2 lg:sticky lg:top-8">
-            <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
+            {/* Phones / tablets: the items wrap at their own width. They were
+                full-width in a sideways scroller, so only "My Profile" showed
+                and the other sections were unreachable without a swipe. */}
+            <nav className="flex flex-wrap lg:flex-nowrap lg:flex-col gap-1">
               {shownTabs.map((tab) => {
                 const Icon = tab.icon;
                 const locked = !tab.visible;
@@ -531,8 +543,9 @@ export default function Settings() {
                     key={tab.id}
                     onClick={() => { if (!locked) setActiveTab(tab.id); }}
                     aria-disabled={locked}
+                    aria-current={activeTab === tab.id ? 'page' : undefined}
                     title={locked ? (tab.deniedMessage || PERMISSION_DENIED_MESSAGE) : undefined}
-                    className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                    className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                       locked
                         ? 'text-gray-400 cursor-not-allowed opacity-60'
                         : activeTab === tab.id
@@ -564,7 +577,7 @@ export default function Settings() {
                         aria-disabled={locked}
                         title={locked ? link.deniedMessage : undefined}
                         aria-current={activeTab === link.id ? 'page' : undefined}
-                        className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                        className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                           locked
                             ? 'text-gray-400 cursor-not-allowed opacity-60'
                             : activeTab === link.id
@@ -590,8 +603,8 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Right Content Area */}
-        <div className="flex-1">
+        {/* Right Content Area — min-w-0 so a wide table scrolls inside its card instead of widening the page */}
+        <div className="flex-1 min-w-0">
           <div className="tf-card-soft p-4 sm:p-5">
             {!canEditCurrentTab && activeTab !== 'change-password' && !isAdminTab && (
               <div className="mb-6 rounded-lg ring-1 ring-brand-orange/20 bg-brand-orange/5 px-4 py-3 text-sm text-brand-orange-deep">
@@ -631,17 +644,22 @@ export default function Settings() {
             {/* Profile Settings */}
             {activeTab === 'profile' && (
               <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h2 className="tf-section-title mb-1">My Profile</h2>
-                    <p className="tf-body-secondary">Update your personal information and recruiter profile</p>
+                <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+                      <User className="h-5 w-5 text-brand-blue" />
+                    </div>
+                    <div>
+                      <h2 className="tf-page-title">My Profile</h2>
+                      <p className="mt-2 max-w-2xl tf-body-secondary">Update your personal information and recruiter profile</p>
+                    </div>
                   </div>
-                </div>
+                </section>
 
                 {profileLoadError && (
                   <div className="mb-6 rounded-lg ring-1 ring-red-200 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300 flex items-center justify-between gap-3">
                     <span>Couldn&apos;t load your profile: {profileLoadError}</span>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setReloadKey(k => k + 1)}>
                       Retry
                     </Button>
                   </div>
@@ -659,7 +677,7 @@ export default function Settings() {
                           className="w-20 h-20 rounded-full object-cover shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-20 h-20 rounded-full bg-brand-blue/10 text-brand-blue flex items-center justify-center shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15 text-2xl flex-shrink-0">
+                        <div className="w-20 h-20 rounded-full bg-brand-blue/10 text-brand-blue flex items-center justify-center shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15 text-2xl font-semibold flex-shrink-0">
                           {profileData.full_name?.trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'U'}
                         </div>
                       )}
@@ -680,7 +698,7 @@ export default function Settings() {
                             onClick={() => avatarInputRef.current?.click()}
                             icon={isAvatarBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
                           >
-                            {avatarUrl ? 'Edit Profile' : 'Upload Now'}
+                            {avatarUrl ? 'Change photo' : 'Upload photo'}
                           </Button>
                           {avatarUrl && (
                             <Button
@@ -694,7 +712,12 @@ export default function Settings() {
                             </Button>
                           )}
                         </div>
-                        <p className="tf-meta mt-2">JPG, PNG</p>
+                        <p className="tf-meta mt-2">JPG or PNG, up to 10 MB</p>
+                        {isAvatarDirty && (
+                          <p className="tf-meta mt-1 !text-brand-orange-deep">
+                            {avatarUrl ? 'New photo not saved yet — click Save Changes.' : 'Photo will be removed when you click Save Changes.'}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -835,12 +858,17 @@ export default function Settings() {
             {/* Notification Settings */}
             {activeTab === 'notifications' && (
               <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h2 className="tf-section-title mb-1">Notification Settings</h2>
-                    <p className="tf-body-secondary">Choose how you want to be notified about recruitment activities</p>
+                <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+                      <Bell className="h-5 w-5 text-brand-blue" />
+                    </div>
+                    <div>
+                      <h2 className="tf-page-title">Notification Settings</h2>
+                      <p className="mt-2 max-w-2xl tf-body-secondary">Choose how you want to be notified about recruitment activities</p>
+                    </div>
                   </div>
-                </div>
+                </section>
 
                 <fieldset disabled={!canEditSettings} className={!canEditSettings ? 'opacity-60' : ''}>
                   <div className="space-y-6">
@@ -1102,14 +1130,19 @@ export default function Settings() {
             {/* Privacy & Security Settings */}
             {activeTab === 'privacy' && (
               <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h2 className="tf-section-title mb-1">Privacy & Security</h2>
-                    <p className="tf-body-secondary">Manage your privacy settings and account security</p>
+                <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+                      <Shield className="h-5 w-5 text-brand-blue" />
+                    </div>
+                    <div>
+                      <h2 className="tf-page-title">Privacy & Security</h2>
+                      <p className="mt-2 max-w-2xl tf-body-secondary">Manage your privacy settings and account security</p>
+                    </div>
                   </div>
-                </div>
+                </section>
 
-                <fieldset disabled={!canEditSettings} className={!canEditSettings ? 'opacity-60' : ''}>
+                <fieldset disabled={!canEditSettings} className={`min-w-0 ${!canEditSettings ? 'opacity-60' : ''}`}>
                   <div className="space-y-6">
                     {/* Privacy Settings */}
                     <div>
@@ -1169,7 +1202,7 @@ export default function Settings() {
                       {visibleAdminSettingsLinks.some(link => link.id === 'security') ? (
                         <button type="button" onClick={() => setActiveTab('security')} className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</button>
                       ) : (
-                        <a href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</a>
+                        <Link href="/settings/security" className="text-brand-blue hover:text-brand-blue-2 hover:underline font-semibold">Security Settings</Link>
                       )}{' '}
                       page.
                     </p>
@@ -1424,6 +1457,26 @@ export default function Settings() {
       </div>
       </div>
       </div>
+      <AppModal
+        open={!!pendingLeaveHref}
+        onCancel={() => clearPendingLeave()}
+        size="sm"
+        tone="warning"
+        icon={<Info />}
+        title="Leave without saving?"
+        subtitle="Your changes to My Profile will be lost."
+        cancelLabel="Stay"
+        actions={[{
+          label: 'Leave',
+          onClick: () => {
+            const href = pendingLeaveHref;
+            clearPendingLeave();
+            if (href) router.push(href);
+          },
+        }]}
+      >
+        <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>
+      </AppModal>
     </main>
   );
 }

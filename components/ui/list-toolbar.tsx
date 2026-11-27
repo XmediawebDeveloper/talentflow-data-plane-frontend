@@ -113,6 +113,10 @@ export interface ListToolbarProps {
    */
   filterPanel?: React.ReactNode;
 
+  /** Replaces the built-in search input inside the search box slot (e.g. a search with
+   *  its own suggestions list). `searchValue` / `onSearchChange` are then unused. */
+  searchSlot?: React.ReactNode;
+
   /** Extra classes for the search box wrapper — e.g. `sm:flex-none sm:w-80`
    *  to give it a fixed width instead of filling the row. */
   searchClassName?: string;
@@ -254,6 +258,7 @@ export default function ListToolbar({
   children,
   countBadge,
   filterPanel,
+  searchSlot,
   searchClassName,
   searchInputClassName,
   fitToContainer = false,
@@ -350,6 +355,7 @@ export default function ListToolbar({
     >
       {beforeSearch && <div className="tf-tb-lead flex flex-wrap items-center gap-2 flex-shrink-0">{beforeSearch}</div>}
       <div className={cn('tf-tb-search', singleLine ? 'relative flex-1 min-w-[12rem]' : stacked ? 'flex-1 relative' : FLUID.search, stacked && (hasLead ? stacked.searchUnderLead : stacked.searchBesideTrailing), searchClassName)}>
+        {searchSlot ?? (<>
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-brand-blue/60" />
         <input
           type="text"
@@ -364,6 +370,7 @@ export default function ListToolbar({
             searchInputClassName,
           )}
         />
+        </>)}
       </div>
 
       {/* ml-auto keeps the controls right-aligned when the search box is given

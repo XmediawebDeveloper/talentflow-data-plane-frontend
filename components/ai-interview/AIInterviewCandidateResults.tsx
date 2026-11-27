@@ -47,7 +47,8 @@ import {
   getProctoringRisk,
   formatDuration,
 } from './AIInterviewResults';
-import { InviteSourceValue, inviteSourceLabel, displayInviteScore, inviteResult, InviteTimelineLines } from '@/components/AIInterviewInviteTable';
+import { InviteSourceValue, inviteSourceLabel, displayInviteScore, inviteResult, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory } from '@/components/AIInterviewInviteTable';
+import { TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import {
@@ -188,6 +189,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  // "View full history": the row whose whole timeline is open.
+  const [historyFor, setHistoryFor] = useState<CandidateSessionRow | null>(null);
   const [localDisplayMode, setLocalDisplayMode] = useState<ListDisplayMode>('list');
   const hostOwnsView = hostDisplayMode !== undefined && !!onDisplayModeChange;
   const displayMode: ListDisplayMode = (hostOwnsView && hostDisplayMode) || localDisplayMode;
@@ -578,6 +581,11 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         // keystrokes straight through.
         searchDebounceMs={0}
         searchPlaceholder="Search by name, email, CID, or interview..."
+        /* In the AI Interviews page's toolbar slot (which adds its own gap) the
+           row drops ListToolbar's mb-3, as the other tabs' toolbars do — else
+           this tab's toolbar is 12px taller and the tab row jumps on switching.
+           The open filter panel keeps its own top margin. */
+        className={toolbarSlot ? '[&_.tf-tb-row]:mb-0' : undefined}
         // Many controls beside the search — lay out by the toolbar's own width.
         fitToContainer
         onToggleFilters={() => setShowFilters((open) => !open)}
@@ -744,7 +752,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     stateBody = displayMode === 'grid' ? <CardGridSkeleton count={8} className="xl:grid-cols-4" /> : (
       <div>
         {/* Table mirror — same columns/order as the real candidate results table */}
-        <div className="tf-card-soft overflow-hidden">
+        <div className="tf-card overflow-hidden">
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full text-sm">
               <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700">
@@ -1074,6 +1082,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                             {/* The Track Invites timeline (Invited, System Check,
                                 Started, Completed) plus this table's Duration. */}
                             <InviteTimelineLines inv={row} duration={formatDuration(row)} />
+                            {hasMoreTimelineHistory(row) && <ViewHistoryButton onClick={() => setHistoryFor(row)} />}
                           </>
                         ),
                       },
@@ -1308,6 +1317,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                   >
                     <div className="text-xs text-gray-600 dark:text-slate-400">
                       <InviteTimelineLines inv={row} duration={formatDuration(row)} />
+                      {hasMoreTimelineHistory(row) && <ViewHistoryButton onClick={() => setHistoryFor(row)} />}
                     </div>
                   </MobileRecordCard>
                 );
@@ -1403,6 +1413,14 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         initialColumnIds={exportColumns.map((c) => c.id)}
         onExport={handleExport}
         onClose={() => setShowExportModal(false)}
+      />
+    )}
+    {historyFor && (
+      <TimelineHistoryDialog
+        candidateName={capitalizedCase(historyFor.candidate_name) || null}
+        candidateEmail={historyFor.candidate_email}
+        load={() => loadInterviewHistory(historyFor)}
+        onClose={() => setHistoryFor(null)}
       />
     )}
     </div>

@@ -13,6 +13,7 @@ import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
 
 /**
  * The header's chat icon.
@@ -55,6 +56,7 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [open, setOpen] = useState(false);
+  const { mounted, closing } = useMenuPresence(open);
   const [loading, setLoading] = useState(false);
   const [conversations, setConversations] = useState<Channel[]>([]);
   const [replyingId, setReplyingId] = useState<string | null>(null);
@@ -156,8 +158,9 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
 
   return (
     <div ref={rootRef} className="relative">
-      {/* Same hover / focus tooltip as the Notifications bell beside it. */}
-      <Tooltip content="Chat" position="bottom">
+      {/* Same hover / focus tooltip as the Notifications bell beside it —
+          muted while the box is open, where it sat over "Open Chat". */}
+      <Tooltip content={open ? '' : 'Chat'} position="bottom">
       <button
         type="button"
         onClick={toggle}
@@ -185,14 +188,15 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
       </button>
       </Tooltip>
 
-      {open && (
+      {mounted && (
         <div
           id={panelId}
           role="dialog"
+          inert={closing}
           aria-label="Unread messages"
           className="absolute right-0 top-full z-50 pt-2 max-sm:fixed max-sm:inset-x-3 max-sm:top-14"
         >
-          <div className="w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg shadow-slate-900/10 animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:animate-none origin-top-right max-sm:origin-top dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40 max-sm:w-full">
+          <div className={`w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg shadow-slate-900/10 ${closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top-right max-sm:origin-top dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40 max-sm:w-full`}>
             {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-slate-800">
               <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">

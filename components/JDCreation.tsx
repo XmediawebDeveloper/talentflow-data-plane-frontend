@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Wand2, FileText, Copy, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
 import LeaveJDDialog from '@/components/jobs/LeaveJDDialog';
 import SuccessAnimation from '@/components/ui/success-animation';
@@ -2864,6 +2865,13 @@ function buildRestorePayload(jd: JDResponse): Partial<JDCreate> {
   return payload as Partial<JDCreate>;
 }
 
+/** The backend's own words for a failed model call ("The AI took too long…").
+ *  Without this a 5xx toast replaces them with a generic line. */
+const aiFailureReason = (error: unknown) => {
+  const text = friendlyErrorMessage(error, '');
+  return /\bAI\b/.test(text) ? { description: text } : undefined;
+};
+
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onClose, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -5673,13 +5681,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         // Check if it's a quota error
         const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-        if (errorMessage.includes('quota') || errorMessage.includes('rate') || errorMessage.includes('insufficient')) {
+        // "rate limit", not "rate": that also matched "generate" and "operate".
+        if (errorMessage.includes('quota') || errorMessage.includes('rate limit') || errorMessage.includes('insufficient')) {
           toast.error({
             title: 'OpenAI Quota Exceeded',
             description: 'The AI service is temporarily unavailable. Please try again later or contact support.'
           });
         } else {
-          showErrorToast(error, "Couldn't generate the job description");
+          showErrorToast(error, "Couldn't generate the job description", aiFailureReason(error));
         }
         throw error;
       }
@@ -6705,15 +6714,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setHasProceededToExtract(false);
 
       // Show appropriate error message
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      if (errorMessage.includes('AI service')) {
-        showErrorToast(error, "Couldn't extract details from the job description", {
-          description: 'The AI extraction service is currently unavailable. Please try again later.',
-        });
-      } else {
-        // Network / status / readable-detail cases are picked by the helper.
-        showErrorToast(error, "Couldn't extract details from the job description");
-      }
+      // Network / status cases are picked by the helper.
+      showErrorToast(error, "Couldn't extract details from the job description", aiFailureReason(error));
     } finally {
       setIsExtracting(false);
       // Cleared in `finally`, not only on success: if the extraction call throws, a flag
@@ -8376,7 +8378,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }
     } catch (error) {
       console.error('[TalentFlow] Regeneration failed:', error);
-      showErrorToast(error, "Couldn't regenerate the job description");
+      showErrorToast(error, "Couldn't regenerate the job description", aiFailureReason(error));
     } finally {
       setIsRegenerating(false);
     }
@@ -9668,7 +9670,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
-                            <a href="/subscription" className="underline font-medium">Upgrade your plan</a> to create more jobs.
+                            <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
                         </div>
                       </div>
@@ -12126,14 +12128,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 closes; the overlay and X close without downloading. */}
             {showDownloadFormatDialog && (
               <ModalA11y innerDialog><div
-                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
                 onClick={() => setShowDownloadFormatDialog(false)}
               >
                 <div
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="jd-download-format-title"
-                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden"
+                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
@@ -12324,7 +12326,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && !isResolvingIndustryGate && setIndustryGate(null)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               {industryGate?.outcome === 'duplicate'
@@ -12405,7 +12407,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && setShowExperienceContradictionDialog(false)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               This JD also welcomes freshers

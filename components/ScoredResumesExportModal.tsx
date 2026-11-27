@@ -26,6 +26,7 @@ const EXPORT_COLUMN_PREFERENCES_KEY = 'scoredResumesExportColumns';
    picks are remembered under EXPORT_COLUMN_PREFERENCES_KEY. */
 const EXPORT_COLUMN_OPTIONS = [
   { id: 'candidateName', label: 'Candidate Name', enabled: true },
+  { id: 'cid', label: 'CID', enabled: true },
   { id: 'email', label: 'Email', enabled: true },
   { id: 'jdId', label: 'JD ID', enabled: true },
   { id: 'jobTitle', label: 'Job Title', enabled: true },
@@ -119,6 +120,8 @@ export default function ScoredResumesExportModal({
     switch (columnId) {
       case 'candidateName':
         return resume.candidateName || '';
+      case 'cid':
+        return resume.candidateCid || '';
       case 'jdId':
         return rowJobCode(resume);
       case 'jobTitle':
@@ -267,8 +270,8 @@ export default function ScoredResumesExportModal({
   };
 
   return (
-    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-      <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col">
+    <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         <div className="flex items-start justify-between gap-3 px-4 py-4 sm:px-6 border-b border-gray-200 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
             <div className="hidden sm:flex w-11 h-11 rounded-full bg-blue-50 items-center justify-center flex-shrink-0">

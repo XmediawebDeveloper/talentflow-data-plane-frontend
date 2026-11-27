@@ -703,6 +703,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
 
       {/* Export Modal */}
       <AppModal
+        mobileSheet
         open={showExportModal}
         onCancel={() => setShowExportModal(false)}
         cancelDisabled={isExporting}

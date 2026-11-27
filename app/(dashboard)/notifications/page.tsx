@@ -18,7 +18,6 @@ import notificationService, { Notification } from '@/lib/services/notificationSe
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableProps } from '@/lib/a11y/clickableProps';
@@ -235,17 +234,6 @@ export default function NotificationsPage() {
     { value: 'billing', label: 'Billing' },
   ];
 
-  // One removable tag per active filter. The All/Unread switch is the page's
-  // main view toggle (always visible, always has a value), so it isn't one.
-  const activeFilterChips: FilterChip[] = [
-    !!categoryFilter && {
-      key: 'category',
-      label: 'Category',
-      value: categories.find(cat => cat.value === categoryFilter)?.label ?? categoryFilter,
-      onRemove: () => setCategoryFilter(undefined),
-    },
-  ].filter(Boolean) as FilterChip[];
-
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -334,11 +322,6 @@ export default function NotificationsPage() {
           />
         </div>
       </div>
-      {/* Active filter tags — the filter row's mb-5 is pulled back so they sit
-          12px under it, keeping the same gap to the list. */}
-      {activeFilterChips.length > 0 && (
-        <FilterChips className="-mt-2 mb-5" chips={activeFilterChips} />
-      )}
 
       {/* Notifications List */}
       <div className="tf-card-soft overflow-hidden">

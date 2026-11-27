@@ -17,6 +17,7 @@ import { IS_PRODUCTION_ENV } from '../../../lib/utils/env';
 import { formatScore1, formatSkillScore, truncate1 } from '@/lib/utils/matchStatus';
 import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import { IconButton } from '@/components/ui/icon-button';
 interface Props {
   data: DashboardData;
@@ -960,7 +961,33 @@ export function QuestionsView({ data, renderAnswerAction }: {
 
                   {isOpen && (
                     <>
-                      <div className="rounded-xl border border-gray-200 overflow-x-auto">
+                      {/* Below lg: one card per skill (the table needs 34rem). */}
+                      <MobileRecordList>
+                        {q.skills.map((s, i) => (
+                          <MobileRecordCard
+                            key={i}
+                            idBadge={
+                              <span className={`inline-block text-2xs font-bold px-2 py-0.5 rounded-md border ${priorityChipClass(s.priority)}`}>
+                                {priorityLabel(s.priority)}
+                              </span>
+                            }
+                            title={s.name}
+                            badges={s.is_unscored ? (
+                              <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-semibold bg-gray-100 text-gray-500 border border-gray-300">Not evaluated</span>
+                            ) : s.is_skipped ? (
+                              <span className="shrink-0 inline-flex items-center px-1.5 rounded text-2xs font-semibold bg-gray-100 text-gray-600 border border-gray-300">Skipped</span>
+                            ) : s.is_fallback ? (
+                              <span className="shrink-0 inline-flex items-center px-1.5 rounded text-2xs font-semibold bg-warning-subtle text-warning-strong border border-warning-line" title="Q-level fallback: skill not directly evaluated by AI; reflects overall answer on this question.">Q</span>
+                            ) : undefined}
+                            fields={s.is_unscored ? undefined : [
+                              { label: 'Score', value: <span className="tabular-nums">{formatSkillScore(s.score)} / 10</span> },
+                              { label: 'Weight', value: <span className="tabular-nums">{s.weight}</span> },
+                              { label: 'Weighted', value: <span className="font-bold tabular-nums text-brand-blue">{fmtN(+(s.score * s.weight).toFixed(1))}</span> },
+                            ]}
+                          />
+                        ))}
+                      </MobileRecordList>
+                      <div className={`${DESKTOP_TABLE_ONLY} rounded-xl border border-gray-200 overflow-x-auto`}>
                         <table className="w-full min-w-[34rem] text-sm">
                           <thead>
                             <tr className="bg-brand-blue/5 text-gray-700 text-xs font-semibold">
@@ -2075,11 +2102,11 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
       {/* Transcript dialog */}
       {transcriptOpen && (
         <ModalA11y><div
-          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0"
           onClick={() => setTranscriptOpen(null)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[80dvh] flex flex-col"
+            className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[80dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">

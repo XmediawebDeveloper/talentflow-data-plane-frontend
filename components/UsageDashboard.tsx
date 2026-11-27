@@ -833,7 +833,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   }
 
   const handleUpgradeClick = () => {
-    window.location.href = '/subscription/current-plan';
+    router.push('/subscription/current-plan');
   };
 
   // Check if addon purchases should be blocked (trial or expired subscription)
@@ -1361,7 +1361,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
 
             {/* Quota Cards Grid - Dynamic */}
-            <div className="tf-grid-stats-5">
+            <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
               {quotaSummary.quotas?.filter((quota: QuotaInfo) => {
                 if (quota.quota_type === 'storage_gb') return false;
                 // Every quota card is shown; one whose feature is not in the plan
@@ -1544,7 +1544,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
           <div>
             {addonsLoading && (
-              <div className="tf-grid-stats-5">
+              <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="flex flex-col rounded-xl border border-gray-200 p-3 dark:border-slate-700">
                     <div className="mb-3 flex items-center gap-2.5">
@@ -1577,7 +1577,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             )}
 
             {!addonsLoading && addons.length > 0 && (
-              <div className="tf-grid-stats-5">
+              <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
                 {/* Reorder addons: Extra Max Jobs before Extra Max Seats, filter by plan features */}
                 {/* Add-ons for features not in the plan stay listed but disabled
                     (addonNotInPlan below) instead of being dropped. */}
@@ -1709,8 +1709,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
       {/* Record Usage Modal */}
       {showRecordModal && (
-        <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-2rem)] flex flex-col">
+        <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6 border-b border-gray-200 dark:border-slate-700 shrink-0">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">

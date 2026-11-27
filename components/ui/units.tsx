@@ -84,6 +84,11 @@ export function UnitsActions({ upgrade = false, onAddUnits, size = 'sm' }: {
 }
 
 /** A · Units badge — page and popup headers, table cells. Always "{n} left". */
+/** UnitsBadge `className` for a page header: the size and shape of the header's buttons
+ *  (tf-btn-md — 40px, rounded-lg, 14px), keeping the badge's state colours. Phones: the
+ *  badge spans its row, so its icon + text sit centred. */
+export const UNITS_BADGE_AS_BUTTON = '!h-10 !rounded-lg !px-3 !text-sm !font-medium !gap-2 [&>svg]:!h-4 [&>svg]:!w-4 max-sm:!justify-center';
+
 export function UnitsBadge({ module, available, total, unlimited = false, className = '' }: {
   module: string;
   /** null while loading. */
@@ -242,11 +247,12 @@ export function UnitsCost({ module, uses, available, unlimited = false, classNam
 export const unitsToast = {
   used: (text: string, opts?: { id?: string | number }) => toast.success('Units used', { ...opts, description: text }),
   refunded: (text: string, opts?: { id?: string | number }) => toast.success('Units refunded', { ...opts, description: text }),
-  refused: (text: string, opts?: { id?: string | number }) =>
+  /** Pass the navigate option (e.g. router.push) so Add units moves in-app instead of reloading the page. */
+  refused: (text: string, opts?: { id?: string | number; navigate?: (url: string) => void }) =>
     toast.error('Not enough units', {
-      ...opts,
+      id: opts?.id,
       description: text,
-      action: { label: 'Add units', onClick: () => { window.location.assign(USAGE_QUOTAS_URL); } },
+      action: { label: 'Add units', onClick: () => { if (opts?.navigate) opts.navigate(USAGE_QUOTAS_URL); else window.location.assign(USAGE_QUOTAS_URL); } },
     }),
 };
 

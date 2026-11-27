@@ -597,6 +597,23 @@ export function MultiLanguageCodeEditor({
         question.question_id
       );
 
+      if (result.system_error) {
+        // Platform failure (session/auth/rate-limit/server), not the candidate's program:
+        // show it locally but never persist it as the answer's output (recruiters see that).
+        setExecutionOutput({
+          success: false,
+          error: `${result.error || 'Code execution is temporarily unavailable'} Your code is saved; please try Run again.`,
+        });
+        onAnswerChange({
+          ...answer,
+          question_id: question.question_id,
+          code_submission: code,
+          code_input: inputToUse,
+          language: selectedLanguage,
+        });
+        return;
+      }
+
       const nextExecutionOutput = {
         success: result.success,
         output: result.output,
@@ -777,7 +794,7 @@ export function MultiLanguageCodeEditor({
             pinned beneath them so a run's result is always in view. */}
         <div className="flex-1 min-h-0 flex flex-col">
           {/* Problem Section — inner scroll */}
-          <div className="flex-1 min-h-0 max-h-[60vh] md:max-h-none overflow-y-auto p-5 space-y-5 border-b border-gray-200">
+          <div className="flex-1 min-h-0 max-h-[60dvh] md:max-h-none overflow-y-auto p-5 space-y-5 border-b border-gray-200">
             {/* Problem Title & Description */}
             <div>
               <h3 className="tf-section-title mb-2">

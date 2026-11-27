@@ -457,8 +457,9 @@ export default function BulkInviteProgressPanel({
         )}
       </div>
 
-      {/* Status pills — always the same six; click to filter. */}
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Results">
+      {/* Status pills — always the same six; click to filter. Phones: kept out of the
+          global phone tab bar (globals.css [role=tablist]) — the same small wrapping pills. */}
+      <div className="flex flex-wrap items-center gap-2 max-md:!flex max-md:!flex-wrap max-md:!gap-1.5 max-md:!p-0 max-md:!bg-transparent max-md:!shadow-none max-md:!overflow-visible" role="tablist" aria-label="Results">
         {pills.map(({ key, label, n, icon, tone, hint }) => (
           <button
             key={key}
@@ -467,15 +468,16 @@ export default function BulkInviteProgressPanel({
             aria-selected={tab === key}
             onClick={() => switchTab(key)}
             title={hint}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm transition-all [&_svg]:w-3.5 [&_svg]:h-3.5 sm:[&_svg]:w-4 sm:[&_svg]:h-4 max-md:!flex-none max-md:!h-7 max-md:!gap-1 max-md:!rounded-full max-md:!border max-md:!px-2.5 max-md:!text-xs max-md:!font-normal ${
               tab === key
-                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05]'
-                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm'
+                ? 'border-brand-blue/40 ring-2 ring-brand-blue/20 bg-brand-blue/[0.05] max-md:!border-brand-blue/40 max-md:!bg-brand-blue/[0.05]'
+                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:shadow-sm max-md:!border-gray-200 max-md:!bg-white dark:max-md:!border-slate-700 dark:max-md:!bg-slate-900'
             }`}
           >
             <span className={`flex-shrink-0 ${tone}`}>{icon}</span>
             <span className="text-gray-600 dark:text-slate-400">{label}:</span>
-            <span className="font-bold tabular-nums text-gray-900 dark:text-slate-50">{n}</span>
+            {/* [font-variant-numeric] not .tabular-nums: the global phone tab rule boxes a tab's .tabular-nums child. */}
+            <span className="font-bold [font-variant-numeric:tabular-nums] text-gray-900 dark:text-slate-50">{n}</span>
           </button>
         ))}
       </div>
@@ -488,7 +490,6 @@ export default function BulkInviteProgressPanel({
         onSearchChange={onSearch}
         searchDebounceMs={300}
         searchPlaceholder="Search by candidate name or email..."
-        className="!mb-0"
         beforeSearch={canSelect ? (
           <div
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border pl-3 pr-1 transition-colors ${
@@ -628,8 +629,13 @@ export default function BulkInviteProgressPanel({
             : r.status === 'skipped' ? 'text-brand-orange-deep'
             : r.status === 'cancelled' ? 'text-warning-strong'
             : 'text-gray-700 dark:text-slate-300';
+          /* Phones: the row is a card whose lines all start under the name text —
+             the name block is pulled back over the indent by the checkbox + avatar width. */
+          const phoneBox = canSelect && r.can_retry;
+          // Phones: the copy-link icon sits in the top-right corner, the status badge just left of it.
+          const phoneCopy = isSent && !!r.link;
           return (
-            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
+            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center max-sm:relative max-sm:flex max-sm:flex-wrap max-sm:items-center ${phoneBox ? 'max-sm:pl-[5rem]' : 'max-sm:pl-[3.375rem]'} ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
               {canSelect && (
                 <span className="hidden sm:flex items-center">
                   {r.can_retry && (
@@ -644,7 +650,7 @@ export default function BulkInviteProgressPanel({
                 </span>
               )}
               <span className="hidden sm:block text-sm tabular-nums text-gray-500 dark:text-slate-400">{(page - 1) * pageSize + i + 1}</span>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`flex items-center gap-2.5 min-w-0 max-sm:basis-full ${phoneCopy ? 'max-sm:pr-[8rem]' : 'max-sm:pr-20'} ${phoneBox ? 'max-sm:-ml-[4.25rem]' : 'max-sm:-ml-[2.625rem]'}`}>
                 {/* Phones: the checkbox sits in front of the name. */}
                 {canSelect && r.can_retry && (
                   <input
@@ -666,8 +672,8 @@ export default function BulkInviteProgressPanel({
                   )}
                 </span>
               </div>
-              <span className="min-w-0">
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 ${chip.className}`}>
+              <span className="min-w-0 max-sm:basis-full">
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 max-sm:absolute max-sm:top-2.5 ${phoneCopy ? 'max-sm:right-[3.25rem]' : 'max-sm:right-3'} ${chip.className}`}>
                   {isSent ? <CheckCircle2 className="w-3.5 h-3.5" />
                     : r.status === 'skipped' ? <SkipForward className="w-3.5 h-3.5" />
                     : r.status === 'cancelled' ? <XCircle className="w-3.5 h-3.5" />
@@ -676,7 +682,7 @@ export default function BulkInviteProgressPanel({
                     : <Clock className="w-3.5 h-3.5" />}
                   {chip.label}
                 </span>
-                <span className={`mt-1 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
+                <span className={`mt-1 max-sm:mt-0 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
               </span>
               {/* Send For — what this send invites to */}
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
@@ -712,19 +718,19 @@ export default function BulkInviteProgressPanel({
                 })()}
               </span>
               {/* Actions */}
-              <div className="flex items-center gap-1.5 sm:justify-end">
+              <div className={`flex items-center gap-1.5 sm:justify-end ${phoneCopy ? 'max-sm:absolute max-sm:top-2 max-sm:right-3' : 'max-sm:ml-auto'}`}>
                 {isSent ? (
                   r.link ? (
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="!h-8 text-xs"
+                      className="!h-8 text-xs max-sm:!w-8 max-sm:!px-0"
                       onClick={async () => { await copyText(r.link as string, `Link for ${r.name || r.email}`); setCopiedId(r.id); }}
                       aria-label={`Copy invitation link for ${r.name || r.email}`}
                       title="Copy the candidate's invitation link"
                       icon={copiedId === r.id ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5 text-menu-icon-download" />}
                     >
-                      {copiedId === r.id ? 'Copied' : 'Copy Link'}
+                      <span className="max-sm:sr-only">{copiedId === r.id ? 'Copied' : 'Copy Link'}</span>
                     </Button>
                   ) : (
                     <span className="hidden sm:inline tf-meta">—</span>
@@ -803,7 +809,7 @@ export default function BulkInviteProgressPanel({
         const short = known && n > available!;
         const unitsModule = isInterviewSend ? 'AI Interview' : 'Assessment';
         return (
-          <AppModal
+          <AppModal mobileSheet
             open={!!confirmSendAgain}
             onCancel={() => { if (actions.busy !== `retry:${job.job_id}`) setConfirmSendAgain(null); }}
             cancelLabel="Not now"
@@ -848,7 +854,7 @@ export default function BulkInviteProgressPanel({
 
       {actions.cancelDialog}
 
-      <AppModal
+      <AppModal mobileSheet
         open={!!editRow}
         onCancel={() => { if (!savingEdit) setEditRow(null); }}
         size="sm"

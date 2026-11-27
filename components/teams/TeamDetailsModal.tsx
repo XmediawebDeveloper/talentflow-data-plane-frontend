@@ -88,6 +88,7 @@ export default function TeamDetailsModal({
 
   return (
     <AppModal
+      mobileSheet
       tone="plain"
       open={isOpen}
       onCancel={onClose}
@@ -185,7 +186,11 @@ export default function TeamDetailsModal({
                       <p className="truncate text-sm font-medium text-gray-900 dark:text-slate-50">{member.name}</p>
                       <p className="truncate text-xs text-gray-500 dark:text-slate-400">{member.email}</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    {/* Badges take at most half the row (wrapping, the role
+                        cut with its full text on hover): a long role
+                        ("Hiring Manager Copy 12 …") squeezed the member's
+                        name and email to "J…" on phones. */}
+                    <div className="flex min-w-0 max-w-[50%] flex-wrap items-center justify-end gap-1.5">
                       {isLead && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-brand-orange/10 px-2 py-0.5 text-xs font-medium text-brand-orange-deep ring-1 ring-brand-orange/20">
                           <Crown className="h-3 w-3" />
@@ -193,7 +198,7 @@ export default function TeamDetailsModal({
                         </span>
                       )}
                       {member.role && (
-                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium capitalize text-gray-600 dark:bg-slate-800 dark:text-slate-400">
+                        <span title={member.role.replace(/_/g, ' ')} className="max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium capitalize text-gray-600 dark:bg-slate-800 dark:text-slate-400">
                           {member.role.replace(/_/g, ' ')}
                         </span>
                       )}

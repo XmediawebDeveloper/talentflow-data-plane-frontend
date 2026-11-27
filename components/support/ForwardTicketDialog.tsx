@@ -101,6 +101,7 @@ function ForwardTicketForm({
       onCancel={onClose}
       cancelDisabled={submitting}
       size="md"
+      mobileSheet
       icon={<Forward />}
       title="Forward ticket"
       subtitle={`${ticket.ticket_number} · ${ticket.title}`}

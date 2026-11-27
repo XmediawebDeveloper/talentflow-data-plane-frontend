@@ -71,6 +71,7 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
           onClose={() => setCreating(false)}
           userId={userId}
           recent={desk.rows}
+          searchTickets={q => desk.svc.list({ page: 1, pageSize: 10, status: 'all', priority: 'all', category: 'all', assignment: 'all', search: q, sort: 'default' }).then(r => r.items)}
           onCreate={desk.create}
           onOpenTicket={t => { setCreating(false); void desk.open(t.id, t); }}
         />
@@ -146,8 +147,9 @@ export default function SupportDesk() {
           </div>
 
           {/* Areas · view switch */}
-          <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 md:flex-row md:items-end">
-            <div role="tablist" aria-label="Ticket areas" className="flex gap-1 overflow-x-auto">
+          {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
+          <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
+            <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
               {tabs.map(t => (
                 <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-disabled={t.locked}
                   title={t.locked ? 'You do not have permission to view unit disputes' : undefined}
@@ -160,7 +162,7 @@ export default function SupportDesk() {
               ))}
             </div>
             {tab !== 'disputes' && (
-              <div role="radiogroup" aria-label="View" className="mb-2 inline-flex self-start rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800 md:ml-auto md:self-auto">
+              <div role="radiogroup" aria-label="View" className="mb-2 inline-flex shrink-0 self-start rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800 lg:ml-auto lg:self-auto">
                 {VIEWS.map(v => (
                   <button key={v.key} type="button" role="radio" aria-checked={view === v.key} onClick={() => setView(v.key)} title={v.hint}
                     className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors ${view === v.key ? 'bg-white text-brand-blue shadow-sm ring-1 ring-gray-200 dark:bg-slate-900 dark:ring-slate-700' : 'text-gray-600 hover:text-gray-900 dark:text-slate-300'}`}>

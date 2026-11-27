@@ -35,18 +35,18 @@ import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 /* Loading placeholder that mirrors THIS table's real structure — the same
-   columns in the same order (checkbox, Candidate Name, Role, Email, Phone,
+   columns in the same order (checkbox, Candidate Name, CID, Role, Email, Phone,
    Skills, Experience, Source, Upload Date, Uploaded By, Files, Actions) and the
    same desktop-table / mobile-card split — so the skeleton lines up exactly
    with the rows that replace it instead of being a generic block. */
 export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
-  const headers = ['Candidate Name', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
-  const cellWidths = ['w-28', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
+  const headers = ['Candidate Name', 'CID', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
+  const cellWidths = ['w-28', 'w-16', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
   return (
     <div>
       {/* Desktop table — matches the real thead/tbody */}
       <div className="hidden lg:block overflow-hidden">
-        <table className="w-full min-w-[1200px] table-auto">
+        <table className="w-full min-w-[1280px] table-auto">
           <thead className="[&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
             <tr>
               <th className="tf-th-cell w-10"><Skeleton className="h-4 w-4 rounded" /></th>
@@ -690,7 +690,7 @@ export default function ResumeTable({
           to stick to, and the header scrolled away with the page. Capping the
           height makes the rows scroll inside it and pins the header. */}
       <div className={`hidden ${tableFrom === 'md' ? 'md:block' : 'lg:block'} overflow-auto max-h-[calc(100dvh-24rem)] tf-table-shell ${tableShellClassName}`}>
-        <table className="w-full min-w-[1200px] table-auto">
+        <table className="w-full min-w-[1280px] table-auto">
         {/* Background goes on the cells, not just <thead>: with separate cell
             backgrounds the rows would otherwise show through as they pass under. */}
         {/* Above the pinned column, whose cells sit at z-0: a pinned cell only
@@ -742,6 +742,9 @@ export default function ResumeTable({
             )}
             <th className="tf-th-cell text-left tf-th">
               Candidate Name
+            </th>
+            <th className="tf-th-cell text-left tf-th">
+              CID
             </th>
             <th className="tf-th-cell text-left tf-th">
               Role
@@ -848,6 +851,12 @@ export default function ResumeTable({
                     </div>
                   </div>
                 </div>
+              </td>
+              <td className="tf-td whitespace-nowrap tf-body font-mono tabular-nums">
+                {resume.candidate_cid
+                  ? (highlightQuery ? highlightText(resume.candidate_cid, highlightQuery) : resume.candidate_cid)
+                  : <span className="text-gray-500">-</span>
+                }
               </td>
               <td className="tf-td whitespace-nowrap tf-body">
                 {resume.title
@@ -1189,7 +1198,8 @@ export default function ResumeTable({
       </div>
 
       {/* FIX-008: Mobile Card View - visible only on mobile */}
-      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 ${flushCards ? 'py-3' : 'px-2'}`}>
+      {/* Phones: candidate names a step smaller (~13px semibold) than the job-card title size. */}
+      <div className={`${tableFrom === 'md' ? 'md:hidden' : 'lg:hidden'} space-y-3 max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!text-[0.9375rem] max-sm:[&_:is(.tf-jdv-title,.tf-jdv-title-wrap,.tf-record-title)]:!font-semibold ${flushCards ? 'py-3' : 'px-2'}`}>
         {paginatedItems.map((resume) => {
           const isBlocked = isBlockedResume(resume);
           return (
@@ -1222,6 +1232,7 @@ export default function ResumeTable({
               { icon: <Briefcase className="w-3.5 h-3.5 flex-shrink-0" />, label: resume.title || null },
             ]}
             fields={[
+              { label: 'CID', value: resume.candidate_cid || null },
               { label: 'Email', value: resume.email && resume.email !== 'No email' ? <span className="[overflow-wrap:anywhere]">{resume.email}</span> : null },
               /* Already formatted with its units ("6 years 3 months", "N/A")
                  — shown as-is, as in the table cell. */
@@ -1330,8 +1341,8 @@ export default function ResumeTable({
 
       {/* Edit Details Modal */}
       {showEditModal && selectedResumeForAction && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6 border-b border-gray-200 shrink-0 flex items-start justify-between">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3 mb-2">
@@ -1443,8 +1454,8 @@ export default function ResumeTable({
 
       {/* Archive Resume Modal */}
       {showArchiveModal && selectedResumeForAction && (
-        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col">
+        <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
             <div className="p-6 border-b border-gray-200 shrink-0 flex items-start justify-between">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3 mb-2">

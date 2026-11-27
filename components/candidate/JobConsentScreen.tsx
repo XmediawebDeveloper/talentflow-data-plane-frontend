@@ -387,7 +387,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
 
   return (
     <div className={CANDIDATE_PAGE} lang="en">
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={1} />
       </div>

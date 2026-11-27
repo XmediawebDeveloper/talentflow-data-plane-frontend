@@ -307,7 +307,7 @@ export function CandidateAssessmentPortal(props: CandidateAssessmentPortalProps)
   if (lock === 'checking') return null;
   if (lock === 'blocked') {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
         <div style={{ maxWidth: 440 }}>
           <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: 12 }}>Assessment already open</h1>
           <p style={{ color: '#555', lineHeight: 1.5 }}>
@@ -2511,7 +2511,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
 
       case 'terminated':
         return (
-          <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+          <div className="min-h-dvh bg-gray-50 flex items-center justify-center p-4">
             <div className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-8 text-center">
               <div className="w-16 h-16 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-5">
                 <AlertCircle className="w-8 h-8 text-destructive" />
@@ -2769,7 +2769,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         <>
         {screenShareStopped && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[9999] bg-gray-900/85 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 text-center">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 text-center max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <div className="w-14 h-14 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-4">
                 <Monitor className="w-7 h-7 text-destructive" />
               </div>
@@ -2787,6 +2787,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
           <AssessmentInterface
             token={token}
             assessmentInfo={assessmentInfo!}
+            attemptId={assessmentInfo?.attempt_id || assessmentData?.attempt_id || ''}
             currentQuestion={currentQuestion}
             progress={progress}
             rounds={assessmentData?.rounds || []}
@@ -2819,7 +2820,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
               feedback popup. No close action: leaving now could cut the save
               short. */}
           <div className="fixed inset-0 z-[110] bg-black/70 flex items-center justify-center backdrop-blur-sm animate-in fade-in duration-300" role="status" aria-live="polite">
-            <div className="bg-white ring-1 ring-sky-100 rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full mx-4 text-center shadow-2xl">
+            <div className="bg-white ring-1 ring-sky-100 rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full mx-4 text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <div className="w-14 h-14 rounded-full bg-sky-50 flex items-center justify-center mx-auto mb-4">
                 <Loader2 className="w-7 h-7 text-brand-blue animate-spin" />
               </div>
@@ -2918,7 +2919,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       {/* Fullscreen exit overlay — mirrors AI Interview enforcement */}
       {step === 'assessment' && !useAdaptiveAssessmentMode && fullscreenStateSampled && !isFullscreenActive && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[99] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4">
-          <div className="bg-white border-2 border-warning rounded-2xl p-5 sm:p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+          <div className="bg-white border-2 border-warning rounded-2xl p-5 sm:p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <Maximize2 className="w-12 h-12 text-warning mx-auto mb-4" />
             <h2 className="text-xl font-bold text-gray-900 mb-2">Fullscreen Required</h2>
             <p className="text-gray-600 mb-4">
