@@ -16,7 +16,7 @@
    Not in the API, so not shown here: archive, team icons, team admins,
    read receipts. */
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, type CSSProperties } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { ArrowDown, Loader2, LogOut, MessageSquareText, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -49,11 +49,8 @@ import {
   CreateTeamDialog, TeamDetailsDialog, FilesDialog, ForwardDialog, MembersDialog, NewDirectDialog, PinnedDialog, ProfileDialog,
 } from '@/components/team-chat/Dialogs';
 import { IconBtn } from '@/components/team-chat/ui';
+import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
-/** Chat theme: the global Info blue (globals.css --info). Every brand-blue
- *  utility inside the chat window reads var(--brand-blue), so re-pointing it
- *  here colours buttons, own messages, badges and active rows — chat only. */
-const CHAT_THEME = { '--brand-blue': 'var(--info)', '--brand-blue-2': 'var(--info)' } as CSSProperties;
 
 const SECTION_TITLE: Record<NavSection, string> = {
   all: 'Messages', teams: 'Teams', direct: 'Direct messages', archived: 'Archived',

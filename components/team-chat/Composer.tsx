@@ -1,19 +1,26 @@
 'use client';
 
-/* Team Chat — the composer: reply / edit banners, @mentions, emoji,
-   attachments (`imagesOnly` in live chat; the picked File is handed over for
-   upload), Enter to send, Shift+Enter for a new line. */
+/* Team Chat — the composer: reply / edit banners, @mentions, emoji (grouped,
+   inserted at the cursor), attachments (`imagesOnly` in live chat; the picked
+   File is handed over for upload; a pasted screenshot is attached too), the
+   formatting bar shared with the Support reply box (Bold, Italic, lists, link
+   — Ctrl/⌘ + B / I), Enter to send, Shift+Enter for a new line. */
 
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AtSign, CornerUpLeft, Lock, Paperclip, Pencil, Send, Smile, X } from 'lucide-react';
+import { AtSign, Bold, CornerUpLeft, Italic, Link2, List, ListOrdered, Lock, Paperclip, Pencil, Send, Smile, Type, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
+import { EMOJI_FONT, EMOJI_GROUPS } from '@/components/support/desk/ReplyBox';
+import { plainText } from '@/components/support/desk/format';
 import type { Attachment, Message, Person } from './types';
 import { AttachmentIcon, Avatar, IconBtn, fileSize, kindOf } from './ui';
 import { personById } from './people';
 
-const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '👍', '🙏', '🎉', '🔥', '✅', '👀', '💯', '🚀', '📌', '📎', '☕'];
+/* The formatting bar, once opened, stays open in this browser. */
+const FORMAT_BAR_KEY = 'team-chat:format-bar';
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv';
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_FILE = 10 * 1024 * 1024;
@@ -49,10 +56,56 @@ const Composer = forwardRef<ComposerHandle, {
     });
   };
   const [files, setFiles] = useState<Attachment[]>([]);
-  const [showEmoji, setShowEmoji] = useState(false);
   const [mention, setMention] = useState<{ q: string; index: number } | null>(null);
+  const [showFormat, setShowFormat] = useState(() => { try { return localStorage.getItem(FORMAT_BAR_KEY) === '1'; } catch { return false; } });
   const area = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
+  // Where the caret / selection was, so toolbar and emoji inserts land there.
+  const sel = useRef<{ start: number; end: number } | null>(null);
+  // An emoji was picked: focus goes to the message box, not back to the emoji button.
+  const picked = useRef(false);
+
+  const toggleFormat = () => {
+    setShowFormat(v => { try { localStorage.setItem(FORMAT_BAR_KEY, v ? '0' : '1'); } catch { /* private mode */ } return !v; });
+  };
+  /* Same edits as the Support reply box (components/support/desk/ReplyBox.tsx). */
+  const edit = (build: (v: string, s: number, e: number) => { text: string; selStart: number; selEnd: number }) => {
+    const len = text.length;
+    const s = Math.min(sel.current?.start ?? len, len);
+    const e = Math.min(Math.max(sel.current?.end ?? len, s), len);
+    const r = build(text, s, e);
+    setText(r.text);
+    sel.current = { start: r.selStart, end: r.selEnd };
+    requestAnimationFrame(() => { area.current?.focus(); area.current?.setSelectionRange(r.selStart, r.selEnd); });
+  };
+  const wrap = (before: string, after: string, placeholder: string) =>
+    edit((v, s, e) => {
+      const chosen = v.slice(s, e) || placeholder;
+      return { text: v.slice(0, s) + before + chosen + after + v.slice(e), selStart: s + before.length, selEnd: s + before.length + chosen.length };
+    });
+  const prefixLines = (prefix: (i: number) => string) =>
+    edit((v, s, e) => {
+      const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+      const updated = v.slice(lineStart, e).split('\n').map((line, i) => prefix(i) + line).join('\n');
+      return { text: v.slice(0, lineStart) + updated + v.slice(e), selStart: lineStart + updated.length, selEnd: lineStart + updated.length };
+    });
+  const insert = (snippet: string) =>
+    edit((v, s, e) => ({ text: v.slice(0, s) + snippet + v.slice(e), selStart: s + snippet.length, selEnd: s + snippet.length }));
+  const formatTools = [
+    { label: 'Bold (Ctrl + B)', icon: <Bold className="h-4 w-4" />, run: () => wrap('**', '**', 'bold text') },
+    { label: 'Italic (Ctrl + I)', icon: <Italic className="h-4 w-4" />, run: () => wrap('_', '_', 'italic text') },
+    { label: 'Bulleted list', icon: <List className="h-4 w-4" />, run: () => prefixLines(() => '- ') },
+    { label: 'Numbered list', icon: <ListOrdered className="h-4 w-4" />, run: () => prefixLines(i => `${i + 1}. `) },
+    { label: 'Insert link', icon: <Link2 className="h-4 w-4" />, run: () => wrap('[', '](https://)', 'link text') },
+  ];
+  // A pasted screenshot arrives as "image.png" — give it a readable, unique name.
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (editing) return;
+    const images = Array.from(e.clipboardData.files).filter(f => f.type.startsWith('image/'));
+    if (!images.length) return;
+    e.preventDefault();
+    addFiles(images.map((f, i) => new File([f], `screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}${i ? `-${i}` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type, lastModified: f.lastModified })));
+  };
 
   const addFiles = (list: FileList | File[]) => {
     const next: Attachment[] = [];
@@ -108,15 +161,15 @@ const Composer = forwardRef<ComposerHandle, {
   }
 
   return (
-    <div className="shrink-0 border-t border-gray-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-900 @min-[768px]:p-3">
-      <div className="relative rounded-xl border border-gray-200 bg-white focus-within:border-brand-blue/40 focus-within:ring-2 focus-within:ring-brand-blue/15 dark:border-slate-700 dark:bg-slate-900">
+    <div className="shrink-0 bg-white px-2.5 pb-2.5 pt-1.5 dark:bg-slate-900 @min-[768px]:px-4 @min-[768px]:pb-3">
+      <div className="relative rounded-3xl border border-gray-200 bg-gray-50 shadow-sm transition-[background-color,border-color,box-shadow] duration-150 motion-reduce:transition-none focus-within:border-brand-blue/40 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-blue/10 dark:border-slate-700 dark:bg-slate-800/60 dark:focus-within:bg-slate-900">
         {/* Reply / edit banner */}
         {(replyTo || editing) && (
-          <div className="flex items-start gap-2 border-b border-gray-100 px-3 py-2">
+          <div className="mx-3 flex items-start gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {editing ? <Pencil className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" /> : <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />}
             <span className="min-w-0 flex-1 text-xs">
               <span className="block font-semibold text-gray-800">{editing ? 'Editing message' : `Replying to ${replyTo!.authorId === meId ? 'yourself' : personById(replyTo!.authorId).name}`}</span>
-              <span className="block truncate text-gray-500">{(editing ?? replyTo)!.text || (editing ?? replyTo)!.attachments?.[0]?.name}</span>
+              <span className="block truncate text-gray-500">{plainText((editing ?? replyTo)!.text) ||(editing ?? replyTo)!.attachments?.[0]?.name}</span>
             </span>
             <IconBtn label={editing ? 'Cancel edit' : 'Cancel reply'} onClick={editing ? onCancelEdit : onCancelReply}><X className="h-4 w-4" /></IconBtn>
           </div>
@@ -124,7 +177,7 @@ const Composer = forwardRef<ComposerHandle, {
 
         {/* Attachments waiting to be sent */}
         {files.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-b border-gray-100 px-3 py-2">
+          <div className="mx-3 flex flex-wrap gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {files.map(f => (
               <span key={f.id} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-1 pl-1 pr-1.5">
                 {f.url
@@ -154,23 +207,45 @@ const Composer = forwardRef<ComposerHandle, {
           </ul>
         )}
 
-        {/* One line: emoji · attach · @mention · message · Send */}
-        <div className="flex items-end gap-1 px-1.5 py-1.5">
+        {/* Formatting bar (Aa) — the same tools as the Support reply box */}
+        {showFormat && (
+          <div role="toolbar" aria-label="Formatting" className="mx-3 flex flex-wrap items-center gap-0.5 border-b border-gray-200 py-1 dark:border-slate-700">
+            {formatTools.map(t => <IconBtn key={t.label} label={t.label} onClick={t.run} className="!rounded-full">{t.icon}</IconBtn>)}
+          </div>
+        )}
+
+        {/* One line: emoji · attach · formatting · @mention · message · Send */}
+        <div className="flex items-end gap-1 py-1.5 pl-2 pr-1.5">
           <div className="flex shrink-0 items-center gap-0.5 pb-0.5">
-            <div className="relative">
-              <IconBtn label="Insert emoji" active={showEmoji} onClick={() => setShowEmoji(v => !v)}><Smile className="h-4 w-4" /></IconBtn>
-              {showEmoji && (
-                <div className="absolute bottom-10 left-0 z-20 grid w-64 max-w-[80vw] grid-cols-8 gap-0.5 rounded-xl border border-gray-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                  {EMOJIS.map(e => (
-                    <button key={e} type="button" onClick={() => { setText(t => t + e); setShowEmoji(false); area.current?.focus(); }} className="flex h-7 w-7 items-center justify-center rounded-md text-lg hover:bg-gray-100">{e}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {!editing && <IconBtn label={imagesOnly ? 'Attach image (PNG, JPG, GIF, WebP · up to 5 MB)' : 'Attach image, PDF, Word or Excel (images 5 MB, files 10 MB)'} onClick={() => picker.current?.click()}><Paperclip className="h-4 w-4" /></IconBtn>}
+            <DropdownMenu>
+              <Tooltip position="top" content="Insert emoji">
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="Insert emoji"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 data-[state=open]:bg-brand-blue/10 data-[state=open]:text-brand-blue dark:text-slate-400 dark:hover:bg-slate-800">
+                    <Smile className="h-4 w-4" />
+                  </button>
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent align="start" side="top" className={`max-h-64 w-[17.5rem] overflow-y-auto overscroll-contain p-2 ${MENU_PANEL_BORDER_CLASS}`}
+                onCloseAutoFocus={e => { if (!picked.current) return; picked.current = false; e.preventDefault(); area.current?.focus(); }}>
+                {EMOJI_GROUPS.map(g => (
+                  <div key={g.group} className="mb-1.5 last:mb-0">
+                    <DropdownMenuLabel className="px-1 pb-1 pt-0 text-2xs font-semibold uppercase tracking-wider text-gray-500">{g.group}</DropdownMenuLabel>
+                    <div className="grid grid-cols-8 gap-0.5">
+                      {g.items.map(em => (
+                        <DropdownMenuItem key={em} aria-label={`Insert ${em}`} onSelect={() => { picked.current = true; insert(em); }}
+                          style={{ fontFamily: EMOJI_FONT }} className="flex h-8 w-8 items-center justify-center rounded-md p-0 text-xl leading-none">{em}</DropdownMenuItem>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {!editing && <IconBtn label={imagesOnly ? 'Attach image (PNG, JPG, GIF, WebP · up to 5 MB)' : 'Attach image, PDF, Word or Excel (images 5 MB, files 10 MB)'} onClick={() => picker.current?.click()} className="!rounded-full"><Paperclip className="h-4 w-4" /></IconBtn>}
+            <IconBtn label={showFormat ? 'Hide formatting' : 'Show formatting'} active={showFormat} onClick={toggleFormat} className="!rounded-full"><Type className="h-4 w-4" /></IconBtn>
             <Tooltip position="top" content={<span className="whitespace-nowrap">Enter to send · Shift + Enter for a new line · @ to mention</span>}>
               <button type="button" aria-label="Mention someone" onClick={() => { onChange(`${text}${text && !text.endsWith(' ') ? ' ' : ''}@`); area.current?.focus(); }}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-400 dark:hover:bg-slate-800">
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-400 dark:hover:bg-slate-800">
                 <AtSign className="h-4 w-4" />
               </button>
             </Tooltip>
@@ -180,7 +255,14 @@ const Composer = forwardRef<ComposerHandle, {
             ref={area}
             value={text}
             onChange={e => onChange(e.target.value)}
+            onSelect={e => { sel.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
+            onPaste={onPaste}
             onKeyDown={e => {
+              if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'i')) {
+                e.preventDefault();
+                if (e.key === 'b') wrap('**', '**', 'bold text'); else wrap('_', '_', 'italic text');
+                return;
+              }
               if (mention && suggestions.length) {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setMention(m => m && { ...m, index: (m.index + 1) % suggestions.length }); return; }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setMention(m => m && { ...m, index: (m.index - 1 + suggestions.length) % suggestions.length }); return; }
@@ -193,11 +275,11 @@ const Composer = forwardRef<ComposerHandle, {
             rows={1}
             placeholder={editing ? 'Edit your message' : placeholder}
             aria-label="Message"
-            className="block max-h-40 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm placeholder:text-gray-500 focus:outline-none [field-sizing:content]"
+            className="block max-h-40 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm placeholder:text-gray-500 !outline-none [field-sizing:content]"
           />
           <div className="flex shrink-0 items-center gap-1 pb-0.5">
-            {editing && <Button variant="secondary" size="sm" className="h-8 px-3 text-xs" onClick={onCancelEdit}>Cancel</Button>}
-            <Button variant="primary" size="sm" className="h-8 px-2.5 text-xs @min-[480px]:px-3" disabled={editing ? !text.trim() : !text.trim() && !files.length} onClick={submit}
+            {editing && <Button variant="secondary" size="sm" className="h-9 !rounded-full px-3.5 text-xs" onClick={onCancelEdit}>Cancel</Button>}
+            <Button variant="primary" size="sm" className="h-9 min-w-9 !rounded-full px-2.5 text-xs shadow-sm @min-[480px]:px-4" disabled={editing ? !text.trim() : !text.trim() && !files.length} onClick={submit}
               aria-label={editing ? 'Save' : 'Send'} icon={editing ? undefined : <Send className="h-3.5 w-3.5" />}>
               {editing ? 'Save' : <span className="hidden @min-[480px]:inline">Send</span>}
             </Button>
