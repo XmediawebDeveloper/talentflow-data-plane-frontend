@@ -1591,19 +1591,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     } catch (err) {
       console.warn('[Portal] Device capability detection failed (using defaults):', err);
     }
-    // Record system check. Not awaited, but retried: the server refuses to
-    // start an interview whose check it never received.
-    const recordCheck = (attempt: number) => {
-      candidateAIInterviewService.recordSystemCheck(token, {
-        camera: 'granted',
-        microphone: 'granted',
-        network: 'stable',
-        ai_engine: 'ready',
-      }).catch(() => {
-        if (attempt < 3) setTimeout(() => recordCheck(attempt + 1), 2000 * attempt);
-      });
-    };
-    recordCheck(1);
+    // The system check result is saved once, with the real readings, by
+    // StepSystemCheck before it calls this. Do not post it again here: a second,
+    // partial post (no lighting/noise) overwrote the pass and the server then
+    // refused to start the interview.
     // Skip intro_video step entirely if no video is configured
     if (interview?.introduction_video_url) {
       setStep('intro_video');
