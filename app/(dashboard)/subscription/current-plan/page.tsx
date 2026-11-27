@@ -2524,6 +2524,9 @@ function CurrentPlanContent() {
                   <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
                 )}
                 {f.feature_name}
+                {f.is_enabled && typeof f.retention_days === 'number' && f.retention_days > 0 && (
+                  <span className="text-gray-500 dark:text-slate-400">· {f.retention_days} {f.retention_days === 1 ? 'day' : 'days'}</span>
+                )}
               </span>
             );
             return (
