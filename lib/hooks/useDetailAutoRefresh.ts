@@ -33,7 +33,6 @@ export function useDetailAutoRefresh(
       try {
         await refreshRef.current();
       } catch {
-        /* silent — try again on the next tick */
       } finally {
         busy = false;
         if (again) { again = false; void run(); }

@@ -180,7 +180,6 @@ export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedLis
     });
     return () => { off(); if (timer) clearTimeout(timer); };
   }, []);
-  // Drop late responses after unmount.
   useEffect(() => () => { seqRef.current += 1; }, []);
 
   const refresh = useCallback(() => {

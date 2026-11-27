@@ -54,7 +54,6 @@ export function ScrollableTabs({
     };
   }, [sync]);
 
-  // Drag the thumb → scroll the row (mouse / stylus).
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const el = scrollRef.current;

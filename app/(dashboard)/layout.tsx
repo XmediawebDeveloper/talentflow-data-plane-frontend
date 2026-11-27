@@ -94,7 +94,6 @@ function BackgroundTaskWidgets() {
   );
 }
 
-// Paths allowed when subscription is expired/inactive
 const SUBSCRIPTION_ALLOWED_PATHS = [
   '/subscription/current-plan',
   '/subscription/payment-methods',
@@ -105,7 +104,6 @@ const SUBSCRIPTION_ALLOWED_PATHS = [
   '/settings/general-settings',
 ];
 
-// Storage key for scoring batch persistence
 const SCORING_BATCH_STORAGE_KEY = 'talentflow_scoring_batch';
 
 interface StoredScoringBatch {
@@ -259,11 +257,9 @@ export default function DashboardLayout({
 
   console.log('[DASHBOARD] Layout render - isLoading:', isLoading, 'isAuthenticated:', isAuthenticated);
 
-  // Initialize subscription status immediately based on tenant data
   useEffect(() => {
     if (isLoading) return;
 
-    // Check tenant subscription status
     if (tenant?.subscription) {
       const status = tenant.subscription.status?.toLowerCase();
       const isExpired = status === 'expired' || status === 'inactive';
@@ -289,7 +285,6 @@ export default function DashboardLayout({
         setSubscriptionExpired(true);
         setAccountSuspended(false);
       } else if (status === 'active' || status === 'trial') {
-        // Immediately unlock if tenant says active/trial
         console.log('[DASHBOARD] Unlocking menus - subscription active');
         setSubscriptionExpired(false);
         setAccountSuspended(false);
@@ -305,14 +300,12 @@ export default function DashboardLayout({
       console.log('[DASHBOARD] API reported subscription inactive - status:', detail?.status);
 
       if (detail?.status === 'SUSPENDED') {
-        // API confirmed account is suspended - block everything
         setAccountSuspended(true);
         setSubscriptionExpired(false);
         if (detail.reason) setSuspensionReason(detail.reason);
         if (detail.suspended_at) setSuspendedAt(detail.suspended_at);
         if (detail.support_email) setSupportEmail(detail.support_email);
       } else {
-        // Expired or other inactive status
         setSubscriptionExpired(true);
       }
     };
@@ -395,14 +388,12 @@ export default function DashboardLayout({
         const maxBatchAge = 24 * 60 * 60 * 1000; // 24 hours
 
         if (batchAge > maxBatchAge) {
-          // Batch is too old, clear it
           console.log('[DASHBOARD] Scoring batch too old, clearing...');
           localStorage.removeItem(SCORING_BATCH_STORAGE_KEY);
           return;
         }
 
         if (batch.status === 'in_progress') {
-          // Show notification about pending scoring
           toast.success(
             `Resume scoring for "${batch.jobTitle}" is ready to continue.`,
             {
@@ -414,7 +405,6 @@ export default function DashboardLayout({
             }
           );
 
-          // Clear the batch from localStorage
           localStorage.removeItem(SCORING_BATCH_STORAGE_KEY);
         }
       } catch (e) {
@@ -536,7 +526,6 @@ export default function DashboardLayout({
             {/* Plan change suspended overlay - z-[98], above terms z-[95], below generic suspension z-[100] */}
             <PlanChangeSuspendedOverlay />
 
-            {/* CRITICAL: Full-screen suspension overlay - blocks ALL interaction */}
             {accountSuspended && (
               <div className="fixed inset-0 z-[100]">
                 <SuspendedAccountBlock

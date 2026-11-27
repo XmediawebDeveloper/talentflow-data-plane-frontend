@@ -44,7 +44,6 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   previousCompany: r.previous_company,
   noticePeriod: r.notice_period,
   lastUpdated: r.updated_at,
-  // Extended fields for detailed view
   professionalSummary: r.professional_summary,
   technicalSkills: r.technical_skills,
   softSkills: r.soft_skills,
@@ -78,10 +77,8 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   })),
   fileName: r.file_name, // Original file name with extension
   fileType: r.file_type, // File type (pdf, doc, docx)
-  // Version info
   version: r.version || 1,
   versionCount: r.version_count || 1,
-  // Archive status
   isArchived: r.is_archived || false,
   archivedAt: r.archived_at,
   // Pre-existing resume whose email matches a current team member's login —

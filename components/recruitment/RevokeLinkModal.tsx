@@ -172,7 +172,6 @@ export default function RevokeLinkModal({
             )}
           </div>
 
-          {/* Which job and version these links belong to */}
           {shownTargets.length > 0 && (
             <ul className="mt-4 text-left rounded-xl border border-gray-200 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700/60">
               {shownTargets.map((t, i) => (
@@ -193,7 +192,6 @@ export default function RevokeLinkModal({
             </ul>
           )}
 
-          {/* What will happen */}
           <div className="mt-5 text-left rounded-xl border border-destructive-line bg-destructive-subtle/60 px-3 sm:px-4 py-3.5">
             <div className="flex items-center gap-2.5">
               <Info className="w-5 h-5 shrink-0 text-destructive" />

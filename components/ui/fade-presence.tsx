@@ -65,7 +65,6 @@ export default function FadePresence({
     };
   }, [show]);
 
-  /* Leaving: unmount once the fade-out has played. */
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => setLeaving(false), reduced ? 0 : duration * 1000);

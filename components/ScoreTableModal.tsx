@@ -141,7 +141,7 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
        slides up from the bottom) rather than a floating card. */
     <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-0 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white sm:rounded-2xl sm:shadow-2xl w-full sm:max-w-6xl h-dvh sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:animate-in max-sm:fade-in max-sm:slide-in-from-bottom-8 max-sm:duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-gray-100 bg-white sm:bg-gray-50 flex-shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-gray-100 bg-white sm:bg-gray-50 dark:sm:bg-[var(--surface)] flex-shrink-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <IconButton bare label="Back"
               type="button"
@@ -257,13 +257,11 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
         <div className="score-table-modal-body flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
           {loading ? (
             <div className="space-y-4">
-              {/* Overall score summary row */}
               <div className="flex items-center gap-4">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-8 w-16" />
                 <Skeleton className="h-4 w-32" />
               </div>
-              {/* Rubric table: header + criterion rows */}
               <div className="rounded-lg border border-gray-200 overflow-hidden">
                 <div className="flex items-center gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3">
                   <Skeleton className="h-3.5 flex-[2]" />
@@ -278,7 +276,6 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
                   </div>
                 ))}
               </div>
-              {/* AI reasoning block */}
               <div className="space-y-2">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3.5 w-full" />

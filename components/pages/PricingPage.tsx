@@ -60,7 +60,6 @@ interface DisplayPlan {
 // Use backend proxy instead of direct Admin API calls
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
-// Icon mapping based on plan name
 const getIconForPlan = (planName: string): typeof Users | typeof Building2 | typeof Zap => {
   const name = planName.toLowerCase();
   if (name.includes('enterprise') || name.includes('premium')) return Zap;
@@ -68,7 +67,6 @@ const getIconForPlan = (planName: string): typeof Users | typeof Building2 | typ
   return Users;
 };
 
-// Gradient mapping based on plan name
 const getGradientForPlan = (planName: string, index: number): string => {
   const name = planName.toLowerCase();
   if (name.includes('enterprise') || name.includes('premium')) return "linear-gradient(135deg, var(--raw-f97316), var(--raw-ef4444))";
@@ -126,7 +124,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
         setIsLoading(true);
         setError(null);
 
-        // Use backend proxy endpoint for public plans
         const response = await fetch(`${API_URL}/subscription/public/plans`);
 
         if (!response.ok) {
@@ -137,7 +134,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
         // API returns { status, data, meta } structure
         const data: ApiPlan[] = result.data || result;
 
-        // Transform API data to display format
         const transformedPlans: DisplayPlan[] = data
           .filter(plan => plan.is_active && plan.is_public)
           .sort((a, b) => {
@@ -147,7 +143,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
             return orderA - orderB;
           })
           .map((plan, index) => {
-            // Extract feature names from features array
             const featureNames = plan.features
               ?.filter(f => f.is_enabled)
               ?.map(f => f.feature_name) || [];
@@ -210,7 +205,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
     return Math.round(monthlyPrice * 0.8); // 20% discount
   };
 
-  // Get display price based on toggle
   const getDisplayPrice = (plan: DisplayPlan): number | null => {
     if (isYearly) {
       // If API provides yearly price, use it; otherwise calculate 20% discount
@@ -219,7 +213,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
     return plan.monthlyPrice;
   };
 
-  // Get currency symbol
   const getCurrencySymbol = (currency: string): string => {
     const symbols: Record<string, string> = {
       'USD': '$',
@@ -468,7 +461,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Sparkles style={{ width: 16, height: 16 }} />
@@ -479,7 +471,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
             Start with a {trialDays}-day free trial. No credit card required.
           </p>
 
-          {/* Billing Toggle */}
           <div style={toggleContainerStyle}>
             <span style={toggleLabelStyle(!isYearly)}>Monthly</span>
             <button
@@ -507,7 +498,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
           </div>
         )}
 
-        {/* Pricing Cards - Including Trial as First Card */}
         <div style={gridStyle}>
           {plans.map((plan, index) => {
             // Check if this is a trial/free plan for special badge
@@ -609,7 +599,6 @@ export default function PricingPage({ onNavigate }: PricingPageProps) {
           })}
         </div>
 
-        {/* FAQ Section */}
         <div style={faqSectionStyle}>
           <h2 style={{ fontSize: '32px', fontWeight: 700, color: isDark ? 'var(--raw-ffffff)' : 'var(--raw-111827)', marginBottom: '16px' }}>
             Questions? We've got answers.

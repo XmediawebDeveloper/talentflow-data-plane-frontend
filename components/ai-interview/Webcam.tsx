@@ -312,7 +312,6 @@ export const Webcam = memo(forwardRef<WebcamRef, WebcamProps>(function Webcam(
     }
   }, [onStream, onTracksReplaced]);
 
-  // Expose video element + reacquire() (device-recovery) via ref.
   useImperativeHandle(ref, () => ({
     getVideoElement: () => videoRef.current,
     reacquire: () => startWebcam(),
@@ -349,7 +348,6 @@ export const Webcam = memo(forwardRef<WebcamRef, WebcamProps>(function Webcam(
     if (isActive && videoRef.current && streamRef.current) {
       onStream?.(streamRef.current);
 
-      // Only call onVideoReady once when video becomes active
       if (!videoReadyCalledRef.current) {
         onVideoReady?.(videoRef.current);
         videoReadyCalledRef.current = true;
@@ -393,7 +391,6 @@ export const Webcam = memo(forwardRef<WebcamRef, WebcamProps>(function Webcam(
         </div>
       )}
 
-      {/* Hand raised indicator */}
       {showHandIndicator && isHandRaised && (
         <div className="absolute top-2 right-2 max-w-[calc(100%-1rem)] whitespace-nowrap bg-orange-500 text-white px-3 py-1.5 rounded-lg text-sm font-bold flex items-center gap-2 shadow-lg">
           <span className="text-lg">🖐️</span>

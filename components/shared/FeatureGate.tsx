@@ -6,6 +6,7 @@ import { PlanFeatureKey, PLAN_FEATURE_METADATA, PLAN_LOCKED_MESSAGE } from '@/li
 import FeatureNotAvailablePage from './FeatureNotAvailablePage';
 import { Lock, ArrowRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
 interface FeatureGateProps {
   feature: PlanFeatureKey;
@@ -21,6 +22,7 @@ export default function FeatureGate({
   mode = 'page',
 }: FeatureGateProps) {
   const { available, loading } = usePlanFeature(feature);
+  const billingHref = useBillingHref();
 
   // Persist last resolved availability across background refreshes.
   // When quota data reloads (loading briefly flips true), we keep the
@@ -46,7 +48,6 @@ export default function FeatureGate({
     );
   }
 
-  // Feature is available, render children
   if (effectiveAvailable) {
     return <>{children}</>;
   }
@@ -76,7 +77,7 @@ export default function FeatureGate({
               Your plan does not include {meta.name}. {meta.description}.
             </p>
             <Link
-              href="/subscription/current-plan"
+              href={billingHref('/subscription/current-plan')}
               className="inline-flex items-center gap-1.5 text-sm text-gray-700 hover:text-gray-900 font-medium transition-colors"
             >
               Upgrade Plan

@@ -66,7 +66,6 @@ export interface ScoringJobMeta {
 }
 
 interface ScoringProgressContextType {
-  // State
   activeScoringJobs: ScoringJob[];
   isMinimized: boolean;
   hasActiveScoring: boolean;
@@ -83,7 +82,6 @@ interface ScoringProgressContextType {
   /** Record that these runs' finish was announced (see `ScoringJob.announcedAt`). */
   markAnnounced: (jobIds: string[]) => void;
 
-  // Actions
   startScoringJob: (jobId: string, jobTitle: string, items: Omit<ScoringProgressItem, 'status'>[], returnUrl?: string, meta?: ScoringJobMeta) => void;
   /**
    * Upsert a whole job from a progress snapshot.
@@ -465,7 +463,6 @@ export function ScoringProgressProvider({ children }: { children: React.ReactNod
       return updated;
     });
 
-    // Show the progress indicator when starting a new job
     setIsMinimized(false);
   }, []);
 
@@ -510,7 +507,6 @@ export function ScoringProgressProvider({ children }: { children: React.ReactNod
           return { ...item, status, ...result };
         });
 
-        // Recalculate counts
         const queued = updatedItems.filter(i => i.status === 'Queued').length;
         const processing = updatedItems.filter(i => i.status === 'Scoring in progress').length;
         const completed = updatedItems.filter(i => i.status === 'Scored successfully').length;
@@ -670,7 +666,6 @@ export function ScoringProgressProvider({ children }: { children: React.ReactNod
         }
       });
     } catch (error) {
-      // Offline / signed out: the next read retries.
       console.warn('[ScoringProgressContext] Server sync failed:', error);
     } finally {
       syncBusy.current = false;

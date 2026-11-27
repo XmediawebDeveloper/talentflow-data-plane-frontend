@@ -3,7 +3,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 
-// ── Types from WebSocket skill_coverage_update clusters array ──────────────
 export interface SkillItem {
   skill: string;
   level: 'not_started' | 'covered' | 'medium' | 'low' | 'skipped' | 'not_covered_idk';
@@ -70,7 +69,6 @@ export default function SkillCoveragePanel({
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4">
-      {/* Progress */}
       <div>
         <div className="flex justify-between tf-body-muted mb-1">
           <span>Progress</span>
@@ -79,7 +77,6 @@ export default function SkillCoveragePanel({
         <Progress value={progressPct} className="h-1.5" />
       </div>
 
-      {/* Clusters */}
       <div className="space-y-4">
         {clusters.map((cluster) => {
           const coveredCount = cluster.skills.filter(
@@ -95,7 +92,6 @@ export default function SkillCoveragePanel({
                 cluster.is_active ? 'ring-1 ring-blue-600 bg-blue-950/10 p-1' : ''
               }`}
             >
-              {/* Cluster header */}
               <div className="flex items-center justify-between mb-1.5 px-1">
                 <div className="flex items-center gap-1.5">
                   {cluster.is_active && (
@@ -120,7 +116,6 @@ export default function SkillCoveragePanel({
                 </div>
               </div>
 
-              {/* Skill rows */}
               {cluster.skills.length > 0 ? (
                 <div className="space-y-1">
                   {cluster.skills.map((item, i) => {
@@ -148,7 +143,6 @@ export default function SkillCoveragePanel({
                         key={i}
                         className={`flex items-center justify-between px-2 py-1 rounded text-xs ${rowBg} ${rowRing}`}
                       >
-                        {/* Left: pulse dot + skill name + follow-up tag */}
                         <div className="flex items-center gap-1.5 min-w-0">
                           {isActiveSkill && (
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse shrink-0" />
@@ -161,7 +155,6 @@ export default function SkillCoveragePanel({
                           )}
                         </div>
 
-                        {/* Right: Q number + coverage level */}
                         <div className="flex items-center gap-1.5 ml-2 shrink-0">
                           {displayQNum != null && (
                             <span className={`text-2xs font-mono font-semibold tabular-nums ${

@@ -404,7 +404,6 @@ export function VideoWithDuration({
               </span>
               <div className="flex-1" />
 
-              {/* Speed — before Volume. */}
               <div ref={speedMenuRef} className="relative">
                 <button
                   type="button"

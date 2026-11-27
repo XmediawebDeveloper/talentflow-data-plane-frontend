@@ -49,7 +49,6 @@ export function AdminAssignedPlanProvider({ children }: { children: React.ReactN
         setReminderDismissed(true);
       }
     } catch {
-      // sessionStorage unavailable — fine
     }
   }, []);
 
@@ -122,7 +121,6 @@ export function AdminAssignedPlanProvider({ children }: { children: React.ReactN
     try {
       sessionStorage.setItem(DISMISS_KEY, 'true');
     } catch {
-      // ignore
     }
   }, []);
 
@@ -138,7 +136,6 @@ export function AdminAssignedPlanProvider({ children }: { children: React.ReactN
     try {
       sessionStorage.removeItem(DISMISS_KEY);
     } catch {
-      // ignore
     }
     setReminderDismissed(false);
   }, []);

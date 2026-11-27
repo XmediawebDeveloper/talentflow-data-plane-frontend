@@ -174,7 +174,6 @@ export function InterviewIllustration() {
 /** Create JD, nothing generated yet: AI writing a job description — text
  *  lines on a page, a cursor at the last one, and a magic wand with sparkles. */
 export function GenerateJDIllustration() {
-  /* x, y, width of each text line on the page. */
   const lines: [number, number, number][] = [
     [92, 52, 40], [92, 64, 52], [92, 74, 46], [92, 84, 52], [92, 94, 30],
   ];
@@ -239,13 +238,11 @@ export function ManualJDIllustration() {
       {ids => (
         <>
           <Sparkles />
-          {/* Clipboard tucked behind the page. */}
           <g transform="rotate(-10 78 72)">
             <rect x="52" y="32" width="50" height="78" rx="7" fill="var(--raw-dce9ff)" stroke="var(--raw-a9cbff)" strokeWidth="2" />
             <rect x="66" y="27" width="22" height="10" rx="3" fill={`url(#${ids.light})`} />
             <path d="M60 52h18M60 62h14M60 72h18" stroke="var(--raw-a9cbff)" strokeWidth="3" strokeLinecap="round" />
           </g>
-          {/* The page, with a soft shadow under it. */}
           <rect x="80" y="20" width="76" height="98" rx="8" fill={DEEP} opacity="0.12" transform="translate(3 4)" />
           <rect x="80" y="20" width="76" height="98" rx="8" fill="var(--raw-ffffff)" />
           <rect x="80" y="20" width="76" height="22" rx="8" fill={`url(#${ids.blue})`} />

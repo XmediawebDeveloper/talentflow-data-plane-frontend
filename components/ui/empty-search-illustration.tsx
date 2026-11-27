@@ -26,13 +26,11 @@ export default function EmptySearchIllustration({ className }: { className?: str
       focusable="false"
       className={cn('h-auto w-56 sm:w-64', className)}
     >
-      {/* Blob — the soft ground everything else sits on. */}
       <path
         d="M120 60C60 70 30 120 45 175c13 50 65 70 115 65 40 60 130 80 190 50 60-32 75-110 45-165-27-50-95-70-150-55-35-25-85-20-125-10Z"
         className="fill-slate-100/80 dark:fill-slate-800/50"
       />
 
-      {/* Candidate card. */}
       <rect
         x="70"
         y="58"

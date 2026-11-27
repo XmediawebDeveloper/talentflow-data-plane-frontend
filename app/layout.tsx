@@ -18,11 +18,6 @@ import DropdownViewportGuard from "@/components/DropdownViewportGuard";
 
 // import localFont from "next/font/local";
 
-// const inter = localFont({
-//   src: "./fonts/Inter-Variable.woff2",
-//   variable: "--font-inter",
-//   display: "swap",
-// });
 
 import { Inter } from 'next/font/google'
 

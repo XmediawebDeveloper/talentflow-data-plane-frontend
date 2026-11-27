@@ -84,7 +84,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     timeoutMinutesRef.current = timeoutMinutes;
   }, [timeoutMinutes]);
 
-  // Load timeout setting from user settings
   useEffect(() => {
     // Skip if subscription expired (no need for timeout settings in renewal flow)
     if (skipSettingsLoad) {
@@ -190,7 +189,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     setIsWarningVisible(true);
     setRemainingSeconds(WARNING_SECONDS);
 
-    // Start countdown
     countdownRef.current = setInterval(() => {
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
@@ -223,7 +221,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
       try { localStorage.setItem(SHARED_ACTIVITY_KEY, String(now)); } catch { /* storage unavailable */ }
     }
 
-    // Clear existing timers
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     if (warningTimeoutRef.current) clearTimeout(warningTimeoutRef.current);
     if (countdownRef.current) clearInterval(countdownRef.current);
@@ -269,7 +266,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     return () => window.removeEventListener('storage', onStorage);
   }, [resetTimer]);
 
-  // Set up activity listeners
   useEffect(() => {
     // No token check: this provider only mounts inside the signed-in dashboard,
     // and since tokens moved to memory (#5) the token may still be restoring at
@@ -295,7 +291,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
       }, 1000); // Throttle to once per second
     };
 
-    // Add event listeners
     events.forEach((event) => {
       document.addEventListener(event, handleActivity, { passive: true });
     });
@@ -304,7 +299,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     resetTimer();
     sendHeartbeat();
 
-    // Cleanup
     return () => {
       events.forEach((event) => {
         document.removeEventListener(event, handleActivity);
@@ -317,7 +311,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     };
   }, [resetTimer, sendHeartbeat, handleLogout]);
 
-  // Reset timer when timeout setting changes
   useEffect(() => {
     resetTimer();
   }, [timeoutMinutes, resetTimer]);
@@ -340,7 +333,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
           {/* Backdrop — no onClick handler, cannot be dismissed by clicking outside */}
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
-          {/* Modal */}
           <div
             role="alertdialog"
             aria-modal="true"
@@ -359,7 +351,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
 
             <div className="px-6 sm:px-8 pt-8 pb-6 text-center">
               <div className="relative w-20 h-20 mx-auto mb-5">
-                {/* Radiating accent lines around the clock */}
                 <span className="absolute top-1 left-1 w-3 h-0.5 bg-amber-300 dark:bg-amber-500/50 rounded-full rotate-45" />
                 <span className="absolute top-1 right-1 w-3 h-0.5 bg-amber-300 dark:bg-amber-500/50 rounded-full -rotate-45" />
                 <span className="absolute bottom-1 left-1 w-3 h-0.5 bg-amber-300 dark:bg-amber-500/50 rounded-full -rotate-45" />
@@ -392,7 +383,6 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
               </button>
             </div>
 
-            {/* Footer */}
             <div className="px-6 sm:px-8 pb-6 pt-5 border-t border-gray-100 dark:border-slate-700/60 flex items-start gap-2.5 text-left">
               <Info className="w-4 h-4 text-brand-blue dark:text-brand-blue shrink-0 mt-0.5" strokeWidth={2} />
               <p className="tf-meta leading-relaxed">

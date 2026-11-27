@@ -34,7 +34,6 @@ export function TeamAvatar({ team, className }: { team: Pick<Team, 'id' | 'name'
     <div
       aria-hidden
       className={cn(
-        // Same brand-blue tile as the PageHeader icon.
         'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-sm font-semibold text-brand-blue ring-1 ring-brand-blue/15 dark:bg-brand-blue/20 dark:text-blue-200 dark:ring-brand-blue/30',
         className,
       )}

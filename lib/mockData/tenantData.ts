@@ -1,6 +1,5 @@
 import { Tenant, User, getPermissionsForRole } from '../types/tenant';
 
-// Mock Tenant Data
 export const mockTenant: Tenant = {
   id: 'tenant-001',
   name: 'TechRecruit Solutions',
@@ -32,7 +31,6 @@ export const mockTenant: Tenant = {
   isActive: true,
 };
 
-// Mock Users with different roles
 export const mockUsers: User[] = [
   {
     id: 'user-001',
@@ -48,7 +46,6 @@ export const mockUsers: User[] = [
     name: 'John Recruiter',
     role: 'recruiter',
     tenantId: 'tenant-001',
-    // Custom permissions assigned by admin
     permissions: {
       canCreateJD: true,          // Can create JDs
       canManageJD: true,          // Can manage JDs
@@ -71,7 +68,6 @@ export const mockUsers: User[] = [
   },
 ];
 
-// Mock inactive tenant (for testing)
 export const mockInactiveTenant: Tenant = {
   id: 'tenant-002',
   name: 'Inactive Tenant',
@@ -103,7 +99,6 @@ export const mockInactiveTenant: Tenant = {
   isActive: false,
 };
 
-// Mock tenant with no available units
 export const mockTenantNoUnits: Tenant = {
   id: 'tenant-003',
   name: 'Depleted Units Tenant',
@@ -135,12 +130,10 @@ export const mockTenantNoUnits: Tenant = {
   isActive: true,
 };
 
-// Helper function to get user by email
 export const getUserByEmail = (email: string): User | null => {
   return mockUsers.find(user => user.email === email) || null;
 };
 
-// Helper function to get tenant for user
 export const getTenantForUser = (userId: string): Tenant | null => {
   const user = mockUsers.find(u => u.id === userId);
   if (!user) return null;

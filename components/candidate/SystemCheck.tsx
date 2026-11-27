@@ -288,13 +288,11 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
   const faceLoopGenRef = useRef(0);
 
   useEffect(() => {
-    // Scroll to top when component mounts
     window.scrollTo(0, 0);
 
     return () => {
       faceCounterRef.current?.close();
       faceCounterRef.current = null;
-      // Stop periodic face detection
       if (faceCheckIntervalRef.current) {
         clearInterval(faceCheckIntervalRef.current);
         faceCheckIntervalRef.current = null;
@@ -329,7 +327,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     const videoTrack = stream.getVideoTracks()[0];
     const audioTrack = stream.getAudioTracks()[0];
 
-    // Handler for when video track ends (camera disabled)
     const handleVideoEnded = () => {
       console.log('[SYSTEM CHECK] Camera track ended - camera was disabled');
       setHasCameraPreview(false);
@@ -337,13 +334,11 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
         status: 'error',
         message: 'Camera was disabled. Please re-run checks.'
       });
-      // Clear video preview to show camera is off
       if (videoRef.current) {
         videoRef.current.srcObject = null;
       }
     };
 
-    // Handler for when audio track ends (microphone disabled)
     const handleAudioEnded = () => {
       console.log('[SYSTEM CHECK] Audio track ended - microphone was disabled');
       setMicCheck({
@@ -352,7 +347,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       });
     };
 
-    // Add event listeners for track ended events
     if (videoTrack) {
       videoTrack.addEventListener('ended', handleVideoEnded);
     }
@@ -378,7 +372,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       }
     }, 2000);
 
-    // Cleanup
     return () => {
       clearInterval(monitorInterval);
       if (videoTrack) {
@@ -522,7 +515,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     stopMicMonitoring();
     stopExistingStream();
 
-    // Reset all checks including camera in use error
     setCameraCheck({ status: 'checking', message: 'Checking...' });
     setMultipleCheck({ status: 'checking', message: 'Checking...' });
     setMicCheck({ status: 'checking', message: 'Checking...' });
@@ -538,7 +530,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     networkLatencyMsRef.current = null;
     browserInfoRef.current = null;
 
-    // Run checks
     await checkBrowser();
     await checkInternet();
     startNetworkPolling(); // keep re-checking so slow→fast transitions update immediately
@@ -591,7 +582,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       setBrowserType(browser.name);
       setIsIOS(browser.isIOS);
 
-      // Check for compatibility issues
       if (!compat.isCompatible) {
         setBrowserCheck({ status: 'error', message: `${browser.name} detected. ${compat.issues.join(' ')}` });
         setBrowserWarning(compat.warnings[0] || null);
@@ -622,7 +612,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
         await fetch(healthUrl, { method: 'GET', cache: 'no-store' });
         latencies.push(performance.now() - start);
       } catch {
-        // ignore and continue with the next attempt
       }
     }
 
@@ -660,7 +649,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
           try {
             await reader.cancel();
           } catch {
-            // ignore reader cancel errors
           }
           controller.abort();
           break;
@@ -893,7 +881,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     });
   };
 
-  // Path A — native FaceDetector API (Chrome / Edge)
   const runFaceDetection = async () => {
     if (!videoRef.current) return;
     if (faceDetectionBusyRef.current) return;
@@ -946,7 +933,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     }
   };
 
-  // Path B — face-api.js TinyFaceDetector (Firefox / Safari)
   const runFaceDetectionFaceApi = async () => {
     if (!videoRef.current) return;
     if (faceDetectionBusyRef.current) return;
@@ -1126,7 +1112,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
   const checkCameraAndMicrophone = async () => {
     // Request both camera and microphone together to avoid permission conflicts
     try {
-      // Use enhanced getUserMedia with cross-browser support
       const stream = await getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
       setHasCameraPreview(true);
@@ -1167,7 +1152,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
             startFaceDetectionPolling(true);
           }
         } else {
-          // Firefox / Safari — use face-api.js TinyFaceDetector
           await runFaceDetectionFaceApi();
           startFaceDetectionPolling(true);
         }
@@ -1188,11 +1172,9 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
         fullError: err
       });
 
-      // Get browser info for error messages
       const browser = detectBrowser();
       const errorMessage = error.message || '';
 
-      // Handle standardized error codes from getUserMedia
       if (errorMessage === 'PERMISSION_DENIED') {
         const msg = 'Both camera and microphone are required. Please allow both in your browser site settings, then reload and re-run checks.';
         setCameraCheck({ status: 'error', message: msg });
@@ -1215,7 +1197,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
         setCameraCheck({ status: 'error', message: msg });
         setMicCheck({ status: 'error', message: msg });
       } else {
-        // For unknown errors, show user-friendly message
         setHasCameraPreview(false);
         setCameraCheck({ status: 'error', message: 'Camera error - please check if camera is available' });
         setMicCheck({ status: 'error', message: 'Microphone error - please check if microphone is available' });
@@ -1307,7 +1288,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
             streamRef.current = freshStream;
             streamToPass = freshStream;
 
-            // Update video preview with fresh stream
             if (videoRef.current) {
               videoRef.current.srcObject = freshStream;
               void playVideo(videoRef.current);
@@ -1380,17 +1360,13 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     }
   };
 
-  // Progress steps
   return (
     <div className={CANDIDATE_PAGE}>
-      {/* Sticky Header Container */}
-      {/* Header + stepper: the shared pair. */}
       <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={2} />
       </div>
 
-      {/* The recruiter page shell. */}
       <main className={RECRUITER_SHELL}>
         <div className={RECRUITER_WRAP}>
           <div className={RECRUITER_CARD}>
@@ -1410,7 +1386,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
             </div>
 
           <div className="tf-grid-split items-start">
-            {/* Camera Preview */}
             <div>
               <h2 className={`${T_SECTION} mb-3`}>Camera Preview</h2>
               <div className="aspect-video bg-gray-900 rounded-xl overflow-hidden relative">
@@ -1430,7 +1405,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
               </div>
             </div>
 
-            {/* Checks */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h2 className={T_SECTION}>System Requirements</h2>
@@ -1503,7 +1477,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                 ))}
               </div>
 
-              {/* Status Message */}
               {allChecksComplete && (
                 <div className="mt-3 px-4 py-3 bg-success-subtle rounded-xl flex items-center gap-3">
                   <CheckCircle className="w-5 h-5 shrink-0 text-success" />
@@ -1541,7 +1514,6 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                 </div>
               )}
 
-              {/* Prominent Camera In Use Error Box */}
               {cameraInUseError && (
                 <div className="mt-3 p-4 bg-destructive-subtle border border-destructive-line rounded-xl">
                   <div className="flex items-start gap-3">

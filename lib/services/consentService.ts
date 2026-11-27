@@ -10,9 +10,6 @@
 
 import api from './api';
 
-// =============================================================================
-// TYPES
-// =============================================================================
 
 export type ConsentFeature = 'ASSESSMENT' | 'AI_INTERVIEW';
 export type ConsentAction = 'ACCEPT' | 'DECLINE';
@@ -103,9 +100,6 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-// =============================================================================
-// API FUNCTIONS
-// =============================================================================
 
 function handleApiError(error: any): Error {
   if (error.response?.data?.detail) {
@@ -121,9 +115,6 @@ function handleApiError(error: any): Error {
 }
 
 export const consentService = {
-  // =========================================================================
-  // CONSENT LOGGING (Public - for candidates)
-  // =========================================================================
 
   /**
    * Log consent action (accept or decline)
@@ -173,9 +164,6 @@ export const consentService = {
     }
   },
 
-  // =========================================================================
-  // COMPLIANCE REPORTING (Authenticated - for tenant admins)
-  // =========================================================================
 
   /**
    * Get consent logs for compliance reporting

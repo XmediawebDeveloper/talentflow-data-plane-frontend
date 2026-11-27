@@ -17,6 +17,7 @@ import {
 import type { IconComponent } from '@/lib/types/icon';
 import Link from 'next/link';
 import { PlanFeatureKey, PLAN_FEATURE_METADATA } from '@/lib/types/planFeatures';
+import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
 const ICON_MAP: Record<string, IconComponent> = {
   Users,
@@ -37,6 +38,7 @@ interface FeatureNotAvailablePageProps {
 
 export default function FeatureNotAvailablePage({ feature }: FeatureNotAvailablePageProps) {
   const meta = PLAN_FEATURE_METADATA[feature];
+  const billingHref = useBillingHref();
   const Icon = ICON_MAP[meta.icon] || Lock;
 
   return (
@@ -64,7 +66,7 @@ export default function FeatureNotAvailablePage({ feature }: FeatureNotAvailable
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link
-            href="/subscription/current-plan"
+            href={billingHref('/subscription/current-plan')}
             className="inline-flex items-center gap-2 px-6 py-2.5 bg-gray-800 text-white rounded-xl hover:bg-gray-900 transition-colors shadow-sm"
           >
             Upgrade Plan

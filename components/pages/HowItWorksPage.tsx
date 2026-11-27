@@ -304,7 +304,6 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Clock style={{ width: 16, height: 16 }} />
@@ -316,7 +315,6 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           </p>
         </div>
 
-        {/* Steps */}
         <div style={stepsContainerStyle}>
           {steps.map((step, index) => {
             const Icon = step.icon;
@@ -345,7 +343,6 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           })}
         </div>
 
-        {/* Stats */}
         <div style={statsGridStyle}>
           {stats.map((stat, index) => (
             <div key={index} style={statStyle}>
@@ -355,7 +352,6 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
           ))}
         </div>
 
-        {/* CTA Section */}
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Ready to streamline your hiring?</h2>
           <p style={ctaSubtitleStyle}>

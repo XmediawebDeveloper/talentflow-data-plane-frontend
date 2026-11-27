@@ -11,7 +11,6 @@ import VersionCompareModal, { type CompareVersion } from './VersionCompareModal'
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import ResumeUpdatePanel, { type ResumeUpdateAction, type ResumeUpdateItem, type ResumeUpdateResolution } from '@/components/resumes/ResumeUpdatePanel';
 
-// Maximum number of versions allowed per resume
 const MAX_VERSIONS_PER_RESUME = 5;
 
 export interface ExistingResume {
@@ -52,7 +51,6 @@ interface DuplicateResumeModalProps {
 }
 
 export default function DuplicateResumeModal({ duplicates, onClose, onResolve, targetFolderPath }: DuplicateResumeModalProps) {
-  // Separate exact duplicates from versions (content changes)
   const { exactDuplicates, versionsWithChanges } = useMemo(() => {
     const exact: { file: DuplicateFile; originalIndex: number }[] = [];
     const versions: { file: DuplicateFile; originalIndex: number }[] = [];
@@ -228,7 +226,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     )
   ) : null;
 
-  // Same stacking reasoning as the preview overlay above.
   const compareOverlay = comparePair ? (
     <VersionCompareModal
       older={comparePair.older}
@@ -322,7 +319,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
     </div>
   );
 
-  // Show blocked message for exact duplicates only
   if (hasOnlyExactDuplicates) {
     const closeAsDiscarded = () => {
       const autoResolutions = exactDuplicates.map(({ originalIndex }) => ({
@@ -336,7 +332,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
       <>
       <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6 max-sm:items-end max-sm:p-0">
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-          {/* Header */}
           <div className="flex items-start justify-between gap-4 p-4 sm:p-6 flex-shrink-0">
             <div className="flex items-start gap-3 sm:gap-4 min-w-0">
               <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-red-50 flex items-center justify-center flex-shrink-0">
@@ -370,7 +365,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
               return (
                 <div key={originalIndex} className="space-y-4">
                   <div className="tf-grid-split">
-                    {/* Existing */}
                     <div className="rounded-xl border border-gray-200 overflow-hidden flex flex-col">
                       <div className="px-5 py-3.5 bg-gray-50 border-b border-gray-200">
                         <h3 className="tf-section-title">Existing Resume</h3>
@@ -397,7 +391,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
                       </button>
                     </div>
 
-                    {/* The upload that was refused */}
                     <div className="rounded-xl border border-brand-blue/30 overflow-hidden flex flex-col">
                       <div className="px-5 py-3.5 bg-brand-blue/5 border-b border-brand-blue/20">
                         <h3 className="text-base font-semibold text-brand-blue">New Resume (Uploading)</h3>
@@ -441,7 +434,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
             </div>
           </div>
 
-          {/* Footer — no X, this closes the same way. */}
           <div className="flex-shrink-0 flex justify-end gap-3 p-4 sm:p-6 sm:pt-4 border-t border-gray-100 dark:border-slate-700/60">
             <button
               onClick={closeAsDiscarded}
@@ -485,7 +477,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
       />
     </div></ModalA11y>
 
-    {/* Inline Preview Modal */}
     {previewOverlay}
     {compareOverlay}
     </>

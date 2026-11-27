@@ -2,7 +2,6 @@
  * RBAC Types - Role-Based Access Control
  */
 
-// Permission types
 export interface Permission {
   id: number;
   code: string;
@@ -15,7 +14,6 @@ export interface Permission {
   is_system?: boolean;
 }
 
-// Role types
 export interface Role {
   id: number;
   tenant_id?: string;
@@ -73,7 +71,6 @@ export interface RoleHolder {
   email: string;
 }
 
-// User role types
 export interface UserRole {
   id: number;
   role_id: number;
@@ -104,7 +101,6 @@ export interface AuditLogEntry {
   ip_address?: string;
 }
 
-// Request/Response types
 export interface RoleCreateRequest {
   name: string;
   code: string;
@@ -137,7 +133,6 @@ export interface PermissionCheckResponse {
   roles: string[];
 }
 
-// Permission modules
 export const PERMISSION_MODULES: Record<string, string> = {
   jd: 'Job Descriptions',
   resumes: 'Resumes',
@@ -153,7 +148,6 @@ export const PERMISSION_MODULES: Record<string, string> = {
   usage: 'Usage & Quotas',
 };
 
-// Permission actions
 export const PERMISSION_ACTIONS: Record<string, string> = {
   create: 'Create',
   read: 'View',
@@ -161,17 +155,14 @@ export const PERMISSION_ACTIONS: Record<string, string> = {
   delete: 'Delete',
 };
 
-// Helper to get module display name
 export function getModuleDisplayName(module: string): string {
   return PERMISSION_MODULES[module] || module;
 }
 
-// Helper to get action display name
 export function getActionDisplayName(action: string): string {
   return PERMISSION_ACTIONS[action] || action;
 }
 
-// Helper to parse permission code
 export function parsePermissionCode(code: string): { module: string; action: string } {
   const [module, action] = code.split(':');
   return { module, action };

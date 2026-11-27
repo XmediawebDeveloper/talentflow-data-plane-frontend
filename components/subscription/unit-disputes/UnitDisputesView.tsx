@@ -22,7 +22,9 @@ import FileDisputeModal, { type DisputeStateByRecord } from '@/components/subscr
 import {
   DisputeRecordSummary,
   ErrorOriginBadge,
+  JobLine,
   UnitTypeIcon,
+  ownTitle,
   reasonLabel,
   shortRef,
   unitLabel,
@@ -32,7 +34,6 @@ import { IconButton } from '@/components/ui/icon-button';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
-// --- Types ---
 
 type DisputeStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 
@@ -57,7 +58,6 @@ interface UnitDispute {
   record?: DisputeRecord | null;
 }
 
-// --- Constants ---
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -83,7 +83,7 @@ const ORIGIN_EXPORT_LABEL: Record<string, string> = {
 };
 
 const EXPORT_HEADERS = [
-  'Filed On', 'Type', 'Candidate', 'Candidate Email', 'Candidate ID', 'Job / Assessment', 'What Happened', 'Error Came From',
+  'Filed On', 'Type', 'Job ID', 'Job Title', 'Candidate', 'Candidate Email', 'Candidate ID', 'Job / Assessment', 'What Happened', 'Error Came From',
   'Units Requested', 'Reason', 'Description', 'Status', 'Units Returned', 'Reviewed On', 'Review Notes',
 ];
 
@@ -125,7 +125,6 @@ const itemTitle = (d: UnitDispute) => {
 const candidateLine = (d: UnitDispute) =>
   [d.record?.candidate_email, d.record?.candidate_cid].filter(Boolean).join(' · ');
 
-// --- Component ---
 
 /**
  * The Unit Disputes screen, shared by Subscription → Unit Disputes (full page)
@@ -135,7 +134,9 @@ const candidateLine = (d: UnitDispute) =>
 export default function UnitDisputesView({ embedded = false }: { embedded?: boolean }) {
   // RBAC (Subscription & Billing → Usage & Quotas), enforced again by the API:
   //   view = View Usage (route + tab), File Dispute = Upgrade Plan, Export = Export Usage.
-  const { hasPermission } = useAuth();
+  const { hasPermission, isTenantAdmin } = useAuth();
+  // "Current Plan" crumb links only for roles that can open that page.
+  const canOpenCurrentPlan = isTenantAdmin || hasPermission('canViewCurrentPlan');
   const canExportDisputes = hasPermission('canExportUsage');
   const canFileDispute = hasPermission('canUpgradePlan');
   const [loading, setLoading] = useState(true);
@@ -145,10 +146,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const [selectedDispute, setSelectedDispute] = useState<UnitDispute | null>(null);
   const [showFileModal, setShowFileModal] = useState(false);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [userFilter, setUserFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
@@ -166,11 +167,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const rootRef = useScrollRestoration<HTMLElement>(persistKey, !loading, [pageView]);
   useListStatePersistence(
     persistKey,
-    { pageView, statusFilter, typeFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
+    { pageView, statusFilter, typeFilter, userFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
     (s) => {
       if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
       if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
       if (typeof s.typeFilter === 'string') setTypeFilter(s.typeFilter);
+      if (typeof s.userFilter === 'string') setUserFilter(s.userFilter);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.startDate === 'string') setStartDate(s.startDate);
       if (typeof s.endDate === 'string') setEndDate(s.endDate);
@@ -221,9 +223,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
 
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, startDate, endDate]);
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
 
-  // --- Computed ---
 
   const stats = useMemo(() => ({
     total: disputes.length,
@@ -243,12 +244,25 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     return m;
   }, [disputes]);
 
+  // Who filed the dispute — keyed by email (falls back to name for older records with no email).
+  const userKey = (d: UnitDispute) => d.requested_by_email || d.requested_by_name || '';
+
+  const userOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const d of disputes) {
+      const key = userKey(d);
+      if (key && !seen.has(key)) seen.set(key, d.requested_by_name || d.requested_by_email || key);
+    }
+    return [{ value: 'all', label: 'All users' }, ...Array.from(seen, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))];
+  }, [disputes]);
+
   const filteredDisputes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return disputes.filter(d => {
       const r = d.record;
       const matchesSearch = q === '' || [
-        r?.candidate_name, r?.candidate_email, r?.candidate_cid, r?.title, r?.unit_label, unitLabel(d.unit_type),
+        r?.jd_code, r?.jd_title, r?.candidate_name, r?.candidate_email, r?.candidate_cid, r?.title, r?.unit_label, unitLabel(d.unit_type),
         reasonLabel(d.reason || ''), d.description, shortRef(d.id),
       ].some(v => (v || '').toLowerCase().includes(q));
 
@@ -256,6 +270,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         || d.status === statusFilter
         || (statusFilter === 'resolved' && (d.status === 'APPROVED' || d.status === 'REJECTED'));
       const matchesType = typeFilter === 'all' || d.unit_type === typeFilter;
+      const matchesUser = userFilter === 'all' || userKey(d) === userFilter;
 
       let matchesDate = true;
       if (d.created_at) {
@@ -271,16 +286,15 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           if (itemDate > end) matchesDate = false;
         }
       }
-      return matchesSearch && matchesStatus && matchesType && matchesDate;
+      return matchesSearch && matchesStatus && matchesType && matchesUser && matchesDate;
     });
-  }, [disputes, searchQuery, statusFilter, typeFilter, startDate, endDate]);
+  }, [disputes, searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
 
   const paginatedDisputes = useMemo(
     () => filteredDisputes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
     [filteredDisputes, currentPage, itemsPerPage],
   );
 
-  // --- Actions ---
 
   const copyRef = (id: string) => {
     navigator.clipboard.writeText(shortRef(id)).then(() => toast.success('Reference copied'));
@@ -290,6 +304,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     const rows = filteredDisputes.map(d => [
       formatDate(d.created_at),
       d.record?.unit_label || unitLabel(d.unit_type),
+      d.record?.jd_code || '',
+      d.record?.jd_title || '',
       d.record?.candidate_name || '',
       d.record?.candidate_email || '',
       d.record?.candidate_cid || '',
@@ -331,11 +347,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     setSearchQuery('');
     setStatusFilter('all');
     setTypeFilter('all');
+    setUserFilter('all');
     setStartDate('');
     setEndDate('');
   };
 
-  const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || startDate || endDate);
+  const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || userFilter !== 'all' || startDate || endDate);
 
   /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -406,7 +423,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     </button>
   );
 
-  // --- Render ---
 
   const body = (
       <>
@@ -473,10 +489,9 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
         {pageView === 'list' && (
           <>
-        {/* Filters */}
         <div className="tf-card-soft mb-6 p-4 sm:p-5">
-          {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 5 in one row on wide screens */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+          {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 6 in one row on wide screens */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
             <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
               <input
@@ -499,6 +514,13 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               onChange={v => setTypeFilter(v)}
               ariaLabel="Filter by type"
               options={TYPE_OPTIONS}
+              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
+            />
+            <FilterSelect
+              value={userFilter}
+              onChange={v => setUserFilter(v)}
+              ariaLabel="Filter by user"
+              options={userOptions}
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
             <DateField aria-label="Filed from" value={startDate} onChange={setStartDate} />
@@ -525,7 +547,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </div>
         )}
 
-        {/* Loading — mirrors the table columns */}
         {loading && (
           <div className="tf-panel overflow-hidden">
             <div className="divide-y divide-gray-100">
@@ -607,11 +628,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                         <div className="flex min-w-0 items-center gap-3">
                           <UnitTypeIcon unitType={d.unit_type} />
                           <div className="min-w-0">
+                            <JobLine record={d.record} className="mb-0.5" />
                             <p className="truncate tf-row-title" title={itemTitle(d)}>{itemTitle(d)}</p>
                             {candidateLine(d) && <p className="truncate tf-meta" title={candidateLine(d)}>{candidateLine(d)}</p>}
-                            <p className="truncate tf-meta" title={d.record?.title || ''}>
-                              {d.record?.title || 'Details not available'}
-                              {d.record?.consumed_at ? ` · used ${formatDate(d.record.consumed_at)}` : ''}
+                            <p className="truncate tf-meta" title={ownTitle(d.record) || ''}>
+                              {ownTitle(d.record) || (d.record?.jd_title ? '' : 'Details not available')}
+                              {d.record?.consumed_at ? `${ownTitle(d.record) || !d.record.jd_title ? ' · ' : ''}used ${formatDate(d.record.consumed_at)}` : ''}
                             </p>
                           </div>
                         </div>
@@ -640,8 +662,9 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                   title={<span className="inline-flex min-w-0 items-center gap-2"><UnitTypeIcon unitType={d.unit_type} className="h-7 w-7" /><span className="truncate">{itemTitle(d)}</span></span>}
                   actions={viewAction(d)}
                   fields={[
+                    ...(d.record?.jd_code || d.record?.jd_title ? [{ label: 'Job', value: <JobLine record={d.record} /> }] : []),
                     ...(candidateLine(d) ? [{ label: 'Candidate', value: candidateLine(d) }] : []),
-                    { label: 'For', value: d.record?.title || '—' },
+                    ...(ownTitle(d.record) || !d.record?.jd_title ? [{ label: 'For', value: ownTitle(d.record) || '—' }] : []),
                     { label: 'Filed on', value: formatDateTime(d.created_at) },
                     { label: 'Reason', value: reasonLabel(d.reason) },
                     { label: 'Units', value: unitsCell(d) },
@@ -665,7 +688,6 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </>
         )}
 
-        {/* Dispute details (read-only) */}
         <AppModal
           open={!!selectedDispute}
           onCancel={() => setSelectedDispute(null)}
@@ -739,7 +761,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
-        <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Unit Disputes' }]} />
+        <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, canOpenCurrentPlan ? { label: 'Current Plan', href: '/subscription/current-plan' } : { label: 'Current Plan' }, { label: 'Unit Disputes' }]} />
         {body}
       </div>
       </div>

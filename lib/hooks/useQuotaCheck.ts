@@ -95,7 +95,6 @@ export function useQuotaCheck() {
 
         return canProceed;
       } else {
-        // Fail-open on API errors
         console.warn('[useQuotaCheck] API error, allowing operation');
         setStatus({
           loading: false,
@@ -106,7 +105,6 @@ export function useQuotaCheck() {
         return true;
       }
     } catch (error) {
-      // Fail-open on network errors
       console.error('[useQuotaCheck] Error:', error);
       setStatus({
         loading: false,

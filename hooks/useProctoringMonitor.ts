@@ -31,10 +31,8 @@ import {
 import type { ProctorFrameResponse, ProctorFrameServerEvent } from '@/lib/services/candidateAIInterviewService';
 import { candidateService } from '@/lib/services/candidateService';
 
-// Re-export for consumers that import from here
 export type { ProctoringEventType } from '@/lib/ProctoringEventBus';
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 /**
  * Returns true on mobile browsers (iOS + Android).
  * getDisplayMedia and keyboard-based screenshot detection are both
@@ -62,7 +60,6 @@ const isFullscreenActive = (): boolean => {
   );
 };
 
-// ── Constants ────────────────────────────────────────────────────────────────
 const BACKEND_FLUSH_INTERVAL = 5000; // ms — batch-flush proctoring events to backend
 const VIDEO_CHECK_INTERVAL = 500;    // ms — sample video frames at 2 FPS for obstruction detection
 // Face cadence (1.5 s detect / 2 s gaze / 10 s identity) lives in hooks/assessmentFaceMonitor.ts.
@@ -123,9 +120,7 @@ const assessmentFrameRejection = (status: number, body: ProctorFrameResponse | n
   return undefined;
 };
 type ServerHeldType = 'face_missing' | 'multiple_faces';
-// ─────────────────────────────────────────────────────────────────────────────
 
-// Legacy type kept for compatibility with existing imports
 export interface ProctoringWarning {
   id: string;
   type: ProctoringEventType;
@@ -142,7 +137,6 @@ interface UseProctoringMonitorOptions {
   obstructionThreshold?: number;
   maxTabSwitches?: number;
   reportEvent?: (token: string, event: { event_type: string; timestamp: string; details: Record<string, any> }) => Promise<any>;
-  // Per-feature flags from tenant proctoring settings
   screenshotBlocking?: boolean;
   copyPasteBlocking?: boolean;
   tabSwitchDetection?: boolean;
@@ -169,11 +163,8 @@ interface ContinuousViolationState {
   details: Record<string, any> | null;
 }
 
-// Voice detection specific settings
 const VOICE_CHECK_INTERVAL = 1000;   // Sample every 1 s
 
-
-// ==================== WORKER CODE ====================
 
 const getVideoWorkerCode = () => `
   // Camera obstruction analysis — runs in worker, posts only state changes
@@ -571,7 +562,6 @@ const getAudioWorkerCode = () => `
   self.postMessage({ type: 'READY' });
 `;
 
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function useProctoringMonitor({
   token,
@@ -585,7 +575,6 @@ export function useProctoringMonitor({
   copyPasteBlocking = true,
   tabSwitchDetection = true,
 }: UseProctoringMonitorOptions) {
-  // Minimal React state — only what InterviewUI overlays need
   const [state, setState] = useState<ProctoringState>({
     isMonitoring: false,
     isCameraObstructed: false,
@@ -612,11 +601,9 @@ export function useProctoringMonitor({
   useEffect(() => { obstructionThresholdRef.current = obstructionThreshold; }, [obstructionThreshold]);
   useEffect(() => { maxTabSwitchesRef.current = maxTabSwitches; }, [maxTabSwitches]);
 
-  // Worker refs
   const videoWorkerRef = useRef<Worker | null>(null);
   const audioWorkerRef = useRef<Worker | null>(null);
 
-  // Intervals & cleanup refs
   const videoIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const voiceIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const batchFlushIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -692,7 +679,6 @@ export function useProctoringMonitor({
     }
 
     if (!throttled) {
-      // 1. Queue for backend
       backendQueueRef.current.push({
         event_type: eventType,
         timestamp: new Date().toISOString(),
@@ -973,7 +959,6 @@ export function useProctoringMonitor({
     return true;
   }, [emitScreenshotEvent, getRecentScreenshotSignal, screenshotBlocking]);
 
-  // ==================== BACKEND BATCH FLUSH ====================
   const flushBackendQueue = useCallback(async () => {
     if (backendQueueRef.current.length === 0) return;
 
@@ -1011,7 +996,6 @@ export function useProctoringMonitor({
     }
   }, []);
 
-  // ==================== VIDEO WORKER ====================
   const setupVideoWorker = useCallback(() => {
     const currentStream = streamRef.current;
     if (!currentStream) return;
@@ -1064,7 +1048,6 @@ export function useProctoringMonitor({
         console.error('[PROCTORING] Video worker error:', err);
       };
 
-      // Create hidden video + canvas for frame capture
       videoRef.current = document.createElement('video');
       videoRef.current.srcObject = currentStream;
       videoRef.current.muted = true;
@@ -1076,7 +1059,6 @@ export function useProctoringMonitor({
       const ctx = canvasRef.current.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
 
-      // Send frames to worker at low frequency
       videoRef.current.onloadedmetadata = () => {
         videoIntervalRef.current = setInterval(() => {
           if (!isMonitoringRef.current || !videoRef.current || !canvasRef.current || !videoWorkerRef.current) return;
@@ -1113,7 +1095,6 @@ export function useProctoringMonitor({
     }
   }, []);
 
-  // ==================== AUDIO WORKER ====================
   const setupAudioWorker = useCallback(() => {
     const currentStream = streamRef.current;
     if (!currentStream) return;
@@ -1209,7 +1190,6 @@ export function useProctoringMonitor({
     }
   }, []);
 
-  // ==================== MULTIPLE FACES DETECTION ====================
 
   const setupFaceDetection = useCallback(() => {
     // 2026-09-23: face presence / multiple faces / gaze / identity now run in
@@ -1370,7 +1350,6 @@ export function useProctoringMonitor({
     setupFaceDetection();
   }, [proctorVision.mode, releaseServerHeld, setupFaceDetection]);
 
-  // ==================== EVENT-DRIVEN DETECTIONS (main thread, cheap) ====================
 
   const setupTrackMonitoring = useCallback(() => {
     const currentStream = streamRef.current;
@@ -2109,13 +2088,11 @@ export function useProctoringMonitor({
     };
   }, [emitMouseMovementEvent, emitTabSwitchEvent, getRecentFocusSwitchSignal, isNavigationSequenceActive, maybeHandleRecentScreenshotSignal]);
 
-  // ==================== LOAD SHEDDING ====================
   const setReducedFrequency = useCallback((reduced: boolean) => {
     videoWorkerRef.current?.postMessage({ type: 'SET_FREQUENCY', data: { reduced } });
     console.log(`[PROCTORING] Load shedding: ${reduced ? 'ON' : 'OFF'}`);
   }, []);
 
-  // ==================== MAIN EFFECT ====================
   useEffect(() => {
     if (!enabledRef.current) return;
 
@@ -2133,7 +2110,6 @@ export function useProctoringMonitor({
       setupMouseTracking(),
     ];
 
-    // Stream-dependent: workers + track monitoring + face detection
     if (streamRef.current) {
       setTimeout(() => {
         setupVideoWorker();
@@ -2143,7 +2119,6 @@ export function useProctoringMonitor({
       }, 100);
     }
 
-    // Backend batch flush timer
     batchFlushIntervalRef.current = setInterval(() => {
       flushBackendQueue();
     }, BACKEND_FLUSH_INTERVAL);
@@ -2154,7 +2129,6 @@ export function useProctoringMonitor({
       isMonitoringRef.current = false;
       setState(prev => ({ ...prev, isMonitoring: false }));
 
-      // Cleanup event listeners
       cleanups.forEach(fn => fn());
 
       // Cleanup intervals
@@ -2167,21 +2141,17 @@ export function useProctoringMonitor({
       if (voiceIntervalRef.current) { clearInterval(voiceIntervalRef.current); voiceIntervalRef.current = null; }
       if (batchFlushIntervalRef.current) { clearInterval(batchFlushIntervalRef.current); batchFlushIntervalRef.current = null; }
 
-      // Final flush — send remaining events to backend
       if (backendQueueRef.current.length > 0) {
         console.log(`[PROCTORING] Final flush: ${backendQueueRef.current.length} events`);
         flushBackendQueue();
       }
 
-      // Cleanup audio
       if (audioContextRef.current) { audioContextRef.current.close(); audioContextRef.current = null; }
 
-      // Cleanup video elements
       if (videoRef.current) { videoRef.current.srcObject = null; videoRef.current = null; }
       if (faceVideoRef.current) { faceVideoRef.current.srcObject = null; faceVideoRef.current = null; }
       canvasRef.current = null;
 
-      // Terminate workers
       if (videoWorkerRef.current) { videoWorkerRef.current.terminate(); videoWorkerRef.current = null; }
       if (audioWorkerRef.current) { audioWorkerRef.current.terminate(); audioWorkerRef.current = null; }
 
@@ -2197,7 +2167,6 @@ export function useProctoringMonitor({
   };
 }
 
-// ==================== HELPERS ====================
 
 function getSeverity(type: ProctoringEventType): string {
   const map: Record<ProctoringEventType, string> = {

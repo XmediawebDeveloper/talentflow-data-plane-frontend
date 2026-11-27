@@ -10,7 +10,6 @@ import { useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } 
 import { toast } from 'sonner';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 
-// ── Types ────────────────────────────────────────────────────────────────────
 
 interface TrailEntry {
   state: string;
@@ -65,7 +64,6 @@ interface Props {
   clusterConfig?: { mth: ClusterDef[]; nth: ClusterDef[] };
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 const LEVEL_CONFIG: Record<string, { icon: typeof CheckCircle2; color: string; bg: string; border: string; label: string; dot: string }> = {
   // New standardized labels (backend sends these for new interviews)
@@ -99,7 +97,6 @@ function ScorePill({ score }: { score: number | null }) {
   return <span className={`text-2xs font-bold px-1.5 py-0.5 rounded ${color}`}>{score}/5</span>;
 }
 
-// ── Coverage Trail Stepper ───────────────────────────────────────────────────
 
 function CoverageTrail({ entries }: { entries: TrailEntry[] }) {
   if (!entries.length) return null;
@@ -352,7 +349,6 @@ function QuestionTable({ groups }: { groups: QuestionGroup[] }) {
   );
 }
 
-// ── Q&A Card (main question + nested follow-ups) ────────────────────────────
 
 function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel: string }) {
   const [showAnswer, setShowAnswer] = useState(false);
@@ -361,9 +357,8 @@ function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel:
 
   return (
     <div className={`border rounded-lg overflow-hidden ${cfg.border}`}>
-      {/* Main question header */}
       <div {...clickableProps}
-        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50/50 transition-colors ${cfg.bg}`}
+        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] transition-colors ${cfg.bg}`}
         onClick={() => setShowAnswer(!showAnswer)}
       >
         <div className="flex-shrink-0 mt-0.5">
@@ -399,10 +394,8 @@ function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel:
         <LevelBadge level={coverageLevel} />
       </div>
 
-      {/* Expanded: answer + follow-ups */}
       {showAnswer && (
         <div className="border-t border-gray-100">
-          {/* Main answer */}
           {group.answer && (
             <div className="px-4 py-3 bg-white">
               <p className="text-2xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Candidate Answer</p>
@@ -415,7 +408,6 @@ function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel:
             </div>
           )}
 
-          {/* Follow-ups & Deep Dives */}
           {(() => {
             let fCtr = 0; let dCtr = 0;
             return (group.follow_ups || []).map((fu, i) => {
@@ -453,7 +445,6 @@ function QACard({ group, coverageLevel }: { group: QuestionGroup; coverageLevel:
   );
 }
 
-// ── Main Component ───────────────────────────────────────────────────────────
 
 export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCompleted, clusterConfig }: Props) {
   const [expandedSkills, setExpandedSkills] = useState<Set<string>>(new Set());
@@ -464,7 +455,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
   const coverageTrail: Record<string, TrailEntry[]> = eval_?.coverage_trail || {};
   const questionGroups: QuestionGroup[] = eval_?.question_groups || [];
 
-  // Build skill → question groups mapping
   const skillQuestionMap = useMemo(() => {
     const map: Record<string, QuestionGroup[]> = {};
     for (const g of questionGroups) {
@@ -498,9 +488,7 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
     };
     return (configSkill: string): QuestionGroup[] => {
       const sl = configSkill.toLowerCase();
-      // 1. Exact match
       if (skillQuestionMap[sl]) return skillQuestionMap[sl];
-      // 2. Substring match (either direction)
       for (const k of keys) {
         if (sl.includes(k) || k.includes(sl)) return skillQuestionMap[k];
       }
@@ -512,7 +500,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
           for (const t of slTokens) { if (kTokens.has(t)) return skillQuestionMap[k]; }
         }
       }
-      // 4. Fuzzy similarity ≥ 0.75 — catches "selinieum" → "selenium"
       let best = { key: '', score: 0 };
       for (const k of keys) {
         const s = sim(sl, k);
@@ -623,7 +610,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
 
   return (
     <div className="space-y-6">
-      {/* ── Download bar ──────────────────────────────────────────── */}
       <div className="flex items-center justify-end gap-2">
         <span className="tf-hint mr-auto">
           {coveredPct}% skills at medium+ coverage
@@ -643,7 +629,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
         ))}
       </div>
 
-      {/* ── Summary strip ─────────────────────────────────────────── */}
       <div className="grid grid-cols-4 gap-3">
         {[
           { label: 'High', count: counts.covered, dot: 'bg-emerald-500', text: 'text-emerald-700' },
@@ -661,7 +646,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
         ))}
       </div>
 
-      {/* ── Stacked progress bar ──────────────────────────────────── */}
       <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
         <div className="h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
         <div className="h-full bg-amber-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.medium / counts.total) * 100 : 0}%` }} />
@@ -691,7 +675,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
           planned_questions: number; actual_questions_asked: number;
         }> = eval_?.round_tracking || [];
 
-        // Map section key → round_type for lookup
         const ROUND_TYPE_MAP: Record<string, string> = {
           mth: 'must_have_skills', nth: 'nice_to_have_skills', hr: 'hr',
         };
@@ -740,7 +723,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
               const stats = sectionStats(section.key, section.skills);
               return (
               <div key={section.key} className={`rounded-xl border overflow-hidden border-l-4 ${section.borderColor}`}>
-                {/* Section header with stats */}
                 <div className={`px-5 py-3 border-b ${section.headerColor}`}>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-sm font-semibold">{section.label}</span>
@@ -784,7 +766,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
                 </div>
 
                 {section.key === 'hr' ? (
-                  /* HR: flat question table (no skill sub-accordion) */
                   <div className="bg-white p-4">
                     {hrGroups.length > 0 ? (
                       <QuestionTable groups={hrGroups} />
@@ -793,7 +774,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
                     )}
                   </div>
                 ) : (
-                  /* MH / NTH: skill accordions */
                   <div className="divide-y divide-gray-100 bg-white">
                     {section.skills.map(skill => {
                       const level = coverageMap[skill] || 'not_started';
@@ -805,9 +785,8 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
 
                       return (
                         <div key={skill}>
-                          {/* Skill accordion header */}
                           <div {...clickableProps}
-                            className={`flex items-center gap-3 px-5 py-3 cursor-pointer hover:bg-gray-50/50 transition-colors ${isExpanded ? cfg.bg : ''}`}
+                            className={`flex items-center gap-3 px-5 py-3 cursor-pointer hover:bg-gray-50/50 dark:hover:bg-[var(--surface-hover)] transition-colors ${isExpanded ? cfg.bg : ''}`}
                             onClick={() => toggleSkill(skill)}
                           >
                             <div className="flex-shrink-0">
@@ -828,7 +807,6 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
                             )}
                           </div>
 
-                          {/* Expanded: question table */}
                           {isExpanded && (
                             <div className="border-t border-gray-100">
                               {groups.length > 0 ? (

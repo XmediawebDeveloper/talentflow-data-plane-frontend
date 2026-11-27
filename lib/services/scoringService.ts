@@ -76,7 +76,6 @@ export interface ScoringResponse {
   // Whether the underlying resume has been archived — both /scoring/all and
   // /scoring/jd/{jd_id} include it so Invite can be blocked for it.
   is_archived?: boolean;
-  // Additional resume details
   current_title?: string;
   current_company?: string;
   location?: string;
@@ -120,7 +119,6 @@ export interface ScoringResponse {
   ai_summary?: string;
   strengths: string[];
   gaps: string[];
-  // Skill gap analysis fields
   matched_skills?: string[];
   missing_skills?: string[];
   // camelCase aliases. Call sites read these as defensive fallbacks
@@ -129,22 +127,18 @@ export interface ScoringResponse {
   resumeId?: string;
   matchedSkills?: string[];
   missingSkills?: string[];
-  // Async / failed-scoring state
   status?: 'pending' | 'in_progress' | 'completed' | 'failed';
   error_message?: string;
   error_reason?: string;
   // Source of the scoring (manual upload, AI match, bulk, etc.)
   source?: string;
-  // Assessment version this score corresponds to
   version?: number;
   score_breakdown?: ScoringBreakdownItem[];
   criteria_scores?: Record<string, { score: number; eligible: boolean; reasoning: string }>;
   unit_consumed: boolean;
   created_at: string;
   updated_at?: string;
-  // Resume version tracking
   resume_version?: number;
-  // Scorecard PDF - auto-generated after scoring
   scorecard_download_url?: string;
   scorecard_ready?: boolean;
 }
@@ -160,7 +154,6 @@ export interface ScoredResumeListResponse {
   no_match_count: number;
 }
 
-// Async Bulk Scoring (Celery)
 export interface AsyncBulkScoringResponse {
   /** Null only when a pre-check (see BulkScoringPrecheck) stopped the run. */
   batch_id: string;
@@ -408,7 +401,6 @@ export const scoringService = {
         jd_id: jdId,
         resume_id: resumeId,
       });
-      // Dispatch event to refresh header quota display
       if (response.data.unit_consumed) {
         dispatchUnitsConsumed();
       }
@@ -600,7 +592,6 @@ export const scoringService = {
         ...(precheck?.skipExisting ? { skip_existing: true } : {}),
         ...(precheck?.validateUnits ? { validate_units: true } : {}),
       });
-      // Dispatch event to refresh header quota display
       dispatchUnitsConsumed();
       return response.data;
     } catch (error) {

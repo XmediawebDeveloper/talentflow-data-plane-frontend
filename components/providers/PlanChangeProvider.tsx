@@ -72,7 +72,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
       const dismissed = sessionStorage.getItem(DISMISS_KEY);
       if (dismissed === 'true') setReminderDismissed(true);
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 
@@ -98,7 +97,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
 
       // If there are pending changes and we got here from a 403, mark as suspended
       if (pending.length > 0 && isSuspendedDueToPlanChange) {
-        // Keep the suspended state
       } else if (pending.length === 0) {
         setIsSuspendedDueToPlanChange(false);
       }
@@ -117,7 +115,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
     }
   }, [isSuspendedDueToPlanChange]);
 
-  // Initial fetch
   useEffect(() => {
     fetchPendingChanges();
   }, [fetchPendingChanges]);
@@ -189,7 +186,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
     try {
       const accepted = await planChangeService.acceptChange(currentChange.id);
 
-      // Remove accepted change from list
       setPendingChanges((prev) => {
         const updated = prev.filter((c) => c.id !== currentChange.id);
         if (updated.length === 0) {
@@ -199,7 +195,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
         return updated;
       });
 
-      // Dispatch event so QuotaContext refreshes
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('planChanged'));
       }
@@ -251,7 +246,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
     try {
       sessionStorage.setItem(DISMISS_KEY, 'true');
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 

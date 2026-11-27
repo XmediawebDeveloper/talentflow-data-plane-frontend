@@ -126,7 +126,6 @@ import { cn } from '@/components/ui/utils';
 
 import { INVENTORY, INVENTORY_CATEGORIES, type InventoryRow, type InventoryStatus } from './inventory';
 
-/* ── Page scaffolding ─────────────────────────────────────────────────── */
 
 const NAV = [
   ['buttons', 'Buttons'],
@@ -194,7 +193,6 @@ const COLUMN_OPTIONS = [
 export default function UiReferencePage() {
   const dialog = useGlobalDialog();
 
-  /* ── Inventory list state (table, toolbar, filters, pagination) ── */
   const [search, setSearch] = React.useState('');
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [categoryDraft, setCategoryDraft] = React.useState('');
@@ -260,7 +258,6 @@ export default function UiReferencePage() {
   }));
   const statusCounts = (s: InventoryStatus) => INVENTORY.filter((r) => r.status === s).length;
 
-  /* ── Demo-only UI state ── */
   const [loadingBtn, setLoadingBtn] = React.useState(false);
   const [checked, setChecked] = React.useState(true);
   const [switched, setSwitched] = React.useState(true);
@@ -314,7 +311,6 @@ export default function UiReferencePage() {
         />
 
         <div className="flex min-w-0 flex-col gap-8">
-          {/* ── Buttons ───────────────────────────────────────── */}
           <Section id="buttons" title="Buttons" description="Three variants, three sizes. Popups size their footers with AppModal's footer classes.">
             <Demo name="Button — variants" path="components/ui/button.tsx">
               <Row>
@@ -354,7 +350,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Inputs & forms ────────────────────────────────── */}
           <Section id="forms" title="Inputs & forms" description="Each field takes its container's width; the grid drops to one column on phones.">
             <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
               <Demo name="Input + Label" path="components/ui/input.tsx · label.tsx">
@@ -392,7 +387,6 @@ export default function UiReferencePage() {
             </div>
           </Section>
 
-          {/* ── Dropdowns ─────────────────────────────────────── */}
           <Section id="dropdowns" title="Dropdowns & selects" description="Filter selects, the Radix select, row menus and selection menus.">
             <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
               <Demo name="SearchableSelect" path="components/ui/searchable-select.tsx">
@@ -492,7 +486,6 @@ export default function UiReferencePage() {
             </div>
           </Section>
 
-          {/* ── Popups ────────────────────────────────────────── */}
           <Section id="popups" title="Popups & overlays" description="AppModal is the standard frame. The others are still in use and listed so they can be compared.">
             <Demo name="AppModal — sizes, warning tone, mobile sheet" path="components/ui/app-modal.tsx">
               <Row>
@@ -600,7 +593,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Tables (toolbar + filters + table + grid + pagination) ── */}
           <Section id="tables" title="Tables & list toolbar" description="The full list pattern: ListToolbar, filter panel and chips, count badge, view toggle, .tf-table-shell, sortable headers and ListPagination.">
             <Demo name="ListToolbar · ListFilterPanel · FilterChips · ListCountBadge · ListViewToggle" path="components/ui/list-toolbar.tsx · list-filter-panel.tsx · filter-chips.tsx">
               <ListToolbar
@@ -787,7 +779,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Pagination ────────────────────────────────────── */}
           <Section id="pagination" title="Pagination" description="ListPagination is the standard (shown above in the table). The others are still in use.">
             <Demo name="Pagination (legacy, 10/25/50/100)" path="components/Pagination.tsx">
               <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700">
@@ -826,7 +817,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Badges ────────────────────────────────────────── */}
           <Section id="badges" title="Badges & avatars">
             <Demo name="Badge — variants" path="components/ui/badge.tsx">
               <Row>
@@ -852,7 +842,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Tabs ──────────────────────────────────────────── */}
           <Section id="tabs" title="Tabs" description="The Radix tabs, the tab-pill row and the segmented toggle.">
             <Demo name="Tabs (Radix)" path="components/ui/tabs.tsx">
               <Tabs defaultValue="Shared" className="min-w-0">
@@ -890,7 +879,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Breadcrumbs & page header ─────────────────────── */}
           <Section id="navigation" title="Breadcrumbs & page header" description="PageBreadcrumb is the bar at the top of this page; here with the record pager in its actions slot.">
             <Demo name="PageBreadcrumb (with actions)" path="components/PageBreadcrumb.tsx">
               <PageBreadcrumb
@@ -923,7 +911,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Cards ─────────────────────────────────────────── */}
           <Section id="cards" title="Cards" description="StatsCard KPI row (counts from the inventory), the shadcn Card and SurfaceCard.">
             <Demo name="StatsCard · StatsCardGrid" path="components/ui/stats-card.tsx">
               <StatsCardGrid columns={4}>
@@ -960,7 +947,6 @@ export default function UiReferencePage() {
             </div>
           </Section>
 
-          {/* ── Toasts ────────────────────────────────────────── */}
           <Section id="toasts" title="Toasts" description="sonner's toast (mounted once in app/layout.tsx) and the enhanced-toast wrapper.">
             <Demo name="toast (sonner)" path="sonner · app/layout.tsx">
               <Row>
@@ -981,7 +967,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Loading ───────────────────────────────────────── */}
           <Section id="loading" title="Loading states" description="Skeletons for first paint, spinners for in-place waits.">
             <Demo name="Skeleton presets" path="components/ui/skeleton.tsx">
               <div className="flex min-w-0 flex-col gap-4">
@@ -1013,7 +998,6 @@ export default function UiReferencePage() {
             </Demo>
           </Section>
 
-          {/* ── Empty states ──────────────────────────────────── */}
           <Section id="empty" title="Empty states" description="Three shared variants — full page, list and tab.">
             <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
               <Demo name="EmptyState" path="components/ui/empty-state.tsx">
@@ -1037,7 +1021,6 @@ export default function UiReferencePage() {
         </div>
       </PageContainer>
 
-      {/* ── Overlays rendered at the root ── */}
       <AppModal
         open={modal === 'sm' || modal === 'md' || modal === 'lg' || modal === 'warning' || modal === 'sheet'}
         onCancel={() => setModal(null)}

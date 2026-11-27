@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 
-// Avatar states
 export type AvatarState =
   | "idle"
   | "listening"
@@ -34,7 +33,6 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
   const noddingTimeout = useRef<NodeJS.Timeout | null>(null);
   const wavingTimeout = useRef<NodeJS.Timeout | null>(null);
 
-  // Check if can switch to new state
   const canSwitchTo = useCallback((newState: AvatarState): boolean => {
     if (newState === "idle") return true;
 
@@ -44,7 +42,6 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     return newPriority >= currentPriority;
   }, [currentState]);
 
-  // Set state with priority check
   const setState = useCallback((newState: AvatarState, force: boolean = false) => {
     if (force || canSwitchTo(newState)) {
       setCurrentState(newState);
@@ -52,23 +49,17 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     }
   }, [canSwitchTo, config]);
 
-  // =====================
-  // PUBLIC EVENT HANDLERS
-  // =====================
 
-  // User raises hand
   const raiseHand = useCallback(() => {
     setHandRaised(true);
 
     if (currentState !== "speaking") {
       setState("hand_raised");
     } else {
-      // Queue for after AI stops speaking
       stateStack.current.push("hand_raised");
     }
   }, [currentState, setState]);
 
-  // User lowers hand
   const lowerHand = useCallback(() => {
     setHandRaised(false);
 
@@ -77,7 +68,6 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     }
   }, [currentState, setState]);
 
-  // Toggle hand raise
   const toggleHand = useCallback(() => {
     if (handRaised) {
       lowerHand();
@@ -86,12 +76,10 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     }
   }, [handRaised, raiseHand, lowerHand]);
 
-  // AI starts speaking
   const onAiStartSpeaking = useCallback(() => {
     setState("speaking", true);
   }, [setState]);
 
-  // AI stops speaking
   const onAiStopSpeaking = useCallback(() => {
     if (handRaised) {
       setState("hand_raised");
@@ -103,35 +91,30 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     }
   }, [handRaised, setState]);
 
-  // User starts speaking
   const onUserStartSpeaking = useCallback(() => {
     if (currentState !== "speaking" && currentState !== "hand_raised") {
       setState("listening");
     }
   }, [currentState, setState]);
 
-  // User stops speaking
   const onUserStopSpeaking = useCallback(() => {
     if (currentState === "listening") {
       setState("thinking");
     }
   }, [currentState, setState]);
 
-  // Processing/thinking
   const onProcessing = useCallback(() => {
     if (currentState !== "speaking" && currentState !== "hand_raised") {
       setState("thinking");
     }
   }, [currentState, setState]);
 
-  // Brief nod (auto-returns to previous state)
   const nod = useCallback(() => {
     const previousState = currentState;
 
     if (currentState !== "speaking") {
       setState("nodding");
 
-      // Clear existing timeout
       if (noddingTimeout.current) {
         clearTimeout(noddingTimeout.current);
       }
@@ -151,7 +134,6 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
       console.log("👋 Avatar waving back!");
       setState("waving");
 
-      // Clear existing timeout
       if (wavingTimeout.current) {
         clearTimeout(wavingTimeout.current);
       }
@@ -163,14 +145,12 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
     }
   }, [currentState, setState]);
 
-  // Reset to idle
   const reset = useCallback(() => {
     setHandRaised(false);
     stateStack.current = [];
     setState("idle", true);
   }, [setState]);
 
-  // Cleanup
   useEffect(() => {
     return () => {
       if (noddingTimeout.current) {
@@ -183,30 +163,24 @@ export function useAvatarState(config?: UseAvatarStateConfig) {
   }, []);
 
   return {
-    // State
     currentState,
     handRaised,
 
-    // Hand actions
     raiseHand,
     lowerHand,
     toggleHand,
     wave,
 
-    // AI events
     onAiStartSpeaking,
     onAiStopSpeaking,
 
-    // User events
     onUserStartSpeaking,
     onUserStopSpeaking,
 
-    // Other
     onProcessing,
     nod,
     reset,
 
-    // Direct state control (use with caution)
     setState,
   };
 }

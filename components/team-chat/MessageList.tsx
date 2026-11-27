@@ -2,9 +2,10 @@
 
 /* Team Chat — the message list: own right / others left, sender name +
    avatar in teams, date separators, replies, edits, forwards, @mentions,
-   attachments, reactions and the per-message actions. */
+   attachments, reactions and the per-message actions. Text shows the
+   composer's formatting (**bold**, _italic_, lists, links). */
 
-import { forwardRef, useState, type ReactNode } from 'react';
+import { Fragment, forwardRef, useRef, useState, type ReactNode } from 'react';
 import {
   AlertCircle, Check, CheckCheck, ChevronDown, Clock, Copy, CornerUpLeft, Download, Forward, Pencil, Pin, PinOff, Plus,
   Smile, SquareCheck, Trash2,
@@ -14,6 +15,7 @@ import type { Attachment, Conversation, Message, Person } from './types';
 import { AttachmentIcon, Avatar, IconBtn, MIN, dayKey, dayLabel, kindLabel, timeOf } from './ui';
 import { allPeople, personById } from './people';
 import { can } from './permissions';
+import { FormattedMessage, plainText } from '@/components/support/desk/format';
 
 export const QUICK_EMOJIS = ['👍', '❤️', '😄', '🎉', '👀', '✅'];
 /** Everything else on offer under "+". */
@@ -108,10 +110,40 @@ const MessageList = forwardRef<HTMLDivElement, {
   const othersCount = c.memberIds.filter(id => id !== me.id).length;
   const lastOwnId = [...messages].reverse().find(m => m.authorId === me.id && !m.deleted)?.id;
 
+  /* Touch and hold a message (phones / tablets) to select it. A move of more
+     than 10px (scrolling) or lifting the finger early cancels it; the tap that
+     ends a long press doesn't toggle the selection back. */
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const cancelPress = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
+  const pressProps = (m: Message) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch' || m.deleted) return;
+      cancelPress();
+      longPressed.current = false;
+      const { clientX: x, clientY: y } = e;
+      press.current = {
+        x, y,
+        timer: setTimeout(() => {
+          press.current = null;
+          longPressed.current = true;
+          navigator.vibrate?.(15);
+          if (!selected.has(m.id)) actions.onToggleSelect(m);
+        }, 450),
+      };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) cancelPress();
+    },
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    // No browser "copy / share" menu on the hold.
+    onContextMenu: (e: React.MouseEvent) => { if (longPressed.current || press.current) e.preventDefault(); },
+  });
+
   return (
     <div ref={ref} onScroll={e => { const el = e.currentTarget; onScroll(el.scrollHeight - el.scrollTop - el.clientHeight < 80); }}
       className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 @min-[768px]:px-5" aria-live="polite">
-      {/* New messages flash once in the accent colour. */}
       <style>{'@keyframes chat-fresh{0%{background-color:color-mix(in srgb,var(--brand-blue) 16%,transparent)}100%{background-color:transparent}}'}</style>
       {messages.length === 0 && (
         <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
@@ -140,7 +172,6 @@ const MessageList = forwardRef<HTMLDivElement, {
           </div>
         );
 
-        /* System notice — centred. */
         if (m.authorId === 'system') {
           return (
             <div key={m.id}>
@@ -177,8 +208,12 @@ const MessageList = forwardRef<HTMLDivElement, {
             {sep}{unreadDivider}
             <div
               tabIndex={0}
-              onClick={() => { if (selecting && !m.deleted) actions.onToggleSelect(m); }}
-              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors ${!mine && m.at > openedAt ? '[animation:chat-fresh_3.5s_ease-out_1]' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70' : ''}`}
+              {...pressProps(m)}
+              onClick={() => {
+                if (longPressed.current) { longPressed.current = false; return; }
+                if (selecting && !m.deleted) actions.onToggleSelect(m);
+              }}
+              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]${!mine && m.at > openedAt ? '[animation:chat-fresh_3.5s_ease-out_1]' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70' : ''}`}
             >
               {selecting && (
                 <span className={`mt-2 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${sel ? 'border-brand-blue bg-brand-blue text-white' : 'border-gray-300 bg-white'}`}>{sel && <Check className="h-3 w-3" />}</span>
@@ -186,7 +221,6 @@ const MessageList = forwardRef<HTMLDivElement, {
               {!mine && <span className="w-8 shrink-0">{first && <Avatar person={author} size="sm" />}</span>}
 
               <div className={`flex min-w-0 max-w-[82%] flex-col @min-[768px]:max-w-[72%] ${mine ? 'items-end' : 'items-start'}`}>
-                {/* Sender line — teams show who; everyone shows when. */}
                 {first && !mine && (
                   <span className="mb-1 flex flex-wrap items-baseline gap-x-1.5 text-xs">
                     {c.kind === 'team' && <span className="font-semibold text-gray-900 dark:text-slate-100">{author.name}</span>}
@@ -209,16 +243,16 @@ const MessageList = forwardRef<HTMLDivElement, {
                           <button type="button" onClick={e => { e.stopPropagation(); actions.onJumpTo(reply.id); }}
                             className={`mb-1.5 block w-full rounded-lg border-l-2 px-2 py-1 text-left text-xs ${mine ? 'border-white/70 bg-white/15 text-white/90' : 'border-brand-blue bg-brand-blue/5 text-gray-600'}`}>
                             <span className="block font-semibold">{reply.authorId === me.id ? 'You' : reply.authorId === 'system' ? 'System' : personById(reply.authorId).name}</span>
-                            <span className="line-clamp-2">{reply.deleted ? 'Message deleted' : reply.text || reply.attachments?.[0]?.name}</span>
+                            <span className="line-clamp-2">{reply.deleted ? 'Message deleted' : plainText(reply.text) || reply.attachments?.[0]?.name}</span>
                           </button>
                         )}
                         {quote && (
                           <div className={`mb-1.5 block w-full rounded-lg border-l-2 px-2 py-1 text-left text-xs ${mine ? 'border-white/70 bg-white/15 text-white/90' : 'border-brand-blue bg-brand-blue/5 text-gray-600'}`}>
                             <span className="block font-semibold">{quote.authorId === me.id ? 'You' : quote.authorName}</span>
-                            <span className="line-clamp-2">{quote.text}</span>
+                            <span className="line-clamp-2">{plainText(quote.text)}</span>
                           </div>
                         )}
-                        {m.text && <span className="whitespace-pre-wrap">{renderText(m.text, me.id, find)}</span>}
+                        {m.text && <FormattedMessage text={m.text} renderText={(part, key) => <Fragment key={key}>{renderText(part, me.id, find)}</Fragment>} />}
                       </div>
                     )}
                     {m.attachments?.length ? (
@@ -232,13 +266,13 @@ const MessageList = forwardRef<HTMLDivElement, {
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
                           <button type="button" aria-label="Message options" title="Message options"
-                            className={`absolute right-1 top-1 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full opacity-0 shadow-sm transition-opacity focus-visible:opacity-100 group-hover/msg:opacity-100 data-[state=open]:opacity-100 ${
+                            className={`absolute top-1 z-10 inline-flex h-4.5 w-4.5 items-center justify-center rounded-full opacity-0 shadow-sm transition-opacity motion-reduce:transition-none focus-visible:opacity-100 group-hover/msg:opacity-100 data-[state=open]:opacity-100 ${mine ? 'right-1' : 'left-1'} ${
                               mine && m.text ? 'bg-brand-blue text-white ring-1 ring-white/30 hover:brightness-110' : 'border border-gray-200 bg-white text-gray-600 hover:text-gray-900 dark:border-slate-700 dark:bg-slate-900'
                             }`}>
-                            <ChevronDown className="h-4 w-4" />
+                            <ChevronDown className="h-3 w-3" />
                           </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuContent align={mine ? 'end' : 'start'} className="w-48">
                           {can.send(me, c) && <DropdownMenuItem onSelect={() => actions.onReply(m)}><CornerUpLeft className="h-4 w-4" />Reply</DropdownMenuItem>}
                           {can.forward() && <DropdownMenuItem onSelect={() => actions.onForward(m)}><Forward className="h-4 w-4" />Forward</DropdownMenuItem>}
                           {can.edit(me, m) && !c.archived && m.text && <DropdownMenuItem onSelect={() => actions.onEdit(m)}><Pencil className="h-4 w-4" />Edit</DropdownMenuItem>}
@@ -317,7 +351,6 @@ const MessageList = forwardRef<HTMLDivElement, {
         );
       })}
 
-      {/* Typing */}
       {(c.typingIds ?? []).filter(id => id !== me.id).length > 0 && !find && (() => {
         const who = personById(c.typingIds!.find(id => id !== me.id)!);
         return (

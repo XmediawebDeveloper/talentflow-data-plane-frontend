@@ -45,7 +45,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
       : [];
 
   const [scoringResults, setScoringResults] = useState<ScoringResult[]>(() => {
-    // Generate mock scoring results
     const results: ScoringResult[] = [];
     if (!resumes || resumes.length === 0 || effectiveJobs.length === 0) {
       return [];
@@ -88,7 +87,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
     currentPage * itemsPerPage
   );
 
-  // Generate detailed score breakdown for a specific result
   const getDetailedScores = (resultKey: string): DetailedScoreCategory[] => {
     return [
       {
@@ -206,7 +204,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
 
   return (
     <div className="flex-1 bg-gray-50 overflow-y-auto">
-      {/* Header */}
       <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="px-4 md:px-8 py-4">
           <button
@@ -240,7 +237,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
         </div>
       </div>
 
-      {/* Stats Cards */}
       <div className="px-4 md:px-8 py-5">
         <div className="tf-grid-stats mb-5">
           <div className="tf-panel p-4">
@@ -298,7 +294,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
           </div>
         </div>
 
-        {/* Scoring Results Table */}
         <div className={`tf-panel overflow-hidden mb-5 ${DESKTOP_TABLE_ONLY}`}>
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full">
@@ -483,7 +478,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
           itemLabel="candidates"
         />
 
-        {/* Detailed Analysis Section */}
         {selectedResultForDetail && (() => {
           const result = scoringResults.find(r => `${r.resumeId}-${r.jobId}` === selectedResultForDetail);
           const resume = resumes?.find(r => r.id === result?.resumeId);
@@ -524,7 +518,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
           );
         })()}
 
-        {/* Action Footer */}
         <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -543,7 +536,6 @@ export default function ResumeScoring({ resumes, jobs, jobTitle, onBack, onCompl
               <Button
                 variant="primary"
                 onClick={() => {
-                  // ✅ SCORING COMPLETED FEEDBACK
                   toast.success({
                     title: 'AI scoring completed!',
                     description: `${resumes?.length || 0} resume${(resumes?.length || 0) !== 1 ? 's' : ''} scored${effectiveJobs.length > 1 ? ` across ${effectiveJobs.length} jobs` : ''}. Applications ready to submit.`,

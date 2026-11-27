@@ -29,7 +29,6 @@ export function AnalysisView({ data }: { data: DashboardData }) {
 
   return (
     <div className="space-y-8">
-      {/* Coverage summary cards */}
       <div className="tf-grid-stats lg:gap-6">
         <div className="p-4 sm:p-6 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/50 border border-blue-200">
           <div className="text-xs text-blue-700 uppercase tracking-wider mb-2 font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>Questions Asked</div>
@@ -53,7 +52,6 @@ export function AnalysisView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* Category Coverage */}
       <div className="tf-grid-2">
         <div className="tf-card-soft p-4 sm:p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -100,7 +98,6 @@ export function AnalysisView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* Cluster Analysis */}
       {data.mustHaveClusters.length > 0 && (
         <div>
           <div className="mb-4 flex items-center justify-between">
@@ -152,7 +149,6 @@ export function AnalysisView({ data }: { data: DashboardData }) {
         </div>
       )}
 
-      {/* Skills Coverage Status */}
       {allSkills.length > 0 && (
         <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
           <h2 className="text-lg sm:text-2xl font-bold mb-6">Skills Coverage Status</h2>

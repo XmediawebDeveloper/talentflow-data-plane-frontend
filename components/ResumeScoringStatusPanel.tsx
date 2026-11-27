@@ -16,7 +16,6 @@ const convertMatchStatus = (status: string | undefined): 'Exact Match' | 'Partia
 
   const normalized = status.toLowerCase().trim();
 
-  // Handle all possible backend formats
   if (normalized === 'exact_match' || normalized === 'exact match' || normalized === 'excellent') {
     return 'Exact Match';
   } else if (normalized === 'partial_match' || normalized === 'partial match' || normalized === 'partial') {
@@ -66,18 +65,15 @@ interface ScoringResume {
   criteriaScores?: Record<string, any>;
   essentialScore?: number;
   nonEssentialScore?: number;
-  // Candidate info from API
   candidateName?: string;
   candidateEmail?: string;
   phone?: string;
-  // Additional resume details
   title?: string;
   currentCompany?: string;
   location?: string;
   experience?: string;
   education?: string;
   skills?: string[];
-  // Extended resume data
   professionalSummary?: string;
   technicalSkills?: string[];
   softSkills?: string[];
@@ -102,7 +98,6 @@ interface ResumeScoringStatusPanelProps {
   isMinimized?: boolean;  // Track if panel is minimized
 }
 
-// Storage key for scoring batch persistence
 const SCORING_BATCH_STORAGE_KEY = 'talentflow_scoring_batch';
 
 interface StoredScoringBatch {
@@ -153,7 +148,6 @@ export default function ResumeScoringStatusPanel({
     } catch (e) {
       console.error('[Scoring] Error reading from localStorage:', e);
     }
-    // Create new start time and store it
     const newStartTime = Date.now();
     try {
       const batchData: StoredScoringBatch = {
@@ -179,7 +173,6 @@ export default function ResumeScoringStatusPanel({
   const [isProcessing, setIsProcessing] = useState(false);
   const processingRef = useRef(false);
 
-  // Update elapsed time every second
   useEffect(() => {
     const interval = setInterval(() => {
       setElapsedTime(Math.floor((Date.now() - startTime) / 1000));
@@ -209,7 +202,6 @@ export default function ResumeScoringStatusPanel({
     startScoringJob(jobId, jobTitle, progressItems);
   }, [jobId, jobTitle, resumes, startScoringJob]);
 
-  // Process resumes with real API calls
   useEffect(() => {
     if (processingRef.current) return;
 
@@ -217,13 +209,11 @@ export default function ResumeScoringStatusPanel({
       processingRef.current = true;
       setIsProcessing(true);
 
-      // Get pending resumes
       const pendingResumes = scoringResumes.filter(r => r.status === 'pending');
 
       for (const resume of pendingResumes) {
         const itemId = `${jobId}-${resume.id}`;
 
-        // Update to scoring status
         setScoringResumes(prev => prev.map((r) =>
           r.id === resume.id ? { ...r, status: 'scoring' as const } : r
         ));
@@ -232,7 +222,6 @@ export default function ResumeScoringStatusPanel({
         updateItemStatus(jobId, itemId, 'Scoring in progress');
 
         try {
-          // Call the actual API
           console.log(`[Scoring] Scoring resume ${resume.id} against job ${jobId}`);
           const result = await scoringService.scoreResume(jobId, resume.id);
           console.log(`[Scoring] Result for ${resume.name}:`, result);
@@ -242,7 +231,6 @@ export default function ResumeScoringStatusPanel({
           console.log(`[Scoring] Personal Info - experienceDetails:`, result.experience_details);
           console.log(`[Scoring] Personal Info - languages:`, result.languages);
 
-          // Success - create attempt history
           const newAttempt: AttemptHistory = {
             attemptNumber: resume.currentAttempt || 1,
             timestamp: new Date(),
@@ -251,7 +239,6 @@ export default function ResumeScoringStatusPanel({
             overallRating10: result.overall_rating_10,
           };
 
-          // Update with real score and breakdown from API
           setScoringResumes(prev => prev.map((r) =>
             r.id === resume.id ? {
               ...r,
@@ -265,18 +252,15 @@ export default function ResumeScoringStatusPanel({
               criteriaScores: result.criteria_scores,
               essentialScore: result.essential_score,
               nonEssentialScore: result.non_essential_score,
-              // Capture candidate info from API response
               candidateName: result.candidate_name,
               candidateEmail: result.candidate_email,
               phone: result.phone,
-              // Additional resume details
               title: result.current_title,
               currentCompany: result.current_company,
               location: result.location,
               experience: result.experience_years ? `${result.experience_years} years` : undefined,
               education: result.education?.[0]?.degree || (typeof result.education === 'string' ? result.education : undefined),
               skills: result.skills,
-              // Extended resume data
               professionalSummary: result.professional_summary,
               technicalSkills: result.technical_skills,
               softSkills: result.soft_skills,
@@ -298,23 +282,19 @@ export default function ResumeScoringStatusPanel({
         } catch (error: any) {
           console.error(`[Scoring] Error scoring ${resume.name}:`, error);
 
-          // Check if this is a quota error first
           const isQuotaError = error?.response?.data?.detail &&
             typeof error.response.data.detail === 'object' &&
             (error.response.data.detail.error === 'QUOTA_EXHAUSTED' ||
              error.response.data.detail.error === 'QUOTA_INSUFFICIENT');
 
           if (isQuotaError) {
-            // Handle quota error with UI prompts
             handleQuotaError(error, router, 'Resume scoring quota exceeded');
             // Don't continue processing other resumes
             break;
           }
 
-          // Check if this is a duplicate score error
           let errorReason = error.message || 'Failed to score resume';
 
-          // Detect duplicate key violation error
           if (errorReason.includes('duplicate key') ||
               errorReason.includes('already exists') ||
               errorReason.includes('UniqueViolationError') ||
@@ -322,7 +302,6 @@ export default function ResumeScoringStatusPanel({
             errorReason = 'This resume has already been scored for this job. Please view the existing score instead.';
           }
 
-          // Failed - create attempt history
           const newAttempt: AttemptHistory = {
             attemptNumber: resume.currentAttempt || 1,
             timestamp: new Date(),
@@ -330,7 +309,6 @@ export default function ResumeScoringStatusPanel({
             errorReason,
           };
 
-          // Mark as error
           setScoringResumes(prev => prev.map((r) =>
             r.id === resume.id ? {
               ...r,
@@ -355,7 +333,6 @@ export default function ResumeScoringStatusPanel({
     processResumes();
   }, [jobId, scoringResumes, updateItemStatus]);
 
-  // Check if all processing is complete
   useEffect(() => {
     const pendingCount = scoringResumes.filter(r => r.status === 'pending').length;
     const scoringCount = scoringResumes.filter(r => r.status === 'scoring').length;
@@ -364,7 +341,6 @@ export default function ResumeScoringStatusPanel({
 
     // If no pending/scoring and we have results, check if we should complete
     if (pendingCount === 0 && scoringCount === 0 && !isProcessing) {
-      // If all completed (no errors), auto-complete immediately
       if (errorCount === 0 && completedCount === resumes.length) {
         console.log('[Scoring] All resumes completed successfully, auto-closing popup immediately');
         console.log('[Scoring] Building final results, scoringResumes:', scoringResumes);
@@ -384,7 +360,6 @@ export default function ResumeScoringStatusPanel({
                   : 'Moderate match with some relevant skills.'
             ),
             scoreBreakdown: (() => {
-              // Use real breakdown data from API
               const breakdown = resume.scoreBreakdown || [];
               const findScore = (category: string) => {
                 const item = breakdown.find(b => b.category.toLowerCase().includes(category.toLowerCase()));
@@ -397,7 +372,6 @@ export default function ResumeScoringStatusPanel({
                 overallFit: resume.score || 0,
               };
             })(),
-            // Raw breakdown with full details from API
             rawBreakdown: resume.scoreBreakdown || [],
             criteriaScores: resume.criteriaScores || {},
             essentialScore: resume.essentialScore,
@@ -405,7 +379,6 @@ export default function ResumeScoringStatusPanel({
             // Ensure real scoring data is passed
             strengths: resume.strengths || [],
             gaps: resume.gaps || [],
-            // Personal info fields
             professionalSummary: resume.professionalSummary,
             technicalSkills: resume.technicalSkills || [],
             softSkills: resume.softSkills || [],
@@ -424,7 +397,6 @@ export default function ResumeScoringStatusPanel({
           console.error('[Scoring] Error clearing localStorage:', e);
         }
 
-        // Auto-close popup immediately when all scoring completes
         onComplete(scoredResults);
       }
     }
@@ -516,7 +488,6 @@ export default function ResumeScoringStatusPanel({
               : 'Moderate match with some relevant skills.'
         ),
       scoreBreakdown: (() => {
-        // Use real breakdown data from API
         const breakdown = resume.scoreBreakdown || [];
         const findScore = (category: string) => {
           const item = breakdown.find(b => b.category.toLowerCase().includes(category.toLowerCase()));
@@ -529,7 +500,6 @@ export default function ResumeScoringStatusPanel({
           overallFit: resume.score || 0,
         };
       })(),
-      // Raw breakdown with full details from API
       rawBreakdown: resume.scoreBreakdown || [],
       essentialScore: resume.essentialScore,
       nonEssentialScore: resume.nonEssentialScore,
@@ -595,13 +565,10 @@ export default function ResumeScoringStatusPanel({
 
   return (
     <>
-      {/* Overlay */}
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 animate-in fade-in duration-200" />
 
-      {/* Status Panel */}
       <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
         <div className="bg-white rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-4xl w-full max-h-[90dvh] overflow-hidden pointer-events-auto animate-in zoom-in-95 duration-200 flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-          {/* Header */}
           <div className="bg-gradient-to-r from-gray-800 via-gray-700 to-gray-900 px-6 py-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
@@ -627,7 +594,6 @@ export default function ResumeScoringStatusPanel({
               </div>
             </div>
 
-            {/* Overall Progress Bar */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm text-white">
                 <span className="font-medium">Overall Progress</span>
@@ -648,9 +614,7 @@ export default function ResumeScoringStatusPanel({
             </div>
           </div>
 
-          {/* Stats Bar */}
           <div className="bg-gradient-to-r from-gray-50 to-gray-50 px-6 py-4 border-b border-gray-200">
-            {/* Real-time Update Info Banner */}
             {remainingResumes > 0 && (
               <div className="mb-4 bg-gradient-to-r from-gray-800 to-gray-800 rounded-xl p-4 text-white shadow-lg">
                 <div className="flex items-start gap-3">
@@ -671,7 +635,6 @@ export default function ResumeScoringStatusPanel({
               </div>
             )}
 
-            {/* Failed Resumes Alert */}
             {failedResumes.length > 0 && remainingResumes === 0 && (
               <div className="mb-4 bg-destructive-subtle border border-destructive-line rounded-xl p-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -763,7 +726,6 @@ export default function ResumeScoringStatusPanel({
             </div>
           </div>
 
-          {/* Resume List */}
           <div className="flex-1 overflow-y-auto p-6">
             <div className="space-y-2">
               {scoringResumes.map((resume, index) => (
@@ -779,7 +741,6 @@ export default function ResumeScoringStatusPanel({
                         : 'bg-gray-50 border-gray-200'
                     }`}
                   >
-                    {/* Checkbox for failed resumes */}
                     {failedResumes.length > 0 && resume.status === 'error' && (
                       <div className="flex-shrink-0">
                         <input
@@ -791,7 +752,6 @@ export default function ResumeScoringStatusPanel({
                       </div>
                     )}
 
-                    {/* Status Icon */}
                     <div className="flex-shrink-0">
                       {resume.status === 'completed' ? (
                         <div className="w-10 h-10 bg-success rounded-full flex items-center justify-center shadow-lg animate-in zoom-in duration-200">
@@ -812,7 +772,6 @@ export default function ResumeScoringStatusPanel({
                       )}
                     </div>
 
-                    {/* Resume Info */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-medium text-gray-900 truncate">{resume.name}</h4>
@@ -878,7 +837,6 @@ export default function ResumeScoringStatusPanel({
                     )}
                   </div>
 
-                  {/* Attempt History Expanded */}
                   {expandedHistory === resume.id && resume.attemptHistory && resume.attemptHistory.length > 0 && (
                     <div className="ml-16 mr-4 mb-2 bg-gray-50 border border-gray-200 rounded-lg p-4">
                       <div className="flex items-center gap-2 mb-3">
@@ -940,7 +898,6 @@ export default function ResumeScoringStatusPanel({
             </div>
           </div>
 
-          {/* Footer */}
           <div className="bg-gray-50 px-6 py-4 border-t border-gray-200">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 tf-body-secondary">

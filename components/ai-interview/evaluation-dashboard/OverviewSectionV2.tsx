@@ -108,7 +108,6 @@ export function OverviewSectionV2({
     },
   ].filter(r => r.present);
 
-  // ── Interview stat tiles ────────────────────────────────────────────
   const stats: { label: string; value: string; icon: React.ReactNode }[] = [
     { label: 'Questions Answered', value: `${data.questionsAnswered} / ${data.questionsAsked}`, icon: <Play className="w-5 h-5" /> },
     {
@@ -125,7 +124,6 @@ export function OverviewSectionV2({
 
   return (
     <div className="space-y-6">
-      {/* ── Final Result Card ────────────────────────────────────────── */}
       <div
         className={`rounded-2xl p-8 text-white shadow-lg ${
           isPartialEvaluation
@@ -176,7 +174,6 @@ export function OverviewSectionV2({
         </div>
       </div>
 
-      {/* ── Candidate Profile Card ───────────────────────────────────── */}
       <div className="rounded-2xl p-8 bg-white border-2 border-gray-200">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="flex items-center gap-6">
@@ -241,7 +238,6 @@ export function OverviewSectionV2({
         </div>
       </div>
 
-      {/* ── Interview Stats ──────────────────────────────────────────── */}
       <div className="tf-grid-2">
         {stats.map((s, i) => (
           <div key={i} className="tf-card-soft p-6">
@@ -258,9 +254,7 @@ export function OverviewSectionV2({
         ))}
       </div>
 
-      {/* ── Top Performing Skills + Cluster Coverage Overview ────────── */}
       <div className="tf-grid-2">
-        {/* Top Performing Skills */}
         <div className="tf-card-soft overflow-hidden">
           <div className={`border-b px-6 py-3 ${hasStrongSkill ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
             <div className={`text-base font-bold ${hasStrongSkill ? 'text-emerald-800' : 'text-amber-800'}`}>
@@ -299,7 +293,6 @@ export function OverviewSectionV2({
           </div>
         </div>
 
-        {/* Cluster Coverage Overview */}
         <div className="tf-card-soft overflow-hidden">
           <div className="bg-indigo-50 border-b border-indigo-200 px-6 py-3">
             <div className="text-base font-bold text-indigo-800">Cluster Coverage Overview</div>
@@ -382,9 +375,7 @@ export function OverviewSectionV2({
         </div>
       </div>
 
-      {/* ── Section Breakdown (the Skill Assessment Radar was removed) ── */}
       <div className="grid grid-cols-1 gap-6">
-        {/* Section Score Breakdown */}
         <div className="tf-card-soft p-6">
           <div className="tf-section-title mb-4">Section Score Breakdown</div>
           <div className="flex flex-col gap-4">

@@ -21,10 +21,8 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { InterviewEventBus, ProctoringEventType } from './InterviewEventBus';
 import { loadVerifiedAudioInputs } from '@/lib/utils/mediaDeviceProbe';
 
-// Re-export for consumers that import from here
 export type { ProctoringEventType } from './InterviewEventBus';
 
-// Legacy type kept for compatibility with existing imports
 export interface ProctoringWarning {
   id: string;
   type: ProctoringEventType;
@@ -63,7 +61,6 @@ interface ProctoringState {
   isPiPActive: boolean;
 }
 
-// ==================== CONSTANTS ====================
 
 // UI warning cooldown per event TYPE (prevents toast spam while allowing different types)
 const UI_COOLDOWN_PER_TYPE: Record<ProctoringEventType, number> = {
@@ -85,7 +82,6 @@ const UI_COOLDOWN_PER_TYPE: Record<ProctoringEventType, number> = {
   gaze_away: 8000,
   face_mismatch: 10000,
   face_identity_changed: 15000,
-  // Fires at most once per session anyway.
   face_verification_unavailable: 600000,
   face_unverifiable: 15000,
   voice_mismatch: 10000,
@@ -100,11 +96,9 @@ const UI_COOLDOWN_PER_TYPE: Record<ProctoringEventType, number> = {
   // already suppresses repeats; this is the belt-and-braces per-type throttle.
   phone_detected: 20000,
   unauthorized_object: 30000,
-  // Fires at most once per session anyway.
   object_detection_unavailable: 600000,
 };
 
-// Backend batch flush interval
 const BACKEND_FLUSH_INTERVAL = 5000; // Flush every 5 seconds
 
 // Worker check intervals
@@ -139,7 +133,6 @@ const BACKEND_ONLY_EVENT_TYPES: ReadonlySet<ProctoringEventType> =
 // voice_detected hint — the identity layer already covered it.
 const IDENTITY_SUPPRESSION_MS = 5000;
 
-// ==================== WORKER CODE ====================
 
 const getVideoWorkerCode = () => `
   // Camera obstruction analysis — runs in worker, posts only state changes
@@ -325,7 +318,6 @@ const getAudioWorkerCode = () => `
   self.postMessage({ type: 'READY' });
 `;
 
-// ==================== HOOK ====================
 
 export function useInterviewProctoringMonitor({
   token,
@@ -338,7 +330,6 @@ export function useInterviewProctoringMonitor({
   shouldSuppressVoiceCheck,
   shouldSuppressObstructionEvent,
 }: UseInterviewProctoringMonitorOptions) {
-  // Minimal React state — only what InterviewUI overlays need
   const [state, setState] = useState<ProctoringState>({
     isMonitoring: false,
     isCameraObstructed: false,
@@ -370,11 +361,9 @@ export function useInterviewProctoringMonitor({
   const shouldSuppressObstructionEventRef = useRef(shouldSuppressObstructionEvent);
   shouldSuppressObstructionEventRef.current = shouldSuppressObstructionEvent;
 
-  // Worker refs
   const videoWorkerRef = useRef<Worker | null>(null);
   const audioWorkerRef = useRef<Worker | null>(null);
 
-  // Intervals & cleanup refs
   const videoIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const voiceIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const batchFlushIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -482,7 +471,6 @@ export function useInterviewProctoringMonitor({
   const emitEventRef = useRef(emitEvent);
   useEffect(() => { emitEventRef.current = emitEvent; }, [emitEvent]);
 
-  // ==================== BACKEND BATCH FLUSH ====================
   const flushBackendQueue = useCallback(async () => {
     if (backendQueueRef.current.length === 0) return;
 
@@ -521,7 +509,6 @@ export function useInterviewProctoringMonitor({
     console.log(`[INTERVIEW_PROCTORING] Flushed ${batch.length} event(s) to backend`);
   }, []);
 
-  // ==================== VIDEO WORKER ====================
   const setupVideoWorker = useCallback(() => {
     const currentStream = streamRef.current;
     if (!currentStream) return;
@@ -579,7 +566,6 @@ export function useInterviewProctoringMonitor({
       const ctx = canvasRef.current.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
 
-      // Send frames to worker at low frequency
       videoRef.current.onloadedmetadata = () => {
         videoIntervalRef.current = setInterval(() => {
           if (!isMonitoringRef.current || !videoRef.current || !canvasRef.current || !videoWorkerRef.current) return;
@@ -606,7 +592,6 @@ export function useInterviewProctoringMonitor({
     }
   }, []);
 
-  // ==================== AUDIO WORKER ====================
   const setupAudioWorker = useCallback(() => {
     const currentStream = streamRef.current;
     if (!currentStream) return;
@@ -655,7 +640,6 @@ export function useInterviewProctoringMonitor({
         console.error('[INTERVIEW_PROCTORING] Audio worker error:', err);
       };
 
-      // Setup AudioContext + Analyser
       try {
         audioContextRef.current = new AudioContext();
       } catch (ctxErr) {
@@ -674,7 +658,6 @@ export function useInterviewProctoringMonitor({
       const dataArray = new Uint8Array(bufferLength);
       const sampleRate = audioContextRef.current.sampleRate;
 
-      // Send frequency data to worker at low frequency
       voiceIntervalRef.current = setInterval(() => {
         if (!isMonitoringRef.current || !analyserRef.current || !audioWorkerRef.current) return;
 
@@ -710,7 +693,6 @@ export function useInterviewProctoringMonitor({
     }
   }, []);
 
-  // ==================== EVENT-DRIVEN DETECTIONS (main thread, cheap) ====================
 
   // Debounce timers — onmute fires transiently on many browsers (tab
   // throttle, screen-share picker overlay, OS camera re-negotiation, etc.)
@@ -990,7 +972,6 @@ export function useInterviewProctoringMonitor({
         status.addEventListener('change', onChange);
         permCleanups.push(() => status.removeEventListener('change', onChange));
       } catch {
-        /* Permissions API not supported for this name — skip */
       }
     };
     watchPermission('camera');
@@ -1219,7 +1200,6 @@ export function useInterviewProctoringMonitor({
     return () => document.removeEventListener('mouseleave', handleMouseLeave);
   }, []);
 
-  // ==================== LOAD SHEDDING ====================
   const setReducedFrequency = useCallback((reduced: boolean) => {
     videoWorkerRef.current?.postMessage({ type: 'SET_FREQUENCY', data: { reduced } });
     console.log(`[INTERVIEW_PROCTORING] Load shedding: ${reduced ? 'ON' : 'OFF'}`);
@@ -1257,7 +1237,6 @@ export function useInterviewProctoringMonitor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, videoTrackId]);
 
-  // ==================== MAIN EFFECT ====================
   useEffect(() => {
     if (!enabledRef.current) return;
 
@@ -1284,7 +1263,6 @@ export function useInterviewProctoringMonitor({
       }
     });
 
-    // Event-driven detections (lightweight, main thread)
     const cleanups = [
       unsubIdentity,
       setupTabSwitchDetection(),
@@ -1311,7 +1289,6 @@ export function useInterviewProctoringMonitor({
       }, 100);
     }
 
-    // Backend batch flush timer
     batchFlushIntervalRef.current = setInterval(() => {
       flushBackendQueue();
     }, BACKEND_FLUSH_INTERVAL);
@@ -1323,7 +1300,6 @@ export function useInterviewProctoringMonitor({
       setState(prev => ({ ...prev, isMonitoring: false }));
 
       if (audioSetupTimer) { clearTimeout(audioSetupTimer); audioSetupTimer = null; }
-      // Cleanup event listeners
       cleanups.forEach(fn => fn());
 
       // Cleanup intervals (videoIntervalRef belongs to the video worker effect above)
@@ -1337,13 +1313,11 @@ export function useInterviewProctoringMonitor({
       if (cameraMuteTimerRef.current) { clearTimeout(cameraMuteTimerRef.current); cameraMuteTimerRef.current = null; }
       if (micMuteTimerRef.current) { clearTimeout(micMuteTimerRef.current); micMuteTimerRef.current = null; }
 
-      // Final flush — send remaining events to backend
       if (backendQueueRef.current.length > 0) {
         console.log(`[INTERVIEW_PROCTORING] Final flush: ${backendQueueRef.current.length} events`);
         flushBackendQueue();
       }
 
-      // Cleanup audio
       if (audioContextRef.current) { audioContextRef.current.close(); audioContextRef.current = null; }
 
       // Video elements/worker are cleaned up by the video worker effect above.
@@ -1368,7 +1342,6 @@ export function useInterviewProctoringMonitor({
   };
 }
 
-// ==================== HELPERS ====================
 
 function getSeverity(type: ProctoringEventType): 'minor' | 'moderate' | 'severe' {
   const map: Record<ProctoringEventType, 'minor' | 'moderate' | 'severe'> = {

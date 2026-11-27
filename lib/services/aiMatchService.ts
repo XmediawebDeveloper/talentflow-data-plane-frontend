@@ -22,7 +22,6 @@ import {
   EmbeddingModel,
 } from '../utils/vectorSimilarity';
 
-// Backend response types (match the backend schemas)
 export interface AIMatchResultItem {
   id: string;
   resume_id: string;
@@ -274,7 +273,6 @@ function cleanParams<T extends object>(params: T): Partial<T> {
   return out as Partial<T>;
 }
 
-// Frontend-friendly candidate format (for UI components)
 export interface MatchedCandidate {
   id: string;
   name: string;
@@ -341,7 +339,6 @@ export interface VectorMatchResult {
   rating: number;               // 1-10 scale rating
 }
 
-// Transform backend response to frontend format
 function transformResultToCandidate(result: AIMatchResultItem): MatchedCandidate {
   // Calculate match score from final_score (0-100) or similarity (0-1)
   // A deleted resume's placeholder has no score (0 keeps it last in score sorts).
@@ -416,7 +413,6 @@ async function resultsToCandidates(results: AIMatchResultItem[]): Promise<Matche
 // Enrich candidates with resume details (email, phone, location, uploaded by, uploaded date)
 async function enrichCandidatesWithResumeDetails(candidates: MatchedCandidate[]): Promise<MatchedCandidate[]> {
   try {
-    // Fetch resume details for all candidates in parallel
     const enrichedCandidates = await Promise.all(
       candidates.map(async (candidate) => {
         try {
@@ -438,7 +434,6 @@ async function enrichCandidatesWithResumeDetails(candidates: MatchedCandidate[])
           };
         } catch (error) {
           console.error(`Failed to fetch resume details for ${candidate.resumeId}:`, error);
-          // Return candidate without enrichment if fetch fails
           return candidate;
         }
       })
@@ -672,10 +667,8 @@ export const aiMatchService = {
     }
   },
 
-  // ============================================================
   // Client-Side Cosine Similarity Computation Methods
   // Used when AI Talent Match is triggered with local vectors
-  // ============================================================
 
   /**
    * Compute similarity between a JD vector and resume vectors using cosine similarity
@@ -697,14 +690,12 @@ export const aiMatchService = {
   ): VectorMatchResult[] {
     const { minSimilarity = 0.5, maxResults } = options;
 
-    // Compute cosine similarity for each resume
     const results = computeJDResumeMatches(
       jdVector.vector,
       resumeVectors.map(r => ({ resumeId: r.resumeId, vector: r.vector })),
       { minSimilarity, maxResults, sortDescending: true }
     );
 
-    // Transform to VectorMatchResult with full metadata
     return results.map((result) => {
       const resume = resumeVectors.find(r => r.resumeId === result.resumeId)!;
       return {
@@ -759,7 +750,6 @@ export const aiMatchService = {
     options: VectorMatchOptions & { embeddingModel?: EmbeddingModel } = {}
   ): Promise<VectorMatchResult[] | null> {
     try {
-      // Fetch JD vector from backend
       const response = await api.get<{ vector: number[]; embedding_model: string }>(
         `/jd/${jdId}/vector`
       );
@@ -770,7 +760,6 @@ export const aiMatchService = {
         embeddingModel: (response.data.embedding_model || options.embeddingModel || 'bge-small-en-v1.5') as EmbeddingModel,
       };
 
-      // Compute cosine similarity locally
       return this.computeVectorSimilarity(jdVector, resumeVectors, options);
     } catch (error) {
       console.error('[aiMatchService] Failed to fetch JD vector:', error);

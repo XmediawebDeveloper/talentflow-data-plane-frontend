@@ -36,7 +36,6 @@ export default function CreateAssessmentPage() {
     coding_scoring_type: 'scored',
   });
 
-  // Check for pre-selected JD from query params
   const preSelectedJdId = searchParams.get('jd_id') || searchParams.get('jobId');
   // Same-site paths only (security sheet N4): never an off-site redirect.
   const returnUrl = safeReturnUrl(searchParams.get('returnUrl'));

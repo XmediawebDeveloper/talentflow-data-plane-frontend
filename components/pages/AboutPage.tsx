@@ -288,7 +288,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Users style={{ width: 16, height: 16 }} />
@@ -300,7 +299,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </p>
         </div>
 
-        {/* Our Story */}
         <div style={storyGridStyle}>
           <div>
             <h2 style={{ ...sectionTitleStyle, textAlign: 'left', marginBottom: '24px' }}>Our Story</h2>
@@ -317,7 +315,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* Our Values */}
         <div style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Our Values</h2>
           <div style={valuesGridStyle}>
@@ -336,7 +333,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* Stats */}
         <div style={statsGridStyle}>
           {stats.map((stat, index) => (
             <div key={index} style={statStyle}>
@@ -346,7 +342,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           ))}
         </div>
 
-        {/* Leadership Team */}
         <div style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Leadership Team</h2>
           <div style={teamGridStyle}>
@@ -368,7 +363,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* CTA */}
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Want to join our team?</h2>
           <p style={{ ...subtitleStyle, marginBottom: '24px' }}>

@@ -91,7 +91,6 @@ function CompletePaymentContent() {
         return { user_id: user.id, user_email: user.email };
       }
     } catch {
-      // Ignore parse errors
     }
     return {};
   };
@@ -109,7 +108,6 @@ function CompletePaymentContent() {
   const [paymentStep, setPaymentStep] = useState<string>('');
   const { openCheckout, isProcessing: razorpayProcessing } = useRazorpay();
 
-  // Fetch plan details
   useEffect(() => {
     const fetchPlanDetails = async () => {
       if (!planId) {
@@ -125,7 +123,6 @@ function CompletePaymentContent() {
           const result = await response.json();
           const plansArray = result.data?.plans || result.plans || [];
 
-          // Find the plan with matching ID
           const parsedPlanId = parseInt(planId);
           for (const groupedPlan of plansArray) {
             const monthly = groupedPlan.billing_options?.monthly;
@@ -136,7 +133,6 @@ function CompletePaymentContent() {
               const isAnnualPlan = annual?.id === parsedPlanId;
               const detectedInterval = isAnnualPlan ? 'ANNUAL' : 'MONTHLY';
 
-              // Update billing interval to match the actual plan
               if (detectedInterval !== billingInterval) {
                 setBillingInterval(detectedInterval);
               }
@@ -220,7 +216,6 @@ function CompletePaymentContent() {
     fetchPlanDetails();
   }, [planId]);
 
-  // Handle payment submission via Razorpay
   const handlePaymentSubmit = async () => {
     if (!tenantId || !planDetails) {
       setError('Missing tenant or plan information');
@@ -231,7 +226,6 @@ function CompletePaymentContent() {
     setError('');
 
     try {
-      // Step 1: Create Razorpay order
       setPaymentStep('Creating order...');
       const orderResponse = await fetch(`${API_URL}/signup/create-order`, {
         method: 'POST',
@@ -248,7 +242,6 @@ function CompletePaymentContent() {
         throw new Error(orderData.detail || 'Failed to create payment order');
       }
 
-      // Step 2: Open Razorpay checkout modal
       setPaymentStep('Opening payment gateway...');
       const userInfo = getUserInfo();
       let razorpayResult: RazorpayResponse;
@@ -262,7 +255,6 @@ function CompletePaymentContent() {
           userEmail: userInfo.user_email,
         });
       } catch (rzpErr: any) {
-        // User cancelled or payment failed in modal
         if (rzpErr.message?.includes('cancelled')) {
           toast.info('Payment cancelled', { description: 'You can try again anytime.' });
         } else {
@@ -273,7 +265,6 @@ function CompletePaymentContent() {
         return;
       }
 
-      // Step 3: Verify payment with backend
       setPaymentStep('Verifying payment...');
       const response = await fetch(`${API_URL}/signup/process-payment`, {
         method: 'POST',
@@ -295,10 +286,8 @@ function CompletePaymentContent() {
         throw new Error(data.detail || 'Payment verification failed');
       }
 
-      // Payment successful
       toast.success('Payment successful!', { description: 'Your plan is now active.' });
 
-      // Queue audit verification (non-blocking)
       try {
         const mod = await import('@/lib/services/auditVerificationService');
         mod.auditVerificationService.storePendingVerification({
@@ -362,7 +351,6 @@ function CompletePaymentContent() {
     return `${symbol}${formatted}`;
   };
 
-  // Helper to get quota label
   const getQuotaLabel = (key: string): string => {
     const labels: Record<string, string> = {
       max_seats: 'Max Users',
@@ -376,7 +364,6 @@ function CompletePaymentContent() {
     return labels[key] || key;
   };
 
-  // Helper to format quota value
   const formatQuotaValue = (key: string, value: number | string | undefined): string => {
     if (value === undefined || value === null) return 'Unlimited';
     if (value === -1) return 'Unlimited';
@@ -384,7 +371,6 @@ function CompletePaymentContent() {
     return Number(value).toLocaleString();
   };
 
-  // --- Styles (matching SignUp.tsx payment step) ---
   const containerStyle: React.CSSProperties = {
     minHeight: '100vh',
     background: isDark
@@ -424,7 +410,6 @@ function CompletePaymentContent() {
     transition: 'all 0.2s',
   };
 
-  // Loading state
   if (isLoading) {
     return (
       <div style={containerStyle}>
@@ -439,7 +424,6 @@ function CompletePaymentContent() {
     );
   }
 
-  // Error state - no tenant or plan
   if (!tenantId || !planDetails) {
     return (
       <div style={containerStyle}>
@@ -485,12 +469,10 @@ function CompletePaymentContent() {
 
   return (
     <div style={containerStyle}>
-      {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
       <div className="relative mx-auto w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-blue-900/10 p-4 sm:p-8">
-        {/* Header */}
         <div className="flex items-center gap-3 sm:gap-5 mb-5 sm:mb-6">
           <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-blue-600/30">
             <CreditCard className="w-6 h-6 sm:w-7 sm:h-7 text-white" aria-hidden="true" />
@@ -508,16 +490,13 @@ function CompletePaymentContent() {
           </div>
         )}
 
-        {/* Plan Summary Card */}
         <div className="mb-6 rounded-2xl border border-gray-200 dark:border-slate-700 p-2.5 sm:p-3 grid gap-3 sm:gap-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-          {/* Plan tile */}
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100/70 dark:from-slate-800 dark:to-indigo-950/60 p-4 sm:min-h-[12rem]">
             <span className="inline-block rounded-full bg-blue-100 dark:bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
               {planDetails.plan_tier}
             </span>
             <p className="mt-2 text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-50 break-words">{planDetails.plan_name}</p>
             {planDetails.description && <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{planDetails.description}</p>}
-            {/* Profile card illustration */}
             <div aria-hidden="true" className="max-sm:hidden absolute -bottom-6 -right-6 h-24 w-36 rounded-full bg-white/50 dark:bg-white/5" />
             <div aria-hidden="true" className="max-sm:hidden absolute bottom-4 left-1/2 -translate-x-1/2 w-32 rounded-lg bg-white dark:bg-slate-700 shadow-md shadow-blue-900/10 p-2.5 flex items-center gap-2">
               <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 flex items-center justify-center">
@@ -533,7 +512,6 @@ function CompletePaymentContent() {
             </div>
           </div>
 
-          {/* Price breakdown */}
           <div className="px-1.5 sm:px-0 sm:pr-2 pb-1 sm:py-1 flex flex-col justify-center">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pb-3 border-b border-gray-200 dark:border-slate-700">
               <div className="text-sm">
@@ -545,7 +523,6 @@ function CompletePaymentContent() {
                   {formatCurrency(planDetails.base_price, planDetails.currency)}
                 </span>
                 <span className="ml-1 text-sm text-gray-500 dark:text-gray-400">/{billingInterval === 'ANNUAL' ? 'year' : 'month'}</span>
-                {/* Strikethrough price and Save badge for annual plans */}
                 {billingInterval === 'ANNUAL' && planDetails.monthly_price && (planDetails.monthly_price * 12) > planDetails.base_price && (
                   <div className="flex items-center justify-end gap-2 mt-1">
                     <span className="text-sm text-gray-500 line-through">
@@ -577,7 +554,6 @@ function CompletePaymentContent() {
               </div>
             </dl>
 
-            {/* Included Seats */}
             {planDetails.included_seats && (
               <div className="mt-2.5 flex items-center justify-between rounded-xl bg-indigo-50 dark:bg-indigo-500/15 px-3.5 py-2 text-indigo-700 dark:text-indigo-300">
                 <span className="text-sm font-medium">Included Team Seats</span>
@@ -587,7 +563,6 @@ function CompletePaymentContent() {
           </div>
         </div>
 
-        {/* Plan Quotas */}
         {(quotaEntries.length > 0 || retentionRows.length > 0) && (
           <div className="mb-6">
             <h4 className={sectionTitle}><Package className="w-5 h-5 text-blue-600" aria-hidden="true" />Plan Quotas</h4>
@@ -617,7 +592,6 @@ function CompletePaymentContent() {
           </div>
         )}
 
-        {/* Features List */}
         {enabledFeatures.length > 0 && (
           <div className="mb-6">
             <h4 className={sectionTitle}><Star className="w-5 h-5 text-blue-600" aria-hidden="true" />Included Features</h4>
@@ -632,7 +606,6 @@ function CompletePaymentContent() {
           </div>
         )}
 
-        {/* Account Status */}
         <div className="relative overflow-hidden mb-5 rounded-2xl border border-green-200 dark:border-emerald-500/30 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-emerald-500/10 dark:to-emerald-500/5 p-4 flex items-start gap-3">
           <CheckCircle className="w-6 h-6 shrink-0 text-white fill-green-600" aria-hidden="true" />
           <div className="min-w-0 sm:pr-16">
@@ -644,7 +617,6 @@ function CompletePaymentContent() {
           <ShieldCheck aria-hidden="true" className="max-sm:hidden absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300/70 dark:text-emerald-400/30" />
         </div>
 
-        {/* Complete Purchase Button */}
         <button
           onClick={handlePaymentSubmit}
           disabled={busy}
@@ -685,7 +657,6 @@ function CompletePaymentContent() {
           <span>Secure payment via Razorpay</span>
         </div>
 
-        {/* Logout and Back to Login */}
         <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700 text-center">
           <a
             href="/login"
@@ -744,7 +715,6 @@ function LoadingFallback() {
   );
 }
 
-// Default export with Suspense wrapper
 export default function CompletePaymentPage() {
   return (
     <Suspense fallback={<LoadingFallback />}>

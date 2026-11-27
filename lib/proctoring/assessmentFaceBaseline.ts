@@ -63,7 +63,6 @@ export function writeAssessmentFaceBaseline(
     };
     window.sessionStorage.setItem(getStorageKey(token), JSON.stringify(payload));
   } catch {
-    // Ignore session storage failures.
   }
 }
 
@@ -73,6 +72,5 @@ export function clearAssessmentFaceBaseline(token: string): void {
   try {
     window.sessionStorage.removeItem(getStorageKey(token));
   } catch {
-    // Ignore session storage failures.
   }
 }

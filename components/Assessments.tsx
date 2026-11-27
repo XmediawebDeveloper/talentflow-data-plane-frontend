@@ -176,6 +176,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund, assessmentRefundTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 
@@ -211,7 +212,7 @@ function InlinePageNav({ page, totalPages, onPageChange }: { page: number; total
   };
 
   const navBtnClass =
-    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
+    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
 
   return (
     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -727,7 +728,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   }, [openMenuId]);
   const [showDetailsView, setShowDetailsView] = useState(false);
   const [selectedAssessmentForDetails, setSelectedAssessmentForDetails] = useState<any>(null);
-  // Track Invites modal state
   const [showTrackInvitesModal, setShowTrackInvitesModal] = useState(false);
   /* Set when the tracking popup was opened from a Job List row's Track rather
      than from one assessment: the SAME popup, scoped to every assessment of
@@ -776,7 +776,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
   const [newEmailValue, setNewEmailValue] = useState('');
   const [isSendingChangeEmail, setIsSendingChangeEmail] = useState(false);
-  // Resend confirmation dialog state
   const [resendTargetInvitation, setResendTargetInvitation] = useState<any | null>(null);
   const [isResending, setIsResending] = useState(false);
   // Single-invitation Revoke / Edit ("Save & Send") / full-history state —
@@ -804,7 +803,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     target: any;
     draft: AssessmentVersionRow;
   } | null>(null);
-  // Revoke confirmation state
   const [revokeTargetAssessment, setRevokeTargetAssessment] = useState<any | null>(null);
   const [revokeCount, setRevokeCount] = useState<number | null>(null);
   /* The one pending candidate's email when only one link is pending — the
@@ -847,7 +845,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         JSON.stringify(Array.from(locallyRevokedIdsRef.current)),
       );
     } catch {
-      /* sessionStorage full or unavailable — non-fatal */
     }
   };
   // A counter that we bump whenever the ref changes, to trigger re-renders
@@ -935,7 +932,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       job: assessment.jd_id
         ? { jdId: assessment.jd_id, jdTitle, jdCode: assessment.jd_short_id || undefined, versionNumber: typeof versionNumber === 'number' ? versionNumber : undefined }
         : undefined,
-      versionId: assessment.id,
+      /* Invite More from a whole job's tracker (Configured Jobs' Track) opens
+         on step 1, Select assessment version; everywhere else on this version. */
+      versionId: returnTo?.job ? undefined : assessment.id,
       onSent: () => {
         void reloadAssessments();
         void refreshInviteSurfaces();
@@ -1695,7 +1694,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     try {
       window.sessionStorage.removeItem('listScroll:assessments');
     } catch {
-      /* Ignore unavailable sessionStorage. */
     }
     setActiveTab(tab);
     setAssessmentCurrentPage(1);
@@ -1711,13 +1709,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     try {
       window.sessionStorage.setItem(RESULTS_RETURN_PAGE_KEY, String(assessmentCurrentPage));
     } catch {
-      /* Ignore unavailable sessionStorage. */
     }
     router.push(href);
   };
 
 
-  // Proctoring settings from API
   const [proctoringSettings, setProctoringSettings] = useState<ProctoringSettings | null>(null);
   const [isLoadingProctoring, setIsLoadingProctoring] = useState(false);
   // Tracks which individual setting key(s) are currently being saved, so only
@@ -1730,7 +1726,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const [isLoadingProctoringEvents, setIsLoadingProctoringEvents] = useState(false);
   const [flaggedCount, setFlaggedCount] = useState(0);
 
-  // Topic settings state
   interface TopicSettings {
     hr_enabled: boolean;
     hr_scoring_type: 'informational' | 'scored';
@@ -1754,7 +1749,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const [savingTopicsKeys, setSavingTopicsKeys] = useState<Set<string>>(new Set());
   const [topicsError, setTopicsError] = useState<string | null>(null);
 
-  // Stats from API
   const [stats, setStats] = useState(() => {
     const defaults = {
     total_assessments: 0,
@@ -1851,7 +1845,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          again. Keyed per job, so several jobs keep their own place. */
       expandedJobVersionsByJob,
       selectedAssessmentVersionByJob,
-      // The page-wide List / Card view choice.
       listDisplayMode,
     },
     (s) => {
@@ -1935,7 +1928,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         const page = Number(raw);
         if (raw && Number.isInteger(page) && page >= 1) resultsReturnPage = page;
       } catch {
-        /* Ignore unavailable sessionStorage. */
       }
       if (resultsReturnPage !== null && !initialListTab) {
         setAssessmentCurrentPage(resultsReturnPage);
@@ -1958,7 +1950,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     try {
       window.sessionStorage.removeItem('listScroll:assessments');
     } catch {
-      /* Ignore unavailable sessionStorage. */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2470,6 +2461,24 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      on this. Same test as isTrackedInviteCompleted, which the popup's row
      navigation uses — kept separate only because it reads a row's own
      assessment rather than the one assessment that popup is pinned to. */
+  /* Row ⋮ › Request unit refund on a started attempt (Candidate Results and
+     Invitation Status) — billing RBAC: greyed with a tooltip, never hidden. */
+  const unitRefund = useUnitRefund();
+  const resultRefundItem = (result: CandidateResultRow) => result.id && result.candidate_email ? (
+    <DropdownMenuItem
+      className={`${assessmentDropdownMenuItemClass} ${!unitRefund.canFile ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+      aria-disabled={!unitRefund.canFile}
+      title={unitRefund.deniedReason || 'Ask for the unit back if the assessment failed because of a platform problem'}
+      onSelect={(e) => {
+        if (!unitRefund.canFile) { e.preventDefault(); return; }
+        unitRefund.request(assessmentRefundTarget(result.id, result.candidate_email, result.candidate_name, result._assessment_title));
+      }}
+    >
+      <Shield className="w-3.5 h-3.5 text-gray-500" />
+      <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
+    </DropdownMenuItem>
+  ) : null;
+
   const inviteHasResult = (inv: any): boolean =>
     (inv.status === 'completed' || !!inv.completed_at) && !!inv.attempt_id && !!inv._assessment_id;
 
@@ -3995,8 +4004,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   }, [pageResetKey]);
 
 
-
-  // Load settings data when settings tab is active
   useEffect(() => {
     if (activeTab === 'settings') {
       if (settingsSubTab === 'proctoring') {
@@ -4007,7 +4014,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   }, [activeTab, settingsSubTab]);
 
-  // Load topic settings from API
   const loadTopicSettings = async () => {
     setIsLoadingTopics(true);
     setTopicsError(null);
@@ -4027,13 +4033,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Update topic settings
   const updateTopicSettings = async (updates: Partial<TopicSettings>) => {
     const keys = Object.keys(updates);
     setSavingTopicsKeys(prev => new Set([...prev, ...keys]));
     setTopicsError(null);
 
-    // Optimistically update local state
     const previousSettings = topicSettings;
     setTopicSettings({ ...topicSettings, ...updates });
 
@@ -4045,7 +4049,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     } catch (error) {
       console.error('Failed to update topic settings:', error);
       setTopicsError('Failed to save settings');
-      // Rollback on error
       setTopicSettings(previousSettings);
     } finally {
       setSavingTopicsKeys(prev => {
@@ -4086,7 +4089,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Update proctoring setting
   const updateProctoringSettings = async (updates: Partial<ProctoringSettings>) => {
     // Proctoring is an assessment setting: Assessments "Edit" (2026-11-10;
     // the toggles were open to every role, Viewer included).
@@ -4096,7 +4098,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setSavingProctoringKeys(prev => new Set([...prev, ...keys]));
     setProctoringError(null);
 
-    // Optimistically update local state
     const previousSettings = proctoringSettings;
     setProctoringSettings({ ...proctoringSettings, ...updates });
 
@@ -4106,7 +4107,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     } catch (error) {
       console.error('Failed to update proctoring settings:', error);
       setProctoringError('Failed to save settings');
-      // Rollback on error
       setProctoringSettings(previousSettings);
     } finally {
       setSavingProctoringKeys(prev => {
@@ -4181,11 +4181,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     try {
       await refreshQuota();
     } catch {
-      /* the shared context keeps its last good data */
     }
   };
 
-  // Reload stats from API
   const reloadStats = async () => {
     try {
       const statsResponse = await assessmentService.getStats();
@@ -4216,7 +4214,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Reload assessments from API
   const reloadAssessments = async () => {
     // The Active tab's table keeps its own rows — have it refetch too.
     setFlatTableReloadSignal((n) => n + 1);
@@ -4240,7 +4237,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       } else {
         await loadAssessmentsPage(assessmentCurrentPage);
       }
-      // Also reload stats and quota
       await Promise.all([reloadStats(), reloadQuota()]);
     } catch (error) {
       console.log('[TalentFlow] Failed to reload assessments:', error);
@@ -4290,7 +4286,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   // FIX-004: Check quota before opening creation view (inline instead of navigation)
   const handleOpenCreation = async () => {
-    // If unlimited, allow creation
     if (isUnlimited) {
       setShowCreation(true);
       return;
@@ -4348,7 +4343,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     // billed every assessment one extra AS unit.
   };
 
-  // Delete assessment via API
   const handleDeleteAssessment = async (assessmentId: string) => {
     // Find the assessment to check if candidates have started
     const assessment = assessments.find((a: any) => a.id === assessmentId);
@@ -4387,7 +4381,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Pause assessment (set status to closed)
   const handlePauseAssessment = async (assessmentId: string) => {
     if (!await dialog.confirm({ title: 'Pause Assessment', message: 'Are you sure you want to pause this assessment?', variant: 'warning', confirmText: 'Pause' })) return;
 
@@ -4570,7 +4563,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Activate assessment (publish)
   const handleActivateAssessment = async (assessmentId: string) => {
     try {
       const updated = await assessmentService.publish(assessmentId);
@@ -4610,7 +4602,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Archive assessment
   const handleArchiveAssessment = async (assessmentId: string) => {
     const target = apiAssessments.find((a) => a.id === assessmentId);
     const jobLock = await checkAssessmentJobLock(target?.jd_id);
@@ -4636,7 +4627,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Track Invites - Load invitations for an assessment
   const handleTrackInvites = async (assessment: any) => {
     /* Loading from the very first paint. The popup opens with no rows (the
        close handler clears them), and the effect that fetches them runs AFTER
@@ -4728,7 +4718,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setTrackingSelectedIds(new Set());
     setShowTrackInvitesModal(true);
   };
-
 
 
   // Revoke current link and resend with a freshly generated link.
@@ -4871,7 +4860,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   };
 
-  // Change email and resend for bounced invitations
   const handleUpdateEmail = async (invitation: any) => {
     if (!isValidInviteEmail(newEmailValue)) return;
     setIsSendingChangeEmail(true);
@@ -5810,7 +5798,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 mapped,
                 `version:${version.id}`,
                 'compact',
-                /* View Details: the assessment details page, not a popup. */
                 renderAssessmentRowMenuItems(mapped, () => openAssessmentDetailsPage(version.id)),
               );
             }}
@@ -6016,7 +6003,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           ))}
         </div>
 
-        {/* Actions */}
         <div
           /* Grid: a full-width footer under a hairline, each button an equal share. */
           className={`flex items-center gap-2 max-w-full flex-shrink-0 ${!selectMode && listDisplayMode === 'grid'
@@ -6024,7 +6010,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : 'flex-wrap self-start @5xl/job-row:flex-nowrap @5xl/job-row:self-auto @5xl/job-row:ml-auto'}`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Trigger only - the panel it opens is untouched. */}
           {hasVersionHistory(assessment) && (
             <button
               type="button"
@@ -6395,7 +6380,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     leadingItems?: ReactNode,
   ) => (
     <div className="flex items-center gap-1.5 flex-shrink-0">
-      {/* Three Dots Menu */}
       <div className="relative">
         <IconButton bare label="More actions"
           data-assessment-menu-trigger
@@ -6425,7 +6409,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           <MoreVertical className={variant === 'compact' ? 'w-4 h-4' : 'w-4 h-4 text-gray-600'} />
         </IconButton>
 
-      {/* Dropdown Menu */}
       {openMenuId === menuKey && menuAnchor && typeof document !== 'undefined' && createPortal(
           <div
             ref={openMenuRef}
@@ -6765,7 +6748,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       : capReached
         ? `Maximum ${MAX_ASSESSMENT_VERSIONS} versions reached — archived versions count too.`
         : '';
-    // Revoke — once there are invites, and only once.
     const revokeReason = !canUpdateAssessment
       ? 'You do not have permission to edit assessments'
       : jobLockedReason
@@ -6802,7 +6784,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           disabled: !!duplicateReason, title: duplicateReason || undefined,
           run: () => void handleOpenCloneModal(assessment),
         },
-        // Revoke — Active only, as on Total Jobs.
         ...(assessment.status === 'Active' ? [{
           key: 'revoke', label: 'Revoke pending invites', icon: Ban, iconClassName: '',
           destructive: true, disabled: !!revokeReason, title: revokeReason || undefined,
@@ -6999,7 +6980,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Assessments' }]} />
-        {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
           <div className="flex items-start gap-3">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -7010,7 +6990,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               <p className="tf-meta lg:text-sm">
                 Create and manage skill assessments for candidates
               </p>
-              {/* JD Filter Indicator */}
               {preSelectedJdId && preSelectedJdTitle && (
                 <div className="mt-2 flex items-center gap-2 min-w-0">
                   <div className="inline-flex items-center gap-2 max-w-full min-w-0 bg-brand-blue/5 text-brand-blue px-3 py-1.5 rounded-lg ring-1 ring-brand-blue/20">
@@ -7042,7 +7021,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 className={`max-sm:col-span-2 ${UNITS_BADGE_AS_BUTTON}`}
               />
             )}
-            {/* RBAC: always shown; greyed with a tooltip without access. */}
             <Button
               variant="secondary"
               size="md"
@@ -7727,7 +7705,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         {/* No min-height: the list is as tall as its rows, like Job Openings,
             so one or two rows don't leave a screen of empty space below. */}
         <div ref={listBodyRef} className={activeTab === 'settings' ? 'tf-card-soft' : ''}>
-          {/* Assessment List */}
           <div className={activeTab === 'settings' ? 'p-3 sm:p-6' : ''}>
 
             {/* The "Job List (25)" header stood here. Its treatment is what
@@ -8027,7 +8004,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       )}
                     </ListToolbarPortal>
                   {isLoadingCompletedCandidates && listDisplayMode === 'grid' ? (
-                    /* Card view loads as card skeletons, not a table. */
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingCompletedCandidates ? (
                     <>
@@ -8308,7 +8284,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <span><span className="text-gray-500 dark:text-slate-500">Duration:</span> {formatTimeSpent(result.time_spent_seconds)}</span>
                                         </div>
                                       )}
-                                      {/* The whole trail: the Invitation History popup. */}
                                       {hasMoreTimelineHistory(result) && (
                                         <ViewFullHistoryLink onClick={() => setHistoryInviteTarget({ ...result, id: result.invitation_id })} />
                                       )}
@@ -8403,6 +8378,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       actions={[]}
                                       className="w-48"
                                       extraItems={
+                                        <>
                                         <DropdownMenuItem
                                           className={assessmentDropdownMenuItemClass}
                                           onSelect={() => openCandidateResult(result, filteredResults)}
@@ -8410,6 +8386,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                         </DropdownMenuItem>
+                                        {resultRefundItem(result)}
+                                        </>
                                       }
                                     />
                                   </td>
@@ -8465,6 +8443,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   actions={[]}
                                   className="w-48"
                                   extraItems={
+                                    <>
                                     <DropdownMenuItem
                                       className={assessmentDropdownMenuItemClass}
                                       onSelect={() => openCandidateResult(result, filteredResults)}
@@ -8472,6 +8451,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                       <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                     </DropdownMenuItem>
+                                    {resultRefundItem(result)}
+                                    </>
                                   }
                                 />
                               }
@@ -8783,6 +8764,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 const jdDisabled = isJdDisabled(jobVersionStatusById[inv._jd_id || '']);
                 const actions = buildInvitationRowActions(inv, {
                   canInvite: canInviteFromStatusTab,
+                  unitRefund,
                   onResend: (target) => setResendTargetInvitation(target),
                   resendingId: isResending ? resendTargetInvitation?.id : null,
                   onEdit: (target) => setEditInviteTarget(target),
@@ -9058,11 +9040,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       )}
                     </ListToolbarPortal>
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
-                    /* Card view loads as card skeletons, not a table. */
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingInviteStatus || !inviteStatusSettled ? (
                     <>
-                      {/* Summary + status filter row */}
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4 sm:mb-5">
                         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] self-start">
                           {Array.from({ length: 7 }).map((_, i) => (
@@ -9079,7 +9059,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <Skeleton className="h-4 w-8" />
                         </div>
                       </div>
-                      {/* Invitations card */}
                       <div className="tf-card overflow-hidden">
                         <div className="overflow-auto tf-table-shell">
                           <table className="w-full table-auto">
@@ -9768,9 +9747,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 </div>
               );
             })() : activeTab === 'settings' ? (
-              /* Settings Tab with Sub-tabs */
               <div className="space-y-4 sm:space-y-6">
-                {/* Settings Sub-tabs */}
                 <div role="tablist" aria-label="Settings sections" data-sliding-tabs className="relative flex gap-2 sm:gap-4 border-b border-gray-200 dark:border-slate-700 overflow-x-auto scrollbar-hide">
                   {/* Proctoring & Security — staging-only testing menu; hidden in production. */}
                   {!IS_PRODUCTION_ENV && (
@@ -9817,7 +9794,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <span className="hidden sm:inline">Activity Logs</span>
                     <span className="sm:hidden">Activity</span>
                   </button>
-                  {/* Consent Logs — admin-only. */}
                   {isTenantAdmin && (
                   <button
                     onClick={() => setSettingsSubTab('consent')}
@@ -9850,7 +9826,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   <ConsentLogs defaultFeature="ASSESSMENT" />
                 ) : settingsSubTab === 'topics' || IS_PRODUCTION_ENV ? (
                   <div className="space-y-4 sm:space-y-6">
-                    {/* Header */}
                     <div>
                       <h2 className="tf-section-title flex items-center gap-1.5 sm:gap-2">
                         <ClipboardList className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -9861,10 +9836,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </p>
                     </div>
 
-                    {/* Loading State */}
                     {isLoadingTopics ? (
                       <>
-                        {/* Topic Availability banner */}
                         <div className="tf-panel p-3 sm:p-4">
                           <div className="flex items-center gap-2 sm:gap-3">
                             <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg" />
@@ -9874,7 +9847,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             </div>
                           </div>
                         </div>
-                        {/* Section cards: HR, Technical, Coding */}
                         {Array.from({ length: 3 }).map((_, i) => (
                           <div key={i} className="tf-card-soft p-3 sm:p-5">
                             <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
@@ -9896,7 +9868,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </>
                     ) : (
                       <>
-                        {/* Error Message */}
                         {topicsError && (
                           <div className="flex items-center gap-2 p-3 bg-destructive-subtle border border-destructive-line rounded-lg">
                             <AlertTriangle className="w-4 h-4 text-destructive" />
@@ -9938,7 +9909,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           </div>
                         </div>
 
-                        {/* HR Section */}
                         <div className="tf-card-soft p-3 sm:p-5">
                           <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
                             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -9983,7 +9953,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           </p>
                         </div>
 
-                        {/* Technical Section */}
                         <div className="tf-card-soft p-3 sm:p-5">
                           <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
                             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -10028,7 +9997,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           </p>
                         </div>
 
-                        {/* Coding Section */}
                         <div className="tf-card-soft p-3 sm:p-5">
                           <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
                             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -10086,12 +10054,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     )}
                   </div>
                 ) : (
-                  /* Proctoring Settings Content */
                   <div className="space-y-4 sm:space-y-6">
-                {/* Loading State */}
                 {isLoadingProctoring ? (
                   <>
-                    {/* Settings header banner */}
                     <div className="tf-panel p-3 sm:p-4">
                       <div className="flex items-center gap-2 sm:gap-3">
                         <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg" />
@@ -10101,7 +10066,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </div>
                       </div>
                     </div>
-                    {/* Main proctoring toggle card */}
                     <div className="tf-card-soft p-3 sm:p-5">
                       <div className="flex flex-col gap-3">
                         <div className="flex items-center justify-between gap-2">
@@ -10149,7 +10113,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   </div>
                 ) : proctoringSettings && (
                   <>
-                    {/* Settings Header with Status */}
                     <div className="bg-brand-blue rounded-xl p-3 sm:p-4 shadow-sm shadow-brand-blue/25 ring-1 ring-white/10">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -10173,7 +10136,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </div>
                     </div>
 
-                    {/* Error Message */}
                     {proctoringError && (
                       <div className="flex items-center gap-2 p-3 bg-destructive-subtle border border-destructive-line rounded-lg">
                         <AlertTriangle className="w-4 h-4 text-destructive" />
@@ -10181,10 +10143,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </div>
                     )}
 
-                    {/* Main Proctoring Toggle */}
                     <div className="tf-card-soft p-3 sm:p-5">
                       <div className="flex flex-col gap-3">
-                        {/* Top row: icon + title + toggle */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -10201,7 +10161,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               </span>
                             </div>
                           </div>
-                          {/* Toggle Switch */}
                           <div className="flex items-center gap-1.5 flex-shrink-0">
                             <span className="tf-caption">
                               {proctoringSettings.proctoring_enabled ? 'ON' : 'OFF'}
@@ -10224,14 +10183,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             </button>
                           </div>
                         </div>
-                        {/* Description */}
                         <p className="tf-body-secondary">
                           {proctoringSettings.proctoring_enabled
                             ? 'Advanced monitoring is active for test integrity.'
                             : 'Standard mode — no advanced monitoring. Enable for high-stakes assessments.'
                           }
                         </p>
-                        {/* Privacy Notice */}
                         {proctoringSettings.proctoring_enabled && (
                           <div className="flex items-start gap-1.5 sm:gap-2 p-2 sm:p-3 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15">
                             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0 mt-0.5" />
@@ -10289,7 +10246,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </div>
                     </div>
 
-                    {/* Masking */}
                     <div className="tf-card-soft p-4 sm:p-6">
                       <h3 className="tf-row-name mb-4 tracking-tight">Masking</h3>
                       <div className="flex items-start justify-between gap-3 p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
@@ -10324,7 +10280,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </div>
                     </div>
 
-                    {/* Threshold Settings */}
                     <div className="tf-card-soft p-4 sm:p-6">
                       <h3 className="tf-row-name mb-4 tracking-tight">Threshold Settings</h3>
                       <div className="tf-grid-3">
@@ -10336,7 +10291,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             onChange={(e) => updateProctoringSettings({ max_tab_switches: parseInt(e.target.value) || 3 })}
                             disabled={savingProctoringKeys.has('max_tab_switches') || !proctoringSettings.proctoring_enabled || !canUpdateAssessment}
                             title={!canUpdateAssessment ? 'You do not have permission to edit assessment settings' : undefined}
-                            className="tf-input disabled:bg-slate-100"
+                            className="tf-input disabled:bg-slate-100 dark:disabled:bg-gray-800"
                             min="1"
                             max="10"
                           />
@@ -10349,7 +10304,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             onChange={(e) => updateProctoringSettings({ max_violations_before_flag: parseInt(e.target.value) || 5 })}
                             disabled={savingProctoringKeys.has('max_violations_before_flag') || !proctoringSettings.proctoring_enabled || !canUpdateAssessment}
                             title={!canUpdateAssessment ? 'You do not have permission to edit assessment settings' : undefined}
-                            className="tf-input disabled:bg-slate-100"
+                            className="tf-input disabled:bg-slate-100 dark:disabled:bg-gray-800"
                             min="1"
                             max="20"
                           />
@@ -10364,7 +10319,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </div>
                     </div>
 
-                    {/* Recent Proctoring Events */}
                     <div className="tf-card-soft p-3 sm:p-6">
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
                         <h3 className="tf-row-name">Recent Proctoring Events</h3>
@@ -10441,23 +10395,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 )}
               </div>
             ) : (isLoading || (serverTotalJobs && totalJobsWaiting)) && listDisplayMode === 'grid' ? (
-              /* Card view loads as card skeletons. */
               <CardGridSkeleton count={6} />
             ) : isLoading || (serverTotalJobs && totalJobsWaiting) ? (
-              /* Loading State — mirrors the job-list rows (renderJobListRow) */
               <div className="space-y-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="tf-card-soft relative p-3 sm:p-4">
                     <div className="flex flex-col gap-3 @5xl/job-row:flex-row @5xl/job-row:items-center @5xl/job-row:gap-4 lg:flex-row lg:items-center lg:gap-4">
-                      {/* Identity */}
                       <div className="flex items-center gap-2.5 min-w-0 lg:w-[360px] lg:flex-shrink-0">
                         <Skeleton className="h-9 w-9 rounded-lg flex-shrink-0" />
                         <Skeleton className="h-6 w-16 rounded-md flex-shrink-0" />
                         <Skeleton className="h-4 w-40" />
                       </div>
-                      {/* Status pill */}
                       <Skeleton className="h-6 w-20 rounded-full flex-shrink-0" />
-                      {/* Metrics grid */}
                       <div className="tf-grid-stats lg:flex-1">
                         {Array.from({ length: 4 }).map((_, m) => (
                           <div key={m} className="min-w-0 space-y-1.5 sm:px-3">
@@ -10469,7 +10418,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           </div>
                         ))}
                       </div>
-                      {/* Actions */}
                       <div className="flex flex-wrap items-center gap-2 flex-shrink-0 self-start lg:self-auto lg:ml-auto">
                         <Skeleton className="h-8 w-28 rounded-lg" />
                         <Skeleton className="h-8 w-20 rounded-lg" />
@@ -10576,7 +10524,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         readOnly
       />
 
-      {/* Preview Assessment Modal */}
       {showPreviewModal && selectedAssessmentForPreview && (
         <AssessmentPreviewModal
           isOpen={showPreviewModal}
@@ -10602,7 +10549,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         />
       )}
 
-      {/* Edit Assessment Modal */}
       {showEditModal && selectedAssessmentForEdit && (
         <AssessmentEditModal
           isOpen={showEditModal}
@@ -10612,7 +10558,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           }}
           assessment={selectedAssessmentForEdit}
           onSave={async (updatedAssessment) => {
-            // Reload from API to get the updated assessment
             await reloadAssessments();
             console.log('Assessment updated:', updatedAssessment);
           }}
@@ -10680,7 +10625,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         />
       )}
 
-      {/* Resend confirmation — regenerates token, invalidates old link */}
       <ResendLinkModal
         isOpen={!!resendTargetInvitation}
         kind="assessment"
@@ -10728,7 +10672,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         isLoading={isBulkResending}
       />
 
-      {/* Bulk resend confirmation — selected Invited/Expired candidates only. */}
       <ResendLinkModal
         isOpen={showBulkResendConfirm}
         kind="assessment"
@@ -10739,7 +10682,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         isLoading={isBulkResending}
       />
 
-      {/* Bulk revoke confirmation for the Invitation Status tab. */}
       <RevokeLinkModal
         isOpen={showInviteBulkRevokeConfirm}
         kind="assessment"
@@ -10877,7 +10819,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex-shrink-0 border-t border-gray-200 dark:border-slate-700 px-4 sm:px-7 py-3 sm:py-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
               <Button variant="secondary" size="md" onClick={closeIfIdle} disabled={isCloning}>
                 Cancel
@@ -10950,6 +10891,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         onConfirm={handleConfirmRevoke}
         isLoading={isRevoking}
       />
+      {unitRefund.modal}
     </main>
   );
 }

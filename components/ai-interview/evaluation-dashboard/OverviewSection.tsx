@@ -37,7 +37,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
 
   return (
     <div className="space-y-8">
-      {/* Candidate Profile Card */}
       <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-2xl p-4 sm:p-6 lg:p-8 shadow-lg">
         <div className="flex items-start justify-between flex-wrap gap-6">
           <div className="flex items-start gap-6">
@@ -191,7 +190,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
         </div>
       )}
 
-      {/* Performance Highlights */}
       <div className="tf-grid-2 md:gap-8">
         <div className="bg-gradient-to-br from-blue-50 to-purple-50 rounded-2xl p-4 sm:p-6 lg:p-8 border-2 border-blue-200 shadow-lg">
           <div className="flex items-start justify-between mb-6">
@@ -253,7 +251,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
         </div>
       </div>
 
-      {/* Category Score Bars */}
       <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
         <h2 className="text-lg sm:text-2xl font-bold mb-6">Performance Breakdown by Category</h2>
         <div className="space-y-6">
@@ -283,7 +280,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
         </div>
       </div>
 
-      {/* Strengths & Weaknesses */}
       {(strengths.length > 0 || weaknesses.length > 0) && (
         <div className="tf-grid-2 md:gap-8">
           <div className="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-6 lg:p-8 border-2 border-emerald-200 shadow-sm">
@@ -328,7 +324,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
         </div>
       )}
 
-      {/* Skills Distribution + Score Comparison + Top Skills */}
       {allSkills.length > 0 && (
         <div className="tf-grid-3 lg:gap-8">
           <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
@@ -408,7 +403,6 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
         </div>
       )}
 
-      {/* Cluster Coverage Overview — coverage %, not score */}
       {allClusters.length > 0 && (
         <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
           <h2 className="text-lg sm:text-2xl font-bold mb-2">Cluster Coverage Overview</h2>

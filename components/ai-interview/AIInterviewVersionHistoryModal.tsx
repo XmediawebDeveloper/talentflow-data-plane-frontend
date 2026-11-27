@@ -239,7 +239,6 @@ export default function AIInterviewVersionHistoryModal({
           aria-labelledby="aiiv-history-title"
           className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
         >
-          {/* Header */}
           <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/20 flex items-center justify-center shrink-0">
@@ -247,7 +246,6 @@ export default function AIInterviewVersionHistoryModal({
               </div>
               <div className="min-w-0">
                 <h2 id="aiiv-history-title" className="tf-section-title sm:text-lg tracking-tight">AI Interview Version History</h2>
-                {/* JD ID · job name · job version */}
                 <div className="flex items-center gap-2 mt-0.5 min-w-0 flex-wrap">
                   {jobShortId && <JobIdBadge>{jobShortId}</JobIdBadge>}
                   <span className="tf-body-secondary truncate">{jobTitle || 'This job'}</span>
@@ -274,7 +272,6 @@ export default function AIInterviewVersionHistoryModal({
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
-            {/* Stat cards */}
             <div className="tf-grid-stats">
               {[
                 { label: 'Total Interview Versions', value: filtered.length === versions.length ? `${versions.length}` : `${filtered.length} / ${versions.length}`,
@@ -296,7 +293,6 @@ export default function AIInterviewVersionHistoryModal({
               ))}
             </div>
 
-            {/* Filters — one row above the table */}
             <div className="tf-grid-4">
               <label className="block">
                 <span className="block tf-caption mb-1">Interview Version</span>
@@ -548,7 +544,6 @@ export default function AIInterviewVersionHistoryModal({
                 )}
                 </div>
 
-                {/* Version Wise Results */}
                 <div className="rounded-xl border border-gray-100 dark:border-slate-700/60 p-4 space-y-3 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">

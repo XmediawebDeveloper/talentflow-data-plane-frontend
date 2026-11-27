@@ -110,7 +110,6 @@ export default function EvaluationReportTab({
 
   return (
     <div className="space-y-8">
-      {/* ── Action bar ─────────────────────────────────────────────── */}
       <div className="tf-card-soft flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center">
@@ -146,7 +145,6 @@ export default function EvaluationReportTab({
         </div>
       </div>
 
-      {/* ── Overall summary (same hero as dashboard) ───────────────── */}
       <OverallSummary
         finalScore={data.scores.final}
         mustHaveScore={data.scores.mustHave}
@@ -154,7 +152,6 @@ export default function EvaluationReportTab({
         hrScore={data.scores.hr}
       />
 
-      {/* ── Full report ────────────────────────────────────────────── */}
       <ReportView data={data} />
     </div>
   );

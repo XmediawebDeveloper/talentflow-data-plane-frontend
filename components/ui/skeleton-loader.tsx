@@ -8,7 +8,6 @@ const block = "bg-muted/70";
 export function TableSkeleton({ rows = 5, columns = 6 }: { rows?: number; columns?: number }) {
   return (
     <div className="w-full animate-pulse rounded-md overflow-hidden border border-border">
-      {/* Header */}
       <div className="bg-muted/40 border-b border-border px-3 sm:px-4 py-3">
         <div className="flex gap-3 sm:gap-4">
           {Array.from({ length: columns }).map((_, i) => (
@@ -17,7 +16,6 @@ export function TableSkeleton({ rows = 5, columns = 6 }: { rows?: number; column
         </div>
       </div>
 
-      {/* Rows */}
       {Array.from({ length: rows }).map((_, rowIndex) => (
         <div key={rowIndex} className="border-b border-border last:border-b-0 px-3 sm:px-4 py-3.5 sm:py-4 bg-card">
           <div className="flex gap-3 sm:gap-4 items-center">
@@ -121,16 +119,13 @@ export function DashboardSkeleton() {
   return (
     <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto bg-background">
       <div className="max-w-7xl mx-auto animate-pulse">
-        {/* Header */}
         <div className="mb-4 sm:mb-6">
           <div className={`h-7 sm:h-8 ${block} rounded w-48 sm:w-64 mb-2`}></div>
           <div className={`h-4 sm:h-5 ${block} rounded w-72 sm:w-96`}></div>
         </div>
 
-        {/* Stats Cards */}
         <CardSkeleton count={4} />
 
-        {/* Charts Section */}
         <div className="tf-grid-split mt-4 sm:mt-6">
           <div className="bg-card rounded-xl border border-border p-4 sm:p-6 shadow-sm">
             <div className={`h-5 sm:h-6 ${block} rounded w-40 sm:w-48 mb-4`}></div>
@@ -165,7 +160,6 @@ export function DetailPageSkeleton() {
   return (
     <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto bg-background">
       <div className="max-w-5xl mx-auto animate-pulse space-y-4 sm:space-y-6">
-        {/* Breadcrumb */}
         <div className="flex items-center gap-2">
           <div className={`h-3 ${block} rounded w-12`}></div>
           <div className={`h-3 ${block} rounded w-3`}></div>
@@ -174,7 +168,6 @@ export function DetailPageSkeleton() {
           <div className={`h-3 ${block} rounded w-20`}></div>
         </div>
 
-        {/* Title block */}
         <div className="flex items-start gap-4">
           <div className={`w-16 h-16 sm:w-20 sm:h-20 ${block} rounded-full flex-shrink-0`}></div>
           <div className="flex-1 min-w-0 space-y-2">
@@ -187,7 +180,6 @@ export function DetailPageSkeleton() {
           </div>
         </div>
 
-        {/* Section cards */}
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="bg-card rounded-xl border border-border p-4 sm:p-6 shadow-sm space-y-3">
             <div className={`h-5 ${block} rounded w-32`}></div>

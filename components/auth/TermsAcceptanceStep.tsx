@@ -34,7 +34,6 @@ export default function TermsAcceptanceStep({
 
   return (
     <div>
-      {/* Header */}
       <div className="flex items-center gap-3 mb-4">
         <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-xl flex items-center justify-center shadow-lg">
           <FileText className="w-5 h-5 text-white" />
@@ -49,7 +48,6 @@ export default function TermsAcceptanceStep({
         Please review and accept our Terms & Conditions to complete your registration.
       </p>
 
-      {/* Scrollable T&C content */}
       <div
         ref={contentRef}
         onScroll={handleScroll}
@@ -72,7 +70,6 @@ export default function TermsAcceptanceStep({
         </label>
       )}
 
-      {/* Buttons */}
       <div className="flex gap-3">
         <button
           type="button"

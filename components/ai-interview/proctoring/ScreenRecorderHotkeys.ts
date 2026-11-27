@@ -39,7 +39,6 @@ const key = (e: KeyboardEvent) => (e.key || '').toLowerCase();
 const bare = (e: KeyboardEvent) => !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
 
 export const RECORDER_HOTKEYS: RecorderHotkey[] = [
-  // ── Windows: OS-level capture ────────────────────────────────────────────
   {
     id: 'gamebar_record',
     label: 'Xbox Game Bar recording (Win+Alt+R)',
@@ -65,7 +64,6 @@ export const RECORDER_HOTKEYS: RecorderHotkey[] = [
     match: (e) => e.metaKey && e.shiftKey && !e.altKey && key(e) === 'r',
   },
 
-  // ── Windows: GPU vendor overlays ─────────────────────────────────────────
   {
     id: 'nvidia_overlay',
     label: 'NVIDIA App / GeForce Experience overlay (Alt+Z)',
@@ -102,7 +100,6 @@ export const RECORDER_HOTKEYS: RecorderHotkey[] = [
   // lets Ctrl+Shift+R behave like F5 / Ctrl+R — a normal reload the resume flow
   // already handles — rather than being preventDefault-blocked. (2026-08-24)
 
-  // ── Windows: third-party recorders with unambiguous defaults ─────────────
   {
     id: 'sharex_record',
     label: 'ShareX screen recording (Ctrl+Shift+PrintScreen)',
@@ -116,7 +113,6 @@ export const RECORDER_HOTKEYS: RecorderHotkey[] = [
     match: (e) => e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && key(e) === 'l',
   },
 
-  // ── macOS ────────────────────────────────────────────────────────────────
   {
     id: 'macos_screenshot_toolbar',
     label: 'macOS Screenshot / screen recording toolbar (Shift+Cmd+5)',
@@ -148,7 +144,6 @@ export const RECORDER_HOTKEYS: RecorderHotkey[] = [
     match: (e) => e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey && key(e) === 'l',
   },
 
-  // ── Linux ────────────────────────────────────────────────────────────────
   {
     id: 'gnome_builtin_recorder',
     label: 'GNOME built-in screen recorder (Ctrl+Alt+Shift+R)',

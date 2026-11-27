@@ -57,7 +57,6 @@ export default function GlobalUploadTracker() {
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [batchIds]);
 
-  /* The dock row. */
   useEffect(() => {
     if (!batchIds.length) { removeBackgroundTask(TASK_ID); return; }
     // Only this hand-off's batches (an earlier, cleared one may still be in state).

@@ -67,7 +67,6 @@ function measure(shell: HTMLElement) {
 
   const cap = `${Math.ceil(head + body + chrome)}px`;
   if (shell.style.getPropertyValue(CAP_VAR) !== cap) shell.style.setProperty(CAP_VAR, cap);
-  // No empty floor under a short table.
   if (shell.style.getPropertyValue(FLOOR_VAR) !== '0px') shell.style.setProperty(FLOOR_VAR, '0px');
 }
 

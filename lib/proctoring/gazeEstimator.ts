@@ -64,7 +64,6 @@ const V_MARGIN_DEG = 12;
 // Never stricter than the BUG03 thresholds (pitch ratio deltas).
 const MIN_DOWN_DELTA = 0.10;
 const MIN_UP_DELTA = 0.08;
-// Before calibration only a very large horizontal look counts.
 const PRE_BASELINE_EXTRA_DEG = 15;
 
 const DEG = 180 / Math.PI;
@@ -178,7 +177,6 @@ export function createGazeEstimator(
       const halfWidthDeg = Math.atan((screen.widthMm / 2) / D) * DEG;
       const heightDeg = Math.atan(screen.heightMm / D) * DEG;
 
-      // ── Measurements ──
       const yawRatio = (noseTip.x - (eyeAOuter.x + eyeBOuter.x) / 2) / eyeSpan;
       const pitchRatio = (noseTip.y - forehead.y) / faceHeight;
       const eyeRatio = irisPosition(lm, eyeAOuter, eyeAInner, eyeBInner, eyeBOuter);
@@ -190,7 +188,6 @@ export function createGazeEstimator(
 
       const allowedYawDeg = halfWidthDeg + H_MARGIN_DEG;
 
-      // ── Calibration (gaze centre + neutral pitch) ──
       const base = baseline;
       // Skip readings that are already clearly off-screen so a look-away during
       // calibration can't become the candidate's "normal".

@@ -64,7 +64,6 @@ interface UseInterviewFaceDetectionConfig {
 const EXTERNAL_FACE_STALE_MS = 3000;
 
 export function useInterviewFaceDetection(config?: UseInterviewFaceDetectionConfig) {
-  // ALL state stored in refs — zero re-renders
   const isFaceDetectedRef = useRef(true);
   const faceCountRef = useRef(0);
   const isGazeOnScreenRef = useRef(true);
@@ -104,7 +103,6 @@ export function useInterviewFaceDetection(config?: UseInterviewFaceDetectionConf
     return r.faces >= 1 && !r.faceMissing;
   };
 
-  // Stabilization counters
   const faceMissingCountRef = useRef(0);
   const faceRestoredCountRef = useRef(0);
   const multipleFacesCountRef = useRef(0);
@@ -267,7 +265,6 @@ export function useInterviewFaceDetection(config?: UseInterviewFaceDetectionConf
         console.log("[INTERVIEW_FACE_DETECTION] Face count is external (server proctor frames) — FaceDetection not loaded");
        }
 
-        // Gaze tracking (FaceMesh)
         if (enableGazeTracking) {
           try {
             await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js");
@@ -342,7 +339,6 @@ export function useInterviewFaceDetection(config?: UseInterviewFaceDetectionConf
 
         if (mounted) {
           isLoadingRef.current = false;
-          // Start processing loop immediately after models are ready
           startProcessingLoop();
         }
       } catch (err) {
@@ -477,7 +473,6 @@ export function useInterviewFaceDetection(config?: UseInterviewFaceDetectionConf
   // render rebuilt InterviewUI's handleVideoReady (and re-ran Webcam's effect)
   // on every render.
   return useMemo(() => ({
-    // Refs — read .current, no re-renders
     isFaceDetectedRef,
     faceCountRef,
     isGazeOnScreenRef,

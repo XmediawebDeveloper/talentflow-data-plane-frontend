@@ -90,7 +90,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
         return false;
       }
 
-      // Ctrl+R or Cmd+R - Refresh
       if ((event.ctrlKey || event.metaKey) && (event.key === 'r' || event.keyCode === 82)) {
         event.preventDefault();
         event.stopPropagation();
@@ -102,7 +101,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
         return false;
       }
 
-      // Ctrl+Shift+R or Cmd+Shift+R - Hard Refresh
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'r' || event.keyCode === 82)) {
         event.preventDefault();
         event.stopPropagation();
@@ -114,7 +112,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
         return false;
       }
 
-      // Ctrl+W or Cmd+W - Close Tab
       if ((event.ctrlKey || event.metaKey) && (event.key === 'w' || event.keyCode === 87)) {
         event.preventDefault();
         event.stopPropagation();
@@ -126,7 +123,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
         return false;
       }
 
-      // Block DevTools if not allowed
       if (!allowDevTools) {
         // F12 - DevTools
         if (event.key === 'F12' || event.keyCode === 123) {
@@ -136,7 +132,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
           return false;
         }
 
-        // Ctrl+Shift+I - DevTools
         if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'i' || event.keyCode === 73)) {
           event.preventDefault();
           event.stopPropagation();
@@ -148,7 +143,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
           return false;
         }
 
-        // Ctrl+Shift+J - Console
         if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'j' || event.keyCode === 74)) {
           event.preventDefault();
           event.stopPropagation();
@@ -160,7 +154,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
           return false;
         }
 
-        // Ctrl+U - View Source
         if ((event.ctrlKey || event.metaKey) && (event.key === 'u' || event.keyCode === 85)) {
           event.preventDefault();
           event.stopPropagation();
@@ -194,7 +187,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
     [enabled, onAttempt]
   );
 
-  // Handle popstate (back/forward navigation)
   const handlePopState = useCallback(
     (event: PopStateEvent) => {
       if (!enabled) return;
@@ -206,7 +198,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
     [enabled, onAttempt]
   );
 
-  // Block right-click context menu
   const handleContextMenu = useCallback(
     (event: MouseEvent) => {
       if (!enabled || allowDevTools) return;
@@ -230,7 +221,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
       hasInitializedHistoryRef.current = true;
     }
 
-    // Add event listeners
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('keyup', handleKeyUp, true);
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -239,7 +229,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
     document.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('keyup', handleKeyUp, true);
 
-    // Cleanup
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp, true);
@@ -249,7 +238,6 @@ export function useRefreshPrevention(options: UseRefreshPreventionOptions = {}) 
       document.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('keyup', handleKeyUp, true);
     };
-    // Only run when enabled changes or handlers change
   }, [enabled, handleKeyDown, handleKeyUp, handleBeforeUnload, handlePopState, handleContextMenu]);
 
   return {

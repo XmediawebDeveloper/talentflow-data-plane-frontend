@@ -23,7 +23,6 @@ export function ReportView({ data }: { data: DashboardData }) {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
       <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-2xl p-4 sm:p-6 lg:p-8">
         <div className="flex items-start justify-between">
           <div>
@@ -39,7 +38,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* 1. Candidate Summary */}
       <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
         <h2 className="text-lg sm:text-2xl font-bold mb-6">1. Candidate Summary</h2>
         <div className="tf-grid-2">
@@ -79,7 +77,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* 2. Skill-Level Breakdown */}
       {allSkills.length > 0 && (
         <div className="tf-card overflow-hidden">
           <div className="p-4 sm:p-6 lg:p-8 border-b border-gray-200 dark:border-gray-700">
@@ -153,7 +150,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       )}
 
-      {/* 3. Cluster-Level Coverage Summary */}
       {allClusters.length > 0 && (
         <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
           <h2 className="text-lg sm:text-2xl font-bold mb-2">3. Cluster-Level Coverage Summary</h2>
@@ -274,7 +270,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* 5. Evaluation Breakdown — full scoring methodology */}
       <EvaluationBreakdown
         mustHaveScore={data.scores.mustHave}
         niceToHaveScore={data.scores.niceToHave}
@@ -285,7 +280,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         sectionsPresent={data.sectionsPresent}
       />
 
-      {/* 6. Final Overall Score */}
       <div className="bg-gradient-to-br from-gray-100 to-gray-50 dark:from-gray-800 dark:to-gray-900 rounded-2xl p-4 sm:p-6 lg:p-8 border-2 border-gray-300 dark:border-gray-600">
         <h2 className="text-lg sm:text-2xl font-bold mb-6">6. Final Overall Score</h2>
         <div className="tf-grid-2 md:gap-8">
@@ -314,7 +308,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      {/* 6. Strengths & Concerns */}
       {(data.strengths.length > 0 || data.weaknesses.length > 0) && (
         <div className="tf-grid-2 md:gap-8">
           <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
@@ -349,7 +342,6 @@ export function ReportView({ data }: { data: DashboardData }) {
         </div>
       )}
 
-      {/* 7. AI Summary */}
       {data.aiSummary && (
         <div className="bg-gradient-to-r from-purple-50 to-blue-50 dark:from-purple-900/20 dark:to-blue-900/20 rounded-2xl p-4 sm:p-6 lg:p-8 border-2 border-purple-200 dark:border-purple-800">
           <div className="flex items-center gap-3 mb-6">

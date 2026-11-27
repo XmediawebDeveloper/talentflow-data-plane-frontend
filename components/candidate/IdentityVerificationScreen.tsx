@@ -15,13 +15,11 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
   const [error, setError] = useState<string | null>(null);
 
   const handleVerify = async () => {
-    // Validation
     if (!candidateEmail.trim()) {
       setError('Please enter your email address');
       return;
     }
 
-    // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(candidateEmail)) {
       setError('Please enter a valid email address');
@@ -51,7 +49,6 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
       }
 
       if (data.verified) {
-        // Store verification in session
         sessionStorage.setItem(`identity_verified_${token}`, 'true');
         // SECURITY: Store verified email for use when starting assessment
         sessionStorage.setItem(`verified_email_${token}`, candidateEmail.trim().toLowerCase());
@@ -81,7 +78,6 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
           <Shield className="w-10 h-10 text-blue-600" />
         </div>
 
-        {/* Title */}
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-3 text-center">
           Identity Verification
         </h1>
@@ -90,7 +86,6 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
           To ensure assessment security, please verify your identity by entering the email address where you received the invitation.
         </p>
 
-        {/* Error Message */}
         {error && (
           <div className="mb-6 p-4 bg-destructive-subtle border border-destructive-line rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
@@ -101,9 +96,7 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
           </div>
         )}
 
-        {/* Form */}
         <div className="space-y-5">
-          {/* Email Address */}
           <div>
             <label htmlFor="email" className="block tf-label mb-2">
               Email Address <span className="text-destructive">*</span>
@@ -129,7 +122,6 @@ export function IdentityVerificationScreen({ onVerified, token }: IdentityVerifi
             </p>
           </div>
 
-          {/* Verify Button */}
           <Button
             onClick={handleVerify}
             disabled={isVerifying || !candidateEmail.trim()}
