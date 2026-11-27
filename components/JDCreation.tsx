@@ -8630,7 +8630,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         // Show success toast (but don't block navigation)
         toast.success({
-          title: isEditingPublished ? 'Job description republished' : 'Job description published',
+          title: isEditingPublished ? 'Job republished' : 'Job published',
           description: isEditingPublished
             ? `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} has been updated and a new version has been saved.`
             : `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} is now live and accepting applications.`,
@@ -8749,7 +8749,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const leaveDeleteBlockedReason = !editingId
     ? 'Nothing has been saved yet, so there is no JD to delete.'
     : leaveIsPublishedJD
-      ? 'A published JD cannot be deleted from here. Use Discard current changes, or manage it from Job Descriptions.'
+      ? 'A published JD cannot be deleted from here. Use Discard current changes, or manage it from Jobs.'
       : null;
 
   // Leaves the page once the leave prompt is resolved.
@@ -9462,7 +9462,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // than the JD list whenever this page was opened mid-flow.
   const backDestinationLabel =
     flowOrigin === 'assessment' ? 'Create AI Assessment'
-    : flowOrigin ? 'Select Job Description'
+    : flowOrigin ? 'Select Job'
     : 'Go to All Jobs';
   const createAnotherJdUrl = originQuery
     ? `/recruitment/jd-creation?${originQuery}`
@@ -9499,7 +9499,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               <div className="flex items-start gap-2 sm:gap-3">
                 <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-brand-orange-deep mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-brand-orange-deep">This Job Description cannot be edited</p>
+                  <p className="text-sm font-medium text-brand-orange-deep">This job cannot be edited</p>
                   <p className="tf-meta mt-1">
                     {jdUsageMessage || 'This job description has been used in Resume Scoring, Assessments, or AI Talent Match and cannot be modified. Please create a new JD instead.'}
                   </p>
@@ -9907,7 +9907,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           onClick={() => {
                             if (isJDInUse) {
                               toast.error({
-                                title: 'Cannot Edit Job Description',
+                                title: 'Cannot Edit Job',
                                 description: jdUsageMessage || 'This job description has been used in Resume Scoring, Assessments, or AI Talent Match and cannot be modified. Please create a new JD instead.'
                               });
                               return;
@@ -12255,7 +12255,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 headline, the one-line card naming what was published (the
                 shared PublishedSummaryCard — JD ID badge, job name, job
                 version), then the compact row of ways on from here. */}
-            <h2 className="tf-page-title mb-4 sm:mb-5">{publishedVersion && publishedVersion > 1 ? 'Job Description Republished!' : 'Job Description Published!'}</h2>
+            <h2 className="tf-page-title mb-4 sm:mb-5">{publishedVersion && publishedVersion > 1 ? 'Job Republished!' : 'Job Published!'}</h2>
 
             <PublishedSummaryCard
               /* Capped at 48rem AND the column: `sm:max-w-3xl` alone let a long

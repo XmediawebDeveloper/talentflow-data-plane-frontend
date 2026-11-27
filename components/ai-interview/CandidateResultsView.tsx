@@ -2641,7 +2641,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                             // active row is light, so the badge reverts there.
                             ? tab.badge > 0 && tab.badgeTone === 'critical'
                               ? 'bg-white/20 text-white lg:bg-destructive-subtle lg:text-destructive lg:ring-1 lg:ring-destructive-line'
-                              : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
+                              : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200 dark:lg:ring-[var(--border)]'
                             : tab.badge > 0 && tab.badgeTone === 'critical'
                               ? 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line'
                               : 'bg-slate-100 text-slate-500 ring-1 ring-slate-200'
@@ -2822,10 +2822,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         <div className="bg-brand-blue/5 rounded-xl border border-brand-blue/15 ring-1 ring-brand-blue/10 p-4" style={{ height: 300 }}>
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart data={sentimentTimeline} margin={{ left: 0, right: 20, top: 5, bottom: 5 }}>
-                              <CartesianGrid strokeDasharray="3 3" />
-                              <XAxis dataKey="turn" tick={{ fontSize: 11 }} />
-                              <YAxis domain={[0, 5]} tick={{ fontSize: 11 }} />
-                              <Tooltip />
+                              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                              <XAxis dataKey="turn" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                              <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                              <Tooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 8 }} />
                               <Legend />
                               <Line type="monotone" dataKey="confidence" stroke="var(--raw-16a34a)" strokeWidth={2} name="Confidence" dot={{ r: 3 }} />
                               <Line type="monotone" dataKey="nervousness" stroke="var(--raw-ef4444)" strokeWidth={2} name="Nervousness" dot={{ r: 3 }} />

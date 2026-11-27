@@ -770,7 +770,7 @@ export default function AdminDashboard({
                     className="group flex items-start gap-3 sm:gap-4 px-4 sm:px-6 py-4 hover:bg-gray-50/70 dark:hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     <div
-                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white ${getActivityAccent(activity.action)} flex-shrink-0`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white dark:ring-[var(--surface)] ${getActivityAccent(activity.action)} flex-shrink-0`}
                     >
                       {getActivityIcon(activity.action)}
                     </div>

@@ -251,8 +251,8 @@ function QuestionTable({
 }) {
   const palette =
     tone === 'emerald'
-      ? { header: 'bg-emerald-100 text-emerald-900', row: 'odd:bg-emerald-50/40', strong: 'text-emerald-900' }
-      : { header: 'bg-amber-100 text-amber-900', row: 'odd:bg-amber-50/40', strong: 'text-amber-900' };
+      ? { header: 'bg-emerald-100 text-emerald-900', row: 'odd:bg-emerald-50/40 dark:odd:bg-emerald-500/5', strong: 'text-emerald-900' }
+      : { header: 'bg-amber-100 text-amber-900', row: 'odd:bg-amber-50/40 dark:odd:bg-amber-500/5', strong: 'text-amber-900' };
 
   return (
     <div className="mt-4 rounded-xl border border-gray-200 overflow-hidden">

@@ -78,7 +78,7 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       id: 'recruitment',
       label: 'RECRUITMENT',
       items: [
-        { id: 'job-openings', label: 'Job Descriptions', icon: FileSignature, href: '/recruitment/job-openings', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
+        { id: 'job-openings', label: 'Jobs', icon: FileSignature, href: '/recruitment/job-openings', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
         { id: 'resume-scoring', label: 'Resume Scoring', icon: ResumeScoringIcon, href: '/recruitment/resume-scoring', permissions: ['canViewScoring'], planFeature: 'resume_scoring' },
         { id: 'ai-talent-match', label: 'AI Talent Match', icon: TalentMatchIcon, href: '/recruitment/ai-talent-match', permissions: ['canViewAiMatch'], planFeature: 'ai_talent_match' },
       ],

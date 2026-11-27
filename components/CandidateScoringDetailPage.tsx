@@ -1130,7 +1130,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
       type="button"
       onClick={handleViewResume}
       disabled={loadingResumeDetail}
-      className={`inline-flex items-center justify-center px-1.5 ${joined ? 'border-l border-blue-200' : 'py-1'} hover:bg-blue-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40 disabled:cursor-not-allowed disabled:opacity-60`}
+      className={`inline-flex items-center justify-center px-1.5 ${joined ? 'border-l border-blue-200' : 'py-1'} hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40 disabled:cursor-not-allowed disabled:opacity-60`}
     >
       {loadingResumeDetail
         ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1646,7 +1646,7 @@ Best regards`);
                     <button
                       type="button"
                       onClick={() => setShowVersionMenu((v) => !v)}
-                      className={`inline-flex items-center gap-1 whitespace-nowrap px-2 sm:px-2.5 py-0.5 sm:py-1 text-sm font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1 whitespace-nowrap px-2 sm:px-2.5 py-0.5 sm:py-1 text-sm font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors cursor-pointer ${
                         viewResumeOnBadge
                           ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40'
                           : 'rounded-md border border-blue-200'
@@ -2067,7 +2067,7 @@ Best regards`);
                 // so switching tabs never shifts the row by a pixel.
                 className={`shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm transition-colors rounded-t-lg whitespace-nowrap cursor-pointer border-x border-t-2 ${
                   activeTab === tab.id
-                    ? 'font-semibold text-brand-blue bg-white border-x-gray-200 border-t-brand-blue'
+                    ? 'font-semibold text-brand-blue bg-white border-x-gray-200 dark:border-x-[var(--border)] border-t-brand-blue'
                     : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70 dark:hover:bg-[var(--surface-hover)]'
                 }`}
               >
@@ -2336,7 +2336,7 @@ Best regards`);
                   <div className="space-y-6">
                     {fullResumeData.experienceDetails.map((exp: any, index: number) => (
                       <div key={index} className="relative pl-6 pb-6 border-l-2 border-brand-blue/30 last:pb-0">
-                        <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white shadow-sm shadow-brand-blue/30"></div>
+                        <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white dark:border-[var(--surface)] shadow-sm shadow-brand-blue/30"></div>
                         <div className="mb-3">
                           <div className="flex items-start justify-between mb-2">
                             <div>
@@ -2877,7 +2877,7 @@ Best regards`);
                               {/* Size sits with the row actions, matching
                                   resume-view's View Changes / view / download
                                   cluster. */}
-                              <div className="flex flex-wrap items-center justify-end gap-2 flex-shrink-0 max-lg:justify-between max-lg:pt-3 max-lg:border-t max-lg:border-gray-200/70">
+                              <div className="flex flex-wrap items-center justify-end gap-2 flex-shrink-0 max-lg:justify-between max-lg:pt-3 max-lg:border-t max-lg:border-gray-200/70 dark:max-lg:border-[var(--border)]">
                                 <span className="tf-meta whitespace-nowrap max-lg:mr-auto">{version.size}</span>
                                 {previousVersion ? (
                                   <button
@@ -3463,7 +3463,7 @@ Best regards`);
               the standalone JD Details page. */}
           <ConfirmationDialog
             isOpen={showJdNavConfirm}
-            title="Go to Job Description?"
+            title="Go to Job?"
             message={`This will take you away from this candidate's scorecard to the JD page for "${jdDetails?.title || jobTitle}".`}
             type="info"
             confirmText="Yes, go to JD"

@@ -903,7 +903,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
           ) : undefined}
           extraSelects={[
             {
-              key: 'jd-version', ariaLabel: 'JD Version', anyLabel: 'All JD Versions', value: jdVersionFilter,
+              key: 'jd-version', ariaLabel: 'Job Version', anyLabel: 'All Job Versions', value: jdVersionFilter,
               options: jdVersions.map((v: any) => ({ value: String(v), label: `JD V${v}` })),
               // The assessment versions narrow to the JD version's: a pick from another one is dropped.
               onChange: (value) => { setJdVersionFilter(value); setAssessmentVersionFilter(''); setPage(1); },

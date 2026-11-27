@@ -481,12 +481,12 @@ export default function JobOpeningsPage() {
     // A later version is its own row: deleting it removes that version only.
     const isLaterVersion = (job.versionNumber ?? 1) > 1;
     if (!await dialog.confirm({
-      title: isLaterVersion ? `Delete Version V${job.versionNumber}` : 'Delete Job Opening',
+      title: isLaterVersion ? `Delete Version V${job.versionNumber}` : 'Delete Job',
       message: isLaterVersion
         ? `Are you sure you want to delete version V${job.versionNumber}?\nThis action cannot be undone.`
         : 'Are you sure you want to delete this job opening?\nThis action cannot be undone.',
       variant: 'delete',
-      confirmText: isLaterVersion ? 'Delete Version' : 'Delete Job Opening',
+      confirmText: isLaterVersion ? 'Delete Version' : 'Delete Job',
       item: {
         label: 'JOB OPENING',
         name: [job.job_id, job.title].filter(Boolean).join(' – ') || job.title,
@@ -799,7 +799,7 @@ export default function JobOpeningsPage() {
           <div className="mt-4 space-y-3.5">
             {/* Where it's in use — the modules themselves, two to a row, each
                 named with its own icon and count rather than a bare chip. */}
-            <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
+            <div className="rounded-xl border border-red-200 bg-red-50/70 dark:bg-red-500/10 p-4">
               <div className="flex items-start gap-3">
                 <div className="flex-shrink-0 w-9 h-9 rounded-full bg-red-100 flex items-center justify-center">
                   <FolderOpen className="w-4 h-4 text-red-600" />

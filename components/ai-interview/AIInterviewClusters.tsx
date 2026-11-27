@@ -3188,7 +3188,7 @@ export default function AIInterviewClusters() {
                       // Entered from Job Details — repeat that page's trail and link
                       // the JD crumb back to it so the user returns where they started.
                       { label: 'Dashboard', href: '/dashboard' },
-                      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                      { label: 'Jobs', href: '/recruitment/job-openings' },
                       { label: config?.jd_title || config?.position || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(config.jd_id)}` },
                       { label: 'Create AI Interview' },
                       { label: 'Clusters' },
@@ -4191,7 +4191,7 @@ export default function AIInterviewClusters() {
                     )}
                     {config.jd_version != null && (
                       <div className="px-3 py-2 flex items-start justify-between gap-2">
-                        <span className="tf-meta flex-shrink-0">JD Version</span>
+                        <span className="tf-meta flex-shrink-0">Job Version</span>
                         <span className="tf-caption text-right">v{config.jd_version}</span>
                       </div>
                     )}

@@ -286,8 +286,8 @@ export default function ApplyToJobModal({
                 unlimited={rsQuota.isUnlimited}
               />
               {canAddUnits && !rsQuota.isUnlimited && rsQuota.loaded && (
-                <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} title="Add-ons — get more units" className="h-8 px-3 gap-1 text-xs whitespace-nowrap">
-                  Add-ons
+                <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} title="Get more units" className="h-8 px-3 gap-1 text-xs whitespace-nowrap">
+                  Add units
                 </Button>
               )}
             </div>

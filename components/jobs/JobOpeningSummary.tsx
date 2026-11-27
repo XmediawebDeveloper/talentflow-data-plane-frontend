@@ -464,7 +464,7 @@ export default function JobOpeningSummary({
 
           {/* Primary Info Row 2 - Dates / Posted By / Applicants */}
           {showMetaRow && (
-            <div className={`mb-2 ${phoneGrid ? 'max-sm:mt-2 max-sm:pt-2 max-sm:border-t max-sm:border-gray-100 max-sm:mb-0' : ''}`}>
+            <div className={`mb-2 ${phoneGrid ? 'max-sm:mt-2 max-sm:pt-2 max-sm:border-t max-sm:border-gray-100 dark:max-sm:border-[var(--border)] max-sm:mb-0' : ''}`}>
               <JobOpeningMeta job={job} singleLine={metaSingleLine} showIcons={showMetaIcons} showCounts={showCountBadges} coloredCounts={coloredCountBadges} applicantsLabel={applicantsLabel} phoneGrid={phoneGrid} />
             </div>
           )}

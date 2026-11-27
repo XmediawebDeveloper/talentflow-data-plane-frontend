@@ -178,7 +178,7 @@ const MessageList = forwardRef<HTMLDivElement, {
             <div
               tabIndex={0}
               onClick={() => { if (selecting && !m.deleted) actions.onToggleSelect(m); }}
-              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors ${!mine && m.at > openedAt ? '[animation:chat-fresh_3.5s_ease-out_1]' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70' : ''}`}
+              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors ${!mine && m.at > openedAt ? '[animation:chat-fresh_3.5s_ease-out_1]' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70 dark:bg-amber-500/15' : ''}`}
             >
               {selecting && (
                 <span className={`mt-2 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${sel ? 'border-brand-blue bg-brand-blue text-white' : 'border-gray-300 bg-white'}`}>{sel && <Check className="h-3 w-3" />}</span>

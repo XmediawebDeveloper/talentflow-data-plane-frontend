@@ -194,7 +194,7 @@ function DetailsContent() {
           ...(resumeView.viewing ? [{ label: 'Resume' }] : []),
         ] : returnAnchoredToJob && jdRowId ? [
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: jdTitle || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(jdRowId)}` },
           { label: returnLabel || assessmentTitle || 'Assessment', href: backHref },
           resumeView.viewing

@@ -67,13 +67,13 @@ export default function ResumeScoringJDSelection() {
             items={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
-              { label: 'Select Job Description' },
+              { label: 'Select Job' },
             ]}
           />
         {/* Header — shared PageHeader (User Management uniform) */}
         <PageHeader
           icon={<ClipboardList className="h-5 w-5" />}
-          title="Select Job Description"
+          title="Select Job"
           description={
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-brand-blue" />
@@ -150,7 +150,7 @@ export default function ResumeScoringJDSelection() {
               title="No published job descriptions found"
               description="Create and publish a JD first to score resumes against it."
               action={{
-                label: 'Create Job Description',
+                label: 'Create Job',
                 disabledReason: !canCreateJD ? 'You do not have permission to create job descriptions' : undefined,
                 onClick: () => {
                   if (!canCreateJD) return;

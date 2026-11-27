@@ -524,7 +524,7 @@ export default function EnvVerificationStudio({
                     type="button"
                     onClick={(ev) => { ev.stopPropagation(); selectIssue(r); }}
                     title={`Issue ${r.n}: ${r.label} · ${fmtSec(r.seekSeconds as number)}`}
-                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 grid place-items-center w-5 h-5 rounded-full text-[10px] font-bold text-white ring-2 ring-white ${
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 grid place-items-center w-5 h-5 rounded-full text-[10px] font-bold text-white ring-2 ring-white dark:ring-[var(--surface)] ${
                       selected === r.i ? 'bg-brand-blue' : 'bg-gray-800'
                     }`}
                     style={{ left: pct(r.seekSeconds as number) }}

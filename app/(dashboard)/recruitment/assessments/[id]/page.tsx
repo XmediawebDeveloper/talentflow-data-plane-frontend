@@ -351,7 +351,7 @@ function AssessmentDetailsContent() {
     fromJobDetails && jdId
       ? [
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: assessment?.jd_title || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
           { label: 'Assessment' },
         ]

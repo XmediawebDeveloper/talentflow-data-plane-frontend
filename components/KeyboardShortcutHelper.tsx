@@ -13,7 +13,7 @@ interface Shortcut {
 const shortcuts: Shortcut[] = [
   // Navigation
   { keys: ['Cmd/Ctrl', 'D'], description: 'Go to Dashboard', category: 'Navigation' },
-  { keys: ['Cmd/Ctrl', 'J'], description: 'Go to Job Descriptions', category: 'Navigation' },
+  { keys: ['Cmd/Ctrl', 'J'], description: 'Go to Jobs', category: 'Navigation' },
   { keys: ['Cmd/Ctrl', 'R'], description: 'Go to Resume Database', category: 'Navigation' },
   { keys: ['Cmd/Ctrl', 'A'], description: 'Go to Assessments', category: 'Navigation' },
   

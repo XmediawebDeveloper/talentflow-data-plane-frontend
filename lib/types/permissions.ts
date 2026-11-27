@@ -120,9 +120,9 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
   },
   {
     id: 'jd_creation',
-    name: 'Job Descriptions',
+    name: 'Jobs',
     icon: 'FileText',
-    description: 'Job description creation and management',
+    description: 'Job creation and management',
     permissions: [
       {
         action: 'view',
@@ -478,14 +478,14 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
   },
   {
     id: 'credit_usage',
-    name: 'Credit Usage',
+    name: 'Unit Usage',
     icon: 'CreditCard',
-    description: 'Track credit usage and consumption',
+    description: 'Track unit usage and consumption',
     permissions: [
       {
         action: 'view_usage',
         label: 'View Usage',
-        description: 'Track credit usage and consumption',
+        description: 'Track unit usage and consumption',
       },
     ],
   },
@@ -647,8 +647,8 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
       },
       {
         action: 'menu_credit_usage',
-        label: 'Menu Credit Usage',
-        description: 'Visibility of Credit Usage menu item',
+        label: 'Menu Unit Usage',
+        description: 'Visibility of Unit Usage menu item',
       },
       {
         action: 'menu_audit_logs',

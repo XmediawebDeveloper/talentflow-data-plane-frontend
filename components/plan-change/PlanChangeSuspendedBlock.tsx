@@ -167,7 +167,7 @@ export default function PlanChangeSuspendedBlock() {
 
               <button
                 onClick={handleContactSupport}
-                className="flex-1 px-6 py-3 bg-blue-50 text-blue-700 rounded-lg font-semibold hover:bg-blue-100 transition-all flex items-center justify-center gap-2 border border-blue-200"
+                className="flex-1 px-6 py-3 bg-blue-50 text-blue-700 rounded-lg font-semibold hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-all flex items-center justify-center gap-2 border border-blue-200"
               >
                 <Mail className="w-5 h-5" />
                 Contact Support

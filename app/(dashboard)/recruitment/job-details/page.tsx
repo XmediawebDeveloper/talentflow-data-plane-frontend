@@ -34,7 +34,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
    still comes from JDEditBlockedModal, which can fork the JD into a new
    version. */
 const VERSION_EDIT_LOCK_REASON =
-  'This JD version is in use and can’t be edited. Only the latest version can be edited.';
+  'This job version is in use and can’t be edited. Only the latest version can be edited.';
 
 // Extended Job type with additional fields for JD view
 interface ExtendedJob extends Job {
@@ -571,7 +571,7 @@ function JobDetailsContent() {
       const self = (lineageResult.value || []).find((version) => version.id === editJob.id);
       if (self?.is_latest_version === false) {
         setHistoricalVersionCheck({ id: editJob.id, isHistorical: true });
-        toast.error('This JD version can no longer be edited', {
+        toast.error('This job version can no longer be edited', {
           description: VERSION_EDIT_LOCK_REASON,
         });
         return;
@@ -844,7 +844,7 @@ function JobDetailsContent() {
     ? [
         { label: 'Dashboard', href: '/dashboard' },
         { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-        { label: 'Select Job Description', href: '/recruitment/ai-interviews/jd-selection' },
+        { label: 'Select Job', href: '/recruitment/ai-interviews/jd-selection' },
         { label: job.title || 'Job Details' },
       ]
     : fromAssessment
@@ -855,7 +855,7 @@ function JobDetailsContent() {
       [
         { label: 'Dashboard', href: '/dashboard' },
         { label: 'AI Assessments', href: '/recruitment/assessments' },
-        { label: 'Select Job Description', href: '/recruitment/assessments/create?step=select-jd' },
+        { label: 'Select Job', href: '/recruitment/assessments/create?step=select-jd' },
         ...(jobId
           ? [{
               label: 'Configure Assessment',

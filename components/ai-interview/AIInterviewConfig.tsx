@@ -1706,7 +1706,7 @@ export default function AIInterviewConfig() {
         const jd = jdResult.items.find(j => j.id === jdId);
         if (!jd) {
           setRedirecting(true);
-          toast.error('Job description not found');
+          toast.error('Job not found');
           router.replace('/recruitment/ai-interviews/jd-selection');
           return;
         }
@@ -3339,7 +3339,7 @@ export default function AIInterviewConfig() {
                     // Entered from Job Details — repeat that page's trail and link
                     // the JD crumb back to it so the user returns where they started.
                     { label: 'Dashboard', href: '/dashboard' },
-                    { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                    { label: 'Jobs', href: '/recruitment/job-openings' },
                     { label: selectedJd?.title || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
                     { label: 'Create AI Interview' },
                     { label: 'Configure' },
@@ -4100,7 +4100,7 @@ export default function AIInterviewConfig() {
                   )}
                   {(selectedJd.version_number ?? selectedJd.current_version) != null && (
                     <div className="px-3 py-2 flex items-start justify-between gap-2">
-                      <span className="tf-meta flex-shrink-0">JD Version</span>
+                      <span className="tf-meta flex-shrink-0">Job Version</span>
                       <span className="tf-caption text-right">v{selectedJd.version_number ?? 1}</span>
                     </div>
                   )}

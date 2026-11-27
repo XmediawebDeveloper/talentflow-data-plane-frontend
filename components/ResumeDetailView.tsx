@@ -291,7 +291,7 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
               <div className="space-y-6">
                 {detailedResume.experience.map((exp, index) => (
                   <div key={index} className="relative pl-6 pb-6 border-l-2 border-blue-200 last:pb-0">
-                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-blue-600 border-2 border-white"></div>
+                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-blue-600 border-2 border-white dark:border-[var(--surface)]"></div>
                     <div className="mb-3">
                       <div className="flex items-start justify-between mb-2">
                         <div>
@@ -518,7 +518,7 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                         <IconButton bare label="Download this version"
                           className={`p-2 rounded-md transition-colors ${
                             index === 0
-                              ? 'text-blue-600 hover:bg-blue-100'
+                              ? 'text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-500/15'
                               : 'text-gray-600 hover:bg-gray-200'
                           }`}
                         >

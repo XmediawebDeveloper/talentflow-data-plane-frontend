@@ -21,7 +21,7 @@ export default function ReportsExports() {
       reports: [
         {
           id: 'jd-summary',
-          name: 'Job Descriptions Summary',
+          name: 'Jobs Summary',
           description: 'Complete list of all JDs with status, applications, and hiring metrics',
           icon: FileText,
           lastGenerated: '2025-12-03',

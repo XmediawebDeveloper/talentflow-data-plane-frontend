@@ -206,15 +206,15 @@ export default function BillingReports<T extends ReportInvoice>({
             {paidScoped.length === 0 ? emptyChart : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={periodData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   {/* preserveStartEnd (not interval={0}): on a phone all 12 month
                       labels were forced in and ran together ("JanFebMarApr…");
                       now labels that would overlap are skipped. */}
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
-                  <YAxis tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
                   <ReTooltip
-                    cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }}
-                    contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }}
+                    cursor={{ fill: 'var(--border)', opacity: 0.4 }}
+                    contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
                     formatter={(v) => [inr(Number(v), 2), 'Billed']}
                   />
                   <Bar dataKey="amount" fill="var(--brand-blue)" radius={[3, 3, 0, 0]} maxBarSize={28} />
@@ -235,7 +235,7 @@ export default function BillingReports<T extends ReportInvoice>({
                       <Pie data={moduleData} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={1} stroke="none">
                         {moduleData.map(m => <Cell key={m.name} fill={m.color} />)}
                       </Pie>
-                      <ReTooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
+                      <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -269,12 +269,12 @@ export default function BillingReports<T extends ReportInvoice>({
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis hide allowDecimals={false} />
-                  <ReTooltip cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }} contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} formatter={(v) => [String(v), 'Invoices']} />
+                  <ReTooltip cursor={{ fill: 'var(--border)', opacity: 0.4 }} contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v) => [String(v), 'Invoices']} />
                   <Bar dataKey="count" radius={[3, 3, 0, 0]} maxBarSize={44} minPointSize={3}>
                     {statusData.map(s => <Cell key={s.label} fill={s.color} />)}
-                    <LabelList dataKey="count" position="top" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--raw-6b7280)' }} />
+                    <LabelList dataKey="count" position="top" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--text-muted)' }} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

@@ -3174,7 +3174,7 @@ export default function AITalentMatchPage({
 
         {showMatchingPanel && selectedJob && (
           <AITalentMatchProgressPanel
-            jobTitle={selectedJobData?.title || 'Job Description'}
+            jobTitle={selectedJobData?.title || 'Job'}
             jobId={selectedJob}
             onComplete={handleMatchingComplete}
             onDismiss={handleMatchDismissed}
@@ -3836,7 +3836,7 @@ export default function AITalentMatchPage({
               >
                 <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                   <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                  <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                  <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                 </span>
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 Actions ({count})
@@ -8262,7 +8262,7 @@ export default function AITalentMatchPage({
                         <DropdownMenuTrigger asChild>
                           <button
                             type="button"
-                            aria-label="JD version"
+                            aria-label="Job version"
                             title="Switch to another version's match results"
                             className="inline-flex items-center gap-0.5 flex-shrink-0 pl-2 pr-1 py-0.5 rounded-md font-semibold text-xs text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 hover:bg-brand-blue/15 dark:bg-brand-blue/20 dark:text-blue-300 dark:ring-brand-blue/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 transition-colors"
                           >
@@ -8540,7 +8540,7 @@ export default function AITalentMatchPage({
                         >
                           <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                             <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                            <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                            <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                           </span>
                           Actions ({selectedCandidates.length})
                           <ChevronDown className="w-4 h-4" />
@@ -9240,7 +9240,7 @@ export default function AITalentMatchPage({
                         skills={candidate.skills}
                         expandInline
                         chipClassName="max-w-full px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 [overflow-wrap:anywhere]"
-                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap"
+                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap"
                       />
                     </div>
                   )}
@@ -9321,7 +9321,7 @@ export default function AITalentMatchPage({
       {/* AI Matching Progress Panel */}
       {showMatchingPanel && selectedJob && (
         <AITalentMatchProgressPanel
-          jobTitle={selectedJobData?.title || 'Job Description'}
+          jobTitle={selectedJobData?.title || 'Job'}
           jobId={selectedJob}
 
           onComplete={handleMatchingComplete}

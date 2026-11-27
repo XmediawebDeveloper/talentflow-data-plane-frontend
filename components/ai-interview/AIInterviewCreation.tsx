@@ -347,7 +347,7 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
           <div>
             <h1 className="tf-page-title">AI Interview Configuration</h1>
             <p className="tf-body-muted">
-              {step === 'select-jd' && 'Step 1: Select a published Job Description'}
+              {step === 'select-jd' && 'Step 1: Select a published job'}
               {step === 'configure' && 'Step 2: Configure interview rounds'}
             </p>
           </div>
@@ -493,7 +493,7 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
               <div className="tf-card-soft p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="tf-meta mb-1">Selected Job Description</div>
+                    <div className="tf-meta mb-1">Selected Job</div>
                     <div className="font-semibold tracking-tight text-gray-900">{selectedJd.title}</div>
                     {selectedJd.must_have_skills.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1.5">

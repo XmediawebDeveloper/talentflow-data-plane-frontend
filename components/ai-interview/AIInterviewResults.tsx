@@ -218,7 +218,7 @@ export function getStatusBadge(status: string) {
     case 'expired': return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
     case 'terminated': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
     case 'cancelled': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
-    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300';
+    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300 dark:ring-[var(--border)]';
     default: return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
   }
 }
@@ -1201,7 +1201,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   Interview Version filters in More Filters. */}
               {!hideVersionDetails && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-2 tf-body-muted">
-                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all JD versions'}</span>
+                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all job versions'}</span>
                   <span className="text-gray-300 dark:text-slate-600" aria-hidden>|</span>
                   <span>{interviewVersionFilter ? `Showing Interview V${interviewVersionFilter}` : 'Showing all Interview versions'}</span>
                 </p>
@@ -1441,7 +1441,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Actions ({selected.size})
@@ -1777,7 +1777,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   >
                     <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                     </span>
                     {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     Actions ({selected.size})

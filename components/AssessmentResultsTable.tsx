@@ -1584,7 +1584,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       /* Candidates selected via checkbox → export only selected */
                       <button
                         onClick={exportAllFiltered}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
                           <Download className="w-6 h-6 text-indigo-700" />
@@ -1602,7 +1602,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       /* No selection + columns customized → "All Filtered Results" with column count */
                       <button
                         onClick={exportAllFiltered}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
                           <Download className="w-6 h-6 text-indigo-700" />
@@ -1621,7 +1621,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       /* No selection + all columns → "Current Page" */
                       <button
                         onClick={exportCurrentPage}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-purple-500 rounded-lg hover:bg-purple-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-purple-500 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center group-hover:bg-purple-200 transition-colors">
                           <FileDown className="w-6 h-6 text-purple-700" />

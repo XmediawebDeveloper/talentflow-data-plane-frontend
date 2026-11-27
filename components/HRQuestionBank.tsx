@@ -787,7 +787,7 @@ export default function HRQuestionBank() {
                     aria-disabled={!canDeleteHRQuestionBank}
                     className={`p-2 rounded-lg transition-colors ${
                       canDeleteHRQuestionBank
-                        ? 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                        ? 'text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10'
                         : 'text-gray-300 cursor-not-allowed opacity-60'
                     }`}
                   >

@@ -1141,7 +1141,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                   >
                     <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                     </span>
                     Actions ({selectedRows.length})
                     <ChevronDown className="w-4 h-4" />

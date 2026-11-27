@@ -1260,7 +1260,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-50">{item.action_display}</p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.jd_title || 'Job description update'}</p>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.jd_title || 'Job update'}</p>
                   </div>
                   <span className="whitespace-nowrap text-2xs text-slate-500 dark:text-slate-400">{item.time_ago}</span>
                 </div>

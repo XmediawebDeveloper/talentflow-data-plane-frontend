@@ -333,7 +333,7 @@ interface ResultItem {
 const SECTIONS: Record<Kind, { label: string; icon: typeof FileText; color: string }> = {
   folder: { label: 'Folders', icon: FolderIcon, color: 'text-brand-orange' },
   resume: { label: 'Resumes', icon: FileText, color: 'text-green-600 dark:text-green-400' },
-  jd: { label: 'Job Descriptions', icon: Briefcase, color: 'text-brand-blue dark:text-blue-300' },
+  jd: { label: 'Jobs', icon: Briefcase, color: 'text-brand-blue dark:text-blue-300' },
   assessment: { label: 'Assessments', icon: ClipboardList, color: 'text-brand-orange-deep' },
   interview: { label: 'AI Interviews', icon: Video, color: 'text-brand-cyan' },
 };

@@ -4164,7 +4164,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                               and a missing bottom — the top and flanks were the
                               table's separators showing through, not the card. */}
                           {/* Framed from md only: on a phone the rows are already cards, and a frame round them was card-in-card. */}
-                          <div className="bg-white md:border md:border-gray-200 md:ring-1 md:ring-black/[0.02] md:shadow-sm md:shadow-brand-blue/5 md:rounded-xl md:overflow-hidden">
+                          <div className="bg-white md:border md:border-gray-200 dark:md:border-[var(--border)] md:ring-1 md:ring-black/[0.02] md:shadow-sm md:shadow-brand-blue/5 md:rounded-xl md:overflow-hidden">
                           <ResumeTable
                             flushCards
                             showTeamMemberBadge

@@ -1545,7 +1545,7 @@ export default function CandidateResultDetails({
                           // active row is light, so the badge reverts there.
                           ? tab.danger && tab.count > 0
                             ? 'bg-white/20 text-white lg:bg-destructive-subtle lg:text-destructive lg:ring-1 lg:ring-destructive-line'
-                            : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200'
+                            : 'bg-white/20 text-white lg:bg-slate-100 dark:lg:bg-gray-800 lg:text-slate-500 lg:ring-1 lg:ring-slate-200 dark:lg:ring-[var(--border)]'
                           : tab.danger && tab.count > 0
                             ? 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line'
                             : 'bg-slate-100 text-gray-600'

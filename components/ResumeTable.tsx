@@ -47,7 +47,7 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
       {/* Desktop table — matches the real thead/tbody */}
       <div className="hidden lg:block overflow-hidden">
         <table className="w-full min-w-[1280px] table-auto">
-          <thead className="[&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200">
+          <thead className="[&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-[var(--border)]">
             <tr>
               <th className="tf-th-cell w-10"><Skeleton className="h-4 w-4 rounded" /></th>
               {headers.map((h) => (
@@ -698,7 +698,7 @@ export default function ResumeTable({
             positioned cell already paints above those at the same z. Anything
             higher there raced this header on the way past and won, hiding the
             select-all box behind the first row's checkbox. */}
-        <thead className="sticky top-0 z-30 [&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200">
+        <thead className="sticky top-0 z-30 [&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-[var(--border)]">
           <tr>
             {/* Drag handle column — pinned too, so it stays beside the ticks.
                 Same hard 40px as the body cell. */}
@@ -786,7 +786,7 @@ export default function ResumeTable({
         {/* `divide-y` rules between rows only, which left the last row's lower
             edge open against the shell's reserved height. The last-child rule
             closes the table off. */}
-        <tbody className="bg-white divide-y divide-gray-200 [&>tr:last-child>td]:border-b [&>tr:last-child>td]:border-gray-200">
+        <tbody className="bg-white divide-y divide-gray-200 [&>tr:last-child>td]:border-b [&>tr:last-child>td]:border-gray-200 dark:[&>tr:last-child>td]:border-[var(--border)]">
           {paginatedItems.map((resume) => {
             const isBlocked = isBlockedResume(resume);
             return (

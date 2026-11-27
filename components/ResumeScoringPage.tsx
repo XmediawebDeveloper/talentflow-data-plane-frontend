@@ -4471,7 +4471,7 @@ export default function ResumeScoringPage({
               >
                 <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                   <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                  <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                  <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                 </span>
                 {jobBulkDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 Actions ({selectedJobCount})
@@ -6418,7 +6418,7 @@ export default function ResumeScoringPage({
           JobOpeningPickerList), just rendered inline instead of behind a
           popup. Everything after picking a job — Select Resumes, and the
           scoring flow beyond it — stays a popup, unchanged. */}
-      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job Description">
+      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job">
         <div className="p-3 sm:p-4">
 
         {/* Every non-draft job is listed — Published, Disabled and Archived —
