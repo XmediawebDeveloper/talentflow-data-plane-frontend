@@ -13,12 +13,41 @@ export interface PlanChangeSummary {
   features_added?: string[];
 }
 
+// Subset of the CP Plan.to_dict() snapshot stored on the notification; only the
+// recording availability days are read (0 / missing = module off, row hidden).
+export interface PlanChangePlanSnapshot {
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
+  [key: string]: unknown;
+}
+
+export interface PlanChangeRetentionRow {
+  label: string;
+  old: number;
+  new: number;
+}
+
+/** Recording availability rows for the NEW plan (rows with 0 new days are hidden). */
+export function getPlanChangeRetentionRows(change: Pick<PlanChangeNotification, 'old_plan_snapshot' | 'new_plan_snapshot'>): PlanChangeRetentionRow[] {
+  const oldSnap = change.old_plan_snapshot ?? {};
+  const newSnap = change.new_plan_snapshot ?? {};
+  const days = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0);
+  return [
+    { label: 'AI Interview Recording Availability', old: days(oldSnap.ai_interview_retention_days), new: days(newSnap.ai_interview_retention_days) },
+    { label: 'Assessment Recording Availability', old: days(oldSnap.assessment_retention_days), new: days(newSnap.assessment_retention_days) },
+  ].filter(r => r.new > 0);
+}
+
+export const formatRetentionDays = (d: number) => `${d} ${d === 1 ? 'day' : 'days'}`;
+
 export interface PlanChangeNotification {
   id: string;
   tenant_id: string;
   change_type: 'price_increase' | 'quota_decrease' | 'feature_removal' | 'mixed';
   status: 'pending' | 'accepted' | 'rejected' | 'expired';
   change_summary: PlanChangeSummary;
+  old_plan_snapshot?: PlanChangePlanSnapshot;
+  new_plan_snapshot?: PlanChangePlanSnapshot;
   deadline: string;
   days_remaining: number;
   created_at: string;

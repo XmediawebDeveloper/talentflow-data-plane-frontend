@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
 import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
-import type { PlanChangeSummary } from '@/lib/types/planChanges';
+import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
+import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/planChanges';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -96,12 +97,12 @@ function PriceChangeCard({ priceChange }: { priceChange: NonNullable<PlanChangeS
   );
 }
 
-function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary['quota_changes']> }) {
+function QuotaChangesTable({ changes, retentionRows = [] }: { changes: NonNullable<PlanChangeSummary['quota_changes']>; retentionRows?: PlanChangeRetentionRow[] }) {
   return (
     <div className="tf-panel p-4">
       <h4 className="tf-row-title mb-3 flex items-center gap-2">
         <Gauge className="w-4 h-4" />
-        Quota Changes
+        {changes.length > 0 ? 'Quota Changes' : 'Recording Availability'}
       </h4>
       <div className={`overflow-hidden rounded-lg border border-gray-100 tf-table-shell tf-table-shell--compact ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
@@ -141,6 +142,35 @@ function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary
                 </tr>
               );
             })}
+            {/* New plan's recording availability (0 days = module off, hidden) */}
+            {retentionRows.map((r) => {
+              const delta = r.new - r.old;
+              const decrease = r.old > 0 && delta < 0;
+              return (
+                <tr key={r.label}>
+                  <td className="tf-td text-gray-900">{r.label}</td>
+                  <td className="tf-td text-center text-gray-600">{r.old > 0 ? formatRetentionDays(r.old) : '—'}</td>
+                  <td className={`px-3 py-2 text-center font-medium ${decrease ? 'text-red-600' : 'text-green-600'}`}>
+                    {formatRetentionDays(r.new)}
+                  </td>
+                  <td className="tf-td text-center">
+                    {r.old === 0 || delta === 0 ? (
+                      <span className="text-gray-400 text-xs">—</span>
+                    ) : decrease ? (
+                      <span className="inline-flex items-center gap-0.5 text-red-600 text-xs font-medium">
+                        <Minus className="w-3 h-3" />
+                        {formatRetentionDays(-delta)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
+                        <Plus className="w-3 h-3" />
+                        {formatRetentionDays(delta)}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -165,6 +195,36 @@ function QuotaChangesTable({ changes }: { changes: NonNullable<PlanChangeSummary
                     <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
                       <Plus className="w-3 h-3" />
                       {change.new - change.old}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          );
+        })}
+        {retentionRows.map((r) => {
+          const delta = r.new - r.old;
+          const decrease = r.old > 0 && delta < 0;
+          return (
+            <MobileRecordCard
+              key={r.label}
+              title={r.label}
+              fields={[
+                { label: 'Current', value: r.old > 0 ? formatRetentionDays(r.old) : '—' },
+                { label: 'New', value: <span className={`font-medium ${decrease ? 'text-red-600' : 'text-green-600'}`}>{formatRetentionDays(r.new)}</span> },
+                {
+                  label: 'Change',
+                  value: r.old === 0 || delta === 0 ? (
+                    <span className="text-gray-400 text-xs">—</span>
+                  ) : decrease ? (
+                    <span className="inline-flex items-center gap-0.5 text-red-600 text-xs font-medium">
+                      <Minus className="w-3 h-3" />
+                      {formatRetentionDays(-delta)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-green-600 text-xs font-medium">
+                      <Plus className="w-3 h-3" />
+                      {formatRetentionDays(delta)}
                     </span>
                   ),
                 },
@@ -226,6 +286,7 @@ export default function PlanChangeReviewModal() {
   const ChangeIcon = changeType.icon;
   const urgencyColor = urgencyColors[urgency];
   const summary = currentChange.change_summary;
+  const retentionRows = getPlanChangeRetentionRows(currentChange);
 
   const handleAccept = async () => {
     setAccepting(true);
@@ -265,7 +326,8 @@ export default function PlanChangeReviewModal() {
   const hasChanges = summary.price_change ||
     (summary.quota_changes && summary.quota_changes.length > 0) ||
     (summary.features_removed && summary.features_removed.length > 0) ||
-    (summary.features_added && summary.features_added.length > 0);
+    (summary.features_added && summary.features_added.length > 0) ||
+    retentionRows.length > 0;
 
   return (
     <ModalA11y><div className="fixed inset-0 z-[88] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
@@ -319,8 +381,8 @@ export default function PlanChangeReviewModal() {
             <PriceChangeCard priceChange={summary.price_change} />
           )}
 
-          {summary.quota_changes && summary.quota_changes.length > 0 && (
-            <QuotaChangesTable changes={summary.quota_changes} />
+          {((summary.quota_changes && summary.quota_changes.length > 0) || retentionRows.length > 0) && (
+            <QuotaChangesTable changes={summary.quota_changes ?? []} retentionRows={retentionRows} />
           )}
 
           {summary.features_removed && summary.features_removed.length > 0 && (
