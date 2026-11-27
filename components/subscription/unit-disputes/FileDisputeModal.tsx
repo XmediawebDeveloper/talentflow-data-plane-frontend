@@ -259,10 +259,13 @@ export default function FileDisputeModal({
       setLoading(false);
       return;
     }
-    // Several charges for one candidate: the one for this job / assessment.
-    const title = t.title?.trim().toLowerCase();
-    const sameTitle = title ? matches.filter((r) => r.title?.trim().toLowerCase() === title) : [];
-    const found = sameTitle.length ? sameTitle : matches;
+    // No exact charge (older API, or past the scan): the candidate's charges
+    // for this job / assessment ("… - Version 1" ignored). A row that named its
+    // session never falls back to every charge the candidate has.
+    const norm = (v?: string | null) => (v || '').trim().toLowerCase().replace(/\s*-\s*version\s*\d+$/, '');
+    const title = norm(t.title);
+    const sameTitle = title ? matches.filter((r) => norm(r.title) === title || norm(r.jd_title) === title) : [];
+    const found = sameTitle.length ? sameTitle : t.sessionId ? [] : matches;
     const state = found.length === 1 ? disputeStateByRecord.get(found[0].id) : undefined;
     if (found.length === 1 && found[0].disputable && !state) {
       // Straight to step 2 for it (what choose() does from the list).
