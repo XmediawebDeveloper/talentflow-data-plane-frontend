@@ -175,6 +175,24 @@ export function formatISTTime(dateString: string | Date | null | undefined): str
 }
 
 /**
+ * Short relative time for live lists: "Just now", "5m ago", "3h ago", "2d ago",
+ * then the date. Computed on the client so it stays current while a list is
+ * open (the backend's `time_ago` is fixed at fetch time). Returns `fallback`
+ * when the date can't be parsed.
+ */
+export function formatISTAgo(dateString: string | Date | null | undefined, fallback = ''): string {
+  const date = parseIST(dateString);
+  if (isNaN(date.getTime())) return fallback;
+
+  const diffMins = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
+  if (diffMins < 10080) return `${Math.floor(diffMins / 1440)}d ago`;
+  return formatISTDate(date);
+}
+
+/**
  * Format a backend datetime string as relative time: "today", "1 day ago", "3 days ago".
  * Falls back to formatISTDate for dates older than 30 days.
  */

@@ -479,7 +479,7 @@ export default function ResumeScoringStatusPanel({
       matchScore: resume.score || 0,
       skillMatches: resume.strengths?.slice(0, 3) || [],
       matchReason: resume.status === 'error'
-        ? 'Failed to score - ' + (resume.errorReason || 'Unknown error')
+        ? 'Failed to score - ' + (resume.errorReason || 'try scoring this resume again.')
         : resume.aiSummary || (
           resume.score && resume.score >= 85
             ? 'Excellent match with strong alignment on key skills and experience requirements.'
@@ -616,17 +616,17 @@ export default function ResumeScoringStatusPanel({
 
           <div className="bg-gradient-to-r from-gray-50 to-gray-50 px-6 py-4 border-b border-gray-200">
             {remainingResumes > 0 && (
-              <div className="mb-4 bg-gradient-to-r from-gray-800 to-gray-800 rounded-xl p-4 text-white shadow-lg">
+              <div className="mb-4 bg-info-subtle border border-info-line rounded-xl p-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                  <div className="w-10 h-10 bg-info/10 ring-1 ring-info-line rounded-lg flex items-center justify-center flex-shrink-0">
+                    <Loader2 className="w-5 h-5 text-info animate-spin motion-reduce:animate-none" aria-hidden />
                   </div>
                   <div className="flex-1">
-                    <h4 className="font-semibold mb-1.5">Real-Time AI Scoring Active</h4>
-                    <div className="flex items-center gap-2 text-sm text-gray-50">
-                      <Clock className="w-4 h-4 animate-pulse" />
+                    <h4 className="font-semibold mb-1.5 text-info-strong">Real-Time AI Scoring Active</h4>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-info-strong">
+                      <Clock className="w-4 h-4 animate-pulse motion-reduce:animate-none" aria-hidden />
                       <span className="font-medium">{getEstimatedTimeDisplay()}</span>
-                      <span className="text-gray-100">
+                      <span>
                         ({remainingResumes} {remainingResumes === 1 ? 'resume' : 'resumes'} remaining)
                       </span>
                     </div>

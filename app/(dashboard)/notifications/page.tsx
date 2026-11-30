@@ -22,6 +22,7 @@ import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { formatISTAgo } from '@/lib/utils/dateUtils';
 
 export default function NotificationsPage() {
   const router = useRouter();
@@ -41,6 +42,13 @@ export default function NotificationsPage() {
   const [clearingAll, setClearingAll] = useState(false);
   // Bumped by the load-failure toast's Retry to re-run the first-page load.
   const [reloadKey, setReloadKey] = useState(0);
+
+  // Re-render once a minute so "5m ago" stays current while the page is open.
+  const [, setAgoTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setAgoTick((t) => t + 1), 60000);
+    return () => clearInterval(id);
+  }, []);
 
   // Persist scroll + filter state so returning to this page restores it exactly.
   const rootRef = useScrollRestoration<HTMLElement>('notifications', !loading);
@@ -228,7 +236,6 @@ export default function NotificationsPage() {
     { value: 'assessment', label: 'Assessments' },
     { value: 'candidate', label: 'Candidates' },
     { value: 'team', label: 'Team' },
-    { value: 'chat', label: 'Chat' },
     { value: 'system', label: 'System' },
     { value: 'billing', label: 'Billing' },
   ];
@@ -359,16 +366,16 @@ export default function NotificationsPage() {
                     >
                       <div className="flex items-start justify-between gap-2 sm:gap-4 mb-1">
                         <div className="flex items-center gap-2 min-w-0">
-                          <p className={`text-sm truncate ${notification.is_read ? 'text-gray-700' : 'text-gray-900 font-semibold'}`}>
+                          <p title={notification.title} className={`text-sm truncate ${notification.is_read ? 'text-gray-700' : 'text-gray-900 font-semibold'}`}>
                             {notification.title}
                           </p>
                           {!notification.is_read && (
                             <span className="w-2 h-2 bg-brand-blue rounded-full flex-shrink-0"></span>
                           )}
                         </div>
-                        <span className="tf-meta whitespace-nowrap flex-shrink-0">{notification.time_ago}</span>
+                        <span className="tf-meta whitespace-nowrap flex-shrink-0">{formatISTAgo(notification.created_at, notification.time_ago)}</span>
                       </div>
-                      <p className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
+                      <p title={notification.message} className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
                       <div className="flex items-center gap-3">
                         {isTenantAdmin && notification.action_label && (
                           <span className="text-xs text-brand-blue font-medium hover:underline">
