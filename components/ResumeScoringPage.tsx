@@ -47,6 +47,7 @@ import FilterSelect from '@/components/ui/filter-select';
 import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
+import { HelpHint } from '@/components/ui/help-hint';
 import { EmptyState } from '@/components/ui/empty-state';
 import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
@@ -3862,7 +3863,7 @@ export default function ResumeScoringPage({
         <PageHeader
           icon={<ClipboardList className="h-5 w-5" />}
           title="Resume Scoring"
-          description="View and manage previously scored resumes"
+          description={<>View and manage previously scored resumes{' '}<HelpHint topic="Resume Scoring" article="resume-scoring" text="Each resume gets a 0–100% score against one job, with the skills it matches and misses. Scoring uses 1 Resume Scoring unit per resume." /></>}
           actions={
             <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
               {/* Phones / tablets: units left and Score Resumes on ONE line — the badge at its
@@ -6329,7 +6330,7 @@ export default function ResumeScoringPage({
       <PageHeader
         icon={<ClipboardList className="h-5 w-5" />}
         title="Score Resumes"
-        description="Select a job and let AI score candidates."
+        description={<>Select a job and let AI score candidates.{' '}<HelpHint topic="Resume Scoring" article="resume-scoring" text="Pick a job, then the resumes to score against it. Scoring uses 1 Resume Scoring unit per resume, charged only when scoring succeeds." /></>}
         actions={
           <Button
             variant="primary"

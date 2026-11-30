@@ -29,6 +29,7 @@ import { getAccessToken } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState, type UnitState } from '@/components/ui/units';
+import { HelpHint } from '@/components/ui/help-hint';
 import { useBillingOriginCrumb } from '@/lib/navigation/billingOrigin';
 
 interface Addon {
@@ -1218,7 +1219,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 <PieChart className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <h2 className="tf-section-title tracking-tight">Usage &amp; Quotas</h2>
+                <h2 className="tf-section-title tracking-tight">Usage &amp; Quotas{' '}<HelpHint topic="Units" article="subscription-billing" text="Each AI action uses 1 unit: a resume uploaded, a resume scored, a candidate starting an assessment or an AI interview. AI Talent Match is free." /></h2>
                 <p className="tf-meta sm:text-sm">Track your plan units and add-on units usage.</p>
               </div>
             </div>
