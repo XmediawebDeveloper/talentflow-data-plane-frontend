@@ -187,7 +187,7 @@ type AssessmentLineageRef = { id: string; jd_id?: string };
 
 /** A locked job's badge in words, shown on its Configured Jobs row. */
 const JOB_LOCK_HINT: Record<JobStatusBadgeKind, string> = {
-  disabled: 'Job is disabled — enable it in Job Openings to send or edit.',
+  disabled: 'Job is disabled — enable it in Jobs to send or edit.',
   archived: 'Job is archived — its assessments are view only.',
   draft: 'Job is in draft — publish the job to send assessments.',
 };
@@ -212,7 +212,7 @@ function InlinePageNav({ page, totalPages, onPageChange }: { page: number; total
   };
 
   const navBtnClass =
-    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
+    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors";
 
   return (
     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -5508,7 +5508,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             : status === 'Completed'
             ? 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20'
             : status === 'Paused'
-            ? 'bg-slate-200 text-gray-600 ring-gray-300'
+            ? 'bg-slate-200 text-gray-600 ring-gray-300 dark:ring-[var(--border)]'
             : 'bg-slate-100 text-gray-700 ring-gray-200'
         }`}
       >
@@ -7863,7 +7863,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 >
                                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                                   </span>
                                   Actions ({selectedResultRows.length})
                                   <ChevronDown className="w-4 h-4" />
@@ -8918,7 +8918,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 >
                                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                                   </span>
                                   {isBulkResending || isBulkRevoking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                                   Actions ({selectedInviteRows.length})

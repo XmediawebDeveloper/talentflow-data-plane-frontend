@@ -189,7 +189,7 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
             </div>
             <div className="space-y-4">
               <QuotaBar label="Resumes Parsed" used={resumeQuota.used || 142} limit={resumeQuota.limit || 500} color="bg-brand-blue" />
-              <QuotaBar label="Scoring Credits" used={scoringQuota.used || 87} limit={scoringQuota.limit || 200} color="bg-brand-cyan" />
+              <QuotaBar label="Scoring Units" used={scoringQuota.used || 87} limit={scoringQuota.limit || 200} color="bg-brand-cyan" />
               <QuotaBar
                 label="AI Interview Minutes"
                 used={aiInterviewQuota.used || 240}

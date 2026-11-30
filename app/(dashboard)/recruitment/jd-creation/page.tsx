@@ -104,7 +104,7 @@ function AccessBlockedError({
       case 'JOB_QUOTA_EXCEEDED':
         return 'Job Quota Exceeded';
       case 'JD_IN_USE':
-        return 'Job Description In Use';
+        return 'Job In Use';
       default:
         return 'Access Denied';
     }
@@ -768,7 +768,7 @@ function JDCreationContent() {
     ? [
         { label: 'Dashboard', href: '/dashboard' },
         { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-        { label: 'Select Job Description', href: '/recruitment/ai-interviews/jd-selection' },
+        { label: 'Select Job', href: '/recruitment/ai-interviews/jd-selection' },
       ]
     : fromAssessment
       ? [
@@ -781,19 +781,19 @@ function JDCreationContent() {
         ? [
             { label: 'Dashboard', href: '/dashboard' },
             { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
-            { label: 'Select Job Description', href: RESUME_SCORING_JD_SELECTION_HREF },
+            { label: 'Select Job', href: RESUME_SCORING_JD_SELECTION_HREF },
             ...jdLeafCrumbs,
           ]
         : fromAiTalentMatch
           ? [
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Talent Match', href: '/recruitment/ai-talent-match' },
-              { label: 'Select Job Description', href: AI_TALENT_MATCH_JD_SELECTION_HREF },
+              { label: 'Select Job', href: AI_TALENT_MATCH_JD_SELECTION_HREF },
               ...jdLeafCrumbs,
             ]
         : [
             { label: 'Dashboard', href: '/dashboard' },
-            { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+            { label: 'Jobs', href: '/recruitment/job-openings' },
             ...jdLeafCrumbs,
           ];
 

@@ -376,7 +376,7 @@ export default function ResumeViewPage() {
     // then the job itself. "Scored Resumes" alone named a tab rather than the
     // record, and skipped the list the job was reached from.
     : viewSource === 'job-details' ? [
-      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+      { label: 'Jobs', href: '/recruitment/job-openings' },
       { label: crumbJobLabel(jobDetailsTitle, 'Job Details'), href: jobDetailsReturnUrl || '/recruitment/job-openings' },
     ]
     : [resumeDatabaseCrumb];
@@ -1583,7 +1583,7 @@ Best regards`);
                               aria-disabled={!canDeleteResume || undefined}
                               className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 ${
                                 canDeleteResume
-                                  ? 'text-red-600 hover:bg-red-50 hover:border-red-300'
+                                  ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 hover:border-red-300'
                                   : '!bg-gray-50 dark:!bg-slate-800 text-gray-400 dark:text-slate-500 !border-gray-200 dark:!border-slate-700 cursor-not-allowed opacity-60'
                               }`}
                             >
@@ -1827,7 +1827,7 @@ Best regards`);
                   // so switching tabs never shifts the row by a pixel.
                   className={`shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm transition-colors rounded-t-lg whitespace-nowrap cursor-pointer border-x border-t-2 ${
                     detailsTab === tab.id
-                      ? 'font-semibold text-brand-blue bg-white border-x-gray-200 border-t-brand-blue'
+                      ? 'font-semibold text-brand-blue bg-white border-x-gray-200 dark:border-x-[var(--border)] border-t-brand-blue'
                       : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70 dark:hover:bg-[var(--surface-hover)]'
                   }`}
                 >
@@ -1874,7 +1874,7 @@ Best regards`);
               <div className="space-y-6">
                 {detailedResume.experience.map((exp, index) => (
                   <div key={index} className="relative pl-6 pb-6 border-l-2 border-brand-blue/30 last:pb-0">
-                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white shadow-sm shadow-brand-blue/30"></div>
+                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white dark:border-[var(--surface)] shadow-sm shadow-brand-blue/30"></div>
                     <div className="mb-3">
                       <div className="flex items-start justify-between mb-2">
                         <div>

@@ -83,7 +83,7 @@ export const MODULE_TYPE_LABELS: Record<string, string> = {
   USER_MANAGEMENT:   'User Management',
   RBAC:              'Roles & Permissions',
   FEATURE_MANAGEMENT: 'Feature Management',
-  JOB_MANAGEMENT:    'Job Descriptions',
+  JOB_MANAGEMENT:    'Jobs',
   RESUME_MANAGEMENT: 'Resume Management',
   RESUME_UPLOAD:     'Resume Upload',
   AI_PROCESSING:     'AI Processing',

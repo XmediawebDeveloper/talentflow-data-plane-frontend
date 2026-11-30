@@ -857,8 +857,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const bulkArchiveJobs = bulkTargets.filter(job => job.status !== 'Draft' && job.status !== 'Archived');
   const bulkUnarchiveJobs = bulkTargets.filter(job => job.status === 'Archived');
   const bulkSelectionLabel = (count: number) => bulkVersionScope === 'all'
-    ? `${count} Job Description Version${count === 1 ? '' : 's'} Selected`
-    : `${count} Job Description${count === 1 ? '' : 's'} Selected`;
+    ? `${count} Job Version${count === 1 ? '' : 's'} Selected`
+    : `${count} Job${count === 1 ? '' : 's'} Selected`;
 
   const [bulkStatusBusy, setBulkStatusBusy] = useState(false);
   const runBulkStatus = async (targets: Job[], action: BulkStatusAction) => {
@@ -913,7 +913,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     setShowBulkActions(false);
     const many = targets.length > 1;
     const confirmed = await dialog.confirm({
-      title: many ? 'Unarchive Job Openings' : 'Unarchive Job Opening',
+      title: many ? 'Unarchive Jobs' : 'Unarchive Job',
       message: many
         ? `Are you sure you want to unarchive these ${targets.length} job openings?\nThey will be published again.`
         : 'Are you sure you want to unarchive this job opening?\nIt will be published again.',
@@ -1022,7 +1022,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     const headers = keep.map((i) => JOBS_EXPORT_HEADERS[i]);
     const pickedRows = rows.map((row) => keep.map((i) => row[i]));
 
-    await exportRows(format, headers, pickedRows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Job Openings' });
+    await exportRows(format, headers, pickedRows, `jobs-export-${new Date().toISOString().split('T')[0]}`, { sheetName: 'Jobs' });
     // Like every other bulk action: once the file is written, the selection and
     // the actions bar clear. Only on success — if exportRows throws, this line is
     // skipped and ExportFormatModal stays open with its error toast, so the user
@@ -1313,7 +1313,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
-        <PageBreadcrumb barRef={breadcrumbRef} className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Job Descriptions' }]} />
+        <PageBreadcrumb barRef={breadcrumbRef} className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Jobs' }]} />
         <div className="mb-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
             <div className="flex items-start gap-3">
@@ -1321,7 +1321,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <Briefcase className="h-4 w-4 text-brand-blue" />
               </div>
               <div>
-                <h1 className="tf-page-title mb-1">Job Openings</h1>
+                <h1 className="tf-page-title mb-1">Jobs</h1>
                 <p className="tf-body-secondary">Create and manage your job postings</p>
               </div>
             </div>
@@ -1592,7 +1592,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     allLabel="All Versions"
                     placeholder="All Versions"
                     searchPlaceholder="Search version..."
-                    ariaLabel="Filter by JD version"
+                    ariaLabel="Filter by job version"
                   />
                 </div>
                 <div>
@@ -1747,7 +1747,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     >
                       <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                         <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                        <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                        <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                       </span>
                       Actions ({selectedVisibleJobs.length})
                       <ChevronDown className="w-4 h-4" />
@@ -1909,7 +1909,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 Phones: the toggle takes the full row, each option sized to its
                 label + count plus an even share of the rest (Manual is widest),
                 no icons, tighter badge gap. From sm: the inline toggle as before. */}
-            <div className="tf-jobs-method flex items-center gap-2 w-full sm:w-auto sm:ml-0.5 sm:border-l sm:border-gray-200 sm:pl-2">
+            <div className="tf-jobs-method flex items-center gap-2 w-full sm:w-auto sm:ml-0.5 sm:border-l sm:border-gray-200 dark:sm:border-[var(--border)] sm:pl-2">
               <div ref={setMethodTrack} className={`${SEGMENT_TOGGLE} relative w-full sm:w-auto`}>
                 {methodChip && (
                   <span
@@ -2825,7 +2825,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <IconButton bare label="Previous page"
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1}
-                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                 >
                   <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </IconButton>
@@ -2837,7 +2837,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <IconButton bare label="Next page"
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage === totalPages}
-                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                 >
                   <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </IconButton>
@@ -2937,7 +2937,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
-        title="Export Job Openings"
+        title="Export Jobs"
         recordCount={selectedVisibleJobs.length}
         selected
         columns={JOBS_EXPORT_HEADERS}

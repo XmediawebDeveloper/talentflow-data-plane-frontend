@@ -56,8 +56,8 @@ export interface CustomPermissionCategory {
 export const CUSTOM_PERMISSION_CATEGORIES: CustomPermissionCategory[] = [
   {
     id: 'job_description',
-    name: 'Job Description',
-    description: 'Job description management permissions',
+    name: 'Jobs',
+    description: 'Job management permissions',
     viewCode: 'jd:read',
     actions: [
       { code: 'jd:create', label: 'Create' },

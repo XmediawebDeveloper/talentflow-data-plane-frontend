@@ -267,7 +267,7 @@ export default function TenantsManagement({ currentTenant, onSelectTenant }: Ten
                         e.stopPropagation();
                         handleDeleteTenant(tenant.id);
                       }}
-                      className="p-2 text-gray-500 dark:text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      className="p-2 text-gray-500 dark:text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </IconButton>

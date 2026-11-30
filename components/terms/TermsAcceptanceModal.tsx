@@ -158,7 +158,7 @@ export default function TermsAcceptanceModal() {
                 </li>
               ))}
             </ol>
-            <span className="text-sm text-blue-700 font-medium sm:border-l sm:border-gray-200 sm:pl-4">
+            <span className="text-sm text-blue-700 font-medium sm:border-l sm:border-gray-200 dark:sm:border-[var(--border)] sm:pl-4">
               Document {currentDocStep} of {totalDocsRequired}: {meta.label}
             </span>
           </div>
@@ -173,7 +173,7 @@ export default function TermsAcceptanceModal() {
           </div>
         )}
 
-        <div className="mx-4 sm:mx-7 mt-4 rounded-2xl bg-blue-50/80 border border-blue-100 px-4 py-3 flex items-center gap-3 shrink-0">
+        <div className="mx-4 sm:mx-7 mt-4 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 px-4 py-3 flex items-center gap-3 shrink-0">
           <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-600/25">
             <ShieldCheck className="w-5 h-5 text-white" aria-hidden="true" />
           </div>

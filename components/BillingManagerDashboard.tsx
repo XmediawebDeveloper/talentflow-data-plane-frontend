@@ -81,7 +81,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
   const usageBars = useMemo(() => {
     const labelMap: Record<string, string> = {
       RU: 'Resume Parses',
-      RS: 'Scoring Credits',
+      RS: 'Scoring Units',
       AIU: 'AI Interview Minutes',
       AS: 'Assessment Units',
     };
@@ -97,7 +97,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
     if (live.length > 0) return live;
     return [
       { name: 'Resume Parses', used: 1593, limit: 2450 },
-      { name: 'Scoring Credits', used: 412, limit: 1000 },
+      { name: 'Scoring Units', used: 412, limit: 1000 },
       { name: 'AI Interview Minutes', used: 480, limit: 1200 },
       { name: 'Assessment Units', used: 142, limit: 500 },
     ];
@@ -320,11 +320,11 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
                       <stop offset="100%" stopColor="var(--raw-ed881c)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <ReTooltip
-                    contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }}
+                    contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
                     formatter={(v: any) => [`$${v.toLocaleString()}`, '']}
                   />
                   <Area type="monotone" dataKey="spend" stroke="var(--raw-0f3c99)" strokeWidth={2} fill="url(#planFill)" />

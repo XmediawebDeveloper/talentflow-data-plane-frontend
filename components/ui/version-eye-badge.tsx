@@ -49,7 +49,7 @@ export default function VersionEyeBadge({
           type="button"
           onClick={stop(onLabelClick)}
           title={labelTitle}
-          className={`inline-flex items-center ${pad} hover:bg-blue-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40`}
+          className={`inline-flex items-center ${pad} hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40`}
         >
           {label}
         </button>
@@ -61,7 +61,7 @@ export default function VersionEyeBadge({
           type="button"
           onClick={stop(onView)}
           disabled={loading}
-          className="inline-flex items-center justify-center px-1.5 border-l border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center px-1.5 border-l border-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? <Loader2 className={`${icon} animate-spin`} /> : <Eye className={icon} />}
         </IconButton>

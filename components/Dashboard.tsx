@@ -570,7 +570,7 @@ export default function Dashboard({
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-gray-900 text-2xl mb-2">Published Job Descriptions</h2>
+                <h2 className="text-gray-900 text-2xl mb-2">Published Jobs</h2>
                 <p className="tf-body-secondary">Active job postings accepting applications</p>
               </div>
               {canCreateJD && (
@@ -714,7 +714,7 @@ export default function Dashboard({
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-gray-900 text-2xl mb-2">Draft Job Descriptions</h2>
+                <h2 className="text-gray-900 text-2xl mb-2">Draft Jobs</h2>
                 <p className="tf-body-secondary">Incomplete job postings waiting to be published</p>
               </div>
             </div>

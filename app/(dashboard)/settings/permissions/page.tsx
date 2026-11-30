@@ -297,7 +297,7 @@ export default function PermissionsPage() {
   }, {} as Record<string, Permission[]>);
 
   const moduleDisplayNames: Record<string, string> = {
-    jd: 'Job Descriptions',
+    jd: 'Jobs',
     resumes: 'Resumes',
     users: 'User Management',
     assessments: 'Assessments',

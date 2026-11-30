@@ -104,6 +104,8 @@ export const can = {
   close: (s: Scope) => s !== 'requests',
   reopen: (s: Scope) => s !== 'requests',
   priority: (s: Scope) => s !== 'requests',
+  /** Drag a card to another status column (the Kanban view). Same rule as close/reopen: only the ticket's own area — not a requester looking at their own request to an admin. */
+  dragStatus: (s: Scope) => s !== 'requests',
   /** Server-side category filter / sort (the requester's own list has neither). */
   categoryFilter: (s: Scope) => s !== 'requests',
   sort: (s: Scope) => s !== 'requests',
@@ -307,6 +309,12 @@ export function deskApi(scope: Scope, meId?: string) {
       return scope === 'support'
         ? fromSupport((await api.put(sp(`/${id}`), { priority })).data)
         : mapInternal(await internalTicketService.updateTicket(id, { priority: priority as InternalTicket['priority'] }));
+    },
+    /** Move a ticket to another status column (Kanban drag-and-drop). */
+    async setStatus(id: string, status: Status) {
+      return scope === 'support'
+        ? fromSupport((await api.put(sp(`/${id}`), { status })).data)
+        : mapInternal(await internalTicketService.updateTicket(id, { status: status as InternalTicket['status'] }));
     },
     /** Attachments are served through the API (auth required) — fetched as a blob. */
     async blob(id: string, file: { id: string }): Promise<Blob> {

@@ -134,7 +134,7 @@ export interface PermissionCheckResponse {
 }
 
 export const PERMISSION_MODULES: Record<string, string> = {
-  jd: 'Job Descriptions',
+  jd: 'Jobs',
   resumes: 'Resumes',
   internal_db: 'Shared Database',
   assessments: 'Assessments',

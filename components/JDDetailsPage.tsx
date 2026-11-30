@@ -485,7 +485,7 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Previous page"
                     onClick={() => setPage(page - 1)}
                     disabled={page === 1}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -495,7 +495,7 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Next page"
                     onClick={() => setPage(page + 1)}
                     disabled={page === totalPages}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -779,7 +779,7 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Previous page"
                     onClick={() => setPage(page - 1)}
                     disabled={page === 1}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -789,7 +789,7 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Next page"
                     onClick={() => setPage(page + 1)}
                     disabled={page === totalPages}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -869,7 +869,7 @@ export default function JDDetailsPage() {
     if (!jd) return;
     try {
       await jdService.publish(jd.id);
-      toast.success('Job description published!');
+      toast.success('Job published!');
       fetchJD();
     } catch (error) {
       showErrorToast(error, "Couldn't publish the job description");
@@ -880,7 +880,7 @@ export default function JDDetailsPage() {
     if (!jd) return;
     try {
       await jdService.archive(jd.id);
-      toast.success('Job description archived');
+      toast.success('Job archived');
       fetchJD();
     } catch (error) {
       showErrorToast(error, "Couldn't archive the job description");
@@ -980,7 +980,7 @@ export default function JDDetailsPage() {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
         <FileText className="w-16 h-16 text-gray-300 mb-4" />
-        <h2 className="text-xl font-medium text-gray-900 mb-2">Job Description Not Found</h2>
+        <h2 className="text-xl font-medium text-gray-900 mb-2">Job Not Found</h2>
         <p className="text-gray-500 mb-6">The job description you're looking for doesn't exist.</p>
         <Button
           variant="primary"
@@ -1000,7 +1000,7 @@ export default function JDDetailsPage() {
             className="mb-4 md:mb-6"
             items={[
               { label: 'Dashboard', href: '/dashboard' },
-              { label: 'Job Descriptions', href: '/recruitment/jd-list' },
+              { label: 'Jobs', href: '/recruitment/jd-list' },
               { label: 'JD Details' },
             ]}
           />

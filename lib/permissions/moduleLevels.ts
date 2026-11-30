@@ -77,7 +77,7 @@ export interface AccessModule {
 }
 
 const MODULE_COPY: Record<string, { name: string; group: ModuleGroup; always?: boolean; about: string; can: { view: string; full: string } }> = {
-  job_description: { name: 'Job Descriptions', group: 'Hiring', about: 'Create and manage job descriptions', can: { view: 'See job descriptions and their versions', full: 'Create, edit, archive, disable, delete and export job descriptions' } },
+  job_description: { name: 'Jobs', group: 'Hiring', about: 'Create and manage jobs', can: { view: 'See jobs and their versions', full: 'Create, edit, archive, disable, delete and export job descriptions' } },
   resume_scoring: { name: 'Resume Scoring', group: 'Hiring', about: 'Score resumes against a job description', can: { view: 'See scoring results and scorecards', full: 'Score resumes, export results and download scorecards' } },
   ai_talent_match: { name: 'AI Talent Match', group: 'Hiring', about: 'Find the best-matching candidates for a job from all company resumes, and work with the ones it finds', can: { view: 'See AI Talent Match results', full: 'Run AI Talent Match and open, score, invite and export the resumes it finds' } },
   assessments: { name: 'Assessments', group: 'Hiring', about: 'Create assessments and invite candidates to take them', can: { view: 'See assessments and candidate results', full: 'Create, edit, invite candidates, share, download reports, export, and use the HR Question Bank' } },

@@ -146,7 +146,7 @@ const CATEGORY_TONE: Record<CategoryKey, Tone> = {
 
 const CARD_ACCENT: Record<Tone, string> = {
   critical: 'border-l-red-500', warning: 'border-l-brand-orange',
-  info: 'border-l-brand-blue', neutral: 'border-l-slate-300', clean: 'border-l-green-500',
+  info: 'border-l-brand-blue', neutral: 'border-l-slate-300 dark:border-l-[var(--border)]', clean: 'border-l-green-500',
 };
 
 /* ── confidence tag ───────────────────────────────────────────────────────── */
@@ -499,7 +499,7 @@ export default function IntegrityCheckTab({
               )}
               {timelineMarks.map((m, i) => {
                 const tip = `${m.label} · ${SEV_LABEL[toneToSev(m.tone)]} · ${formatOffset(m.off)}`;
-                const dot = `absolute top-9 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white ${TONE_DOT[m.tone]} ${m.tone === 'critical' ? 'w-3 h-3' : 'w-2.5 h-2.5'}`;
+                const dot = `absolute top-9 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-[var(--surface)] ${TONE_DOT[m.tone]} ${m.tone === 'critical' ? 'w-3 h-3' : 'w-2.5 h-2.5'}`;
                 // With a recording, a dot jumps to that moment (same as the
                 // Event log's time links).
                 return hasRecording ? (

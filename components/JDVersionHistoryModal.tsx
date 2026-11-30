@@ -705,7 +705,7 @@ export default function JDVersionHistoryModal({
             <History className="w-3.5 h-3.5 text-brand-blue flex-shrink-0" />
             <span>
               {versions.length > 1
-                ? 'All available JD versions are shown. Tick any two versions to compare them.'
+                ? 'All available job versions are shown. Tick any two versions to compare them.'
                 : 'This JD has a single version — nothing to compare yet.'}
             </span>
           </div>

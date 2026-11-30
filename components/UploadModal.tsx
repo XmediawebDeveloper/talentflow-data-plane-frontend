@@ -972,7 +972,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   setValidationErrors([]);
                   setTabSwitchWarning(null);
                 }}
-                className="text-sm text-red-600 hover:text-red-700 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md hover:bg-red-50 transition-colors"
+                className="text-sm text-red-600 hover:text-red-700 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
               >
                 Clear All
               </button>
@@ -1305,7 +1305,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               </div>
               <IconButton bare label="Close"
                 onClick={() => setShowNoFilesError(false)}
-                className="p-1 hover:bg-red-100 rounded flex-shrink-0">
+                className="p-1 hover:bg-red-100 dark:hover:bg-red-500/15 rounded flex-shrink-0">
                 <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-600" />
               </IconButton>
             </div>

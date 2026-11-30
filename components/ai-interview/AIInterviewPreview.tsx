@@ -625,7 +625,7 @@ export default function AIInterviewPreview() {
                       // Published from a flow that started on Job Details: keep
                       // that page's trail, as the unpublished state does.
                       { label: 'Dashboard', href: '/dashboard' },
-                      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                      { label: 'Jobs', href: '/recruitment/job-openings' },
                       { label: interview?.jd_title || position, href: `/recruitment/job-details?id=${encodeURIComponent(interview.jd_id)}` },
                       { label: position },
                     ]
@@ -751,7 +751,7 @@ export default function AIInterviewPreview() {
                       // Entered from Job Details — repeat that page's trail and link
                       // the JD crumb back to it so the user returns where they started.
                       { label: 'Dashboard', href: '/dashboard' },
-                      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                      { label: 'Jobs', href: '/recruitment/job-openings' },
                       { label: interview?.jd_title || position, href: `/recruitment/job-details?id=${encodeURIComponent(interview.jd_id)}` },
                       { label: 'Create AI Interview' },
                       { label: 'Preview & Publish' },
@@ -1235,7 +1235,7 @@ export default function AIInterviewPreview() {
               )}
               {interview.jd_version != null && (
                 <div className="px-3 py-2 flex items-start justify-between gap-2">
-                  <span className="tf-meta flex-shrink-0">JD Version</span>
+                  <span className="tf-meta flex-shrink-0">Job Version</span>
                   <span className="tf-caption text-right">v{interview.jd_version}</span>
                 </div>
               )}

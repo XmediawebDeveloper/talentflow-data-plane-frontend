@@ -213,7 +213,7 @@ const QUOTA_THEME: Record<string, { icon: LucideIcon; tile: string; bar: string;
 // Display name for an add-on card/modal. The CP catalog still calls the RU
 // pack "Resume Upload Credits"; RU is "Resume Storage" everywhere else in the
 // app. Display only — the raw name is still sent to /addons/purchase.
-function addonDisplayName(addon: { name?: string; addon_name?: string }, fallback = 'Credit Pack'): string {
+function addonDisplayName(addon: { name?: string; addon_name?: string }, fallback = 'Unit Pack'): string {
   return (addon.name || addon.addon_name || fallback)
     .replace(/\s*-?\s*Pro$/i, '')
     .replace(/resume\s+upload/i, 'Resume Storage')
@@ -1001,7 +1001,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       console.log('[UsageDashboard] Addon purchase result:', result);
 
       if (result.status === 'pending') {
-        setAddonPurchaseSuccess('Payment received! Your credits are being activated in the background and will appear shortly.');
+        setAddonPurchaseSuccess('Payment received! Your units are being added in the background and will appear shortly.');
         setBoughtForInvite(true);
         return;
       }
@@ -1297,9 +1297,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                             title={!canPurchaseAddons ? 'You do not have permission to purchase add-ons' : isAddonPurchaseBlocked ? addonBlockedMessage : ""}
                             className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 ring-1 ${
                               !canPurchaseAddons
-                                ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
+                                ? 'bg-gray-200 text-gray-500 ring-gray-300 dark:ring-[var(--border)] cursor-not-allowed'
                                 : isAddonPurchaseBlocked
-                                ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
+                                ? 'bg-gray-200 text-gray-500 ring-gray-300 dark:ring-[var(--border)] cursor-not-allowed'
                                 : quotaOut
                                   ? 'bg-brand-blue text-white ring-white/10 shadow-sm shadow-brand-blue/25 hover:bg-brand-blue-2'
                                   : 'bg-white text-gray-800 ring-gray-200 shadow-sm hover:bg-brand-blue/5 hover:text-brand-blue hover:ring-brand-blue/30'

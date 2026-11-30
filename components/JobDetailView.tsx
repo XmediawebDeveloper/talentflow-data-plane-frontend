@@ -738,7 +738,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
   const jobBreadcrumbItems = breadcrumbItems ?? [
     { label: 'Dashboard', href: '/dashboard' },
-    { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+    { label: 'Jobs', href: '/recruitment/job-openings' },
     { label: job.title || 'Job Details' },
   ];
   const hasAnyExtractedData =
@@ -2630,7 +2630,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         onBack={() => setViewingAIInterviewCandidate(null)}
         breadcrumbItems={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           // Returns to the results table rather than reloading the route.
           { label: job.title || 'Job Details', onClick: () => setViewingAIInterviewCandidate(null) },
           { label: viewingAIInterviewCandidate.candidate_name || 'Candidate Results' },
@@ -2728,7 +2728,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         onBack={() => setViewingScoredResume(null)}
         breadcrumbItems={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: job.title || 'Job Details', onClick: () => setViewingScoredResume(null) },
           { label: viewingScoredResume.candidateName || 'Candidate Details' },
         ]}
@@ -2776,7 +2776,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             onBack={() => setViewingAssessmentResult(null)}
             breadcrumbItems={[
               { label: 'Dashboard', href: '/dashboard' },
-              { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+              { label: 'Jobs', href: '/recruitment/job-openings' },
               { label: job.title || 'Job Details', onClick: () => setViewingAssessmentResult(null) },
               { label: viewingAssessmentResult.candidateName || 'Candidate Details' },
             ]}
@@ -5890,7 +5890,7 @@ function AIMatchTabContent({
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   Actions ({selectedIds.size})
                   <ChevronDown className="w-4 h-4" />
@@ -6427,7 +6427,7 @@ function AIMatchTabContent({
                                     skills={candidate.skills}
                                     max={1}
                                     chipClassName="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 min-w-0 shrink truncate max-w-[160px]"
-                                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                   />
                                 </div>
                               </td>
@@ -6573,7 +6573,7 @@ function AIMatchTabContent({
                         max={1}
                         expandInline
                         chipClassName="max-w-full px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 [overflow-wrap:anywhere]"
-                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap"
+                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap"
                       />
                     </div>
                   )}
