@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/select';
 import { IconButton } from '@/components/ui/icon-button';
 import AppModal from '@/components/ui/app-modal';
-import { isForcedNavigation } from '@/lib/utils/forcedNavigation';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 
 // ApiError (handleApiError) carries the backend `detail` as its message.
 const noopSubscribe = () => () => {};
@@ -72,7 +72,6 @@ export default function Settings() {
   // it, so it is never gated on settings:general like the shared tabs are.
   const canEditCurrentTab = activeTab === 'profile' || canEditSettings;
 
-  // Change Password state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -81,7 +80,6 @@ export default function Settings() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
-  // Profile Settings
   const emptyProfile = { full_name: '', phone: '', job_title: '', department: '', timezone: '' };
   const [profileData, setProfileData] = useState<UserProfileUpdate & { email?: string }>(emptyProfile);
   // Last values the server confirmed — drives "unsaved changes" and Discard.
@@ -108,9 +106,7 @@ export default function Settings() {
   const detectedTimeZone = useSyncExternalStore(noopSubscribe, browserTimeZone, () => 'your browser time zone');
   const isAvatarDirty = avatarUrl !== savedAvatarUrl;
 
-  // User Settings (combined)
   const [settings, setSettings] = useState<UserSettingsUpdate>({
-    // Notification Settings
     email_new_applicant: true,
     email_assessment_complete: true,
     email_interview_scheduled: true,
@@ -122,25 +118,21 @@ export default function Settings() {
     push_candidate_viewed: false,
     weekly_digest: true,
     monthly_report: true,
-    // Job Preferences
     auto_save_jd: true,
     default_job_type: 'Full-time',
     default_location: 'Remote',
     require_assessment: false,
     auto_publish: false,
     default_expiry_days: 30,
-    // Workflow Preferences
     auto_screen_resumes: true,
     ai_assistance: true,
     bulk_action_confirmation: true,
     show_advanced_filters: true,
     default_sort_order: 'latest',
-    // Privacy Settings
     profile_visibility: 'team',
     show_email: false,
     show_phone: false,
     show_activity_status: true,
-    // Appearance Settings
     theme: 'light',
     language: 'en',
     date_format: 'MM/DD/YYYY',
@@ -152,38 +144,9 @@ export default function Settings() {
   // not on this page — so nothing here reads or applies it.
   const isProfileDirty = isAvatarDirty || (Object.keys(emptyProfile) as (keyof typeof emptyProfile)[])
     .some(k => (profileData[k] || '') !== savedProfile[k]);
-  // In-app link the user clicked while My Profile had unsaved changes.
-  const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null);
+  // Unsaved My Profile changes: browser prompt on reload / close, Leave dialog (below) on in-app links.
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave } = useLeaveGuard(isProfileDirty);
 
-  // Unsaved My Profile changes: reload / closing the tab gets the browser's
-  // "Leave site?" prompt, and an in-app link asks first (Leave dialog below).
-  // Buttons that navigate with router.push are not caught.
-  useEffect(() => {
-    if (!isProfileDirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isForcedNavigation()) return;
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-      const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setPendingLeaveHref(url.pathname + url.search + url.hash);
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [isProfileDirty]);
-
-  // Load user profile and settings on mount
   useEffect(() => {
     const loadData = async () => {
       setIsLoading(true);
@@ -206,7 +169,6 @@ export default function Settings() {
           setProfileLoadError(errorMessage(error, 'Could not load your profile'));
         }
 
-        // Load settings
         const userSettings = await userSettingsApi.getSettings();
         setSettings({
           email_new_applicant: userSettings.email_new_applicant,
@@ -243,7 +205,6 @@ export default function Settings() {
         });
       } catch (error) {
         console.error('Error loading settings:', error);
-        // Use default values on error
         showErrorToast(error, "Couldn't load your settings", { id: 'settings-load', retry: loadData });
       } finally {
         setIsLoading(false);
@@ -313,7 +274,6 @@ export default function Settings() {
         if (!ctx) return reject(new Error('Image processing is not supported in this browser'));
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
-        // Centre-crop to a square, then scale.
         ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
         resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
@@ -359,7 +319,6 @@ export default function Settings() {
 
     setIsSaving(true);
     try {
-      // Save settings
       await userSettingsApi.updateSettings(settings);
 
       setSaveSuccess(true);
@@ -463,14 +422,12 @@ export default function Settings() {
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
-            {/* Breadcrumb */}
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-3" />
               <Skeleton className="h-3 w-28" />
             </div>
 
-            {/* Hero Header */}
             <section className="relative mb-5 overflow-hidden rounded-xl bg-gray-50 dark:bg-slate-800/50 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] shadow-sm shadow-brand-blue/5 p-4 sm:p-5">
               <div className="flex items-start gap-3">
                 <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
@@ -481,9 +438,7 @@ export default function Settings() {
               </div>
             </section>
 
-            {/* Tabs + Content Layout */}
             <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
-              {/* Left Sidebar - Tabs */}
               <div className="w-full lg:w-64 flex-shrink-0">
                 <div className="tf-card-soft p-2">
                   <nav className="flex lg:flex-col gap-1">
@@ -494,7 +449,6 @@ export default function Settings() {
                       </div>
                     ))}
                   </nav>
-                  {/* Role Info */}
                   <div className="hidden lg:block mt-4 p-3 rounded-lg bg-brand-blue/5 border border-brand-blue/15 space-y-2">
                     <Skeleton className="h-2.5 w-10" />
                     <Skeleton className="h-4 w-24" />
@@ -503,15 +457,12 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* Right Content Area */}
               <div className="flex-1">
                 <div className="tf-card-soft p-4 sm:p-5">
-                  {/* Section heading */}
                   <div className="mb-6 space-y-2">
                     <Skeleton className="h-6 w-40" />
                     <Skeleton className="h-4 w-72 max-w-full" />
                   </div>
-                  {/* Form fields */}
                   <div className="tf-grid-2">
                     {Array.from({ length: 6 }).map((_, i) => (
                       <div key={i} className="space-y-2">
@@ -520,7 +471,6 @@ export default function Settings() {
                       </div>
                     ))}
                   </div>
-                  {/* Save row */}
                   <div className="mt-6 sm:mt-8 pt-4 sm:pt-6 border-t border-gray-200 dark:border-slate-700 flex justify-end">
                     <Skeleton className="h-9 w-32 rounded-lg" />
                   </div>
@@ -556,7 +506,6 @@ export default function Settings() {
           was a double frame pushing content to 28/44px instead of the 16/32 panel inset) */}
       <div>
       <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
-        {/* Left Sidebar - Tabs */}
         <div className="w-full lg:w-64 flex-shrink-0">
           <div className="tf-card-soft p-2 lg:sticky lg:top-8">
             {/* Phones / tablets: the items wrap at their own width. They were
@@ -669,7 +618,6 @@ export default function Settings() {
               </section>
             )}
 
-            {/* Profile Settings */}
             {activeTab === 'profile' && (
               <div>
                 <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
@@ -694,7 +642,6 @@ export default function Settings() {
                 )}
 
                 <fieldset disabled={!!profileLoadError}>
-                  {/* Profile Picture */}
                   <div className="mb-8 pb-8 border-b border-gray-200 dark:border-slate-700">
                     <Label className="mb-3">Profile Picture</Label>
                     <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -750,7 +697,6 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  {/* Form Fields */}
                   <div className="space-y-6">
                     <div className="tf-grid-2">
                       <div>
@@ -883,7 +829,6 @@ export default function Settings() {
               </div>
             )}
 
-            {/* Notification Settings */}
             {activeTab === 'notifications' && (
               <div>
                 <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
@@ -900,7 +845,6 @@ export default function Settings() {
 
                 <fieldset disabled={!canEditSettings} className={!canEditSettings ? 'opacity-60' : ''}>
                   <div className="space-y-6">
-                    {/* Email Notifications */}
                     <div>
                       <h3 className="tf-section-title mb-4 flex items-center gap-2">
                         <Mail className="w-5 h-5 text-brand-blue" />
@@ -933,7 +877,6 @@ export default function Settings() {
                       </div>
                     </div>
 
-                    {/* Push Notifications */}
                     <div>
                       <h3 className="tf-section-title mb-4 flex items-center gap-2">
                         <Bell className="w-5 h-5 text-brand-blue" />
@@ -965,7 +908,6 @@ export default function Settings() {
                       </div>
                     </div>
 
-                    {/* Digest Notifications */}
                     <div>
                       <h3 className="tf-section-title mb-4 flex items-center gap-2">
                         <Calendar className="w-5 h-5 text-brand-blue" />
@@ -999,7 +941,6 @@ export default function Settings() {
               </div>
             )}
 
-            {/* Job Preferences */}
             {activeTab === 'job-preferences' && (
               <div>
                 <div className="flex items-center justify-between mb-6">
@@ -1093,7 +1034,6 @@ export default function Settings() {
               </div>
             )}
 
-            {/* Workflow Preferences */}
             {activeTab === 'workflow' && (
               <div>
                 <div className="flex items-center justify-between mb-6">
@@ -1172,7 +1112,6 @@ export default function Settings() {
 
                 <fieldset disabled={!canEditSettings} className={`min-w-0 ${!canEditSettings ? 'opacity-60' : ''}`}>
                   <div className="space-y-6">
-                    {/* Privacy Settings */}
                     <div>
                       <h3 className="tf-section-title mb-4 flex items-center gap-2">
                         <Shield className="w-5 h-5 text-brand-blue" />
@@ -1240,7 +1179,6 @@ export default function Settings() {
               </div>
             )}
 
-            {/* Appearance Settings */}
             {activeTab === 'appearance' && (
               <div>
                 <div className="flex items-center justify-between mb-6">
@@ -1252,7 +1190,6 @@ export default function Settings() {
 
                 <fieldset disabled={!canEditSettings} className={!canEditSettings ? 'opacity-60' : ''}>
                 <div className="space-y-6">
-                  {/* Language */}
                   <div>
                     <Label className="mb-1.5">Language</Label>
                     <Select
@@ -1270,7 +1207,6 @@ export default function Settings() {
                     </Select>
                   </div>
 
-                  {/* Date Format */}
                   <div>
                     <Label className="mb-1.5">Date Format</Label>
                     <Select
@@ -1286,7 +1222,6 @@ export default function Settings() {
                     </Select>
                   </div>
 
-                  {/* Time Format */}
                   <div>
                     <Label className="mb-1.5">Time Format</Label>
                     <Select
@@ -1301,7 +1236,6 @@ export default function Settings() {
                     </Select>
                   </div>
 
-                  {/* Default Landing Page */}
                   <div>
                     <Label className="mb-1.5">Default Landing Page</Label>
                     <Select
@@ -1323,7 +1257,6 @@ export default function Settings() {
               </div>
             )}
 
-            {/* Change Password */}
             {activeTab === 'change-password' && (
               <div>
                 <div className="flex items-center justify-between mb-6">
@@ -1334,7 +1267,6 @@ export default function Settings() {
                 </div>
 
                 <form onSubmit={handleChangePassword} className="space-y-5 max-w-md">
-                  {/* Current Password */}
                   <div>
                     <Label className="mb-1.5">Current Password</Label>
                     <div className="relative">
@@ -1357,7 +1289,6 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  {/* New Password */}
                   <div>
                     <Label className="mb-1.5">New Password</Label>
                     <div className="relative">
@@ -1383,7 +1314,6 @@ export default function Settings() {
                     )}
                   </div>
 
-                  {/* Confirm Password */}
                   <div>
                     <Label className="mb-1.5">Confirm New Password</Label>
                     <div className="relative">
@@ -1487,7 +1417,7 @@ export default function Settings() {
       </div>
       <AppModal
         open={!!pendingLeaveHref}
-        onCancel={() => setPendingLeaveHref(null)}
+        onCancel={() => clearPendingLeave()}
         size="sm"
         tone="warning"
         icon={<Info />}
@@ -1498,7 +1428,7 @@ export default function Settings() {
           label: 'Leave',
           onClick: () => {
             const href = pendingLeaveHref;
-            setPendingLeaveHref(null);
+            clearPendingLeave();
             if (href) router.push(href);
           },
         }]}

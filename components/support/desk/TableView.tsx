@@ -6,24 +6,51 @@
    ticket in the drawer. */
 
 import { useState, type ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
+import { Archive, CheckCircle2, CircleDot, Download, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListToolbar from '@/components/ui/list-toolbar';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListPagination from '@/components/ListPagination';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
-import { can, type Status } from './model';
+import { can, categoryLabel, statusLabel, type Status, type Ticket } from './model';
+import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
+import { exportRows } from '@/lib/utils/exportUtils';
 import type { Desk } from './useDesk';
 import {
   CategoryTag, EmptyState, ErrorState, FilterFields, ForwardedTag, LoadingRows, PriorityBadge, SortSelect, StatusBadge, UnassignedTag, WaitingTag,
   clearedFilters, countActiveFilters,
 } from './ui';
 
+/** Ticket export columns; Description is long, so it starts unticked. */
+const TICKET_EXPORT_COLUMNS = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Requester', 'Requester email', 'Assigned to', 'Created', 'Last updated', 'Replies', 'Forwarded to support', 'Description'];
+const EXPORT_MAX = 1000;
+
 export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: 'support' | 'team' | 'requests'; onNew: () => void }) {
   const { filters: f, setFilters, stats } = desk;
-  const [showFilters, setShowFilters] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+
+  // Every ticket the current search / filters match (not just this page), 100 per request, up to 1,000.
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const wanted = Math.min(desk.total, EXPORT_MAX);
+    const all: Ticket[] = [];
+    for (let page = 1; all.length < wanted; page++) {
+      const res = await desk.svc.list({
+        page, pageSize: 100, status: f.status, priority: f.priority, category: f.category,
+        assignment: f.assignment, search: f.q.trim(), sort: f.sort,
+      });
+      all.push(...res.items);
+      if (res.items.length < 100) break;
+    }
+    const rows = all.slice(0, wanted).map(t => [
+      t.number, t.title, categoryLabel(t.scope, t.category), t.priority.replace(/^\w/, c => c.toUpperCase()), statusLabel(t.status),
+      t.requester?.name ?? '', t.requester?.email ?? '', t.assignee ?? '',
+      `${formatISTDate(t.createdAt)}, ${formatISTTime(t.createdAt)}`, `${formatISTDate(t.updatedAt)}, ${formatISTTime(t.updatedAt)}`,
+      t.replies.length, t.forwarded ? (t.forwarded.number || 'Yes') : '', t.description,
+    ]);
+    const keep = TICKET_EXPORT_COLUMNS.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter(i => i >= 0);
+    await exportRows(format, keep.map(i => TICKET_EXPORT_COLUMNS[i]), rows.map(r => keep.map(i => r[i])), `support-tickets-${scope}-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Tickets' });
+  };
   const activeCount = countActiveFilters(scope, f);
   const kpis: { key: Status | 'all'; label: string; value: number; icon: ReactNode; tile: string }[] = [
     { key: 'all', label: 'All tickets', value: stats.total, icon: <TicketIcon className="h-4 w-4" />, tile: 'bg-brand-blue/10 text-brand-blue' },
@@ -36,7 +63,6 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
 
   return (
     <div className="space-y-4">
-      {/* KPI cards — each one filters the table */}
       {/* Phones: the 5th card spans the row instead of sitting alone at half width. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
         {kpis.map(k => {
@@ -60,24 +86,33 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
         {/* Search, Filters (status / priority / category / assignment in the panel), Reset and Sort. */}
         <div className="border-b border-gray-200 p-3 dark:border-slate-700">
           <ListToolbar
-            className="mb-0"
+            // Fixed-width search: stop the controls stretching into its spare width (uneven gaps) from sm.
+            className="mb-0 sm:[&_.tf-tb-controls>*]:!flex-none"
             searchValue={f.q}
             onSearchChange={q => setFilters({ ...f, q })}
-            // useDesk debounces the query itself.
             searchDebounceMs={0}
-            searchPlaceholder="Search by ticket ID, title or description…"
-            onToggleFilters={() => setShowFilters(v => !v)}
-            filtersOpen={showFilters}
+            searchPlaceholder="Search ticket ID, title…"
+            // A fixed-width search; the filters sit right after it instead of in a panel.
+            searchClassName="sm:flex-none sm:w-80 xl:w-[28rem]"
+            controlsFollowSearch
             activeFilterCount={activeCount}
             filtersApplied={activeCount > 0}
             onClearFilters={() => setFilters(clearedFilters(f))}
-            filterPanel={
-              <ListFilterPanel footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}>
-                <FilterFields scope={scope} f={f} onChange={setFilters} />
-              </ListFilterPanel>
-            }
           >
+            <FilterFields scope={scope} f={f} onChange={setFilters} />
             <SortSelect scope={scope} f={f} onChange={setFilters} />
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-9"
+              icon={<Download className="h-4 w-4" />}
+              onClick={() => setShowExport(true)}
+              disabled={desk.state !== 'ready' || desk.total === 0}
+              aria-label="Export tickets"
+              title="Export the tickets that match your search and filters"
+            >
+              <span className="max-sm:sr-only">Export</span>
+            </Button>
             {/* From lg the button sits here; below lg it moves to the bottom bar (thumb reach). */}
             {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
           </ListToolbar>
@@ -174,6 +209,17 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
           <Button className="h-11 w-full" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>
         </div>
       )}
+      <ExportFormatModal
+        open={showExport}
+        onClose={() => setShowExport(false)}
+        title={`Export ${scope === 'support' ? 'Support Tickets' : scope === 'team' ? 'Team Support Tickets' : 'My Requests'}`}
+        recordCount={Math.min(desk.total, EXPORT_MAX)}
+        columns={TICKET_EXPORT_COLUMNS}
+        columnPrefsKey="supportTicketsExportColumns"
+        defaultOffColumns={['Description']}
+        defaultFormat="xlsx"
+        onExport={handleExport}
+      />
     </div>
   );
 }

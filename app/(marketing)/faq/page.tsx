@@ -20,7 +20,6 @@ export default function FAQPage() {
         </div>
       </section>
 
-      {/* Contact path */}
       <section className="border-t border-slate-900/[0.07] bg-mkt-surface py-12 dark:border-white/[0.08] sm:py-20">
         <div className={`${SHELL} flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8`}>
           <div>

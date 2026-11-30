@@ -94,7 +94,6 @@ export const ROUND_SHORT_LABELS: Record<string, string> = {
   nice_to_have_skills: 'NHS',
 };
 
-// Candidate-flow statuses are still live, published configs.
 const normalizeConfigStatus = (status: string) =>
   ['invited', 'consent_pending', 'system_check', 'in_progress', 'scheduled'].includes(status) ? 'published' : status;
 
@@ -109,7 +108,6 @@ const getStatusLabel = (status: string) => {
   }
 };
 
-/* The shared version panel, worded for interviews. */
 const INTERVIEW_VOCABULARY: VersionHistoryVocabulary = {
   ...ASSESSMENT_VOCABULARY,
   childSingular: 'Interview',
@@ -145,7 +143,6 @@ export default function AIInterviewPicker({
   const [viewMode, setViewMode] = useState<'grouped' | 'ungrouped'>('ungrouped');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  /* Five a page, fixed, as in the assessment picker. */
   const pageSize = PAGE_SIZE;
   const [configurePreviewId, setConfigurePreviewId] = useState<string | null>(null);
   const jdLineage = useJobVersionLineage();
@@ -661,7 +658,6 @@ export default function AIInterviewPicker({
             };
             return (
               <div key={jobKey} {...clickableProps}
-                /* Clicking the card opens its versions. */
                 onClick={toggleExpanded}
                 aria-disabled={lockReason ? true : undefined}
                 title={lockReason ?? undefined}
@@ -676,7 +672,6 @@ export default function AIInterviewPicker({
                 }`}
               >
                 <div className="flex flex-col gap-3 @4xl/ai-row:flex-row @4xl/ai-row:items-center @4xl/ai-row:gap-4">
-                  {/* Identity */}
                   <div className="flex items-center gap-2.5 min-w-0 @4xl/ai-row:w-[360px] @4xl/ai-row:flex-shrink-0">
                     <div className="h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
                       <Briefcase className="h-4 w-4 text-brand-blue" />
@@ -688,7 +683,6 @@ export default function AIInterviewPicker({
                     {jobBadge(config)}
                   </div>
 
-                  {/* Status */}
                   <div className="flex-shrink-0 @4xl/ai-row:w-[104px]">
                     <span className="tf-badge gap-1.5 ring-1 bg-success-subtle text-success ring-success-line">
                       <span className="w-1.5 h-1.5 rounded-full bg-current flex-shrink-0" />
@@ -696,7 +690,6 @@ export default function AIInterviewPicker({
                     </span>
                   </div>
 
-                  {/* Metrics */}
                   <div className="tf-grid-stats @4xl/ai-row:flex-1 @4xl/ai-row:min-w-0">
                     {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                       <div key={key} className="min-w-0 sm:px-3 sm:border-l sm:border-gray-100 dark:sm:border-slate-700/60 sm:first:border-l-0 sm:first:pl-0">
@@ -709,7 +702,6 @@ export default function AIInterviewPicker({
                     ))}
                   </div>
 
-                  {/* View Versions toggle */}
                   <div
                     className="flex items-center flex-wrap gap-2 flex-shrink-0 self-start @4xl/ai-row:self-auto @4xl/ai-row:ml-auto"
                     onClick={(e) => e.stopPropagation()}
@@ -731,7 +723,6 @@ export default function AIInterviewPicker({
                         <ChevronDown className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                       </button>
                     ) : (
-                      /* No job behind this interview — pick it directly. */
                       <button
                         type="button"
                         onClick={() => toggle(config)}
@@ -786,7 +777,6 @@ export default function AIInterviewPicker({
                         );
                       }}
                       renderChildExtraDetail={(child) => roundChips(configOf(child.id, child.jd_id))}
-                      /* Same Configure Details preview as the Ungrouped eye. */
                       onViewAssessment={(child) => setConfigurePreviewId(child.id)}
                     />
                   </div>

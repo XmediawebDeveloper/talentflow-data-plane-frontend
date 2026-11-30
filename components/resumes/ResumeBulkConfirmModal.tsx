@@ -64,16 +64,13 @@ export default function ResumeBulkConfirmModal({
 
   return (
     <>
-      {/* Backdrop */}
       <div
         className={`fixed inset-0 bg-black/50 ${zIndexClass} animate-in fade-in duration-200`}
         onClick={() => !busy && onCancel()}
       />
 
-      {/* Modal */}
       <ModalA11y><div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center max-sm:items-end max-sm:p-0 p-4`}>
         <div className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200">
-          {/* Header */}
           <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200">
             <div className="flex items-center gap-4">
               <div className={`w-14 h-14 bg-brand-blue/10 ${kind === 'zip' ? 'rounded-2xl' : 'rounded-full'} flex items-center justify-center flex-shrink-0`}>
@@ -86,7 +83,6 @@ export default function ResumeBulkConfirmModal({
             </div>
           </div>
 
-          {/* Content */}
           <div className="p-6 flex items-center gap-4 border-b border-gray-200">
             <div className="w-16 h-16 bg-brand-blue/5 rounded-2xl flex items-center justify-center flex-shrink-0">
               <Users className="w-7 h-7 text-brand-blue" />
@@ -100,7 +96,6 @@ export default function ResumeBulkConfirmModal({
             </div>
           </div>
 
-          {/* Info */}
           <div className="flex items-center gap-3 px-6 py-4">
             <div className="w-7 h-7 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
               <Info className="w-4 h-4 text-brand-blue" />
@@ -108,7 +103,6 @@ export default function ResumeBulkConfirmModal({
             <p className="tf-body">{copy.question}</p>
           </div>
 
-          {/* Footer */}
           <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 rounded-b-2xl border-t border-gray-200">
             <button
               onClick={onCancel}

@@ -3,15 +3,11 @@
  * Implements: Sections 3-7, 14 of "Audit Logs and Error Codes" document
  */
 
-// =========================================================================
 // ERROR ORIGIN CLASSIFICATION (Section 5)
-// =========================================================================
 
 export type ErrorOrigin = 'TENANT' | 'SYSTEM' | 'NONE';
 
-// =========================================================================
 // ERROR CODES (Section 7)
-// =========================================================================
 
 /** 7.1 Tenant-Side Error Codes — Full unit charged */
 export type TenantErrorCode =
@@ -20,7 +16,6 @@ export type TenantErrorCode =
   | 'TENANT_MANUAL_TERMINATION'
   | 'TENANT_SESSION_TIMEOUT'
   | 'TENANT_DEVICE_FAILURE'
-  // RBAC business-rule violations
   | 'TENANT_DUPLICATE_ROLE_CODE'
   | 'TENANT_INVALID_PERMISSION_ASSIGNMENT'
   | 'TENANT_SYSTEM_ROLE_PROTECTED';
@@ -37,9 +32,7 @@ export type SystemErrorCode =
 /** Combined error code type */
 export type SessionErrorCode = TenantErrorCode | SystemErrorCode | null;
 
-// =========================================================================
 // SESSION TYPES (Sections 3, 4, 14)
-// =========================================================================
 
 export type RefundFlag = 'YES' | 'NO';
 
@@ -60,22 +53,16 @@ export interface SessionAuditFields {
   module_type: string | null;
 }
 
-// =========================================================================
-// DISPLAY HELPERS — Labels
-// =========================================================================
 
 export const ERROR_CODE_LABELS: Record<string, string> = {
-  // Tenant-side
   TENANT_BROWSER_CLOSED: 'Browser Closed',
   TENANT_NETWORK_DISCONNECT: 'Network Disconnected',
   TENANT_MANUAL_TERMINATION: 'Manually Terminated',
   TENANT_SESSION_TIMEOUT: 'Session Timed Out',
   TENANT_DEVICE_FAILURE: 'Device Failure',
-  // RBAC business-rule violations
   TENANT_DUPLICATE_ROLE_CODE: 'Duplicate Role Code',
   TENANT_INVALID_PERMISSION_ASSIGNMENT: 'Invalid Permission Assignment',
   TENANT_SYSTEM_ROLE_PROTECTED: 'System Role Protected',
-  // System-side
   SYSTEM_SERVER_ERROR: 'Server Error',
   SYSTEM_DATABASE_FAILURE: 'Database Failure',
   SYSTEM_QUEUE_FAILURE: 'Queue Failure',
@@ -96,7 +83,7 @@ export const MODULE_TYPE_LABELS: Record<string, string> = {
   USER_MANAGEMENT:   'User Management',
   RBAC:              'Roles & Permissions',
   FEATURE_MANAGEMENT: 'Feature Management',
-  JOB_MANAGEMENT:    'Job Descriptions',
+  JOB_MANAGEMENT:    'Jobs',
   RESUME_MANAGEMENT: 'Resume Management',
   RESUME_UPLOAD:     'Resume Upload',
   AI_PROCESSING:     'AI Processing',
@@ -116,9 +103,6 @@ export const MODULE_TYPE_LABELS: Record<string, string> = {
   GENERAL:           'General',
 };
 
-// =========================================================================
-// DISPLAY HELPERS — Colors (Tailwind classes)
-// =========================================================================
 
 export const ERROR_ORIGIN_COLORS: Record<ErrorOrigin, string> = {
   TENANT: 'bg-amber-100 text-amber-800 border border-amber-200',
@@ -127,7 +111,6 @@ export const ERROR_ORIGIN_COLORS: Record<ErrorOrigin, string> = {
 };
 
 export const ERROR_CODE_COLORS: Record<string, string> = {
-  // Tenant-side — amber
   TENANT_BROWSER_CLOSED: 'bg-amber-50 text-amber-700',
   TENANT_NETWORK_DISCONNECT: 'bg-amber-50 text-amber-700',
   TENANT_MANUAL_TERMINATION: 'bg-amber-50 text-amber-700',
@@ -136,7 +119,6 @@ export const ERROR_CODE_COLORS: Record<string, string> = {
   TENANT_DUPLICATE_ROLE_CODE: 'bg-amber-50 text-amber-700',
   TENANT_INVALID_PERMISSION_ASSIGNMENT: 'bg-amber-50 text-amber-700',
   TENANT_SYSTEM_ROLE_PROTECTED: 'bg-amber-50 text-amber-700',
-  // System-side — red
   SYSTEM_SERVER_ERROR: 'bg-red-50 text-red-700',
   SYSTEM_DATABASE_FAILURE: 'bg-red-50 text-red-700',
   SYSTEM_QUEUE_FAILURE: 'bg-red-50 text-red-700',
@@ -150,9 +132,6 @@ export const REFUND_FLAG_COLORS: Record<RefundFlag, string> = {
   NO: 'bg-gray-100 text-gray-600 border border-gray-200',
 };
 
-// =========================================================================
-// UTILITY FUNCTIONS
-// =========================================================================
 
 /** Derive error origin from an error code */
 export function getErrorOriginFromCode(code: string | null): ErrorOrigin {

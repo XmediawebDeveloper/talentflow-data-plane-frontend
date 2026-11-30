@@ -106,7 +106,6 @@ export default function AITalentMatchProgressPanel({
     { title: 'Finalizing results', description: 'Preparing your personalized recommendations' },
   ];
 
-  // Start matching immediately on mount
   useEffect(() => {
     startMatching();
   }, []);
@@ -175,7 +174,6 @@ export default function AITalentMatchProgressPanel({
     startMatching();
   };
 
-  // Show error state
   if (error) {
     return (
       <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
@@ -203,7 +201,6 @@ export default function AITalentMatchProgressPanel({
 
   const minimizing = view === 'minimizing';
 
-  // Show progress panel
   return (
     <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-50 p-4 sm:p-6 ${minimizing ? 'opacity-0 transition-opacity duration-200 pointer-events-none' : 'animate-in fade-in duration-200'}`}>
       <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 relative bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}>
@@ -220,7 +217,6 @@ export default function AITalentMatchProgressPanel({
             <span className="hidden sm:inline">Minimize</span>
           </Button>
         )}
-        {/* Header */}
         <div className="text-center mb-3 sm:mb-4">
           <div className="relative w-11 h-11 sm:w-14 sm:h-14 mx-auto mb-2 sm:mb-3">
             <div className="absolute inset-0 rounded-full bg-brand-blue/15 animate-pulse"></div>
@@ -235,7 +231,6 @@ export default function AITalentMatchProgressPanel({
           </p>
         </div>
 
-        {/* Progress Bar */}
         <div className="mb-3 sm:mb-4">
           <div className="flex items-center justify-between mb-1.5">
             <span className="tf-row-title">Overall Progress</span>
@@ -249,7 +244,6 @@ export default function AITalentMatchProgressPanel({
           </div>
         </div>
 
-        {/* Current Steps */}
         <div className="space-y-1.5 sm:space-y-2">
           {steps.map((step, index) => {
             const stepNumber = index + 1;

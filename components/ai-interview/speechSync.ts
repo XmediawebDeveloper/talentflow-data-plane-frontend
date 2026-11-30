@@ -474,7 +474,6 @@ export class SpeechSync {
         if (c0 === Infinity) continue;
         const prevMs = i < 0 ? onset : P[i].end;
         const prevTok = j < 0 ? 0 : B[j] + 1;
-        // Extend: match a later pause k to a later boundary jj.
         let skipP = 0;
         for (let k = i + 1; k < K && k - i - 1 <= MAX_SKIP_P; k++) {
           const voiced = P[k].start - prevMs - (pd[k] - pd[i + 1]);
@@ -491,7 +490,6 @@ export class SpeechSync {
           }
           skipP += skipPause(k);
         }
-        // Close: no further matches from here.
         let tail = 0;
         for (let k = i + 1; k < K; k++) tail += skipPause(k);
         if (endMs !== null) {

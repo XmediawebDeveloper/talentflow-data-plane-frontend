@@ -21,7 +21,6 @@ import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 
-// Question categories for HR round
 const HR_CATEGORIES = [
   'Communication Skills',
   'Team Collaboration',
@@ -247,7 +246,6 @@ export default function HRQuestionBank() {
     setCurrentPage(1);
   }, [searchQuery, filterCategory, filterDifficulty, answerTypeFilter]);
 
-  // Load questions from API
   useEffect(() => {
     if (canViewHRQuestionBank) {
       loadQuestions({ reuseRecent: true });
@@ -266,7 +264,6 @@ export default function HRQuestionBank() {
         async () => (await api.get('/hr-question-bank')).data,
         listReadOptions(opts),
       )) || [];
-      // Map backend fields to frontend format
       const mapped = data.map((q: any) => ({
         id: q.id,
         question_text: q.question_text,
@@ -412,7 +409,6 @@ export default function HRQuestionBank() {
     }));
   };
 
-  // Filter questions
   const filteredQuestions = questions.filter(q => {
     const matchesSearch = !searchQuery || q.question_text.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesAnswerType =
@@ -542,7 +538,6 @@ export default function HRQuestionBank() {
         onExport={handleExport}
       />
 
-      {/* Info */}
       <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-3.5 rounded-xl border border-brand-cyan/30 bg-gradient-to-r from-brand-cyan/5 to-brand-blue/5">
         <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-cyan/10 text-brand-blue ring-1 ring-brand-cyan/25 shrink-0">
           <AlertCircle className="w-3.5 h-3.5" />
@@ -632,7 +627,6 @@ export default function HRQuestionBank() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto space-y-5 px-4 sm:px-6 py-4">
-            {/* Question Text */}
             <div>
               <label className="block tf-label mb-1.5">Question Text *</label>
               <input
@@ -645,7 +639,6 @@ export default function HRQuestionBank() {
               />
             </div>
 
-            {/* Answer Type */}
             <div>
               <label className="block tf-label mb-1.5">Answer Type</label>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -694,7 +687,6 @@ export default function HRQuestionBank() {
         </div></ModalA11y>
       )}
 
-      {/* Question List */}
       {loading ? (
         /* Neutral skeleton matching the question-list item layout: icon +
            question text + badge row, with trailing action buttons. */
@@ -738,7 +730,6 @@ export default function HRQuestionBank() {
               key={question.id}
               className="tf-panel overflow-hidden hover:border-brand-blue/40 hover:shadow-md hover:shadow-brand-blue/5 transition-all"
             >
-              {/* Question Header */}
               <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
                 <div className={`flex h-8 w-8 max-sm:h-7 max-sm:w-7 items-center justify-center rounded-lg shrink-0 mt-0.5 ring-1 ${
                   question.answer_type === 'yes_no'
@@ -787,7 +778,7 @@ export default function HRQuestionBank() {
                     aria-disabled={!canDeleteHRQuestionBank}
                     className={`p-2 rounded-lg transition-colors ${
                       canDeleteHRQuestionBank
-                        ? 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                        ? 'text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10'
                         : 'text-gray-300 cursor-not-allowed opacity-60'
                     }`}
                   >

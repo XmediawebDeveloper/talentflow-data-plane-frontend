@@ -42,7 +42,6 @@ export function usePagination<T>({ items, initialItemsPerPage = 25 }: UsePaginat
     setCurrentPage(1);
   };
 
-  // Reset to first page when items array changes
   const resetPagination = () => {
     setCurrentPage(1);
   };

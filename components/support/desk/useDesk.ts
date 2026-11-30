@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { useDetailAutoRefresh, isOlder, announceNewReplies } from '@/lib/hooks/useDetailAutoRefresh';
-import { deskApi, type Priority, type Scope, type Stats, type Ticket } from './model';
+import { deskApi, statusLabel, type Priority, type Scope, type Status, type Stats, type Ticket } from './model';
 
 export interface Filters { q: string; status: string; priority: string; category: string; assignment: string; sort: string }
 export const NO_FILTERS: Filters = { q: '', status: 'all', priority: 'all', category: 'all', assignment: 'all', sort: 'default' };
@@ -22,7 +22,6 @@ const KANBAN_PAGE = 100;
 export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, enabled = true) {
   const svc = useMemo(() => deskApi(scope, meId), [scope, meId]);
 
-  /* ── List ── */
   const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -83,7 +82,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     void loadStats();
   }, [enabled, loadStats]);
 
-  /* ── Open ticket ── */
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Ticket | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -111,7 +109,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     setRows(prev => prev.map(r => (r.id === t.id && !isOlder(t.updatedAt, r.updatedAt) ? t : r)));
   }, []);
 
-  /* ── Auto refresh ── */
   const [busy, setBusy] = useState<string | null>(null);
   useDetailAutoRefresh(enabled && !openId, () => { void loadList(true); void loadStats(); });
   useDetailAutoRefresh(enabled && !!openId, async () => {
@@ -127,7 +124,6 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     apply(fresh);
   });
 
-  /* ── Actions ── */
   const run = async (key: string, fn: () => Promise<Ticket>, ok: string, fail: string) => {
     if (busy) return null;
     setBusy(key);
@@ -151,6 +147,7 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     close: (t: Ticket) => run(`close:${t.id}`, () => svc.close(t.id), `#${t.number} closed`, "Couldn't close the ticket"),
     reopen: (t: Ticket) => run(`reopen:${t.id}`, () => svc.reopen(t.id), `#${t.number} reopened`, "Couldn't reopen the ticket"),
     setPriority: (t: Ticket, p: Priority) => run(`priority:${t.id}`, () => svc.setPriority(t.id, p), 'Priority updated', "Couldn't update the priority"),
+    setStatus: (t: Ticket, status: Status) => run(`status:${t.id}`, () => svc.setStatus(t.id, status), `#${t.number} moved to ${statusLabel(status)}`, "Couldn't move the ticket"),
     /** Resolves true when sent (the reply box then clears). */
     reply: async (t: Ticket, text: string, files: File[]) => {
       const done = await run(`reply:${t.id}`, () => svc.reply(t.id, text, files), 'Reply sent', "Couldn't send your reply");

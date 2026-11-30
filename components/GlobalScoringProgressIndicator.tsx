@@ -174,7 +174,6 @@ export default function GlobalScoringProgressIndicator() {
      Resume Scoring) into one summary card, with status chips and a search;
      "View overall" opens every job of a module in one popup. */
   const [overviewKind, setOverviewKind] = useState<ActivityKind | null>(null);
-  /* Overall Activity history (see the overview section below). */
   const [history, setHistory] = useState<ActivityItem[]>([]);
   const [historyOlder, setHistoryOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -604,7 +603,6 @@ export default function GlobalScoringProgressIndicator() {
   /* Page tasks (e.g. a finished resume upload) that can be cleared. */
   const finishedExternal = externalTasks.filter(t => t.done && t.onDismiss);
 
-  /* ── Overview popup ── */
   const dockRows = items.flatMap(i => (i.row ? [i.row] : []));
   /* The popup is the history: sends / runs from Today and Yesterday (and
      older on "Load more"), cleared ones included — read from the server
@@ -798,7 +796,6 @@ export default function GlobalScoringProgressIndicator() {
     settleScoringCancel(runs.filter((_, i) => results[i].status === 'rejected').map(job => `score:${job.jobId}`));
   };
 
-  /* ── Grouped list ── */
   const query = dockQuery.trim().toLowerCase();
   const visibleItems = items.filter(i =>
     (dockFilter === 'all'
@@ -860,7 +857,7 @@ export default function GlobalScoringProgressIndicator() {
             {lookCount > 0 && <span className={`tf-stat-chip tf-stat-chip-warning ${CHIP_SM} max-sm:!hidden`}>{lookCount} need a look</span>}
             {overviewRows.length > 1 && (
               <Button variant="secondary" size="sm" className={BTN_SM} onClick={() => openOverview(firstKind)} title="Every job in one popup">
-                <Maximize2 /><span className="max-[359px]:sr-only">View all</span>
+                <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
             {/* Close: hides the list back into the round button. Tasks keep

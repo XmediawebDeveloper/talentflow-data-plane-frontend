@@ -80,7 +80,6 @@ export default function PreConditionGuard({
     });
   }
 
-  // If all conditions are met, render children
   if (errors.length === 0) {
     return <>{children}</>;
   }
@@ -89,7 +88,6 @@ export default function PreConditionGuard({
   return (
     <div className="min-h-[calc(100dvh-200px)] flex items-center justify-center p-8">
       <div className="max-w-2xl w-full">
-        {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
             <Lock className="w-8 h-8 text-red-600" />
@@ -100,7 +98,6 @@ export default function PreConditionGuard({
           </p>
         </div>
 
-        {/* Pre-Condition Checklist */}
         <div className="tf-panel p-6 mb-6">
           <h3 className="text-gray-900 mb-4 flex items-center gap-2">
             <CheckCircle className="w-5 h-5 text-gray-500" />
@@ -108,7 +105,6 @@ export default function PreConditionGuard({
           </h3>
 
           <div className="space-y-4">
-            {/* Tenant & Subscription Check */}
             <div className="flex items-start gap-3">
               {isSubscriptionActive(tenant.subscription) ? (
                 <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
@@ -127,7 +123,6 @@ export default function PreConditionGuard({
               </div>
             </div>
 
-            {/* User Login Check - Always passes if viewing this */}
             <div className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
               <div className="flex-1">
@@ -138,7 +133,6 @@ export default function PreConditionGuard({
               </div>
             </div>
 
-            {/* Permission Check */}
             <div className="flex items-start gap-3">
               {user.permissions[requiredPermission] ? (
                 <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
@@ -157,7 +151,6 @@ export default function PreConditionGuard({
               </div>
             </div>
 
-            {/* Units Check */}
             {requiredUnits && (
               <div className="flex items-start gap-3">
                 {hasAvailableUnits(requiredUnits, tenant.subscription) ? (
@@ -184,7 +177,6 @@ export default function PreConditionGuard({
           </div>
         </div>
 
-        {/* Error Cards */}
         <div className="space-y-4">
           {errors.map((error, index) => (
             <div
@@ -204,7 +196,6 @@ export default function PreConditionGuard({
           ))}
         </div>
 
-        {/* Actions */}
         <div className="mt-6 flex gap-3 justify-center">
           {errors.some(e => e.type === 'subscription' || e.type === 'units') && onUpgradePlan && (
             <button
@@ -227,7 +218,6 @@ export default function PreConditionGuard({
           )}
         </div>
 
-        {/* Info Box */}
         <div className="mt-6 bg-gray-50 border border-gray-200 rounded-lg p-4">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-gray-800 flex-shrink-0 mt-0.5" />

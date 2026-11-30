@@ -71,7 +71,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     fetchTrialDays();
   }, []);
 
-  // Styles
   const pageStyle: React.CSSProperties = {
     minHeight: '100vh',
     overflow: 'hidden',
@@ -210,7 +209,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     gap: '8px',
   };
 
-  // Stats section styles
   const statsSectionStyle: React.CSSProperties = {
     padding: isMobile ? '40px 0' : isTablet ? '60px 0' : '80px 0',
     backgroundColor: isDark ? 'var(--raw-0f172a)' : 'var(--raw-ffffff)',
@@ -258,7 +256,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     fontSize: isSmallMobile ? '12px' : '14px',
   };
 
-  // Features section styles
   const featuresSectionStyle: React.CSSProperties = {
     padding: isMobile ? '48px 0' : isTablet ? '72px 0' : '96px 0',
     backgroundColor: isDark ? 'var(--raw-rgba-30-41-59-0p5)' : 'var(--raw-f9fafb)',
@@ -333,7 +330,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     lineHeight: 1.6,
   };
 
-  // How it works section
   const howItWorksSectionStyle: React.CSSProperties = {
     padding: isMobile ? '48px 0' : isTablet ? '72px 0' : '96px 0',
     backgroundColor: isDark ? 'var(--raw-0f172a)' : 'var(--raw-ffffff)',
@@ -386,7 +382,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     lineHeight: 1.6,
   };
 
-  // CTA section
   const ctaSectionStyle: React.CSSProperties = {
     position: 'relative',
     padding: isMobile ? '48px 0' : isTablet ? '72px 0' : '96px 0',
@@ -470,7 +465,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
     marginTop: '32px',
   };
 
-  // Modal styles
   const modalOverlayStyle: React.CSSProperties = {
     position: 'fixed',
     inset: 0,
@@ -517,13 +511,11 @@ export default function HomePage({ onNavigate }: HomePageProps) {
 
   return (
     <div style={pageStyle}>
-      {/* Hero Section */}
       <section style={heroSectionStyle}>
         <div style={gradientBgStyle}></div>
 
         <div style={containerStyle}>
           <div style={textCenterStyle}>
-            {/* Badge */}
             <div style={badgeStyle}>
               <Sparkles style={{ width: 16, height: 16, color: isDark ? 'var(--raw-a78bfa)' : 'var(--raw-667eea)' }} />
               <span style={badgeTextStyle}>Rated 4.9/5 by 2,500+ recruitment teams</span>
@@ -534,20 +526,17 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               </div>
             </div>
 
-            {/* Main Headline */}
             <h1 className="tf-page-title" style={h1Style}>
               <span style={{ color: isDark ? 'var(--raw-ffffff)' : 'var(--raw-111827)' }}>Hire Smarter with</span>
               <br />
               <span style={gradientTextStyle}>AI-Powered Recruiting</span>
             </h1>
 
-            {/* Subheadline */}
             <p style={subHeadlineStyle}>
               Transform your hiring process with intelligent resume screening, automated assessments, and AI-powered interviews. Save{" "}
               <span style={{ fontWeight: 600, color: 'var(--raw-667eea)' }}>15+ hours per week</span>.
             </p>
 
-            {/* CTA Buttons */}
             <div style={ctaContainerStyle}>
               <button onClick={() => onNavigate("signup")} style={primaryButtonStyle}>
                 Get Started Free
@@ -559,7 +548,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               </button>
             </div>
 
-            {/* Trust Indicators */}
             <div style={trustIndicatorsStyle}>
               <div style={trustItemStyle}>
                 <CheckCircle2 style={{ width: 20, height: 20, color: 'var(--raw-22c55e)' }} />
@@ -578,7 +566,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* Demo Modal */}
       {demoModalOpen && (
         <div style={modalOverlayStyle}>
           <div style={modalContentStyle}>
@@ -638,7 +625,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       )}
 
-      {/* Stats Section */}
       <section style={statsSectionStyle}>
         <div style={containerStyle}>
           <div style={statsGridStyle}>
@@ -667,7 +653,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* Features Section */}
       <section style={featuresSectionStyle}>
         <div style={containerStyle}>
           <div style={sectionHeadingStyle}>
@@ -698,7 +683,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* How It Works Section */}
       <section style={howItWorksSectionStyle}>
         <div style={containerStyle}>
           <div style={sectionHeadingStyle}>
@@ -724,7 +708,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* CTA Section */}
       <section style={ctaSectionStyle}>
         <div style={ctaGradientBgStyle}></div>
         <div style={{ ...containerStyle, ...ctaContentStyle }}>

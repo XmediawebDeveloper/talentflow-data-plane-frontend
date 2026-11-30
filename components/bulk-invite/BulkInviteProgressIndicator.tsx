@@ -22,7 +22,6 @@ import BulkInviteResultsDialog from './BulkInviteResultsDialog';
  * the dashboard layout.
  */
 
-/* Sends finishing within this window share one toast. */
 const TOAST_BATCH_MS = 3000;
 
 export const inviteKindLabel = (j: TrackedBulkInvite) => (j.kind === 'assessment' ? 'Assessment' : 'AI Interview');
@@ -137,7 +136,6 @@ export default function BulkInviteProgressIndicator() {
   }, [shown, setOpenResultsFor, setWidget, serverSyncedFor]);
   useEffect(() => () => { if (flushTimer.current) clearTimeout(flushTimer.current); }, []);
 
-  /* The corner belongs to the dock now. */
   useEffect(() => { setIconShown(false); }, [setIconShown]);
 
   return open ? (

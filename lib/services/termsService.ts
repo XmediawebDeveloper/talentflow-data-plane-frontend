@@ -6,6 +6,7 @@
  */
 
 import api from './api';
+import { errorNextStep } from '@/lib/utils/errorToast';
 import { takeBootstrapPart } from './shellBootstrap';
 import type {
   TermsAndConditions,
@@ -17,7 +18,6 @@ export type DocumentType = 'TERMS_AND_CONDITIONS' | 'PRIVACY_POLICY' | 'COOKIES_
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
-// Session cache config (keyed by document_type)
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
 interface CachedStatus {
@@ -49,7 +49,6 @@ function setCachedStatus(documentType: DocumentType, data: TermsAcceptanceStatus
     const cached: CachedStatus = { data, timestamp: Date.now() };
     sessionStorage.setItem(cacheKey(documentType), JSON.stringify(cached));
   } catch {
-    // sessionStorage unavailable
   }
 }
 
@@ -58,13 +57,11 @@ function invalidateCache(documentType?: DocumentType): void {
     if (documentType) {
       sessionStorage.removeItem(cacheKey(documentType));
     } else {
-      // Invalidate all document types
       (['TERMS_AND_CONDITIONS', 'PRIVACY_POLICY', 'COOKIES_POLICY'] as DocumentType[]).forEach(
         (t) => sessionStorage.removeItem(cacheKey(t))
       );
     }
   } catch {
-    // sessionStorage unavailable
   }
 }
 
@@ -74,7 +71,9 @@ function handleApiError(error: any): Error {
     if (typeof detail === 'string') return new Error(detail);
     if (detail.message) return new Error(detail.message);
   }
-  return new Error(error.message || 'An error occurred');
+  // No backend detail: say what to do next (network / 5xx / 403 …) instead of
+  // axios's raw text ("Network Error", "Request failed with status code 500").
+  return new Error(errorNextStep(error));
 }
 
 export const termsService = {
@@ -159,9 +158,7 @@ export const termsService = {
       const response = await api.get(`/public/terms-and-conditions/history`);
       const raw = response.data;
       console.log('[termsService] getAcceptanceHistory raw response:', JSON.stringify(raw));
-      // Direct array
       if (Array.isArray(raw)) return raw;
-      // Recursively find first array value
       const findArray = (obj: any): any[] | null => {
         if (!obj || typeof obj !== 'object') return null;
         for (const val of Object.values(obj)) {

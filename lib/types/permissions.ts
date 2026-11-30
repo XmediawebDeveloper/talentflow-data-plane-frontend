@@ -1,4 +1,3 @@
-// Permission Categories and Actions
 export type PermissionModule = 
   | 'dashboard'
   | 'jd_creation'
@@ -36,21 +35,16 @@ export type PermissionAction =
   | 'view_usage'
   | 'view_audit'
   | 'send_messages'
-  // Job Description specific actions
   | 'disable'
   | 'archive'
   | 'republish'
-  // Resume Management specific actions
   | 'create_folder'
   | 'edit_folder'
   | 'delete_folder'
   | 'apply_to_jobs'
-  // Resume Scoring specific actions
   | 'manage_criteria'
   | 'view_analytics'
-  // Assessment specific actions
   | 'download_pdf'
-  // Menu visibility actions
   | 'menu_dashboard'
   | 'menu_jobs'
   | 'menu_resume_scoring'
@@ -85,7 +79,6 @@ export interface UserPermissions {
   [key: string]: boolean; // key format: "module:action" e.g., "resumes:create"
 }
 
-// Module Definitions
 export interface ModulePermissions {
   id: PermissionModule;
   name: string;
@@ -98,7 +91,6 @@ export interface ModulePermissions {
   }[];
 }
 
-// All available permissions organized by module
 export const PERMISSION_MODULES: ModulePermissions[] = [
   {
     id: 'dashboard',
@@ -120,9 +112,9 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
   },
   {
     id: 'jd_creation',
-    name: 'Job Descriptions',
+    name: 'Jobs',
     icon: 'FileText',
-    description: 'Job description creation and management',
+    description: 'Job creation and management',
     permissions: [
       {
         action: 'view',
@@ -478,14 +470,14 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
   },
   {
     id: 'credit_usage',
-    name: 'Credit Usage',
+    name: 'Unit Usage',
     icon: 'CreditCard',
-    description: 'Track credit usage and consumption',
+    description: 'Track unit usage and consumption',
     permissions: [
       {
         action: 'view_usage',
         label: 'View Usage',
-        description: 'Track credit usage and consumption',
+        description: 'Track unit usage and consumption',
       },
     ],
   },
@@ -647,8 +639,8 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
       },
       {
         action: 'menu_credit_usage',
-        label: 'Menu Credit Usage',
-        description: 'Visibility of Credit Usage menu item',
+        label: 'Menu Unit Usage',
+        description: 'Visibility of Unit Usage menu item',
       },
       {
         action: 'menu_audit_logs',
@@ -679,7 +671,6 @@ export const PERMISSION_MODULES: ModulePermissions[] = [
   },
 ];
 
-// Role-based permission presets
 export interface RolePreset {
   role: 'tenant_admin' | 'recruiter' | 'viewer';
   name: string;
@@ -693,11 +684,9 @@ export const ROLE_PRESETS: RolePreset[] = [
     name: 'Owner',
     description: 'Full access to all features and administrative controls',
     permissions: {
-      // Dashboard
       'dashboard:view': true,
       'dashboard:export': true,
       
-      // Job Descriptions
       'jd_creation:view': true,
       'jd_creation:create': true,
       'jd_creation:edit': true,
@@ -707,7 +696,6 @@ export const ROLE_PRESETS: RolePreset[] = [
       'jd_creation:archive': true,
       'jd_creation:republish': true,
       
-      // Resume Scoring
       'resume_scoring:view': true,
       'resume_scoring:create': true,
       'resume_scoring:edit': true,
@@ -716,14 +704,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resume_scoring:manage_criteria': true,
       'resume_scoring:view_analytics': true,
       
-      // AI Talent Match
       'ai_talent_match:view': true,
       'ai_talent_match:create': true,
       'ai_talent_match:edit': true,
       'ai_talent_match:delete': true,
       'ai_talent_match:export': true,
       
-      // Resumes
       'resumes:view': true,
       'resumes:create': true,
       'resumes:edit': true,
@@ -734,14 +720,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resumes:delete_folder': true,
       'resumes:apply_to_jobs': true,
       
-      // Database
       'database:view': true,
       'database:create': true,
       'database:edit': true,
       'database:delete': true,
       'database:export': true,
       
-      // Assessments
       'assessments:view': true,
       'assessments:create': true,
       'assessments:manage': true,
@@ -749,51 +733,39 @@ export const ROLE_PRESETS: RolePreset[] = [
       'assessments:export': true,
       'assessments:download_pdf': true,
 
-      // AI Interviews
       'ai_interview:view': true,
       'ai_interview:create': true,
       'ai_interview:manage': true,
       'ai_interview:export': true,
       'ai_interview:download_report': true,
       
-      // Teams
       'teams:view': true,
       'teams:manage': true,
       
-      // Reports
       'reports:view': true,
       'reports:create': true,
       'reports:export': true,
       
-      // Admin
       'admin:view': true,
       'admin:manage_users': true,
       'admin:manage_teams': true,
       'admin:manage_settings': true,
       
-      // Activity Monitor
       'activity_monitor:view_activity': true,
       
-      // Credit Usage
       'credit_usage:view_usage': true,
       
-      // Audit Logs
       'audit_logs:view_audit': true,
       
-      // Billing
       'billing:manage_billing': true,
       'billing:purchase_addons': true,
       
-      // Analytics
       'analytics:view': true,
       
-      // Org Settings
       'org_settings:manage_settings': true,
       
-      // Team Chat
       'team_chat:send_messages': true,
       
-      // Menu Visibility
       'menu_visibility:menu_dashboard': true,
       'menu_visibility:menu_jobs': true,
       'menu_visibility:menu_resume_scoring': true,
@@ -823,11 +795,9 @@ export const ROLE_PRESETS: RolePreset[] = [
     name: 'Recruiter',
     description: 'Standard recruiter access with full recruitment workflow',
     permissions: {
-      // Dashboard
       'dashboard:view': true,
       'dashboard:export': false,
       
-      // Job Descriptions
       'jd_creation:view': true,
       'jd_creation:create': true,
       'jd_creation:edit': true,
@@ -837,7 +807,6 @@ export const ROLE_PRESETS: RolePreset[] = [
       'jd_creation:archive': true,
       'jd_creation:republish': true,
       
-      // Resume Scoring
       'resume_scoring:view': true,
       'resume_scoring:create': true,
       'resume_scoring:edit': true,
@@ -846,14 +815,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resume_scoring:manage_criteria': true,
       'resume_scoring:view_analytics': true,
       
-      // AI Talent Match
       'ai_talent_match:view': true,
       'ai_talent_match:create': true,
       'ai_talent_match:edit': true,
       'ai_talent_match:delete': false,
       'ai_talent_match:export': true,
       
-      // Resumes
       'resumes:view': true,
       'resumes:create': true,
       'resumes:edit': true,
@@ -864,14 +831,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resumes:delete_folder': true,
       'resumes:apply_to_jobs': true,
       
-      // Database
       'database:view': true,
       'database:create': true,
       'database:edit': true,
       'database:delete': false,
       'database:export': false,
       
-      // Assessments
       'assessments:view': true,
       'assessments:create': true,
       'assessments:manage': true,
@@ -879,51 +844,39 @@ export const ROLE_PRESETS: RolePreset[] = [
       'assessments:export': true,
       'assessments:download_pdf': true,
 
-      // AI Interviews
       'ai_interview:view': true,
       'ai_interview:create': true,
       'ai_interview:manage': true,
       'ai_interview:export': true,
       'ai_interview:download_report': true,
       
-      // Teams
       'teams:view': true,
       'teams:manage': false,
       
-      // Reports
       'reports:view': true,
       'reports:create': false,
       'reports:export': false,
       
-      // Admin
       'admin:view': false,
       'admin:manage_users': false,
       'admin:manage_teams': false,
       'admin:manage_settings': false,
       
-      // Activity Monitor
       'activity_monitor:view_activity': false,
       
-      // Credit Usage
       'credit_usage:view_usage': false,
       
-      // Audit Logs
       'audit_logs:view_audit': false,
       
-      // Billing
       'billing:manage_billing': false,
       'billing:purchase_addons': false,
       
-      // Analytics
       'analytics:view': false,
       
-      // Org Settings
       'org_settings:manage_settings': false,
       
-      // Team Chat
       'team_chat:send_messages': false,
       
-      // Menu Visibility
       'menu_visibility:menu_dashboard': true,
       'menu_visibility:menu_jobs': true,
       'menu_visibility:menu_resume_scoring': true,
@@ -953,11 +906,9 @@ export const ROLE_PRESETS: RolePreset[] = [
     name: 'Viewer',
     description: 'Read-only access to view data and reports',
     permissions: {
-      // Dashboard
       'dashboard:view': true,
       'dashboard:export': false,
       
-      // Job Descriptions
       'jd_creation:view': true,
       'jd_creation:create': false,
       'jd_creation:edit': false,
@@ -967,7 +918,6 @@ export const ROLE_PRESETS: RolePreset[] = [
       'jd_creation:archive': false,
       'jd_creation:republish': false,
       
-      // Resume Scoring
       'resume_scoring:view': true,
       'resume_scoring:create': false,
       'resume_scoring:edit': false,
@@ -976,14 +926,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resume_scoring:manage_criteria': false,
       'resume_scoring:view_analytics': false,
       
-      // AI Talent Match
       'ai_talent_match:view': true,
       'ai_talent_match:create': false,
       'ai_talent_match:edit': false,
       'ai_talent_match:delete': false,
       'ai_talent_match:export': false,
       
-      // Resumes
       'resumes:view': true,
       'resumes:create': false,
       'resumes:edit': false,
@@ -994,14 +942,12 @@ export const ROLE_PRESETS: RolePreset[] = [
       'resumes:delete_folder': false,
       'resumes:apply_to_jobs': false,
       
-      // Database
       'database:view': true,
       'database:create': false,
       'database:edit': false,
       'database:delete': false,
       'database:export': false,
       
-      // Assessments
       'assessments:view': true,
       'assessments:create': false,
       'assessments:manage': false,
@@ -1009,51 +955,39 @@ export const ROLE_PRESETS: RolePreset[] = [
       'assessments:export': false,
       'assessments:download_pdf': false,
 
-      // AI Interviews
       'ai_interview:view': true,
       'ai_interview:create': false,
       'ai_interview:manage': false,
       'ai_interview:export': false,
       'ai_interview:download_report': false,
       
-      // Teams
       'teams:view': true,
       'teams:manage': false,
       
-      // Reports
       'reports:view': true,
       'reports:create': false,
       'reports:export': false,
       
-      // Admin
       'admin:view': false,
       'admin:manage_users': false,
       'admin:manage_teams': false,
       'admin:manage_settings': false,
       
-      // Activity Monitor
       'activity_monitor:view_activity': false,
       
-      // Credit Usage
       'credit_usage:view_usage': false,
       
-      // Audit Logs
       'audit_logs:view_audit': false,
       
-      // Billing
       'billing:manage_billing': false,
       'billing:purchase_addons': false,
       
-      // Analytics
       'analytics:view': false,
       
-      // Org Settings
       'org_settings:manage_settings': false,
       
-      // Team Chat
       'team_chat:send_messages': false,
       
-      // Menu Visibility
       'menu_visibility:menu_dashboard': true,
       'menu_visibility:menu_jobs': true,
       'menu_visibility:menu_resume_scoring': true,
@@ -1080,12 +1014,10 @@ export const ROLE_PRESETS: RolePreset[] = [
   },
 ];
 
-// Helper function to get role preset
 export function getRolePreset(role: 'tenant_admin' | 'recruiter' | 'viewer'): RolePreset {
   return ROLE_PRESETS.find(preset => preset.role === role) || ROLE_PRESETS[1];
 }
 
-// Helper function to check if user has permission
 export function hasPermission(
   userPermissions: UserPermissions,
   module: PermissionModule,
@@ -1095,7 +1027,6 @@ export function hasPermission(
   return userPermissions[key] === true;
 }
 
-// Helper function to check menu visibility
 export function hasMenuVisibility(
   userPermissions: UserPermissions | undefined,
   menuAction: PermissionAction
@@ -1104,16 +1035,13 @@ export function hasMenuVisibility(
   if (!userPermissions) return true;
   
   const key = `menu_visibility:${menuAction}`;
-  // If permission is not defined, default to true
   return userPermissions[key] !== false;
 }
 
-// Helper function to generate permission key
 export function getPermissionKey(module: PermissionModule, action: PermissionAction): string {
   return `${module}:${action}`;
 }
 
-// Count permissions
 export function countPermissions(permissions: UserPermissions): { granted: number; total: number } {
   const total = PERMISSION_MODULES.reduce((sum, module) => sum + module.permissions.length, 0);
   const granted = Object.values(permissions).filter(Boolean).length;

@@ -319,7 +319,6 @@ const matchTone = (status: ServerMatchStatus) =>
 
 const SECTION = 'text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500';
 const CONTROL = 'text-xs border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-blue/40';
-/* FilterSelect trigger sized to match CONTROL. */
 const SELECT_CONTROL = 'w-auto sm:w-auto text-xs px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg text-gray-700 dark:text-slate-300';
 
 const fmt = (n: number) => n.toLocaleString();
@@ -566,7 +565,6 @@ export default function ServerCandidatePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMore, loading, loadingMore, rows.length, filterKey]);
 
-  /* ── selection helpers ── */
   const inFilterMode = selection.mode === 'filter';
   const filterModeHere = selection.mode === 'filter' && selection.source === source;
   /* A row picked with another version is kept under that version's id;
@@ -636,7 +634,6 @@ export default function ServerCandidatePicker({
     const picked = { ...selection.picked };
     const eligible = rows.filter(canTickBase);
     const allOn = eligible.length > 0 && eligible.every((r) => pickedOf(r));
-    // Ticking stops at the units left.
     let left = room === null ? Infinity : room;
     let notAdded = 0;
     for (const r of eligible) {
@@ -1039,7 +1036,6 @@ export default function ServerCandidatePicker({
       showErrorToast(err, "Couldn't unarchive resumes");
     } finally {
       setUnarchiving((s) => { const next = new Set(s); ids.forEach((id) => next.delete(id)); return next; });
-      // Folder counts and the archived list read again.
       setFolders(null);
       setArchivedReload((n) => n + 1);
     }
@@ -1344,7 +1340,6 @@ export default function ServerCandidatePicker({
           </span>
         </p>
       )}
-      {/* Search + filters */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[12rem]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
@@ -1688,7 +1683,7 @@ export default function ServerCandidatePicker({
       {typeof document !== 'undefined' && createPortal(uploadFlowElements, document.body)}
       <AlertDialog open={!!archiveAsk} onOpenChange={(open) => { if (!open) doneAsking(setArchiveAsk); }}>
         <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <AlertDialogTitle className="flex items-center gap-2"><Archive className="w-5 h-5 text-amber-600" />Archive Resume</AlertDialogTitle>
             <AlertDialogDescription>
               Archive {archiveAsk?.name ? <b className="font-semibold">{archiveAsk.name}</b> : 'this resume'}? It moves to Archived Resumes and cannot be invited until it is unarchived.

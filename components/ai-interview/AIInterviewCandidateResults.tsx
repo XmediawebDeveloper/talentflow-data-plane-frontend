@@ -663,13 +663,13 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   Actions ({selectedRows.length})
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500 flex items-center justify-between gap-2">
                   <span>{selectedRows.length.toLocaleString()} selected</span>
                   {/* Select every row matching the search / filters, across pages. */}
@@ -953,7 +953,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
                     {/* Same View / Download Report pair as the table row's Actions. */}
                     <div className="flex justify-end">
-                      <ResultRowActions session={row} onView={() => openSession(row)} />
+                      <ResultRowActions session={row} onView={() => openSession(row)} refund />
                     </div>
                   </div>
                 );
@@ -1235,7 +1235,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                         ))}
                         <td className="tf-td text-right whitespace-nowrap tf-sticky-col">
                           <div className="flex items-center justify-end gap-1.5">
-                            <ResultRowActions session={row} onView={() => openSession(row)} />
+                            <ResultRowActions session={row} onView={() => openSession(row)} refund />
                           </div>
                         </td>
                       </tr>
@@ -1289,7 +1289,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
-                    actions={<ResultRowActions session={row} onView={() => openSession(row)} />}
+                    actions={<ResultRowActions session={row} onView={() => openSession(row)} refund />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },
                       { icon: <Briefcase className="w-3.5 h-3.5" />, label: row._config_title },

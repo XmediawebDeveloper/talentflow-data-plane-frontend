@@ -3,9 +3,6 @@
  * Handles cross-browser differences for Assessment feature
  */
 
-// ============================================
-// BROWSER DETECTION
-// ============================================
 
 export interface BrowserInfo {
   name: 'Chrome' | 'Firefox' | 'Safari' | 'Edge' | 'iOS Safari' | 'Arc' | 'Brave' | 'Unknown';
@@ -64,25 +61,17 @@ export function detectBrowser(): BrowserInfo {
   };
 }
 
-// ============================================
-// PRIVATE MODE DETECTION
-// ============================================
 
 export async function detectPrivateMode(): Promise<boolean> {
-  // Test for Safari private mode
   try {
     localStorage.setItem('__test__', '1');
     localStorage.removeItem('__test__');
     return false;
   } catch (e) {
-    // Safari private mode throws on localStorage access
     return true;
   }
 }
 
-// ============================================
-// SAFE STORAGE (LocalStorage/SessionStorage)
-// ============================================
 
 /**
  * Safe storage wrapper that works in private browsing mode
@@ -93,7 +82,6 @@ class SafeStorage {
   private useLocalStorage: boolean = true;
 
   constructor(private storageType: 'local' | 'session') {
-    // Test if storage is available
     try {
       const storage = storageType === 'local' ? localStorage : sessionStorage;
       const test = '__storage_test__';
@@ -160,9 +148,6 @@ class SafeStorage {
 export const safeLocalStorage = new SafeStorage('local');
 export const safeSessionStorage = new SafeStorage('session');
 
-// ============================================
-// MEDIA DEVICES API
-// ============================================
 
 /**
  * Cross-browser getUserMedia with better error handling
@@ -170,12 +155,10 @@ export const safeSessionStorage = new SafeStorage('session');
 export async function getUserMedia(
   constraints: MediaStreamConstraints
 ): Promise<MediaStream> {
-  // Check if API is available
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     throw new Error('MEDIA_API_NOT_SUPPORTED');
   }
 
-  // Enhance constraints for better cross-browser support
   const enhancedConstraints: MediaStreamConstraints = {
     video: constraints.video ? {
       ...(typeof constraints.video === 'object' ? constraints.video : {}),
@@ -194,7 +177,6 @@ export async function getUserMedia(
   try {
     return await navigator.mediaDevices.getUserMedia(enhancedConstraints);
   } catch (error: any) {
-    // Enhanced error handling for different browsers
     const errorName = error.name || '';
     const errorMessage = error.message || '';
 
@@ -204,7 +186,6 @@ export async function getUserMedia(
       browser: detectBrowser().name
     });
 
-    // Map browser-specific errors to standard error codes
     if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
       throw new Error('PERMISSION_DENIED');
     } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
@@ -212,7 +193,6 @@ export async function getUserMedia(
     } else if (errorName === 'NotReadableError' || errorName === 'TrackStartError' || errorName === 'AbortError') {
       throw new Error('DEVICE_IN_USE');
     } else if (errorName === 'OverconstrainedError') {
-      // Try again with minimal constraints
       console.log('[MEDIA] Retrying with minimal constraints');
       return await navigator.mediaDevices.getUserMedia({
         video: !!constraints.video,
@@ -226,9 +206,6 @@ export async function getUserMedia(
   }
 }
 
-// ============================================
-// FULLSCREEN API
-// ============================================
 
 /**
  * Request fullscreen with cross-browser support
@@ -241,13 +218,11 @@ export async function requestFullscreen(element: HTMLElement = document.document
     if (element.requestFullscreen) {
       await element.requestFullscreen();
     } else if ((element as any).webkitRequestFullscreen) {
-      // Safari
       await (element as any).webkitRequestFullscreen();
     } else if ((element as any).mozRequestFullScreen) {
       // Firefox (note the capital S)
       await (element as any).mozRequestFullScreen();
     } else if ((element as any).msRequestFullscreen) {
-      // IE/Edge
       await (element as any).msRequestFullscreen();
     } else {
       throw new Error('FULLSCREEN_NOT_SUPPORTED');
@@ -278,13 +253,10 @@ export async function exitFullscreen(): Promise<void> {
     if (document.exitFullscreen) {
       await document.exitFullscreen();
     } else if ((document as any).webkitExitFullscreen) {
-      // Safari
       await (document as any).webkitExitFullscreen();
     } else if ((document as any).mozCancelFullScreen) {
-      // Firefox
       await (document as any).mozCancelFullScreen();
     } else if ((document as any).msExitFullscreen) {
-      // IE/Edge
       await (document as any).msExitFullscreen();
     }
   } catch (error) {
@@ -352,9 +324,6 @@ export function unlockKeyboardShortcuts(): void {
   }
 }
 
-// ============================================
-// VIDEO AUTOPLAY
-// ============================================
 
 /**
  * Attempt to play video with fallback for autoplay restrictions
@@ -366,7 +335,6 @@ export async function playVideo(videoElement: HTMLVideoElement): Promise<boolean
   } catch (error: any) {
     console.warn('[VIDEO] Autoplay failed:', error.name);
 
-    // Autoplay blocked - mute and try again
     if (error.name === 'NotAllowedError' || error.name === 'NotSupportedError') {
       console.log('[VIDEO] Retrying with muted video');
       videoElement.muted = true;
@@ -381,9 +349,6 @@ export async function playVideo(videoElement: HTMLVideoElement): Promise<boolean
   }
 }
 
-// ============================================
-// BROWSER-SPECIFIC ERROR MESSAGES
-// ============================================
 
 export function getErrorMessage(errorCode: string, browser: BrowserInfo['name']): string {
   const messages: Record<string, Record<string, string>> = {
@@ -442,9 +407,6 @@ export function getErrorMessage(errorCode: string, browser: BrowserInfo['name'])
   return messages[errorCode]?.[browser] || messages[errorCode]?.['Unknown'] || 'An error occurred. Please try again.';
 }
 
-// ============================================
-// BROWSER COMPATIBILITY CHECK
-// ============================================
 
 export interface CompatibilityReport {
   isCompatible: boolean;
@@ -475,7 +437,6 @@ export function checkBrowserCompatibility(): CompatibilityReport {
     issues.push('Unsupported browser. Please use Chrome, Edge, Firefox, Safari, Arc, or Brave.');
   }
 
-  // Check MediaDevices API
   if (!browser.supportsMediaDevices) {
     issues.push('Camera/microphone access not supported. Please use a modern browser.');
   }
@@ -485,7 +446,6 @@ export function checkBrowserCompatibility(): CompatibilityReport {
     issues.push('This site must be accessed via HTTPS to use camera/microphone.');
   }
 
-  // Browser-specific warnings
   if (shouldUseAdaptiveAssessmentMode(browser)) {
     warnings.push('Adaptive assessment mode will be used on this browser/device so the test can run reliably without depending on fullscreen support.');
   }

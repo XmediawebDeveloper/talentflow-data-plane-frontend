@@ -72,7 +72,6 @@ export default function TeamDetailsModal({
   }
 
 
-  // The lead first, then everyone else A–Z.
   const leadId = team.team_lead?.id;
   const members = [...(team.members ?? [])].sort((a, b) =>
     a.id === leadId ? -1 : b.id === leadId ? 1 : (a.name || a.email || '').localeCompare(b.name || b.email || ''),
@@ -164,7 +163,6 @@ export default function TeamDetailsModal({
           )}
         </dl>
 
-        {/* Members — one divided list, the lead pinned first. */}
         <div>
           <div className="mb-2 flex items-center gap-2">
             <h4 className="text-sm font-semibold text-gray-900 dark:text-slate-50">Members</h4>

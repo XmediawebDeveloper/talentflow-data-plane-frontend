@@ -14,6 +14,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
+import { plainText } from '@/components/support/desk/format';
 
 /**
  * The header's chat icon.
@@ -197,7 +198,6 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
           className="absolute right-0 top-full z-50 pt-2 max-sm:fixed max-sm:inset-x-3 max-sm:top-14"
         >
           <div className={`w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg shadow-slate-900/10 ${closing ? MENU_EXIT_CLASS : 'animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-200 ease-[cubic-bezier(.22,1,.36,1)]'} motion-reduce:animate-none origin-top-right max-sm:origin-top dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40 max-sm:w-full`}>
-            {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-slate-800">
               <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                 Unread messages
@@ -216,7 +216,6 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
               </Link>
             </div>
 
-            {/* Body */}
             <div className="max-h-[min(24rem,calc(100dvh-9rem))] overflow-y-auto overscroll-contain">
               {loading && conversations.length === 0 ? (
                 /* Row skeletons in the list's shape: avatar, name + time,
@@ -277,14 +276,13 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
                                 {conv.type !== 'direct' && conv.last_message_by && (
                                   <span className="font-medium text-gray-800 dark:text-slate-200">{conv.last_message_by}: </span>
                                 )}
-                                {conv.last_message || 'New message'}
+                                {plainText(conv.last_message || '') || 'New message'}
                               </p>
                               <span className="shrink-0 rounded-full bg-brand-blue px-1.5 py-px text-2xs font-semibold tabular-nums text-white">
                                 {conv.unread_count > 99 ? '99+' : conv.unread_count}
                               </span>
                             </div>
 
-                            {/* Actions */}
                             {!replying && (
                               <div className="mt-1.5 flex items-center gap-3 text-2xs font-medium">
                                 <button
@@ -313,7 +311,6 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
                               </div>
                             )}
 
-                            {/* Quick reply */}
                             {replying && (
                               <form
                                 className="mt-2 flex items-center gap-1.5"

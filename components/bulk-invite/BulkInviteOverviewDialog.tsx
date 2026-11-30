@@ -182,7 +182,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
         aria-label="Invitation progress"
         className="relative flex w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-2xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl animate-in zoom-in-95 duration-200"
       >
-        {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4">
           <div className="flex items-start gap-3 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue/5">
@@ -231,7 +230,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
           <div className={`h-full transition-[width] duration-500 ${anyActive ? 'bg-brand-blue' : 'bg-success'}`} style={{ width: `${pct}%` }} />
         </div>
 
-        {/* Status chips — click to filter */}
         <div className="flex flex-wrap gap-2 px-5 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
           {chips.map((c) => (
             <button
@@ -255,7 +253,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
           ))}
         </div>
 
-        {/* Search and filters */}
         <div className="flex flex-wrap items-center gap-3 px-5 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
           <label className="relative">
             <span className="sr-only">Search</span>
@@ -303,7 +300,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
           )}
         </div>
 
-        {/* Table */}
         <div className="flex-1 min-h-0 overflow-auto overscroll-contain">
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
@@ -358,7 +354,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
                     {!oneJd && (
                       <td className="px-3 py-3">
                         <span className="flex flex-col items-start gap-0.5">
-                          {/* JD ID and the job version sent from */}
                           <span className="inline-flex items-center gap-1">
                             {(r.job.jdCode ?? r.job.jd_code) && <JobIdBadge>{r.job.jdCode ?? r.job.jd_code}</JobIdBadge>}
                             {(r.job.jobVersion ?? r.job.job_version) ? <VersionPill kind="job" version={(r.job.jobVersion ?? r.job.job_version) as number} /> : null}
@@ -417,7 +412,6 @@ export default function BulkInviteOverviewDialog({ jobs, onClose }: { jobs: Trac
           </table>
         </div>
 
-        {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 dark:border-slate-700/60 px-5 sm:px-6 py-3 text-sm text-gray-600 dark:text-slate-300">
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2">

@@ -2,7 +2,7 @@
 
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
-import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -71,7 +71,7 @@ import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -218,7 +218,7 @@ export function getStatusBadge(status: string) {
     case 'expired': return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
     case 'terminated': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
     case 'cancelled': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
-    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300';
+    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300 dark:ring-[var(--border)]';
     default: return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
   }
 }
@@ -319,6 +319,13 @@ const SCORE_INPUT_CLASS = 'w-full min-w-0 h-9 px-3 text-sm text-black dark:text-
 const RESULT_STATUSES = new Set(['in_progress', 'completed', 'terminated']);
 const isResultStatus = (v: unknown) => RESULT_STATUS_OPTIONS.some((o) => o.value === v);
 
+const BELOW_LG_QUERY = '(max-width: 1023px)';
+const subscribeBelowLg = (onChange: () => void) => {
+  const mq = window.matchMedia(BELOW_LG_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+};
+
 export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -399,14 +406,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>('list');
   /* Below lg (phones / tablets) List view shows the cards, one per row, as
      Scored Resumes does — the table only fits from lg. */
-  const [belowLg, setBelowLg] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    const sync = () => setBelowLg(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
+  /* Read during render, so a phone gets the cards on the first frame (an effect
+     flashed the table first). */
+  const belowLg = useSyncExternalStore(subscribeBelowLg, () => window.matchMedia(BELOW_LG_QUERY).matches, () => false);
   /* Sort — the toolbar's Sort by control, matching the AI Talent Match
      reference. Default (date desc = newest first) mirrors the server's own
      order; any other choice is applied client-side over the full fetched set
@@ -415,7 +417,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [sortField, setSortField] = useState<'name' | 'score' | 'date'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   // With a Source filter the list is fetched whole and paged here (see
@@ -479,7 +480,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     // restored value is neither counted nor applied there.
     countFilters: (f) =>
       [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource,
-        /* Embedded, Status sits in More Filters. */
         !!toolbarPortal && f.status !== DEFAULT_RESULT_STATUS].filter(Boolean).length,
   });
 
@@ -1131,14 +1131,16 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
-        {canFileDispute && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+        {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <DropdownMenuItem
-              className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-              title="Ask for the unit back if the interview failed because of a platform problem"
-              onClick={() => setDisputeTarget({
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canFileDispute}
+              title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the interview failed because of a platform problem'}
+              onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                 unitType: 'AIU',
+                sessionId: session.id,
                 candidateEmail: session.candidate_email,
                 title: (session as { jd_title?: string }).jd_title || jdTitle || undefined,
                 label: session.candidate_name || session.candidate_email,
@@ -1199,7 +1201,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   Interview Version filters in More Filters. */}
               {!hideVersionDetails && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-2 tf-body-muted">
-                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all JD versions'}</span>
+                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all job versions'}</span>
                   <span className="text-gray-300 dark:text-slate-600" aria-hidden>|</span>
                   <span>{interviewVersionFilter ? `Showing Interview V${interviewVersionFilter}` : 'Showing all Interview versions'}</span>
                 </p>
@@ -1439,14 +1441,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Actions ({selected.size})
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selected.size.toLocaleString()} selected
                 </div>
@@ -1775,14 +1777,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   >
                     <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                     </span>
                     {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     Actions ({selected.size})
                     <ChevronDown className="w-4 h-4" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                   <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                     {selected.size.toLocaleString()} selected
                   </div>
@@ -1988,7 +1990,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                           </span>
                         )}
                       </div>
-                      {/* Mini skill coverage bar for live sessions */}
                       {sc && (
                         <div className="mt-1.5">
                           <div className="flex items-center gap-1 mb-0.5">
@@ -2100,7 +2101,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       )}
                     </>
                   }
-                  /* Labelled lines, as on the Assessment Results card. */
                   fields={[
                     { label: 'Email', value: session.candidate_email ? <span className="[overflow-wrap:anywhere]">{session.candidate_email}</span> : null },
                     { label: 'Started', value: session.started_at ? formatIST(session.started_at) : null },
@@ -2237,7 +2237,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                                 </span>
                               )}
                             </div>
-                            {/* Mini skill coverage bar for live sessions */}
                             {session.status === 'in_progress' && session.skill_coverage && (() => {
                               const sc = session.skill_coverage;
                               const total = sc.covered.length + sc.medium_covered.length + sc.low_covered.length + sc.uncovered.length;

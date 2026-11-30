@@ -666,7 +666,7 @@ export default function AIInterviewReviewPreviewModal({
                         )}
                         {interview.jd_version != null && (
                           <div className="px-3 py-2 flex items-start justify-between gap-2">
-                            <span className="tf-meta flex-shrink-0">JD Version</span>
+                            <span className="tf-meta flex-shrink-0">Job Version</span>
                             <span className="tf-caption text-right">v{interview.jd_version}</span>
                           </div>
                         )}

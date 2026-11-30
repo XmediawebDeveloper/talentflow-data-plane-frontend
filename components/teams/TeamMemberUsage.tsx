@@ -147,7 +147,6 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
   if (isLoading) {
     return (
       <div className="space-y-6">
-        {/* Header Skeleton */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Skeleton className="w-10 h-10 rounded-lg" />
@@ -159,7 +158,6 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
           <Skeleton className="h-8 w-32" />
         </div>
 
-        {/* Table Skeleton */}
         <div className="tf-card overflow-hidden">
           <div className="bg-gray-50 dark:bg-slate-800/50 px-6 py-3">
             <div className="flex gap-4">
@@ -209,7 +207,6 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
@@ -276,7 +273,6 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
         </div>
       </div>
 
-      {/* Members Table */}
       {members.length > 0 ? (
         <>
         <div className={`tf-card overflow-hidden tf-table-shell ${DESKTOP_TABLE_ONLY}`}>

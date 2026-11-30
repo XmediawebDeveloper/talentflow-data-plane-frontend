@@ -17,7 +17,6 @@ interface AITalentMatchConfirmModalProps {
   isLoading?: boolean;
 }
 
-/* What running AI Talent Match does, in order. */
 const STEPS = [
   { icon: FileText, title: 'Reads this job description', text: 'Its role, skills and experience become the match criteria.' },
   { icon: FolderSearch, title: 'Scans your Resume Database', text: 'Every résumé you have stored is compared against the job.' },
@@ -58,7 +57,6 @@ export default function AITalentMatchConfirmModal({
             </div>
           </div>
 
-          {/* The job it runs for. */}
           <div className="mt-5">
             <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">Job</div>
             <div className="flex items-center gap-3 rounded-xl border border-brand-blue/10 bg-brand-blue/5 px-3 py-2.5 dark:bg-brand-blue/10">
@@ -83,7 +81,6 @@ export default function AITalentMatchConfirmModal({
             </div>
           </div>
 
-          {/* What happens next — three steps. */}
           <div className="mt-5">
             <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">What happens</div>
             <ol className="space-y-2.5">

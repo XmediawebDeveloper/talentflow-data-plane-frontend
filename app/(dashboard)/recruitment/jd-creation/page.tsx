@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/enhanced-toast';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
 import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
 
@@ -55,7 +56,6 @@ function resolveJDFlowReturnUrl(raw: string | null): string | null {
   return safeReturnUrl(raw);
 }
 
-// Error display component for pre-condition failures
 function AccessBlockedError({
   errorCode,
   errorMessage,
@@ -104,7 +104,7 @@ function AccessBlockedError({
       case 'JOB_QUOTA_EXCEEDED':
         return 'Job Quota Exceeded';
       case 'JD_IN_USE':
-        return 'Job Description In Use';
+        return 'Job In Use';
       default:
         return 'Access Denied';
     }
@@ -124,13 +124,13 @@ function AccessBlockedError({
         );
       case 'SUBSCRIPTION_INACTIVE':
         return (
-          <button onClick={() => router.push('/subscription/current-plan')} className={primaryClass}>
+          <button onClick={() => router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname))} className={primaryClass}>
             View Subscription
           </button>
         );
       case 'INSUFFICIENT_UNITS':
         return (
-          <button onClick={() => router.push('/subscription/usage-quotas')} className={accentClass}>
+          <button onClick={() => router.push(withBillingOrigin('/subscription/usage-quotas', window.location.pathname))} className={accentClass}>
             View Usage & Buy Units
           </button>
         );
@@ -165,7 +165,6 @@ function AccessBlockedError({
           {errorMessage}
         </p>
 
-        {/* Show unit details if insufficient units */}
         {errorCode === 'INSUFFICIENT_UNITS' && accessCheck?.units && (
           <div className="bg-brand-blue/[0.04] dark:bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:ring-brand-blue/30 rounded-lg p-3 sm:p-4 mb-4 sm:mb-6 text-left">
             <p className="tf-label mb-2">Unit Availability:</p>
@@ -189,7 +188,6 @@ function AccessBlockedError({
           </div>
         )}
 
-        {/* Show job quota details if exceeded */}
         {errorCode === 'JOB_QUOTA_EXCEEDED' && accessCheck?.job_quota && (
           <div className="bg-brand-blue/[0.04] dark:bg-brand-blue/10 ring-1 ring-brand-blue/15 dark:ring-brand-blue/30 rounded-lg p-4 mb-6 text-left">
             <p className="tf-label mb-2">Job Quota:</p>
@@ -308,7 +306,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
       </div>
     );
   } else if (resolved === 'publish') {
-    // Publish: published-success banner → published document body.
     content = (
       <div className="space-y-4 sm:space-y-6">
         <div className="flex items-center gap-4 rounded-xl bg-brand-cyan/10 p-4 sm:p-6">
@@ -363,7 +360,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
     <div className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
       <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 sm:mb-5 h-4 w-64 max-w-full rounded bg-gray-200 animate-pulse" />
 
           {/* 4-step indicator block (shared across all stages) */}
@@ -385,7 +381,6 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
             </div>
           </div>
 
-          {/* Stage-specific content */}
           {content}
         </div>
       </div>
@@ -485,7 +480,6 @@ function JDCreationContent() {
         setAccessCheck(result);
 
         if (!result.all_checks_passed) {
-          // Set the blocking error
           setAccessError({
             code: result.blocking_error_code || 'ACCESS_DENIED',
             message: result.blocking_error || 'You do not have access to create job descriptions.'
@@ -494,7 +488,6 @@ function JDCreationContent() {
           return;
         }
 
-        // Access granted - now fetch JD if editing
         if (jdId) {
           try {
             let jd = await jdService.get(jdId);
@@ -775,7 +768,7 @@ function JDCreationContent() {
     ? [
         { label: 'Dashboard', href: '/dashboard' },
         { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-        { label: 'Select Job Description', href: '/recruitment/ai-interviews/jd-selection' },
+        { label: 'Select Job', href: '/recruitment/ai-interviews/jd-selection' },
       ]
     : fromAssessment
       ? [
@@ -788,19 +781,19 @@ function JDCreationContent() {
         ? [
             { label: 'Dashboard', href: '/dashboard' },
             { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
-            { label: 'Select Job Description', href: RESUME_SCORING_JD_SELECTION_HREF },
+            { label: 'Select Job', href: RESUME_SCORING_JD_SELECTION_HREF },
             ...jdLeafCrumbs,
           ]
         : fromAiTalentMatch
           ? [
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Talent Match', href: '/recruitment/ai-talent-match' },
-              { label: 'Select Job Description', href: AI_TALENT_MATCH_JD_SELECTION_HREF },
+              { label: 'Select Job', href: AI_TALENT_MATCH_JD_SELECTION_HREF },
               ...jdLeafCrumbs,
             ]
         : [
             { label: 'Dashboard', href: '/dashboard' },
-            { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+            { label: 'Jobs', href: '/recruitment/job-openings' },
             ...jdLeafCrumbs,
           ];
 
@@ -921,7 +914,6 @@ function JDCreationContent() {
     return <JDCreationSkeleton stage={stageFromUrl || 'create'} />;
   }
 
-  // Show error screen if access is blocked
   if (beingEdited) {
     const since = beingEdited.since ? new Date(beingEdited.since).toLocaleString() : null;
     const handleTakeOver = async () => {
@@ -980,7 +972,7 @@ function JDCreationContent() {
           sufficient: u[k].is_unlimited || u[k].sufficient,
         })) : []}
         note="Purchase units to continue creating this job."
-        onBuyUnits={() => router.push('/subscription/usage-quotas')}
+        onBuyUnits={() => router.push(withBillingOrigin('/subscription/usage-quotas', window.location.pathname))}
         onSecondary={handleViewAllJobs}
         secondaryLabel="Go Back"
       />

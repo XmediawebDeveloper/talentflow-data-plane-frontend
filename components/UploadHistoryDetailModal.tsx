@@ -90,7 +90,6 @@ export default function UploadHistoryDetailModal({ item, onClose }: UploadHistor
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl w-full animate-in zoom-in-95 duration-200 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-        {/* Header */}
         <div className={`flex items-start justify-between p-4 sm:p-6 border-b ${config.borderColor} ${config.bgColor} shrink-0`}>
           <div className="flex items-start gap-2.5 sm:gap-4 min-w-0">
             <div className={`w-9 h-9 sm:w-12 sm:h-12 ${config.iconBg} rounded-xl flex items-center justify-center flex-shrink-0`}>
@@ -107,9 +106,7 @@ export default function UploadHistoryDetailModal({ item, onClose }: UploadHistor
           </div>
         </div>
 
-        {/* Content */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
-          {/* File Info */}
           <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-gray-50 dark:bg-slate-800/50 rounded-xl border border-gray-200 dark:border-slate-700">
             <div className="flex items-center gap-2.5 sm:gap-3 mb-3 sm:mb-4">
               <div className="w-8 h-8 sm:w-10 sm:h-10 bg-brand-blue/10 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -130,7 +127,6 @@ export default function UploadHistoryDetailModal({ item, onClose }: UploadHistor
             )}
           </div>
 
-          {/* Status-specific content */}
           {item.status === 'duplicate' && (
             <div className="p-3 sm:p-4 bg-brand-blue/5 border border-brand-blue/15 rounded-xl mb-4 sm:mb-6">
               <div className="flex items-start gap-2.5 sm:gap-3">
@@ -198,7 +194,6 @@ export default function UploadHistoryDetailModal({ item, onClose }: UploadHistor
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 shrink-0">
           <button
             onClick={onClose}

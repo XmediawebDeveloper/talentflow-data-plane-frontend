@@ -15,7 +15,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length > 0) {
-      // Simulate duplicate check
       checkForDuplicates(files);
     }
   };
@@ -36,7 +35,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
   const [showDuplicateWarning, setShowDuplicateWarning] = React.useState(false);
   const [uploadedFiles, setUploadedFiles] = React.useState<File[]>([]);
 
-  // Mock existing resume data
   const existingResume: Resume = {
     id: 'resume-001',
     name: 'John Smith',
@@ -61,7 +59,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col">
-        {/* Header */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -81,7 +78,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
 
         <div className="flex-1 min-h-0 p-6 overflow-y-auto">
           {!showDuplicateWarning ? (
-            /* Upload Section */
             <div>
               <div className="mb-6 bg-brand-blue/5 ring-1 ring-brand-blue/15 rounded-xl p-4">
                 <div className="flex items-start gap-3">
@@ -95,7 +91,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                 </div>
               </div>
 
-              {/* File Upload Area */}
               <div className="border-2 border-dashed border-gray-200 dark:border-slate-700 rounded-xl p-8 sm:p-12 text-center hover:border-brand-blue/40 hover:bg-brand-blue/5 transition-all">
                 <div className="w-16 h-16 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Upload className="w-8 h-8 text-brand-blue" />
@@ -118,7 +113,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
               </div>
             </div>
           ) : (
-            /* Duplicate Found Section */
             <div>
               {/* Warning Alert */}
               <div className="mb-6 bg-brand-orange/5 ring-1 ring-brand-orange/30 rounded-xl p-4 sm:p-5">
@@ -139,7 +133,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                 </div>
               </div>
 
-              {/* Existing Resume Details */}
               <div className="tf-panel overflow-hidden mb-6">
                 <div className="bg-gradient-to-r from-brand-blue/5 to-brand-cyan/5 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-5 py-3">
                   <h4 className="text-brand-blue font-semibold flex items-center gap-2">
@@ -149,7 +142,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                 </div>
 
                 <div className="p-4 sm:p-6">
-                  {/* Candidate Header */}
                   <div className="flex items-start justify-between mb-6 pb-6 border-b border-gray-100 dark:border-slate-700/60">
                     <div className="flex items-start gap-3 sm:gap-4">
                       <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-brand-blue ring-1 ring-white/10 flex items-center justify-center text-white text-lg sm:text-2xl font-semibold">
@@ -175,7 +167,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                     </span>
                   </div>
 
-                  {/* Contact Information */}
                   <div className="grid grid-cols-2 gap-6 mb-6">
                     <div>
                       <div className="flex items-center gap-2 tf-body-secondary mb-1">
@@ -193,7 +184,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                     </div>
                   </div>
 
-                  {/* Skills */}
                   <div className="mb-6">
                     <div className="tf-body-secondary mb-2">Skills</div>
                     <div className="flex flex-wrap gap-2">
@@ -208,7 +198,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                     </div>
                   </div>
 
-                  {/* Timeline */}
                   <div className="grid grid-cols-2 gap-6 pt-6 border-t border-gray-200 dark:border-slate-700">
                     <div>
                       <div className="flex items-center gap-2 tf-body-secondary mb-1">
@@ -232,7 +221,6 @@ export default function DuplicateCheckModal({ onClose, onUploadNew, onViewExisti
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-stretch gap-2 sm:gap-3">
                 <button
                   onClick={() => {

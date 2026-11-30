@@ -65,7 +65,6 @@ interface JobDetailsPageProps {
   tenant?: Tenant;
 }
 
-// ✅ Reusable Quick Action Button Component
 interface QuickActionButtonProps {
   icon: React.ReactNode;
   label: string;
@@ -107,7 +106,6 @@ function QuickActionButton({
         {disabled && <Lock className="w-3 h-3" />}
       </button>
 
-      {/* Tooltip on hover when disabled */}
       {disabled && disabledTooltip && (
         <div className="absolute left-0 top-full mt-2 z-30 w-max max-w-[min(18rem,calc(100vw-2rem))] px-3 py-2 bg-gray-900 text-white text-xs leading-snug rounded shadow-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-normal break-words">
           {disabledTooltip}
@@ -130,7 +128,6 @@ export default function JobDetailsPage({ user, tenant }: JobDetailsPageProps = {
   const prevId = currentIndex > 0 ? allJDIds[currentIndex - 1] : null;
   const nextId = currentIndex >= 0 && currentIndex < allJDIds.length - 1 ? allJDIds[currentIndex + 1] : null;
 
-  // ✅ Permission checking function
   const hasPermission = (permission: string): boolean => {
     if (!user) return false;
     if (user.role === 'tenant_admin') return true; // Admin has all permissions
@@ -138,7 +135,6 @@ export default function JobDetailsPage({ user, tenant }: JobDetailsPageProps = {
     return user.permissions[permission as keyof typeof user.permissions] === true;
   };
 
-  // ✅ Feature flag checking (tenant-level)
   const isFeatureEnabled = (feature: string): boolean => {
     if (!tenant?.features) return true; // If no feature flags, assume enabled
     return tenant.features[feature as keyof typeof tenant.features] === true;
@@ -162,7 +158,6 @@ export default function JobDetailsPage({ user, tenant }: JobDetailsPageProps = {
     canRunScoring: hasPermission('canRunScoring') && (isAdminUser || hasPermissionCode('jd:add_applicants')),
   };
 
-  // Get feature flags for Quick Actions
   const features = {
     assessment: isFeatureEnabled('assessment'),
     ai_talent_match: isFeatureEnabled('ai_talent_match'),
@@ -277,7 +272,6 @@ ${job.certifications?.join(', ') || 'N/A'}
     { id: 'assessment-results', label: 'Assessment Results', icon: BarChart3 },
   ];
 
-  // Mock data for recent activity
   const recentActivity = [
     { id: 1, action: 'New application received', user: 'John Smith', time: '2 hours ago', type: 'application' },
     { id: 2, action: 'Resume scored', user: 'Sarah Johnson', time: '4 hours ago', type: 'score' },
@@ -291,7 +285,6 @@ ${job.certifications?.join(', ') || 'N/A'}
     // the 12-col grid (overview section cards + the sidebar's three cards).
     return (
       <div className="flex-1 bg-gray-50 overflow-y-auto">
-        {/* Header */}
         <div className="bg-white border-b border-gray-200 px-8 py-4">
           <div className="max-w-7xl mx-auto">
             <div className="flex items-center justify-between mb-4">
@@ -319,7 +312,6 @@ ${job.certifications?.join(', ') || 'N/A'}
           </div>
         </div>
 
-        {/* Tabs */}
         <div className="bg-white border-b border-gray-200 px-8">
           <div className="max-w-7xl mx-auto flex items-center gap-6 py-3">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -328,19 +320,15 @@ ${job.certifications?.join(', ') || 'N/A'}
           </div>
         </div>
 
-        {/* Content grid */}
         <div className="max-w-7xl mx-auto px-8 py-6">
           <div className="grid grid-cols-12 gap-6">
-            {/* Main column — Job Description, Requirements, Job Details cards */}
             <div className="col-span-9 space-y-6">
-              {/* Job Description */}
               <div className="tf-panel p-6 space-y-3">
                 <Skeleton className="h-6 w-40 mb-2" />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-5/6" />
                 <Skeleton className="h-4 w-4/6" />
               </div>
-              {/* Requirements */}
               <div className="tf-panel p-6 space-y-4">
                 <Skeleton className="h-6 w-36 mb-2" />
                 <Skeleton className="h-4 w-24" />
@@ -356,7 +344,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   ))}
                 </div>
               </div>
-              {/* Job Details grid */}
               <div className="tf-panel p-6">
                 <Skeleton className="h-6 w-32 mb-4" />
                 <div className="grid grid-cols-2 gap-4">
@@ -373,7 +360,6 @@ ${job.certifications?.join(', ') || 'N/A'}
               </div>
             </div>
 
-            {/* Sidebar — Quick Actions, Applicant Statistics, Recent Activity */}
             <div className="col-span-3 space-y-6">
               <div className="tf-panel p-5 space-y-3">
                 <Skeleton className="h-4 w-28 mb-2" />
@@ -431,7 +417,6 @@ ${job.certifications?.join(', ') || 'N/A'}
 
   return (
     <div className="flex-1 bg-gray-50 overflow-y-auto">
-      {/* Header */}
       <div className="bg-white border-b border-gray-200 px-8 py-4">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-4">
@@ -503,7 +488,6 @@ ${job.certifications?.join(', ') || 'N/A'}
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="bg-white border-b border-gray-200 px-8">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center gap-1">
@@ -525,14 +509,11 @@ ${job.certifications?.join(', ') || 'N/A'}
         </div>
       </div>
 
-      {/* Content */}
       <div className="max-w-7xl mx-auto px-8 py-6">
         <div className="grid grid-cols-12 gap-6">
-          {/* Main Content */}
           <div className="col-span-9 space-y-6">
             {activeTab === 'overview' && (
               <>
-                {/* Job Description */}
                 <div className="tf-panel p-6">
                   <h2 className="tf-section-title mb-4">Job Description</h2>
                   <div className="markdown-content text-gray-700 leading-relaxed">
@@ -540,11 +521,9 @@ ${job.certifications?.join(', ') || 'N/A'}
                   </div>
                 </div>
 
-                {/* Requirements */}
                 <div className="tf-panel p-6">
                   <h2 className="tf-section-title mb-4">Requirements</h2>
 
-                  {/* Experience */}
                   <div className="mb-6">
                     <h3 className="tf-label mb-2 flex items-center gap-2">
                       <Clock className="w-4 h-4 text-gray-500" />
@@ -576,7 +555,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                     </div>
                   )}
 
-                  {/* Nice to Have Skills */}
                   {job.nice_to_have_skills && job.nice_to_have_skills.length > 0 && (
                     <div className="mb-6">
                       <h3 className="tf-label mb-2 flex items-center gap-2">
@@ -593,7 +571,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                     </div>
                   )}
 
-                  {/* Certifications */}
                   {job.certifications && job.certifications.length > 0 && (
                     <div>
                       <h3 className="tf-label mb-2 flex items-center gap-2">
@@ -611,7 +588,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   )}
                 </div>
 
-                {/* Job Details Grid */}
                 <div className="tf-panel p-6">
                   <h2 className="tf-section-title mb-4">Job Details</h2>
                   <div className="grid grid-cols-2 gap-4">
@@ -702,13 +678,10 @@ ${job.certifications?.join(', ') || 'N/A'}
             )}
           </div>
 
-          {/* Sidebar */}
           <div className="col-span-3 space-y-6">
-            {/* Quick Actions */}
             <div className="tf-panel p-5">
               <h3 className="tf-row-title mb-4">Quick Actions</h3>
               <div className="space-y-2">
-                {/* Status Change Actions */}
                 {job.status === 'draft' && (
                   <QuickActionButton
                     icon={<CheckCircle className="w-4 h-4" />}
@@ -744,7 +717,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   />
                 )}
 
-                {/* 2. AI Talent Match - Permission + Feature flag */}
                 {permissions.canRunAiMatch && (
                   <QuickActionButton
                     icon={<Brain className="w-4 h-4" />}
@@ -764,7 +736,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   />
                 )}
 
-                {/* 4. Assessment Status - Permission + Feature flag */}
                 {permissions.canViewAssessments && (
                   <QuickActionButton
                     icon={<BarChart className="w-4 h-4" />}
@@ -775,7 +746,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   />
                 )}
 
-                {/* 5. Add Applicants - Permission (always available) */}
                 {permissions.canUploadResumes && (
                   <QuickActionButton
                     icon={<Plus className="w-4 h-4" />}
@@ -784,7 +754,6 @@ ${job.certifications?.join(', ') || 'N/A'}
                   />
                 )}
 
-                {/* Score Resumes - Permission + Feature flag */}
                 {permissions.canRunScoring && (
                   <QuickActionButton
                     icon={<ClipboardList className="w-4 h-4" />}
@@ -797,7 +766,6 @@ ${job.certifications?.join(', ') || 'N/A'}
               </div>
             </div>
 
-            {/* Applicant Statistics */}
             <div className="tf-panel p-5">
               <h3 className="tf-row-title mb-4">Applicant Statistics</h3>
               <div className="space-y-4">
@@ -840,7 +808,6 @@ ${job.certifications?.join(', ') || 'N/A'}
               </div>
             </div>
 
-            {/* Recent Activity */}
             <div className="tf-panel p-5">
               <h3 className="tf-row-title mb-4">Recent Activity</h3>
               <div className="space-y-3">

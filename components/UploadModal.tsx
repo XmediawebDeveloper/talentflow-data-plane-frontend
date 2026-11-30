@@ -151,7 +151,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
 
   const [activeTab, setActiveTab] = useState<'single' | 'bulk'>('single');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  // Find root folder for default selection
   const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
 
   // Flatten the folder TREE (folder.children) into a single list so the
@@ -175,7 +174,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     return out;
   }, [folders]);
 
-  // Initialize with targetFolder, or root folder if available
   const [selectedFolder, setSelectedFolder] = useState<string>(targetFolder || '');
 
   /* A folder created from here is selected once the host's list holds it: the
@@ -193,7 +191,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     }
   }
 
-  // Auto-select root folder when folders are loaded
   useEffect(() => {
     if (!targetFolder && rootFolder?.id) {
       setSelectedFolder(rootFolder.id);
@@ -409,7 +406,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
 
   const [tabSwitchWarning, setTabSwitchWarning] = useState<{ message: string; targetTab: 'single' | 'bulk' } | null>(null);
 
-  // Handler to switch tabs with validation
   const handleTabSwitch = (newTab: 'single' | 'bulk') => {
     if (newTab === activeTab) return;
     // Block tab switch if files are already selected — user must clear first
@@ -434,7 +430,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     setTabSwitchWarning(null);
   };
 
-  // Check quota status on mount
   useEffect(() => {
     const fetchQuotaStatus = async () => {
       setIsCheckingQuota(true);
@@ -474,7 +469,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
 
     const files = Array.from(e.dataTransfer.files);
 
-    // Validate file count for single upload
     if (activeTab === 'single' && files.length > 1) {
       setValidationErrors([{
         fileName: '',
@@ -492,14 +486,12 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     if (e.target.files) {
       const files = Array.from(e.target.files);
 
-      // Validate file count for single upload
       if (activeTab === 'single' && files.length > 1) {
         setValidationErrors([{
           fileName: '',
           error: `Single upload accepts only 1 file. You selected ${files.length} files. Please use Bulk Upload to upload multiple files.`,
           type: 'limit'
         }]);
-        // Clear the file input
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
         }
@@ -584,7 +576,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       });
     }
 
-    // Check bulk file limit
     if (activeTab === 'bulk' && files.length > MAX_BULK_FILES) {
       errors.push({
         fileName: '',
@@ -630,7 +621,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       //   }
       // }
 
-      // File is valid
       validFiles.push(file);
     });
 
@@ -639,17 +629,14 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
   };
 
   const handleValidateAndUpload = async () => {
-    // Show error if no files selected
     if (selectedFiles.length === 0) {
       setShowNoFilesError(true);
       setTimeout(() => setShowNoFilesError(false), 3000);
       return;
     }
 
-    // Final validation before upload
     const errors: FileValidationError[] = [];
 
-    // CRITICAL: Validate file count for single upload mode
     if (activeTab === 'single' && selectedFiles.length > 1) {
       errors.push({
         fileName: '',
@@ -663,7 +650,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     const totalSizeMB = selectedFiles.reduce((acc, file) => acc + file.size, 0) / (1024 * 1024);
     const availableStorageMB = storageLimitMB - storageUsedMB;
 
-    // Check RU quota before upload
     setIsCheckingQuota(true);
     const quotaCheck = await hasAvailableQuota('RU', selectedFiles.length);
     setIsCheckingQuota(false);
@@ -689,7 +675,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       return;
     }
 
-    // All validations passed, proceed with upload
     setIsUploading(true);
     setValidationErrors([]);
 
@@ -712,7 +697,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           }
         }
 
-        // Show errors in the validation errors section
         const errorObj = {
           fileName: selectedFiles[0]?.name || '',
           error: result.error,
@@ -733,7 +717,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
     } catch (error: any) {
       console.error('Upload error:', error);
 
-      // Handle INVALID_RESUME error from API
       let errorMessage = 'Upload failed. Please try again.';
       let fileName = selectedFiles[0]?.name || '';
 
@@ -754,7 +737,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           errorMessage = detail.message || 'Invalid Resume. The uploaded file does not appear to be a valid resume.';
           fileName = detail.file_name || fileName;
 
-          // Add suggestion if available
           if (detail.suggestion) {
             errorMessage += `\n\n${detail.suggestion}`;
           }
@@ -990,7 +972,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   setValidationErrors([]);
                   setTabSwitchWarning(null);
                 }}
-                className="text-sm text-red-600 hover:text-red-700 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md hover:bg-red-50 transition-colors"
+                className="text-sm text-red-600 hover:text-red-700 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
               >
                 Clear All
               </button>
@@ -1075,7 +1057,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                       }`}>
                         {error.error}
                       </div>
-                      {/* Show existing resume details for duplicates */}
                       {error.type === 'duplicate' && error.existingResume && (
                         <div className="mt-2 sm:mt-3 p-2 sm:p-3 bg-white dark:bg-slate-900 rounded-lg border border-brand-orange/20">
                           <div className="tf-meta mb-1">Existing Resume</div>
@@ -1215,7 +1196,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                         )}
                       </div>
 
-                      {/* Cascading flyouts, one portal per open depth. */}
                       {openPath.map((entry, i) => {
                         const ancestors = openPath.slice(0, i + 1);
                         const pos = computeFlyoutPosition(entry.anchor);
@@ -1315,7 +1295,6 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           </div>
         </div>
 
-        {/* No Files Error Alert */}
         {showNoFilesError && (
           <div className="flex-shrink-0 mx-4 sm:mx-6 mb-0 p-3 sm:p-4 bg-red-50 border border-red-300 rounded-lg animate-pulse">
             <div className="flex items-center gap-2 sm:gap-3">
@@ -1326,7 +1305,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               </div>
               <IconButton bare label="Close"
                 onClick={() => setShowNoFilesError(false)}
-                className="p-1 hover:bg-red-100 rounded flex-shrink-0">
+                className="p-1 hover:bg-red-100 dark:hover:bg-red-500/15 rounded flex-shrink-0">
                 <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-600" />
               </IconButton>
             </div>

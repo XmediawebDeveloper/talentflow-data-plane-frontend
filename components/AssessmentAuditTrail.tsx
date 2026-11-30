@@ -34,7 +34,6 @@ import { IconButton } from '@/components/ui/icon-button';
 
 type CategoryFilter = 'all' | 'assessment_lifecycle' | 'candidate_activity';
 
-// Icon mapping for each activity type
 const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
   assessment_created: <Plus className="w-4 h-4" />,
   assessment_updated: <Edit className="w-4 h-4" />,
@@ -64,7 +63,6 @@ const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
   invite_edited: <Edit className="w-4 h-4" />,
 };
 
-// Color mapping for each activity type
 const ACTIVITY_COLORS: Record<string, { bg: string; text: string; icon: string; border: string }> = {
   assessment_created: { bg: 'bg-brand-blue/5', text: 'text-brand-blue', icon: 'text-brand-blue', border: 'border-brand-blue/20' },
   assessment_updated: { bg: 'bg-brand-cyan/5', text: 'text-brand-cyan', icon: 'text-brand-cyan', border: 'border-brand-cyan/20' },
@@ -164,7 +162,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
     }
   };
 
-  // Filters
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -180,7 +177,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const searchTerm = search.appliedQuery;
   const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
 
-  // Selected activity for details view
   const [selectedActivity, setSelectedActivity] = useState<string | null>(null);
 
   // Row selection — the AI Interviews Activity Logs tab's: ticked rows are
@@ -201,7 +197,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const toggleAllOnPage = () =>
     setSelectedKeys(() => (allOnPageSelected ? new Set<string>() : new Set(pageKeys)));
 
-  // Fetch audit trail data
   const loadAuditTrail = async () => {
     setIsLoading(true);
     try {
@@ -302,12 +297,13 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           activity.actor_name ?? '',
           activity.assessment_title ?? '',
           activity.jd_title ?? '',
+          activity.candidate_cid ?? '',
           activity.candidate_email ?? '',
           activity.score !== null && activity.score !== undefined ? formatScore(activity.score) : '',
         ]);
         await exportRows(
           exportFormat === 'excel' ? 'xlsx' : 'csv',
-          ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate Email', 'Score'],
+          ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate ID', 'Candidate Email', 'Score'],
           rows,
           'assessment_activity_logs',
           { sheetName: 'Activity Logs', title: 'Assessment Activity Logs' },
@@ -529,9 +525,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         </div>
       </div>
 
-      {/* Main Audit Trail */}
       <div className="bg-white rounded-2xl shadow-sm shadow-brand-blue/5 border border-gray-100 ring-1 ring-black/[0.02] tf-round-edges">
-        {/* Header */}
         <div className="p-3 sm:p-6 border-b border-gray-100">
           {/* No bottom margin: the search row that used to follow this line
               is portalled to the page's toolbar slot, so the header is now the
@@ -656,7 +650,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           })()}
         </div>
 
-        {/* Timeline View */}
         <div className="p-3 sm:p-6">
           {isLoading && displayMode === 'grid' ? (
             // Card view loads as card skeletons, not the timeline.
@@ -668,9 +661,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                   key={i}
                   className="tf-panel relative flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4"
                 >
-                  {/* Icon */}
                   <Skeleton className="flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full" />
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
                       <div className="min-w-0 flex-1">
@@ -826,6 +817,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                             {activity.actor_email && (
                               <div><span className="text-gray-500">Actor Email:</span> <span className="text-gray-900">{activity.actor_email}</span></div>
                             )}
+                            {activity.candidate_cid && (
+                              <div><span className="text-gray-500">Candidate ID:</span> <span className="text-gray-900 font-mono">{activity.candidate_cid}</span></div>
+                            )}
                             {activity.candidate_email && (
                               <div><span className="text-gray-500">Candidate Email:</span> <span className="text-gray-900">{activity.candidate_email}</span></div>
                             )}
@@ -860,7 +854,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                       className={`relative flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-lg border ${colors.border} ${colors.bg} hover:shadow-sm transition-shadow cursor-pointer`}
                       onClick={() => setSelectedActivity(isExpanded ? null : activity.id)}
                     >
-                      {/* Timeline line - hidden on mobile */}
                       {index < activities.length - 1 && (
                         <div className="hidden sm:block absolute left-[54px] top-[52px] w-0.5 h-[calc(100%+16px)] bg-gray-200" />
                       )}
@@ -877,12 +870,10 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                         )}
                       </IconButton>
 
-                      {/* Icon */}
                       <div className={`flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full ${colors.bg} border-2 ${colors.border} flex items-center justify-center ${colors.icon} relative z-10 bg-white`}>
                         {icon}
                       </div>
 
-                      {/* Content */}
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
                           <div className="min-w-0">
@@ -938,7 +929,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                       </div>
                     </div>
 
-                    {/* Expanded Details */}
                     {isExpanded && (
                       <div className="ml-0 sm:ml-14 p-3 sm:p-4 bg-slate-50 rounded-lg border border-gray-100 text-sm">
                         <div className="tf-grid-2">
@@ -956,6 +946,12 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                             <div className="break-all">
                               <span className="text-gray-500">Actor Email:</span>
                               <span className="ml-1.5 sm:ml-2 text-gray-900">{activity.actor_email}</span>
+                            </div>
+                          )}
+                          {activity.candidate_cid && (
+                            <div>
+                              <span className="text-gray-500">Candidate ID:</span>
+                              <span className="ml-1.5 sm:ml-2 text-gray-900 font-mono">{activity.candidate_cid}</span>
                             </div>
                           )}
                           {activity.candidate_email && (
@@ -986,7 +982,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           )}
         </div>
 
-        {/* Footer with Pagination */}
         <div className="p-3 sm:p-4 bg-slate-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-0">
           <div className="tf-body-secondary">
             Showing {activities.length} of {total} entries
@@ -1015,7 +1010,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
               <IconButton bare label="Previous page"
                 onClick={() => setPage(Math.max(1, page - 1))}
                 disabled={page === 1}
-                className="tf-btn tf-btn-secondary w-8 h-8 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -1025,7 +1020,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
               <IconButton bare label="Next page"
                 onClick={() => setPage(Math.min(totalPages, page + 1))}
                 disabled={page >= totalPages}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>

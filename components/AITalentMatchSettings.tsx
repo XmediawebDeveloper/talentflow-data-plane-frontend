@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { Cpu, Zap } from 'lucide-react';
 
-// Local embedding models (no OpenAI)
 const EMBEDDING_MODELS = [
   { id: 'bge-small-en-v1.5', name: 'BGE Small', description: 'Recommended - optimized for retrieval', speed: 'fast', isDefault: true },
   { id: 'all-MiniLM-L6-v2', name: 'MiniLM L6', description: 'Fast, good quality', speed: 'fast' },
@@ -33,7 +32,6 @@ export default function AITalentMatchSettings({
 
   return (
     <div className="p-4 space-y-4">
-      {/* Model Selection */}
       <div className="space-y-3">
         <label className="flex items-center gap-2 tf-label">
           <Cpu className="w-4 h-4" />

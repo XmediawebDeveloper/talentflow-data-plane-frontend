@@ -237,7 +237,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
 
   // Export the selected rows, or the whole loaded page when nothing is selected.
   const [showExportModal, setShowExportModal] = useState(false);
-  const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate Email', 'Score'];
+  const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate ID', 'Candidate Email', 'Score'];
   const exportActivities = () =>
     selectedKeys.size > 0
       ? activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)))
@@ -255,6 +255,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
       activity.config_title ?? '',
       activity.jd_title ?? '',
       activity.candidate_name ?? '',
+      activity.candidate_cid ?? '',
       activity.candidate_email ?? '',
       activity.score !== null && activity.score !== undefined ? Number(activity.score.toFixed(1)) : '',
     ]);
@@ -466,9 +467,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
         </div>
       </div>
 
-      {/* Main Audit Trail */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 tf-round-edges">
-        {/* Header */}
         {/* Tighter padding and a stacked header below sm: on a phone the
             Export button sat beside a three-line description, and the chips
             and timeline cards below clipped against the card's right edge. */}
@@ -510,7 +509,6 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
           {toolbarSlot ? createPortal(toolbarEl, toolbarSlot) : toolbarEl}
         </div>
 
-        {/* Timeline View */}
         <div className="p-3 sm:p-6">
           {isLoading && displayMode === 'grid' ? (
             // Card view loads as card skeletons, not the timeline.
@@ -525,26 +523,21 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                   {i < 5 && (
                     <div className="absolute left-[26px] top-[52px] w-0.5 h-[calc(100%+16px)] bg-gray-200" />
                   )}
-                  {/* Icon bubble */}
                   <Skeleton className="flex-shrink-0 w-10 h-10 rounded-full relative z-10" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
-                        {/* Title + category chip */}
                         <div className="flex items-center gap-2 mb-1">
                           <Skeleton className="h-4 w-40" />
                           <Skeleton className="h-4 w-24 rounded-full" />
                         </div>
-                        {/* Description */}
                         <Skeleton className="h-3.5 w-3/4 mb-2" />
-                        {/* Metadata row */}
                         <div className="flex items-center gap-4 mt-2">
                           <Skeleton className="h-3 w-24" />
                           <Skeleton className="h-3 w-28" />
                           <Skeleton className="h-3 w-20" />
                         </div>
                       </div>
-                      {/* Timestamp + Details */}
                       <div className="text-right flex-shrink-0">
                         <Skeleton className="h-3.5 w-24 ml-auto" />
                         <Skeleton className="h-3 w-14 mt-1 ml-auto" />
@@ -657,6 +650,9 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                             <div><span className="text-gray-500">Activity Type:</span> <span className="text-gray-900">{activity.activity_type.replace(/_/g, ' ')}</span></div>
                             {activity.jd_title && (
                               <div><span className="text-gray-500">JD Title:</span> <span className="text-gray-900">{activity.jd_title}</span></div>
+                            )}
+                            {activity.candidate_cid && (
+                              <div><span className="text-gray-500">Candidate ID:</span> <span className="text-gray-900 font-mono">{activity.candidate_cid}</span></div>
                             )}
                             {activity.candidate_email && (
                               <div><span className="text-gray-500">Candidate Email:</span> <span className="text-gray-900">{activity.candidate_email}</span></div>
@@ -776,6 +772,12 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
                               <span className="ml-2 text-gray-900">{activity.jd_title}</span>
                             </div>
                           )}
+                          {activity.candidate_cid && (
+                            <div>
+                              <span className="text-gray-500">Candidate ID:</span>
+                              <span className="ml-2 text-gray-900 font-mono">{activity.candidate_cid}</span>
+                            </div>
+                          )}
                           {activity.candidate_email && (
                             <div>
                               <span className="text-gray-500">Candidate Email:</span>
@@ -802,7 +804,6 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
           )}
         </div>
 
-        {/* Footer with Pagination */}
         <div className="p-4 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between max-sm:justify-center gap-3">
           <div className="tf-body-secondary max-sm:text-center">
             Showing {activities.length} of {total} activity entries
@@ -831,7 +832,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
               <IconButton bare label="Previous page"
                 onClick={() => setPage(Math.max(1, page - 1))}
                 disabled={page === 1}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-300 disabled:hover:text-gray-700 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-300 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </IconButton>
@@ -841,7 +842,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
               <IconButton bare label="Next page"
                 onClick={() => setPage(Math.min(totalPages, page + 1))}
                 disabled={page >= totalPages}
-                className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-300 disabled:hover:text-gray-700 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-300 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </IconButton>

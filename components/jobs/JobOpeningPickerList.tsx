@@ -373,7 +373,6 @@ export default function JobOpeningPickerList({
       .some(field => {
         const raw = String(field).toLowerCase();
         if (raw.includes(jobSearch)) return true;
-        // Guard against a punctuation-only query matching everything.
         return !!jobSearchCompact && normalize(String(field)).includes(jobSearchCompact);
       });
   };
@@ -487,7 +486,6 @@ export default function JobOpeningPickerList({
   return (
     <>
     <div>
-      {/* Job Search */}
       <div className={layout === 'page' ? 'hidden' : 'mb-4'}>
         <label className="block tf-label mb-2">Search Jobs</label>
         <div className="relative">
@@ -506,7 +504,6 @@ export default function JobOpeningPickerList({
         </div>
       </div>
 
-      {/* Job Selection */}
       <div className="mb-4">
         {/* flex-wrap: on a phone the heading keeps its width and the
             "1 selected · Clear Selection" pair drops to the next line,
@@ -516,7 +513,7 @@ export default function JobOpeningPickerList({
              from md, stacked on phones. Same words as the default layout. */
           <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
               {sortedJobs.length > 0 && !loadingJobs && (
                 <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                   {sortedJobs.length} {excludeDraftsOnly ? `job${sortedJobs.length === 1 ? '' : 's'}` : 'available'}
@@ -827,7 +824,6 @@ export default function JobOpeningPickerList({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            // Permission-locked: tooltip only, no-op click.
                             if (proceedDisabled) return;
                             onProceed();
                           }}

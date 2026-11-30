@@ -41,27 +41,23 @@ export const sessionTokenManager = {
         : 'assessment_session_token';
       safeSessionStorage.setItem(storageKey, token);
       safeSessionStorage.setItem('assessment_session_token', token); // Fallback key
-      // Also store in localStorage for refresh resilience
       safeLocalStorage.setItem(storageKey, token);
       safeLocalStorage.setItem('assessment_session_token', token);
       console.log('[SESSION] Token stored with key:', storageKey);
     }
   },
   getToken(assessmentToken?: string): string | null {
-    // First check memory
     if (currentSessionToken) return currentSessionToken;
 
     if (typeof window !== 'undefined') {
       const token = assessmentToken || currentAssessmentToken;
       const storageKey = token ? `assessment_session_${token}` : 'assessment_session_token';
 
-      // Try sessionStorage first (same tab)
       let stored = safeSessionStorage.getItem(storageKey);
       if (!stored) {
         stored = safeSessionStorage.getItem('assessment_session_token');
       }
 
-      // Fall back to localStorage (survives refresh/browser close)
       if (!stored) {
         stored = safeLocalStorage.getItem(storageKey);
       }
@@ -125,7 +121,6 @@ candidateApi.interceptors.request.use((config) => {
     const match = config.url.match(/\/assessment\/([a-zA-Z0-9_-]+)/);
     if (match) {
       invitationToken = match[1];
-      // Set the assessment context and try again
       sessionTokenManager.setAssessmentToken(invitationToken);
       sessionToken = sessionTokenManager.getToken(invitationToken);
       if (sessionToken) {
@@ -164,9 +159,7 @@ candidateApi.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Enhanced error logging for debugging browser-specific issues
     if (error.response) {
-      // Server responded with error status
       console.error('[CANDIDATE API] Server error:', error.response.status, error.response.data);
     } else if (error.request) {
       // Request was made but no response received (network issues)
@@ -199,7 +192,6 @@ candidateApi.interceptors.response.use(
   }
 );
 
-// ===================== Types =====================
 
 export interface AssessmentInfo {
   assessment_id: string;
@@ -287,7 +279,6 @@ export interface QuestionOption {
   text: string;
 }
 
-// Status of a question for progress tracking
 export interface QuestionStatusInfo {
   question_number: number;
   has_answer: boolean;  // True if any answer (draft or submitted)
@@ -313,7 +304,6 @@ export interface CurrentQuestion {
   sample_input: string | null;
   sample_output: string | null;
   starter_code: Record<string, string> | null;
-  // Compiler configuration (for language filtering)
   coding_enabled?: boolean | null;  // True if compiler is configured for this assessment
   coding_languages?: string[] | null;  // Assigned languages for this assessment
   tags: string[];
@@ -333,7 +323,6 @@ export interface CurrentQuestion {
     code_execution_error: string | null;
     is_locked: boolean;  // True = submitted (not editable), False = draft (editable)
   } | null;
-  // All question statuses for progress tracking
   all_question_statuses: QuestionStatusInfo[] | null;
 }
 
@@ -429,11 +418,8 @@ export interface QuestionEvaluation {
   candidate_answer_text?: string;
   candidate_selected_options?: string[];
   candidate_code_submission?: string;
-  // Correct answer (for MCQ)
   correct_answer?: string[];
-  // Options (for MCQ)
   options?: { id: string; text: string }[];
-  // Expected answer points (for text questions)
   expected_answer_points?: string[];
 
   // Additional fields surfaced by the detailed-result endpoint (assessment side)
@@ -565,7 +551,6 @@ export const sendSessionLiveness = (token: string, release: boolean): void => {
       headers: { 'X-Session-Token': sessionToken },
     }).catch(() => undefined);
   } catch {
-    /* best-effort */
   }
 };
 
@@ -702,7 +687,6 @@ async function retryApiCall<T>(
   throw lastError;
 }
 
-// ===================== API Functions =====================
 
 export const candidateService = {
   /**
@@ -727,15 +711,12 @@ export const candidateService = {
       return response.data;
     } catch (error) {
       if (axios.isAxiosError(error)) {
-        // Check for session conflict (duplicate tab/browser)
         const errorDetail = error.response?.data?.detail;
         if (error.response?.status === 409 || (typeof errorDetail === 'object' && errorDetail?.code === 'DUPLICATE_SESSION')) {
           throw new Error('DUPLICATE_SESSION');
         }
 
-        // CROSS-BROWSER: Better error messages for different scenarios
         if (!error.response) {
-          // Network error - no response received
           throw new Error('Unable to connect to server. Please check your internet connection and try again.');
         }
 
@@ -787,7 +768,6 @@ export const candidateService = {
       return response.data;
     } catch (error) {
       if (axios.isAxiosError(error)) {
-        // Check for session already active error
         const errorDetail = error.response?.data?.detail;
         if (typeof errorDetail === 'object' && errorDetail?.error === 'SESSION_ALREADY_ACTIVE') {
           throw new Error('SESSION_ALREADY_ACTIVE');
@@ -894,7 +874,6 @@ export const candidateService = {
    * CROSS-BROWSER: Includes retry logic for iOS/Safari network issues
    */
   async startAssessment(token: string): Promise<StartAssessmentResponse> {
-    // Detect browser for enhanced error logging and messaging
     const getBrowserInfo = () => {
       if (typeof navigator === 'undefined') return { name: 'unknown', userAgent: '' };
       const ua = navigator.userAgent.toLowerCase();
@@ -940,7 +919,6 @@ export const candidateService = {
         )
       );
 
-      // Store session token for single-session enforcement
       if (response.data.session_token) {
         sessionTokenManager.setToken(response.data.session_token, token);  // Pass assessment token for better storage key
       }
@@ -960,13 +938,11 @@ export const candidateService = {
       });
 
       if (axios.isAxiosError(error)) {
-        // Check for session already active error
         const errorDetail = error.response?.data?.detail;
         if (typeof errorDetail === 'object' && errorDetail?.error === 'SESSION_ALREADY_ACTIVE') {
           throw new Error('SESSION_ALREADY_ACTIVE');
         }
 
-        // Handle network errors with browser-specific hints
         if (error.code === 'ERR_NETWORK' || !error.response) {
           let networkError = 'Network error - please check your internet connection and try again';
           if (browser.name === 'Firefox') {
@@ -977,7 +953,6 @@ export const candidateService = {
           throw new Error(networkError);
         }
 
-        // Handle specific HTTP errors with more detail
         if (error.response?.status === 400) {
           const detailMsg = typeof errorDetail === 'string' ? errorDetail
             : errorDetail?.message || 'Invalid assessment or token expired';
@@ -992,13 +967,11 @@ export const candidateService = {
           throw new Error('Server temporarily unavailable - please wait a moment and try again');
         }
 
-        // Generic error with backend detail if available
         const fallbackMsg = typeof errorDetail === 'string' ? errorDetail
           : errorDetail?.message || 'Failed to start assessment - please refresh and try again';
         throw new Error(fallbackMsg);
       }
 
-      // Handle non-Axios errors (browser-specific issues)
       if (error instanceof Error) {
         // Browser-specific errors (e.g., CORS, CSP violations)
         if (error.message.includes('fetch') || error.message.includes('CORS')) {
@@ -1009,7 +982,6 @@ export const candidateService = {
           throw new Error(corsError);
         }
 
-        // Timeout errors
         if (error.message.includes('timeout')) {
           throw new Error('Request timed out - please check your internet connection and try again');
         }
@@ -1368,9 +1340,7 @@ export const candidateService = {
         `/candidate/assessment/${token}/result`
       );
 
-      // Check if results are still processing
       if (response.data.status === 'processing' || response.data.overall_score === null) {
-        // Return a partial result that frontend can detect
         return {
           ...response.data,
           overall_score: NaN,  // Frontend checks for NaN to detect incomplete results
@@ -1465,7 +1435,6 @@ export const candidateService = {
       const headers: Record<string, string> = {};
       const sessionToken = sessionTokenManager.getToken(token);
       if (sessionToken) headers['X-Session-Token'] = sessionToken;
-      // keepalive: this also runs from unmount / page teardown.
       await fetch(
         `${API_BASE_URL}/candidate/assessment/${token}/proctor-frame/end?ts=${Date.now()}`,
         { method: 'POST', keepalive: true, headers },

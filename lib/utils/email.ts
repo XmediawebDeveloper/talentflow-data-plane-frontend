@@ -77,11 +77,8 @@ export function suggestEmailDomain(domain: string): string | null {
   const labels = d.split('.');
   const tld = labels[labels.length - 1];
   const name = labels.slice(0, -1).join('.');
-  // gmail.om, gmail.co, gmail.cm …
   if (SINGLE_DOMAIN_PROVIDERS[name]) return SINGLE_DOMAIN_PROVIDERS[name];
-  // yahoo.con, outlook.om …
   if (COM_TYPOS.has(tld) && KNOWN_EMAIL_DOMAIN_SET.has(`${name}.com`)) return `${name}.com`;
-  // gmial.com, gamil.com, hotmal.com, outlok.com …
   for (const known of KNOWN_EMAIL_DOMAINS) {
     if (known.length >= 8 && known.endsWith(`.${tld}`) && editDistance(d, known) === 1) return known;
   }

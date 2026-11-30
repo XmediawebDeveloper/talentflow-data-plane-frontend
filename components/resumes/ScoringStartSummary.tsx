@@ -180,7 +180,6 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
                 </div>
               )}
 
-              {/* Units: what this takes, against what is left. */}
               {check.unitsLeft !== null ? (
                 <UnitsCost module="Resume Scoring" uses={check.toScore.length} available={check.unitsLeft} />
               ) : (

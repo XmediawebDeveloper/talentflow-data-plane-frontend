@@ -53,7 +53,6 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
   const [agreedProctoring, setAgreedProctoring] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Scroll to top when component mounts
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -124,12 +123,11 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
       {/* Header + stepper: the shared pair. The logo here was `h-10` while
           Assessment Details drew it at `h-16`, so it grew as the candidate
           moved to the next screen. */}
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={1} />
       </div>
 
-      {/* The recruiter page shell. */}
       <main className={RECRUITER_SHELL}>
         <div className={RECRUITER_WRAP}>
           <div className={RECRUITER_CARD}>
@@ -214,7 +212,6 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
               </ul>
             </section>
 
-            {/* Terms & Conditions */}
             <div className="mb-5">
               <div className="flex items-center gap-3 mb-3">
               <div className={`${ICON_TILE} bg-gray-100 text-gray-600`}>
@@ -239,11 +236,9 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
               </div>
             </div>
 
-            {/* Your Consent */}
             <div className="mb-5">
               <h2 className={`${T_EYEBROW} mb-3`} id="consent-heading">Your Consent</h2>
               <div className="space-y-3" role="group" aria-labelledby="consent-heading">
-              {/* Terms Checkbox */}
               <label
                 className={`flex items-start gap-3 p-3 sm:p-4 rounded-xl border cursor-pointer transition-all focus-within:ring-2 focus-within:ring-brand-blue focus-within:ring-offset-2 ${
                   agreedTerms
@@ -272,7 +267,6 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
                 </span>
               </label>
 
-              {/* Proctoring Checkbox */}
               <label
                 className={`flex items-start gap-3 p-3 sm:p-4 rounded-xl border cursor-pointer transition-all focus-within:ring-2 focus-within:ring-brand-blue focus-within:ring-offset-2 ${
                   agreedProctoring
@@ -303,7 +297,6 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
               </div>
             </div>
 
-            {/* Screen reader status announcement */}
         <div className="sr-only" aria-live="polite" role="status">
           {canAccept
             ? 'Both consent checkboxes accepted. You may now continue.'
@@ -350,7 +343,6 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="w-full py-5 text-center bg-white border-t border-gray-200">
         <p className={T_HELP}>
           Having trouble? Contact us at{' '}

@@ -80,7 +80,6 @@ function MicWaveformBase({
         try {
           analyser.getByteFrequencyData(dataRef.current);
         } catch {
-          /* AudioContext closed mid-frame — fall through to flat */
         }
         const data = dataRef.current;
         // Voice energy lives in the lower ~70% of the spectrum; ignore the

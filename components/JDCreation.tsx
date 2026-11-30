@@ -51,6 +51,7 @@ import { formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
 type CreationMode = 'ai' | 'manual';
 type Step = 'create' | 'extract' | 'review';
@@ -60,7 +61,6 @@ interface USStateOption {
   isoCode: string;
 }
 
-// Validation constants
 const VALIDATION = {
   JOB_TITLE: { min: 2, max: 100 },
   AI_PROMPT: { min: 30, max: 1500 },
@@ -68,7 +68,6 @@ const VALIDATION = {
   ASSESSMENT_GUIDANCE: { min: 10, max: 100 },
 };
 
-// Validation helper functions
 const getCharCountColor = (current: number, min: number, max: number): string => {
   if (current < min) return 'text-orange-500';
   if (current > max) return 'text-destructive';
@@ -541,11 +540,9 @@ const applyEnglishOnlyInputChange = (
 const isPromptConflictMessage = (message: string): boolean =>
   /conflicts with the job title|different role|change the job title/i.test(message);
 
-// ---------------------------------------------------------------------------
 // Duplicate detection across the four requirement lists
 // (Must-Have Skills, Nice-to-Have Skills, Must-Have Comments, Nice-to-Have Comments).
 // A given requirement is only allowed to exist ONCE anywhere across all four.
-// ---------------------------------------------------------------------------
 type DuplicateListKey =
   | 'mustHaveSkills'
   | 'niceToHaveSkills'
@@ -775,7 +772,6 @@ interface ExtractedData {
   // JD09: Additional extraction fields
   certifications: string[];
   domainKeywords: string[];
-  // Coding assessment fields
   codingRequired: boolean;
   suggestedLanguages: string[];
 }
@@ -1548,7 +1544,6 @@ const DroppableSkillsContainer = ({ category, onDrop, children }: DroppableSkill
   );
 };
 
-// Comment Drag & Drop Components
 interface DraggableCommentProps {
   comment: string;
   index: number;
@@ -1845,7 +1840,6 @@ const PENDING_INDUSTRY_VALUE = '__pending_new_industry__';
 /* Trigger classes that keep FilterSelect matching the step-2 form fields. */
 const JD_FIELD_SELECT_CLASS = 'w-full sm:w-full px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg';
 
-/* India state filter options for the location picker. */
 const IN_LOCATION_STATE_OPTIONS: { value: string; label: string }[] = [
   { value: 'Delhi NCR', label: 'Delhi NCR' },
   { value: 'Andaman And Nicobar Islands', label: 'Andaman And Nicobar Islands' },
@@ -2865,8 +2859,16 @@ function buildRestorePayload(jd: JDResponse): Partial<JDCreate> {
   return payload as Partial<JDCreate>;
 }
 
+/** The backend's own words for a failed model call ("The AI took too long…").
+ *  Without this a 5xx toast replaces them with a generic line. */
+const aiFailureReason = (error: unknown) => {
+  const text = friendlyErrorMessage(error, '');
+  return /\bAI\b/.test(text) ? { description: text } : undefined;
+};
+
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onClose, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
   const router = useRouter();
+  const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
   const [step, setStep] = useState<Step>(editingJD?.creation_stage || 'create');
   // Mirror of `step` for use inside async callbacks (streaming generation
@@ -3045,7 +3047,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // text as of the checkpoint, and whether Step 2 was edited since.
   const [checkpointContentKey, setCheckpointContentKey] = useState<string | null>(null);
   const [step2EditedSinceCheckpoint, setStep2EditedSinceCheckpoint] = useState(false);
-  // sourceJdId tracks the original JD for reference
   const [sourceJdId, setSourceJdId] = useState<string | null>(null);
 
   // FIX-003: State for loading JD in embedded mode
@@ -3138,7 +3139,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   }, [editingJDId, isEmbedded]);
 
-  // Use loaded JD data or prop data
   const effectiveEditingJD = loadedJDData || editingJD;
   // Names the JD in this flow's toasts: "JD-076 — Java Developer (Version 2)".
   // Job code / version come from the saved row (this visit's checkpoint, else
@@ -3170,12 +3170,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     || (effectiveEditingJD?.id === editingId && !!effectiveEditingJD?.is_working_copy && !effectiveEditingJD?.working_copy_of)
   );
 
-  // Set editingId when component mounts or editingJD changes
   useEffect(() => {
     if (effectiveEditingJD) {
       console.log('[DEBUG] editingJD received:', { id: effectiveEditingJD.id, status: effectiveEditingJD.status });
       if (effectiveEditingJD.status === 'draft') {
-        // Editing a draft - update it directly
         setEditingId(effectiveEditingJD.id);
         // The draft this visit created, handed back by the parent's re-fetch, is
         // not one the recruiter opened - Discard must still be able to delete it.
@@ -3192,11 +3190,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   }, [effectiveEditingJD]);
 
-  // Quota check for max_jobs
   const { checkQuota, status: quotaStatus, canProceed: hasQuota, isChecking: isCheckingQuota, quotaError } = useQuotaCheck();
   const [quotaChecked, setQuotaChecked] = useState(false);
 
-  // Step 1: Create JD
   const [jobTitle, setJobTitle] = useState('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [manualJD, setManualJD] = useState('');
@@ -3204,12 +3200,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [isGenerating, setIsGenerating] = useState(false);
   const [isEditingJD, setIsEditingJD] = useState(false);
 
-  // Streaming state
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamedContent, setStreamedContent] = useState('');
   const [streamError, setStreamError] = useState<string | null>(null);
 
-  // Step 2: Extracted Data
   const [extractedData, setExtractedData] = useState<ExtractedData>({
     mustHaveSkills: [],
     mustHaveComments: [],
@@ -3249,7 +3243,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // JD09: Certifications and Domain Keywords
     certifications: [],
     domainKeywords: [],
-    // Coding assessment fields
     codingRequired: false,
     suggestedLanguages: [],
   });
@@ -3288,7 +3281,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const toggleSkillCategory = (category: 'mustHaveSkills' | 'niceToHaveSkills' | 'mustHaveComments' | 'niceToHaveComments') =>
     setExpandedSkillCategories(prev => ({ ...prev, [category]: !prev[category] }));
 
-  // Inline editing states
   const [editingSkillIndex, setEditingSkillIndex] = useState<{ category: 'mustHaveSkills' | 'niceToHaveSkills'; index: number } | null>(null);
   const [editingSkillValue, setEditingSkillValue] = useState('');
   const [editingCommentIndex, setEditingCommentIndex] = useState<number | null>(null);
@@ -3477,7 +3469,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // (that caused old AI-generated data to linger after switching to Manual).
   const lastExtractionSourceMode = useRef<CreationMode | null>(null);
 
-  // Validation errors for inline display
   const [validationErrors, setValidationErrors] = useState<{
     mustHaveSkills?: string;
     mustHaveComments?: string;
@@ -3655,7 +3646,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const parseSalaryValue = (value: string): number | null => {
     if (!value || value.trim() === '') return null;
 
-    // Remove ₹, Rs, commas, spaces
     let cleaned = value.replace(/[₹,\s]/g, '').replace(/Rs\.?/gi, '').trim();
 
     // Handle LPA (Lakhs Per Annum) - multiply by 100000
@@ -3682,7 +3672,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return isNaN(num) ? null : num * 10000000;
     }
 
-    // Plain number
     const num = parseFloat(cleaned);
     return isNaN(num) ? null : num;
   };
@@ -4116,7 +4105,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     manualJD: string;
   } | null>(null);
 
-  // Save to draft state
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
 
@@ -4124,7 +4112,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [lastAutosaveTime, setLastAutosaveTime] = useState<Date | null>(null);
 
-  // Unsaved changes tracking
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   // What the BROWSER's "Leave site? Changes you made may not be saved" prompt
   // keys on. `hasUnsavedChanges` above only means "the user has entered
@@ -4164,7 +4151,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setLeaveCheckpoint(jd, label);
   };
 
-  // Cancel JD creation state
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -4245,7 +4231,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // Holding the raw text while focused, and normalizing once on blur, fixes it.
   const [experienceDraft, setExperienceDraft] = useState<{ from: string; to: string } | null>(null);
 
-  // Fetch master data on mount
   useEffect(() => {
     const fetchMasterData = async () => {
       try {
@@ -4988,7 +4973,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   };
 
 
-  // Check max_jobs quota on mount
   useEffect(() => {
     const checkJobQuota = async () => {
       const canCreate = await checkQuota('max_jobs', 1);
@@ -5045,10 +5029,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         let savedJd;
         if (editingId) {
-          // Update existing draft
           savedJd = await jdService.update(editingId, jdData);
         } else {
-          // Create new draft
           savedJd = await createWorkingCopy(jdData);
           if (discardedRef.current) {
             // Discarded while this create was in flight — remove it again.
@@ -5241,7 +5223,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         return;
       }
 
-      // Find the clicked link/anchor
       let target = e.target as HTMLElement;
       while (target && target !== document.body) {
         if (target.tagName === 'A' || target.getAttribute('role') === 'link') {
@@ -5266,7 +5247,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               return;
             }
 
-            // Store the target URL and show dialog
             setIsPendingBackNavigation(false);
             setPendingNavigation(href);
             setShowUnsavedDialog(true);
@@ -5277,7 +5257,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }
     };
 
-    // Attach to document to catch all clicks
     document.addEventListener('click', handleClick, true);
     return () => document.removeEventListener('click', handleClick, true);
   }, []);
@@ -5347,7 +5326,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Cleanup streaming connection on unmount
   useEffect(() => {
     return () => {
       if (isStreaming) {
@@ -5373,7 +5351,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
 
-    // Validate AI prompt before proceeding
     const promptLength = aiPrompt.trim().length;
     if (promptLength < VALIDATION.AI_PROMPT.min) {
       toast.error({
@@ -5399,7 +5376,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
 
-    // Validate AI prompt does not contain code patterns
     if (containsCodePatterns(aiPrompt)) {
       toast.error({
         title: 'Invalid AI Prompt',
@@ -5408,7 +5384,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
 
-    // Validate AI prompt is in English only
     if (!isEnglishOnly(aiPrompt)) {
       toast.error({
         title: 'English Only',
@@ -5445,7 +5420,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const generationInput = {
       jobTitle: trimmedJobTitle,
       aiPrompt: aiPrompt.trim(),
-      // The JD this generation belongs to - see usageJdId().
       preGeneratedId: usageJdId(),
     };
 
@@ -5614,7 +5588,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // runs exactly once per extraction.
       extractionFilledAdditionalDetails.current = params.additional_details || '';
 
-      // Log what was pre-filled and trigger validation
       if (params.salary_min || params.salary_max) {
         console.log('[TalentFlow] Salary pre-filled:', { min: params.salary_min, max: params.salary_max });
         const fromVal = sanitizeExtractedSalary(params.salary_min);
@@ -5674,13 +5647,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         // Check if it's a quota error
         const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
-        if (errorMessage.includes('quota') || errorMessage.includes('rate') || errorMessage.includes('insufficient')) {
+        // "rate limit", not "rate": that also matched "generate" and "operate".
+        if (errorMessage.includes('quota') || errorMessage.includes('rate limit') || errorMessage.includes('insufficient')) {
           toast.error({
             title: 'OpenAI Quota Exceeded',
             description: 'The AI service is temporarily unavailable. Please try again later or contact support.'
           });
         } else {
-          showErrorToast(error, "Couldn't generate the job description");
+          showErrorToast(error, "Couldn't generate the job description", aiFailureReason(error));
         }
         throw error;
       }
@@ -5697,14 +5671,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (!pendingChunks) return;
       const content = pendingChunks;
       pendingChunks = '';
-      // Accumulate markdown chunks progressively and display them
       setStreamedContent((prev) => prev + content);
-      // Update the displayed JD content progressively (like ChatGPT)
       setGeneratedJD((prev) => prev + content);
     };
 
     try {
-      // Try streaming first
       await jdService.generateStream(generationInput, {
         onChunk: (content: string) => {
           pendingChunks += content;
@@ -5718,7 +5689,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         },
         onTextComplete: () => {
           flushChunks();
-          // Text streaming is done, update button immediately
           console.log('[TalentFlow] Text generation complete');
           setIsStreaming(false);
           setIsGenerating(false);
@@ -5730,7 +5700,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           setIsStreaming(false);
           setIsGenerating(false);
 
-          // Then set final content
           if (response?.description) {
             setGeneratedJD(response.description);
 
@@ -5805,7 +5774,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             return;
           }
 
-          // Fall back to non-streaming for other errors
           fallbackToNonStreaming().catch(() => {
             // Error already handled in fallback function
           });
@@ -5826,7 +5794,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         return;
       }
 
-      // Fall back to non-streaming API
       await fallbackToNonStreaming().catch(() => {
         // Error already handled in fallback function
       });
@@ -5883,7 +5850,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
 
-    // Validate JD input is not empty
     if (!jdText || jdText.trim().length < 50) {
       toast.error({
         title: 'Invalid JD',
@@ -5955,7 +5921,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // what's already persisted, and that record already went through extraction,
     // there is nothing new to extract, full stop.
     if (effectiveEditingJD) {
-      // Deliberately NOT gated on creation_stage - see jdHasPersistedExtraction.
       const alreadyExtracted = jdHasPersistedExtraction(effectiveEditingJD);
       const textUnchangedFromPersisted =
         jdText.trim() === (effectiveEditingJD.description || '').trim() &&
@@ -6060,7 +6025,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setHasProceededToExtract(true); // Disable regenerate button immediately when Next is clicked
 
     try {
-      // Call real API to extract parameters using AI
       console.log('[TalentFlow] Extracting parameters from JD, length:', jdText.length);
       // Attribution for the extraction's LLM API requests, so they are counted
       // under Manual JD Creation or AI JD Creation and never merged. `editingId`
@@ -6111,7 +6075,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         ? Number(params.experience_max)
         : null;
 
-      // Check if we have valid numeric experience values
       const hasExpMin = expMin !== null && !isNaN(expMin);
       const hasExpMax = expMax !== null && !isNaN(expMax);
 
@@ -6137,7 +6100,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         (params.must_have_skills?.length || 0) + (params.nice_to_have_skills?.length || 0)
       );
 
-      // Log if still no experience extracted
       if (!experienceValue) {
         console.log('[TalentFlow] No experience extracted, params were:', {
           experience_min: params.experience_min,
@@ -6646,7 +6608,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         remote_type: extraction.workModel,
         certifications: extraction.certifications,
         domain_keywords: extraction.domainKeywords,
-        // Coding assessment fields
         coding_required: extraction.codingRequired,
         supported_languages: extraction.suggestedLanguages,
         job_level: extractionExperiencePayload.jobLevel,
@@ -6702,19 +6663,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     } catch (error) {
       console.error('[TalentFlow] Extraction failed:', error);
 
-      // Reset hasProceededToExtract so user can try again
       setHasProceededToExtract(false);
 
       // Show appropriate error message
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      if (errorMessage.includes('AI service')) {
-        showErrorToast(error, "Couldn't extract details from the job description", {
-          description: 'The AI extraction service is currently unavailable. Please try again later.',
-        });
-      } else {
-        // Network / status / readable-detail cases are picked by the helper.
-        showErrorToast(error, "Couldn't extract details from the job description");
-      }
+      // Network / status cases are picked by the helper.
+      showErrorToast(error, "Couldn't extract details from the job description", aiFailureReason(error));
     } finally {
       setIsExtracting(false);
       // Cleared in `finally`, not only on success: if the extraction call throws, a flag
@@ -6791,7 +6744,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       console.log('[Add] Adding skill:', skillToAdd, 'to', category);
 
-      // Calculate updated arrays
       const updatedMustHave = category === 'mustHaveSkills'
         ? [...extractedData.mustHaveSkills, skillToAdd]
         : extractedData.mustHaveSkills;
@@ -6811,12 +6763,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setExpandedSkillCategories(prev => ({ ...prev, [category]: true }));
       markExtractedDataModified();
 
-      // Clear validation error when skill is added
       if (category === 'mustHaveSkills') {
         setValidationErrors(prev => ({ ...prev, mustHaveSkills: undefined }));
       }
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -6835,11 +6785,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   };
 
   const handleRemoveSkill = async (category: 'mustHaveSkills' | 'niceToHaveSkills', index: number) => {
-    // Get the skill being deleted for logging
     const deletedSkill = extractedData[category][index];
     console.log('[Delete] Removing skill:', deletedSkill, 'from', category);
 
-    // Update local state immediately
     const updatedMustHave = category === 'mustHaveSkills'
       ? extractedData.mustHaveSkills.filter((_, i) => i !== index)
       : extractedData.mustHaveSkills;
@@ -6862,7 +6810,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setExtractedData(updatedData);
     markExtractedDataModified();  // Mark as modified to prevent reload from DB
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -6887,7 +6834,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const handleMoveSkill = async (skill: string, from: 'mustHaveSkills' | 'niceToHaveSkills', to: 'mustHaveSkills' | 'niceToHaveSkills', toIndex?: number) => {
     console.log('[Move] Moving skill:', skill, 'from', from, 'to', to, 'at', toIndex);
 
-    // Calculate updated arrays
     const updatedFrom = extractedData[from].filter(s => s !== skill);
     const updatedTo = [...extractedData[to]];
     updatedTo.splice(Math.min(Math.max(toIndex ?? updatedTo.length, 0), updatedTo.length), 0, skill);
@@ -6909,7 +6855,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -6952,10 +6897,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // Appended past the "+N requirements" fold — expand so it stays in view.
       setExpandedSkillCategories(prev => ({ ...prev, mustHaveComments: true }));
       markExtractedDataModified(); // Mark as modified for regeneration
-      // Clear validation error when comment is added
       setValidationErrors(prev => ({ ...prev, mustHaveComments: undefined }));
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -6971,7 +6914,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   };
 
   const handleRemoveComment = async (index: number) => {
-    // Update local state immediately
     const updatedComments = extractedData.mustHaveComments.filter((_, i) => i !== index);
     setExtractedData(prev => ({
       ...prev,
@@ -6979,7 +6921,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();  // Mark as modified to prevent reload from DB
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -6993,7 +6934,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  // Inline editing handlers
   const handleStartEditSkill = (category: 'mustHaveSkills' | 'niceToHaveSkills', index: number, value: string) => {
     setEditingSkillIndex({ category, index });
     setEditingSkillValue(value);
@@ -7013,7 +6953,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         return;
       }
 
-      // Calculate updated arrays
       const updatedMustHave = category === 'mustHaveSkills'
         ? extractedData.mustHaveSkills.map((skill, i) => i === index ? newValue : skill)
         : extractedData.mustHaveSkills;
@@ -7035,7 +6974,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       markExtractedDataModified();
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -7086,7 +7024,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       markExtractedDataModified(); // Mark as modified for regeneration
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -7108,7 +7045,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setEditingCommentValue('');
   };
 
-  // Nice-to-Have Comments handlers
   const handleAddNiceComment = () => {
     if (newComment.trim()) {
       const commentToAdd = newComment.trim();
@@ -7141,7 +7077,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();  // Mark as modified to prevent reload from DB
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -7215,7 +7150,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -7259,7 +7193,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setEditingRecruiterCommentValue('');
   };
 
-  // Certification handlers
   const handleAddCertification = async () => {
     if (newCertification.trim()) {
       const certToAdd = newCertification.trim();
@@ -7278,7 +7211,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setEditingCategory(null);
       markExtractedDataModified();
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -7303,7 +7235,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -7317,7 +7248,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  // Domain Keywords handlers
   const handleAddDomainKeyword = async () => {
     if (newDomainKeyword.trim()) {
       const keywordToAdd = newDomainKeyword.trim();
@@ -7336,7 +7266,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setEditingCategory(null);
       markExtractedDataModified();
 
-      // Save to DB immediately
       if (editingId) {
         try {
           await jdService.update(editingId, {
@@ -7361,7 +7290,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -7461,7 +7389,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();  // Mark as modified to prevent reload from DB
 
-    // Save to DB immediately
     if (editingId) {
       try {
         const updateData = category === 'mustHaveComments'
@@ -7531,7 +7458,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }));
     markExtractedDataModified();
 
-    // Save to DB immediately
     if (editingId) {
       try {
         await jdService.update(editingId, {
@@ -7607,7 +7533,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
 
-    // Debug logging for validation
     console.log('[TalentFlow] handlePublish validation check:', {
       education: extractedData.education,
       educationTrimmed: extractedData.education?.trim() || '',
@@ -7617,7 +7542,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       industryTypeTrimmed: extractedData.industryType?.trim() || '',
     });
 
-    // Validate mandatory fields
     const missingFields: string[] = [];
     const errors: {
       mustHaveSkills?: string;
@@ -7665,7 +7589,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       errors.industryType = STEP2_REQUIRED_MESSAGES.industryType;
     }
 
-    // Salary range - the same rule getValidationStatus applies.
     const salaryRangeError = validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '');
     if (salaryRangeError) {
       missingFields.push('Salary Range - ' + salaryRangeError);
@@ -7688,7 +7611,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       errors.allowOverqualified = 'Please select Yes or No for Allow Overqualified Candidates';
     }
 
-    // Set validation errors for inline display
     setValidationErrors(errors);
 
     if (missingFields.length > 0) {
@@ -7886,7 +7808,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           // Store the reformatted description for saving (React state is async)
           finalDescription = reformattedJD.description;
 
-          // Update the description based on mode
           if (mode === 'ai') {
             setGeneratedJD(reformattedJD.description);
           } else {
@@ -8005,7 +7926,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         allow_overqualified: extractedData.allowOverqualified,
         certifications: extractedData.certifications,
         domain_keywords: extractedData.domainKeywords,
-        // Coding assessment fields
         coding_required: extractedData.codingRequired,
         supported_languages: extractedData.suggestedLanguages,
         job_level: experiencePayload.jobLevel,
@@ -8187,13 +8107,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       missingFields.push('Allow Overqualified Candidates (Yes/No)');
     }
 
-    // Validate salary range
     const salaryError = validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '');
     if (salaryError) {
       missingFields.push('Salary Range - ' + salaryError);
     }
 
-    // Debug logging
     console.log('[TalentFlow] Validation check:', {
       experience: experienceValue,
       industryType: industryValue,
@@ -8316,7 +8234,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  // Handle regenerating JD based on modified extracted data
   const handleRegenerateFromExtractedData = async () => {
     const trimmedJobTitle = jobTitle.trim();
     if (!trimmedJobTitle) {
@@ -8377,7 +8294,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }
     } catch (error) {
       console.error('[TalentFlow] Regeneration failed:', error);
-      showErrorToast(error, "Couldn't regenerate the job description");
+      showErrorToast(error, "Couldn't regenerate the job description", aiFailureReason(error));
     } finally {
       setIsRegenerating(false);
     }
@@ -8487,7 +8404,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         setManualJD(publishDescription);
       }
 
-      // Build the JD data for backend
       const jdData = {
         title: trimmedJobTitle,
         description: publishDescription,
@@ -8550,12 +8466,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       let jdToPublish;
       if (editingId) {
-        // Editing a draft - update it first, then publish
         console.log('[DEBUG] Updating existing draft with ID:', editingId);
         jdToPublish = await jdService.update(editingId, jdData);
         console.log('[DEBUG] Draft updated successfully:', jdToPublish.id);
       } else {
-        // New JD or creating from published - create new
         console.log('[DEBUG] Creating new JD');
         jdToPublish = await createWorkingCopy(jdData);
         console.log('[DEBUG] JD created successfully:', jdToPublish.id);
@@ -8563,7 +8477,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       console.log('[DEBUG] Calling jdService.publish for ID:', jdToPublish.id);
 
-      // Publish the JD
       const publishedJd = await jdService.publish(jdToPublish.id);
       console.log('[DEBUG] JD published successfully:', publishedJd.id);
 
@@ -8590,7 +8503,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           .catch(err => console.error('[TalentFlow] Could not resolve published version number:', err));
       }
 
-      // Create the job object for UI
       if (onPublish) {
         const newJob = {
           id: publishedJd.id,
@@ -8622,12 +8534,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         console.log('[JDCreation] Calling onPublish with job:', newJob);
 
-        // Call onPublish callback immediately (for assessment redirect)
         onPublish(newJob);
 
         // Show success toast (but don't block navigation)
         toast.success({
-          title: isEditingPublished ? 'Job description republished' : 'Job description published',
+          title: isEditingPublished ? 'Job republished' : 'Job published',
           description: isEditingPublished
             ? `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} has been updated and a new version has been saved.`
             : `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} is now live and accepting applications.`,
@@ -8648,16 +8559,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       console.error('[ERROR] Failed to publish JD:', error);
       setIsPublishing(false);
 
-      // Check if this is a quota exceeded error
       const quotaError = error && typeof error === 'object' && 'response' in error
         ? error.response?.data?.detail
         : null;
 
       if (quotaError && (quotaError.error === 'QUOTA_EXHAUSTED' || quotaError.error === 'QUOTA_INSUFFICIENT')) {
-        // Use handleQuotaError for quota errors
         handleQuotaError(error, router, 'Failed to publish job description');
       } else {
-        // Use regular toast for non-quota errors
         showErrorToast(error, "Couldn't publish the job description");
       }
     }
@@ -8730,7 +8638,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     && jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD) === checkpointContentKey
     && !step2EditedSinceCheckpoint;
 
-  // What the leave prompt shows and allows.
   const leaveJobCode = leaveCheckpointMeta?.jobCode ?? effectiveEditingJD?.job_id ?? null;
   const leaveIsPublishedJD = (leaveCheckpointMeta?.status ?? effectiveEditingJD?.status) === 'published';
   /* New-creation flow — a new JD the recruiter has not saved yet (before its
@@ -8746,7 +8653,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const leaveDeleteBlockedReason = !editingId
     ? 'Nothing has been saved yet, so there is no JD to delete.'
     : leaveIsPublishedJD
-      ? 'A published JD cannot be deleted from here. Use Discard current changes, or manage it from Job Descriptions.'
+      ? 'A published JD cannot be deleted from here. Use Discard current changes, or manage it from Jobs.'
       : null;
 
   // Leaves the page once the leave prompt is resolved.
@@ -8842,7 +8749,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setShowCancelDialog(true);
   };
 
-  // Confirm cancel and delete JD
   const confirmCancelJD = async () => {
     setIsCancelling(true);
     try {
@@ -8854,7 +8760,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         await jdService.delete(editingId!);
         toast.success('JD draft has been deleted');
       }
-      // Navigate to job openings
       router.push('/recruitment/job-openings');
     } catch (error) {
       console.error('Failed to delete JD:', error);
@@ -8989,7 +8894,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         savedJd = await jdService.update(editingId, jdData);
         console.log('[DEBUG] JD updated:', savedJd.id);
       } else {
-        // No editingId at all — genuinely a new JD.
         console.log('[DEBUG] Creating new draft (no editingId)');
         savedJd = await createWorkingCopy(jdData);
         createdInSessionIdRef.current = savedJd.id;
@@ -9150,7 +9054,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     );
   };
 
-  // Load selected job data if editing
   useEffect(() => {
     if (selectedJob) {
       setJobTitle(selectedJob.title);
@@ -9265,7 +9168,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           effectiveEditingJD.experience_max !== null
           && effectiveEditingJD.experience_max !== undefined
         );
-        // Restore industry type from saved draft
         const industryValue = effectiveEditingJD.industry_type || '';
         setShowCustomExperienceInput(false);
         // Only SAVED years count as explicit. A legacy level-only JD prefills the
@@ -9459,7 +9361,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // than the JD list whenever this page was opened mid-flow.
   const backDestinationLabel =
     flowOrigin === 'assessment' ? 'Create AI Assessment'
-    : flowOrigin ? 'Select Job Description'
+    : flowOrigin ? 'Select Job'
     : 'Go to All Jobs';
   const createAnotherJdUrl = originQuery
     ? `/recruitment/jd-creation?${originQuery}`
@@ -9485,7 +9387,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             <PageBreadcrumb className="mb-4 sm:mb-5" items={breadcrumbItems} />
           )}
 
-          {/* Step Indicator block */}
           <div className="mb-4 sm:mb-6 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gradient-to-br from-slate-50 to-white dark:from-slate-900 dark:to-slate-900 px-3 py-3 sm:px-5 sm:py-4">
             {renderStepIndicator()}
           </div>
@@ -9496,7 +9397,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               <div className="flex items-start gap-2 sm:gap-3">
                 <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-brand-orange-deep mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-medium text-brand-orange-deep">This Job Description cannot be edited</p>
+                  <p className="text-sm font-medium text-brand-orange-deep">This job cannot be edited</p>
                   <p className="tf-meta mt-1">
                     {jdUsageMessage || 'This job description has been used in Resume Scoring, Assessments, or AI Talent Match and cannot be modified. Please create a new JD instead.'}
                   </p>
@@ -9506,10 +9407,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           )}
 
 
-        {/* Step 1: Create JD */}
         {step === 'create' && (
           <>
-            {/* Mode Selection */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4 sm:mb-6">
               <button
                 onClick={() => setMode('ai')}
@@ -9519,7 +9418,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
                 }`}
               >
-                {/* Icon left; title over description beside it. */}
                 <div className="flex items-start gap-2 sm:gap-3 text-left">
                   <AIModeIcon active={mode === 'ai'} />
                   <div className="min-w-0">
@@ -9541,7 +9439,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
                 }`}
               >
-                {/* Icon left; title over description beside it. */}
                 <div className="flex items-start gap-2 sm:gap-3 text-left">
                   <ManualModeIcon active={mode === 'manual'} />
                   <div className="min-w-0">
@@ -9557,7 +9454,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             </div>
 
             <div className="tf-grid-split">
-              {/* Input Form - AI Mode */}
               {mode === 'ai' && (
                 <div className="tf-card-soft p-4 sm:p-6">
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
@@ -9669,7 +9565,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
-                            <Link href="/subscription/current-plan" className="underline font-medium">Upgrade your plan</Link> to create more jobs.
+                            <Link href={billingHref('/subscription/current-plan')} className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
                         </div>
                       </div>
@@ -9724,7 +9620,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               )}
 
-              {/* Manual Input Mode */}
               {mode === 'manual' && (
                 <div className="tf-card-soft p-4 sm:p-6">
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
@@ -9819,7 +9714,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               )}
 
-              {/* Preview */}
               <div className="tf-card-soft p-4 sm:p-6">
                 <div className="flex items-center justify-between mb-4 sm:mb-6">
                   <h2 className="tf-row-title sm:text-base">
@@ -9863,7 +9757,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
                 {mode === 'ai' ? (
                   isStreaming ? (
-                    // Show streaming content in real-time
                     <div className="relative">
                       <div className="h-[300px] sm:h-[400px] lg:h-[600px] overflow-y-auto px-4 sm:px-6 py-3 sm:py-4 border border-gray-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 markdown-content">
                         {generatedJD ? (
@@ -9898,13 +9791,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     </div>
                   ) : generatedJD ? (
                     <div className="relative">
-                      {/* Toggle Edit/View Button */}
                       <div className="absolute top-2 right-2 z-10">
                         <button
                           onClick={() => {
                             if (isJDInUse) {
                               toast.error({
-                                title: 'Cannot Edit Job Description',
+                                title: 'Cannot Edit Job',
                                 description: jdUsageMessage || 'This job description has been used in Resume Scoring, Assessments, or AI Talent Match and cannot be modified. Please create a new JD instead.'
                               });
                               return;
@@ -10025,10 +9917,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           </>
         )}
 
-        {/* Step 2: Extract & Modify Skills */}
         {step === 'extract' && (
           <div className="space-y-4 sm:space-y-6">
-            {/* Drag & Drop Tips */}
             {showDragTips && (
               <div className="bg-brand-orange/[0.08] border border-brand-orange/20 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3">
                 <div className="flex items-start gap-3">
@@ -10387,7 +10277,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     )}
                   </div>
 
-                  {/* Nice-to-Have Comments */}
                   <div>
                     {(() => { console.log('[DEBUG] Rendering Nice-to-Have Comments, count:', extractedData.niceToHaveComments?.length, 'data:', extractedData.niceToHaveComments); return null; })()}
                     <div className="section-header-row">
@@ -10617,7 +10506,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 hint="Experience, industry, and compensation for this role."
               />
               <div className="tf-grid-2">
-                {/* Experience */}
                 <div data-step2-field="experience" className={STEP2_PANEL_CLASS}>
                   <div className="mb-3 sm:mb-4 flex items-center justify-between gap-3">
                     <h3 className="tf-row-title sm:text-base">Experience <span className="text-destructive">*</span></h3>
@@ -10856,7 +10744,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     prompts read them - they are simply no longer edited here. See
                     _enforce_education_placement() in the backend. */}
 
-                {/* Industry Type */}
                 <div data-step2-field="industryType" className={STEP2_PANEL_CLASS}>
                   <div className="mb-3 sm:mb-4 flex items-center justify-between gap-3">
                     <h3 className="tf-row-title sm:text-base">Industry Type <span className="text-destructive">*</span></h3>
@@ -10876,7 +10763,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     onChange={(v) => {
                       setExtractedData(prev => ({ ...prev, industryType: v }));
                       markExtractedDataModified();
-                      // Clear validation error when user makes a selection
                       if (v) {
                         setValidationErrors(prev => ({ ...prev, industryType: undefined }));
                       }
@@ -10969,7 +10855,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         placeholder="e.g. Marine Logistics"
                         maxLength={60}
                         disabled={isRegenerating}
-                        className="tf-input disabled:bg-gray-100"
+                        className="tf-input disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
                       />
                       <div className="mt-1.5 flex flex-wrap items-center gap-3">
                         <button
@@ -11022,7 +10908,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   height), stacked below that. Halving the row also stops the
                   From / To inputs running the full card width. */}
               <div className="tf-grid-2 mt-4">
-              {/* Salary */}
               <div data-step2-field="salaryRange" className={STEP2_PANEL_CLASS}>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
                   <h3 className="tf-row-title sm:text-base">Salary Range</h3>
@@ -11265,7 +11150,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 {/* Inline Add Location - Country, State, City, Radius in one line - Hidden when read-only */}
                 {!isRegenerating && (
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 sm:gap-3 mb-4">
-                  {/* Country Dropdown */}
                   <div className="flex-1">
                     <label className="block tf-body mb-1">Country</label>
                     <FilterSelect
@@ -11284,7 +11168,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     />
                   </div>
 
-                  {/* State Filter Dropdown */}
                   <div className="flex-1">
                     <label className="block tf-body mb-1">State</label>
                     <FilterSelect
@@ -11303,7 +11186,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     />
                   </div>
 
-                  {/* City Dropdown */}
                   <div className="flex-1">
                     <label className="block tf-body mb-1">City</label>
                     <FilterSelect
@@ -11335,7 +11217,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     />
                   </div>
 
-                  {/* Radius Dropdown */}
                   <div className="w-full sm:w-28">
                     <label className="block tf-body mb-1">Radius</label>
                     <FilterSelect
@@ -11347,7 +11228,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     />
                   </div>
 
-                  {/* Add Button */}
                   <Button
                     variant="primary"
                     onClick={handleAddLocation}
@@ -11365,7 +11245,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </p>
                 )}
 
-                {/* Added Locations Grid */}
                 <div className="tf-grid-3">
                   {extractedData.locations.map((location, index) => (
                     <div key={index} className="p-3 bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-lg">
@@ -11392,7 +11271,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   desktop (two columns on tablet, stacked on a phone), so the
                   pair lines up with the location fields above. */}
               <div className="tf-grid-4 mt-4 sm:mt-6 pt-4 sm:pt-6 border-t border-gray-100 dark:border-slate-700/60">
-                {/* Employment Type */}
                 <div className="min-w-0">
                   <label htmlFor="jd-employment-type" className="block tf-body mb-1">Employment Type</label>
                   <FilterSelect
@@ -11414,7 +11292,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   />
                 </div>
 
-                {/* Work Model */}
                 <div className="min-w-0">
                   <label htmlFor="jd-work-mode" className="block tf-body mb-1">Work Mode</label>
                   <FilterSelect
@@ -11437,7 +11314,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
               </div>
 
-              {/* Certifications & Domain Keywords - HIDDEN as per requirement */}
               {/*
               <div className="tf-grid-2 mt-6">
                 <div>
@@ -11576,9 +11452,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 title="Notes & Visibility"
                 hint="Guidance for assessments, private notes, and details for candidates."
               />
-              {/* Assessment Guidance & Internal Recruiter Notes - Side by Side */}
               <div className="tf-grid-2">
-                {/* Assessment Guidance - Left */}
                 <div className={STEP2_PANEL_CLASS}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="tf-row-title sm:text-base">Assessment Guidance</h3>
@@ -11606,7 +11480,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="text-right tf-meta mt-1">{extractedData.assessmentGuidance?.length || 0}/500</div>
                 </div>
 
-                {/* Internal Recruiter Notes - Right */}
                 <div className={STEP2_PANEL_CLASS}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="tf-row-title sm:text-base">Internal Recruiter Notes</h3>
@@ -11757,7 +11630,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   />
                 </div>
 
-            {/* Final JD Document View */}
             <div className={STEP2_CARD_CLASS}>
               <Step2SectionHeader
                 icon={FileText}
@@ -11802,7 +11674,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   padded box inside the card squeezed the JD text column. */}
               <div className="min-w-0 sm:rounded-lg sm:border sm:border-gray-100 sm:dark:border-slate-700/60 sm:p-6 lg:p-8">
                 <div className="prose prose-sm max-w-none">
-                  {/* Job Title & Quick Info */}
                   <div className="mb-4 sm:mb-6 pb-4 sm:pb-6 border-b border-gray-200 dark:border-slate-700">
                     {/* JD ID · job name · version on ONE row, drawn exactly as
                         the Job Openings list draws it (`JobOpeningSummary`):
@@ -11856,7 +11727,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     )}
                   </div>
 
-                  {/* JD Content */}
                   <div className="markdown-content text-gray-700 dark:text-slate-300 leading-relaxed">
                     {(() => { console.log('[DEBUG] Review stage showing JD, mode:', mode, 'length:', (mode === 'ai' ? generatedJD : manualJD)?.length); return null; })()}
                     <ReactMarkdown
@@ -11940,7 +11810,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 const niceToHaveComments = extractedData.niceToHaveComments || [];
                 return (
                   <>
-              {/* Job Title */}
               <div className="py-4 sm:py-5">
                 <h3 className="tf-body-muted mb-2">Job Title</h3>
                 <p className="text-base sm:text-xl text-gray-900 dark:text-slate-50 [overflow-wrap:anywhere]">{jobTitle}</p>
@@ -11969,7 +11838,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               </div>
 
-              {/* Role Requirements - Experience, Industry, Salary, Overqualified */}
               <div className="py-4 sm:py-5">
                 {sectionHeading(Briefcase, 'success', 'Role Requirements')}
                 <div className="tf-grid-2">
@@ -12018,7 +11886,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               </div>
 
-              {/* Location & Work Setup - Locations, Employment Type, Work Mode */}
               <div className="py-4 sm:py-5">
                 {sectionHeading(MapPin, 'cyan', 'Location & Work Setup')}
                 <div className="tf-grid-2">
@@ -12184,7 +12051,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div></ModalA11y>
             )}
 
-            {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between">
               <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3 order-2 sm:order-1">
                 <Button
@@ -12252,7 +12118,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 headline, the one-line card naming what was published (the
                 shared PublishedSummaryCard — JD ID badge, job name, job
                 version), then the compact row of ways on from here. */}
-            <h2 className="tf-page-title mb-4 sm:mb-5">{publishedVersion && publishedVersion > 1 ? 'Job Description Republished!' : 'Job Description Published!'}</h2>
+            <h2 className="tf-page-title mb-4 sm:mb-5">{publishedVersion && publishedVersion > 1 ? 'Job Republished!' : 'Job Published!'}</h2>
 
             <PublishedSummaryCard
               /* Capped at 48rem AND the column: `sm:max-w-3xl` alone let a long
@@ -12325,7 +12191,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && !isResolvingIndustryGate && setIndustryGate(null)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               {industryGate?.outcome === 'duplicate'
@@ -12406,7 +12272,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onOpenChange={(open) => !open && setShowExperienceContradictionDialog(false)}
       >
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
-          <DialogHeader>
+          <DialogHeader className="text-left">
             <DialogTitle className="text-base sm:text-lg flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
               This JD also welcomes freshers
@@ -12491,7 +12357,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         </DialogContent>
       </Dialog>
 
-      {/* Cancel JD Creation Dialog */}
       <Dialog open={showCancelDialog} onOpenChange={(open) => !open && setShowCancelDialog(false)}>
         <DialogContent className="p-4 sm:p-6 gap-3 sm:gap-4">
           <DialogHeader>

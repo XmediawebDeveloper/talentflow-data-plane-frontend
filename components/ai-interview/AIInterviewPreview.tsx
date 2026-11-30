@@ -54,9 +54,6 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { IconButton } from '@/components/ui/icon-button';
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Types                                                                  */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 interface Cluster {
   id: string;
@@ -75,9 +72,6 @@ interface ParsedInstructions {
   [key: string]: unknown;
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Constants                                                               */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 const CURRENT_STEP = 4 as const;
 
@@ -142,9 +136,6 @@ function getTimedModePercentages(nthEnabled: boolean, hrEnabled: boolean) {
 
 // Priority labels are imported from lib/constants/aiInterviewPriority (P1-P3 scale).
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Helper sub-components                                                   */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 function PriorityBadge({ p }: { p: number }) {
   const { label, color } = getPriorityLabel(p);
@@ -240,9 +231,6 @@ function HRQuestionStageBadge({ stage }: { stage?: string }) {
   );
 }
 
-/* ─────────────────────────────────────────────────────────────────────── */
-/*  Main component                                                          */
-/* ─────────────────────────────────────────────────────────────────────── */
 
 export default function AIInterviewPreview() {
   const router = useWizardRouter();
@@ -274,7 +262,6 @@ export default function AIInterviewPreview() {
   const inviteOriginQuery = inviteOrigin?.query ?? '';
   const originParam = (fromJobDetails ? '&from=job-details' : '') + inviteOriginQuery;
 
-  /* State */
   const [loading, setLoading] = useState(true);
   const [interview, setInterview] = useState<AIInterviewResponse | null>(null);
   const [rounds, setRounds] = useState<AIInterviewRoundConfig[]>([]);
@@ -304,7 +291,6 @@ export default function AIInterviewPreview() {
      publish lands. Undefined until then, and the row is left out. */
   const [interviewVersion, setInterviewVersion] = useState<number | undefined>(undefined);
 
-  /* Load data */
   const loadInterview = useCallback(async (): Promise<void> => {
     if (!id) return;
     setLoading(true);
@@ -330,12 +316,10 @@ export default function AIInterviewPreview() {
       }
       setInterview(data);
 
-      // Parse rounds_config
       if (data.rounds_config) {
         setRounds(data.rounds_config);
       }
 
-      // Parse special_instructions JSON for clusters
       if (data.special_instructions) {
         try {
           const parsed: ParsedInstructions = JSON.parse(data.special_instructions);
@@ -365,7 +349,6 @@ export default function AIInterviewPreview() {
   /* Only while this step is open does the service stage this config's saves. */
   useEffect(() => () => clearStaging(id), [id]);
 
-  /* Derived values */
   const mode: 'fixed' | 'flexible' = interviewMode;
   const duration = interview?.duration_minutes ?? 30;
   const position = interview?.position ?? interview?.jd_title ?? 'Untitled Position';
@@ -477,7 +460,6 @@ export default function AIInterviewPreview() {
     ? `${exitHref}&tab=ai-interview-results`
     : `/recruitment/ai-interviews?tab=all-interviews&highlight=${encodeURIComponent(id)}`;
 
-  /* Publish handler */
   const handlePublish = async () => {
     setPublishing(true);
     try {
@@ -506,7 +488,6 @@ export default function AIInterviewPreview() {
     }
   };
 
-  /* Navigation */
   const goBack = () => {
     router.push('/recruitment/ai-interviews/jd-selection/ai-interview-config/clusters?id=' + id + originParam);
   };
@@ -599,7 +580,6 @@ export default function AIInterviewPreview() {
       !!id && (!!interview?.has_pending_edits || hasPendingThisVisit(id) || isUnsavedVersion(id)),
   });
 
-  /* ───────────── Loading state ───────────── */
   if (loading) {
     return (
       <AIInterviewFlowLoader message="Loading preview…" />
@@ -622,7 +602,6 @@ export default function AIInterviewPreview() {
     );
   }
 
-  /* ───────────── Published ───────────── */
   if (published) {
     const publishedRole = stripVersionFromTitle(interview.jd_title || interview.position || '');
     return (
@@ -646,7 +625,7 @@ export default function AIInterviewPreview() {
                       // Published from a flow that started on Job Details: keep
                       // that page's trail, as the unpublished state does.
                       { label: 'Dashboard', href: '/dashboard' },
-                      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                      { label: 'Jobs', href: '/recruitment/job-openings' },
                       { label: interview?.jd_title || position, href: `/recruitment/job-details?id=${encodeURIComponent(interview.jd_id)}` },
                       { label: position },
                     ]
@@ -747,7 +726,6 @@ export default function AIInterviewPreview() {
     );
   }
 
-  /* ───────────── Preview mode ───────────── */
   return (
     <>
       {/* Page shell mirrors the Clusters step: centered max-w-[1400px] content
@@ -773,7 +751,7 @@ export default function AIInterviewPreview() {
                       // Entered from Job Details — repeat that page's trail and link
                       // the JD crumb back to it so the user returns where they started.
                       { label: 'Dashboard', href: '/dashboard' },
-                      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+                      { label: 'Jobs', href: '/recruitment/job-openings' },
                       { label: interview?.jd_title || position, href: `/recruitment/job-details?id=${encodeURIComponent(interview.jd_id)}` },
                       { label: 'Create AI Interview' },
                       { label: 'Preview & Publish' },
@@ -801,9 +779,7 @@ export default function AIInterviewPreview() {
               }}
             />
 
-            {/* Header */}
             <div className="mb-6">
-              {/* Header row */}
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
                   <CheckCircle className="w-5 h-5 text-brand-blue" />
@@ -877,7 +853,6 @@ export default function AIInterviewPreview() {
           </div>
         </div>
 
-        {/* ── Interview Overview ── */}
         <SectionCard title="Interview Overview" icon={Brain}>
           {/* Phones / tablets: the fact tiles take the full width (items-stretch). */}
           <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
@@ -1030,7 +1005,6 @@ export default function AIInterviewPreview() {
           </div>
         </SectionCard>
 
-        {/* ── Skill Clusters Card ── */}
         {(mthClusters.length > 0 || nthClusters.length > 0) && (
           <SectionCard
             title="Skill Clusters"
@@ -1082,7 +1056,6 @@ export default function AIInterviewPreview() {
                 </div>
               )}
 
-              {/* Nice-To-Have Clusters */}
               {nthClusters.length > 0 && (
                 <div>
                   <h4 className="tf-eyebrow tracking-wide mb-3">Nice-To-Have Clusters</h4>
@@ -1115,7 +1088,6 @@ export default function AIInterviewPreview() {
           </SectionCard>
         )}
 
-        {/* ── HR Round Card ── */}
         {hrRound?.enabled && (
           <SectionCard
             title="HR Round"
@@ -1218,7 +1190,6 @@ export default function AIInterviewPreview() {
         </SectionCard>
       </div>
 
-      {/* ── Configuration Summary sidebar ── */}
       <div className="w-full lg:w-72 xl:w-80 flex-shrink-0">
         <div className="tf-card-soft p-4 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto scrollbar-auto-hide">
           <div className="mb-4">
@@ -1264,7 +1235,7 @@ export default function AIInterviewPreview() {
               )}
               {interview.jd_version != null && (
                 <div className="px-3 py-2 flex items-start justify-between gap-2">
-                  <span className="tf-meta flex-shrink-0">JD Version</span>
+                  <span className="tf-meta flex-shrink-0">Job Version</span>
                   <span className="tf-caption text-right">v{interview.jd_version}</span>
                 </div>
               )}
@@ -1361,7 +1332,6 @@ export default function AIInterviewPreview() {
       </div>
 
 
-            {/* ── Wizard actions ── */}
             {/* In normal flow at the end of the page (not sticky), matching
                 the Configure step. */}
             <div className="mt-6 pt-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
@@ -1406,7 +1376,6 @@ export default function AIInterviewPreview() {
       </main>{/* closes flex-1 main */}
 
 
-      {/* ── Job description, in place ── */}
       {jdViewOpen && interview.jd_id && (
         <WizardLayer>
           <JDFullViewModal
@@ -1420,7 +1389,6 @@ export default function AIInterviewPreview() {
         </WizardLayer>
       )}
 
-      {/* ── Introduction video ── */}
       <Dialog open={showVideoPreview} onOpenChange={setShowVideoPreview}>
         <DialogContent className="max-w-[95vw] sm:max-w-2xl p-0 overflow-hidden">
           <DialogHeader className="px-4 pt-4 pb-2 bg-gray-50 border-b border-gray-100">
@@ -1444,7 +1412,6 @@ export default function AIInterviewPreview() {
       {/* "Being edited by X" - View only / Take over (see InterviewEditLockGate). */}
       <InterviewEditLockGate configId={id} />
 
-      {/* ── Leave prompt ── */}
       <WizardLeavePrompt
         target={leaveGuard.leaveTarget}
         onStay={leaveGuard.cancelLeave}
@@ -1461,7 +1428,6 @@ export default function AIInterviewPreview() {
         afterDeleteHref={exitHref ?? '/recruitment/ai-interviews'}
       />
 
-      {/* ── Confirmation Dialog ── */}
       <ConfirmationDialog
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}

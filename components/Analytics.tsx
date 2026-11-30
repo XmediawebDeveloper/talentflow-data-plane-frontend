@@ -36,7 +36,6 @@ export default function Analytics() {
     },
   );
 
-  // Mock data - Recruiter-focused metrics
   const stats = {
     myActiveJobs: 8,
     totalApplicantsReceived: 342,
@@ -55,7 +54,6 @@ export default function Analytics() {
     hired: 25.0,
   };
 
-  // Period comparison
   const comparison = {
     previousPeriod: timeRange === '7days' ? 'vs last week' : 
                     timeRange === '30days' ? 'vs last month' : 
@@ -67,15 +65,14 @@ export default function Analytics() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Reports' }, { label: 'Performance Reports' }]} />
-      {/* Header */}
       <div className="mb-8">
         {/* flex-col below sm: at 390px the icon+title block and the
             select+button block used to share one row, leaving "Export
             Report" squeezed down to "Exp" before it hit the viewport edge. */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-gray-800 to-gray-800 rounded-xl flex items-center justify-center shadow-lg">
-              <BarChart3 className="w-7 h-7 text-white" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
+              <BarChart3 className="h-5 w-5 text-brand-blue" aria-hidden />
             </div>
             <div>
               <h1 className="tf-page-title">My Recruitment Analytics</h1>
@@ -83,7 +80,6 @@ export default function Analytics() {
             </div>
           </div>
 
-          {/* Time Range Selector */}
           <div className="flex items-center gap-3">
             <FilterSelect
               value={timeRange}
@@ -113,7 +109,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Performance Summary Alert */}
       <div className="mb-6 bg-gradient-to-r from-green-50 to-gray-50 border border-success-line rounded-xl p-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 bg-success-subtle rounded-lg flex items-center justify-center">
@@ -128,9 +123,7 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Key Metrics Grid - Recruiter Focused */}
       <div className="tf-grid-3 mb-8">
-        {/* My Active Jobs */}
         <div className="tf-card-soft p-6 hover:shadow-xl transition-all">
           <div className="flex items-center justify-between mb-4">
             <div className="w-12 h-12 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center">
@@ -146,7 +139,6 @@ export default function Analytics() {
           <div className="tf-meta">{comparison.previousPeriod}</div>
         </div>
 
-        {/* Applicants Received */}
         <div className="tf-card-soft p-6 hover:shadow-xl transition-all">
           <div className="flex items-center justify-between mb-4">
             <div className="w-12 h-12 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center">
@@ -162,7 +154,6 @@ export default function Analytics() {
           <div className="tf-meta">Avg {Math.round(stats.totalApplicantsReceived / stats.myActiveJobs)} per job</div>
         </div>
 
-        {/* Avg Response Time */}
         <div className="bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-success-line p-6 hover:shadow-xl transition-all">
           <div className="flex items-center justify-between mb-4">
             <div className="w-12 h-12 bg-success-subtle rounded-lg flex items-center justify-center">
@@ -182,7 +173,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Secondary Metrics - Recruiter Pipeline */}
       <div className="tf-grid-3 mb-8">
         <div className="tf-card-soft p-6">
           <div className="flex items-center gap-3 mb-3">
@@ -233,7 +223,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Charts Section */}
       <div className="tf-grid-2 mb-8">
         {/* My Applications Over Time — a column, so the chart (flex-1 below)
             takes the height the row gives this card beside the taller Hiring
@@ -249,7 +238,6 @@ export default function Analytics() {
             </Button>
           </div>
           
-          {/* Mock Line Chart with trend */}
           <div className="min-h-64 flex-1 flex items-end justify-between gap-1 sm:gap-2">
             {[12, 18, 15, 24, 28, 32, 29, 35, 42, 38, 45, 48].map((value, idx) => (
               /* h-full + flex-1 bar area: the column had no height, so the
@@ -257,7 +245,7 @@ export default function Analytics() {
               <div key={idx} className="flex-1 min-w-0 h-full flex flex-col items-center gap-2">
                 <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
                   <div 
-                    className="w-full bg-gradient-to-t from-gray-800 to-gray-800 rounded-t-lg hover:from-gray-700 hover:to-gray-900 transition-all cursor-pointer group relative"
+                    className="w-full bg-brand-blue rounded-t-lg hover:opacity-80 transition-opacity motion-reduce:transition-none cursor-pointer group relative"
                     style={{ height: `${(value / 48) * 100}%` }}
                   >
                     <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-700 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -281,7 +269,6 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* My Hiring Funnel */}
         <div className="tf-card-soft p-6">
           <div className="flex items-center justify-between mb-6">
             <div>
@@ -293,7 +280,6 @@ export default function Analytics() {
             </Button>
           </div>
           
-          {/* Funnel Visualization with Conversion Rates */}
           <div className="space-y-4">
             {[
               { stage: 'Applications', count: 342, percentage: 100, color: 'bg-gray-800', conversion: null },
@@ -336,7 +322,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* My Top Performing Jobs */}
       <div className="tf-card-soft p-6 mb-8">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -445,9 +430,7 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Performance Insights */}
       <div className="tf-grid-2 mb-8">
-        {/* Response Time Analysis */}
         <div className="tf-card-soft p-6">
           <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium mb-6">Response Time Analysis</h3>
           <div className="space-y-4">
@@ -486,7 +469,6 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* Assessment Performance */}
         <div className="tf-card-soft p-6">
           <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium mb-6">Assessment Performance</h3>
           <div className="space-y-6">
@@ -510,7 +492,7 @@ export default function Analytics() {
                 </div>
                 <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                   <div 
-                    className="h-full bg-gradient-to-r from-gray-800 to-gray-800 rounded-full"
+                    className="h-full bg-brand-blue rounded-full"
                     style={{ width: `${assessment.rate}%` }}
                   ></div>
                 </div>
@@ -526,7 +508,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Application Sources for My Jobs */}
       <div className="tf-grid-2 mb-8">
         <div className="tf-card-soft p-6">
           <div className="mb-6">
@@ -568,7 +549,6 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* Time to Hire Breakdown */}
         <div className="tf-card-soft p-6">
           <div className="mb-6">
             <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Time to Hire Breakdown</h3>
@@ -607,7 +587,6 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Recent Activity */}
       <div className="tf-card-soft p-6">
         <div className="flex items-center justify-between mb-6">
           <div>

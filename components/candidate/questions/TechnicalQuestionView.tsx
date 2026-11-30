@@ -37,13 +37,11 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
     if (isLocked) return; // Cannot change if locked
 
     if (isMultipleChoice) {
-      // Multiple choice - toggle selection
       const newSelection = selectedOptions.includes(optionId)
         ? selectedOptions.filter(id => id !== optionId)
         : [...selectedOptions, optionId];
       onAnswerChange({ ...answer, selected_options: newSelection });
     } else {
-      // Single choice - replace selection
       onAnswerChange({ ...answer, selected_options: [optionId] });
     }
   };
@@ -71,7 +69,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
     for (let i = lines.length - 1; i >= 0; i--) {
       const m = lines[i].match(optionLineRe);
       if (!m && lines[i].trim() === '') {
-        // tolerate blank lines between/around the inlined options
         continue;
       }
       if (m) {
@@ -129,7 +126,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
     );
   };
 
-  // Render Text/Short Answer Question
   if (isTextQuestion || !isMCQ) {
     /* `flex-1 flex flex-col` all the way down to the textarea, so the box
        grows into whatever height the question card has spare instead of
@@ -144,7 +140,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
           {renderQuestionText(question.question_text)}
         </div>
 
-        {/* Locked Banner */}
         {isLocked && (
           <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
             <Lock className="w-4 h-4" />
@@ -152,7 +147,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
           </div>
         )}
 
-        {/* Text Area */}
         <div className="flex-1 flex flex-col gap-2">
           <textarea
             value={textResponse}
@@ -187,12 +181,10 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
   // Render MCQ Question (single_choice or multiple_choice with options)
   return (
     <div className="space-y-6">
-      {/* Question Text */}
       <div className="prose max-w-none">
         {renderQuestionText(question.question_text)}
       </div>
 
-      {/* Locked Banner */}
       {isLocked && (
         <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
           <Lock className="w-4 h-4" />
@@ -208,7 +200,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
         </p>
       )}
 
-      {/* Options */}
       <div className="space-y-3">
         {question.options?.map((option, index) => {
           const optionLetter = String.fromCharCode(65 + index); // A, B, C, D...
@@ -240,12 +231,10 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
                       : 'border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/[0.02]'
               }`}
             >
-              {/* Selection Indicator */}
               <div className={`flex-shrink-0 ${
                 state === 'submitted' ? 'text-success' : state === 'selected' ? 'text-brand-blue' : 'text-gray-500'
               }`}>
                 {isMultipleChoice ? (
-                  // Checkbox style for multiple choice
                   <div className={`w-6 h-6 rounded border-2 flex items-center justify-center ${
                     state === 'submitted'
                       ? 'bg-success border-success'
@@ -260,7 +249,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
                     )}
                   </div>
                 ) : (
-                  // Radio style for single choice
                   <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
                     state === 'submitted'
                       ? 'border-success'
@@ -275,7 +263,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
                 )}
               </div>
 
-              {/* Letter tile */}
               <span className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-lg flex items-center justify-center text-sm sm:text-base font-semibold ${
                 state === 'submitted'
                   ? 'bg-success text-white'
@@ -284,7 +271,6 @@ export function TechnicalQuestionView({ question, answer, onAnswerChange, isLock
                 {optionLetter}
               </span>
 
-              {/* Option text */}
               <p className={`flex-1 min-w-0 text-sm sm:text-base break-words ${
                 state === 'selected' ? 'text-brand-blue font-medium' : 'text-gray-800'
               }`}>

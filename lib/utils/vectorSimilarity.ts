@@ -9,7 +9,6 @@
  * For embedding vectors, this is typically normalized to 0-1 range.
  */
 
-// Type definitions for vectors and similarity results
 export interface Vector {
   values: number[];
   dimension: number;
@@ -93,7 +92,6 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   const magA = magnitude(a);
   const magB = magnitude(b);
 
-  // Handle zero magnitude vectors
   if (magA === 0 || magB === 0) {
     return 0;
   }
@@ -135,7 +133,6 @@ export function computeJDResumeMatches(
     sortDescending = true
   } = options;
 
-  // Compute similarity for each resume
   const results: SimilarityResult[] = resumeVectors.map(({ resumeId, vector }) => {
     const similarityScore = cosineSimilarity(jdVector, vector);
     return {
@@ -145,10 +142,8 @@ export function computeJDResumeMatches(
     };
   });
 
-  // Filter by minimum similarity threshold
   const filteredResults = results.filter(r => r.similarityScore >= minSimilarity);
 
-  // Sort by similarity score
   filteredResults.sort((a, b) =>
     sortDescending
       ? b.similarityScore - a.similarityScore
@@ -160,7 +155,6 @@ export function computeJDResumeMatches(
     result.rank = index + 1;
   });
 
-  // Limit results if maxResults is specified
   if (maxResults && maxResults > 0) {
     return filteredResults.slice(0, maxResults);
   }

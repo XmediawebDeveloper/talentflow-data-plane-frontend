@@ -18,7 +18,6 @@ const EMPTY_TEAM_STATS = {
 export default function TeamManagementSkeleton() {
   return (
     <div>
-      {/* PageHeader shape: icon + title/description, one action button */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />

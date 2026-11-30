@@ -74,7 +74,6 @@ export function evaluateSection(questions: QuestionScore[]): SectionScoreResult 
   // Count questions with score ≥7
   const questionsPassingThreshold = questions.filter(q => q.score >= 7).length;
   
-  // Calculate average score
   const totalScore = questions.reduce((sum, q) => sum + q.score, 0);
   const averageScore = totalScore / totalQuestions;
   
@@ -83,7 +82,6 @@ export function evaluateSection(questions: QuestionScore[]): SectionScoreResult 
   const percentagePassing = (questionsPassingThreshold / totalQuestions) * 100;
   const isPassing = percentagePassing >= 70 || averageScore >= 7;
   
-  // HR section is not evaluated for PASS/FAIL
   const isEvaluated = sectionName !== 'HR';
 
   return {
@@ -113,16 +111,13 @@ export function calculateFinalResult(
   technicalQuestions: QuestionScore[],
   codingQuestions: QuestionScore[]
 ): FinalAssessmentResult {
-  // Evaluate each section
   const hrSection = evaluateSection(hrQuestions);
   const technicalSection = technicalQuestions.length > 0 ? evaluateSection(technicalQuestions) : null;
   const codingSection = codingQuestions.length > 0 ? evaluateSection(codingQuestions) : null;
 
-  // Determine PASS/FAIL based ONLY on Technical + Coding
   const technicalPassed = technicalSection ? technicalSection.isPassing : true;
   const codingPassed = codingSection ? codingSection.isPassing : true;
 
-  // Count evaluated sections (exclude HR)
   let totalEvaluatedSections = 0;
   let passedSections = 0;
 
@@ -164,14 +159,12 @@ export function getScoringBreakdown(result: FinalAssessmentResult): string {
   
   lines.push('=== ASSESSMENT SCORING BREAKDOWN ===\n');
   
-  // HR Section (Recorded but not evaluated)
   lines.push('HR Section:');
   lines.push(`  Status: RECORDED (Not evaluated for PASS/FAIL)`);
   lines.push(`  Questions: ${result.hrSection.totalQuestions}`);
   lines.push(`  Average Score: ${result.hrSection.averageScore}/10`);
   lines.push('');
   
-  // Technical Section
   if (result.technicalSection) {
     lines.push('Technical Section:');
     lines.push(`  Total Questions: ${result.technicalSection.totalQuestions}`);
@@ -183,7 +176,6 @@ export function getScoringBreakdown(result: FinalAssessmentResult): string {
     lines.push('');
   }
   
-  // Coding Section
   if (result.codingSection) {
     lines.push('Coding Section:');
     lines.push(`  Total Questions: ${result.codingSection.totalQuestions}`);
@@ -195,7 +187,6 @@ export function getScoringBreakdown(result: FinalAssessmentResult): string {
     lines.push('');
   }
   
-  // Final Result
   lines.push('=== FINAL RESULT ===');
   lines.push(`Overall Status: ${result.overallStatus}`);
   lines.push(`Evaluated Sections: ${result.passedSections}/${result.totalEvaluatedSections} passed`);

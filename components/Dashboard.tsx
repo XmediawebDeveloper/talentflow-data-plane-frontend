@@ -91,39 +91,31 @@ export default function Dashboard({
   user,
   tenant
 }: DashboardProps = {}) {
-  // Get permission helpers from auth context
   const { hasPermission, isTenantAdmin } = useAuth();
 
-  // Plan feature gating
   const { hasPlanFeature, features: planFeatures } = usePlanFeatures();
   const { isPlanLocked } = usePlanLock();
 
-  // Get usage data from tenant
   const subscription = tenant?.subscription;
   const usage = subscription?.usage;
   const limits = subscription?.limits;
 
-  // JD State Management
   const [publishedJDs, setPublishedJDs] = useState<JDResponse[]>([]);
   const [draftJDs, setDraftJDs] = useState<JDResponse[]>([]);
   const [loadingJDs, setLoadingJDs] = useState(true);
 
-  // Assessment Stats
   const [assessmentStats, setAssessmentStats] = useState({
     total_assessments: 0,
     active_assessments: 0,
     units_consumed: 0,
   });
 
-  // Recent Activity State
   const [recentActivities, setRecentActivities] = useState<AuditLog[]>([]);
   const [loadingActivities, setLoadingActivities] = useState(true);
 
-  // Permission checks
   const canCreateJD = hasPermission('canCreateJD') || isTenantAdmin;
   const canUpdateJD = hasPermission('canUpdateJD') || isTenantAdmin;
 
-  // Fetch Recent Activities
   const fetchRecentActivities = useCallback(async () => {
     console.log('[Dashboard] fetchRecentActivities called');
     setLoadingActivities(true);
@@ -165,9 +157,7 @@ export default function Dashboard({
     }
   }, []);
 
-  // Helper function to get activity details
   const getActivityDetails = (log: AuditLog): string => {
-    // Debug logging
     console.log('[Dashboard] Processing log:', {
       action: log.action,
       details: log.details,
@@ -189,10 +179,8 @@ export default function Dashboard({
       }
     }
 
-    // Normalize action to lowercase for comparison
     const actionLower = (log.action || '').toLowerCase();
 
-    // For login/logout actions - show email and IP
     if (actionLower.includes('login') || actionLower.includes('logout')) {
       const parts: string[] = [];
       // Try to get email from details or from user_email field
@@ -203,13 +191,11 @@ export default function Dashboard({
       return 'Session activity';
     }
 
-    // For team actions - show team name
     if (actionLower.includes('team')) {
       if (details.team_name) return `Team: ${details.team_name}`;
       if (details.name) return `Team: ${details.name}`;
     }
 
-    // Check for common detail fields
     if (details.name) return details.name;
     if (details.title) return details.title;
     if (details.email) return details.email;
@@ -223,13 +209,11 @@ export default function Dashboard({
     if (details.addon_name) return `Add-on: ${details.addon_name}`;
     if (details.reason) return details.reason;
 
-    // Check entity type for context
     if (log.entity_type) {
       const entityLabel = log.entity_type.replace(/_/g, ' ');
       return entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
     }
 
-    // Return any key-value from details
     const detailKeys = Object.keys(details);
     if (detailKeys.length > 0) {
       const key = detailKeys[0];
@@ -241,7 +225,6 @@ export default function Dashboard({
     // Fallback - use user_email if available
     if (log.user_email) return log.user_email;
 
-    // Last resort - extract from action_label
     if (log.action_label) {
       // For "User logged in" type actions, show the user's email from user_name if it looks like email
       if (log.user_name && log.user_name.includes('@')) {
@@ -254,7 +237,6 @@ export default function Dashboard({
     return '-';
   };
 
-  // Helper function to get action icon
   const getActionIcon = (action: string): IconComponent => {
     const actionLower = (action || '').toLowerCase();
     if (actionLower.includes('login')) return LogIn;
@@ -273,7 +255,6 @@ export default function Dashboard({
     return Activity;
   };
 
-  // Helper function to get action color
   const getActionColor = (action: string): { bg: string; text: string } => {
     const actionLower = (action || '').toLowerCase();
     if (actionLower.includes('login')) return { bg: 'bg-gray-100', text: 'text-gray-800' };
@@ -284,7 +265,6 @@ export default function Dashboard({
     return { bg: 'bg-gray-100', text: 'text-gray-800' };
   };
 
-  // Helper function to format relative time
   const getRelativeTime = (dateStr: string): string => {
     const date = new Date(dateStr);
     const now = new Date();
@@ -300,7 +280,6 @@ export default function Dashboard({
     return formatISTDate(dateStr);
   };
 
-  // Fetch JDs and Assessment Stats from API
   useEffect(() => {
     const fetchData = async () => {
       setLoadingJDs(true);
@@ -312,7 +291,6 @@ export default function Dashboard({
           hasPlanFeature('assessment') ? assessmentService.getStats() : Promise.resolve({ total_assessments: 0, active_assessments: 0, units_consumed: 0 }),
         ]);
 
-        // Check for permission denied errors
         const permissionErrors = [publishedResponse, draftResponse, statsResponse].filter(
           result => result.status === 'rejected' &&
           (result.reason?.message?.includes('403') || result.reason?.message?.includes('Permission'))
@@ -326,17 +304,14 @@ export default function Dashboard({
           return;
         }
 
-        // Process published JDs
         if (publishedResponse.status === 'fulfilled') {
           setPublishedJDs(publishedResponse.value.items || []);
         }
 
-        // Process draft JDs
         if (draftResponse.status === 'fulfilled') {
           setDraftJDs(draftResponse.value.items || []);
         }
 
-        // Process assessment stats
         if (statsResponse.status === 'fulfilled') {
           setAssessmentStats({
             total_assessments: statsResponse.value.total_assessments || 0,
@@ -355,7 +330,6 @@ export default function Dashboard({
     fetchData();
   }, []);
 
-  // Fetch recent activities on mount
   useEffect(() => {
     console.log('[Dashboard] useEffect triggered for fetchRecentActivities');
     fetchRecentActivities();
@@ -364,7 +338,6 @@ export default function Dashboard({
   return (
     <div className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto bg-gray-50">
       <div className="max-w-7xl mx-auto">
-        {/* Welcome Section */}
         <div className="mb-6">
           <h1 className="tf-page-title mb-2">Welcome back, {user?.name?.split(' ')[0] || 'there'}! 👋</h1>
           <p className="text-gray-600 text-lg">Here's what's happening with your recruitment today.</p>
@@ -375,7 +348,6 @@ export default function Dashboard({
           <UnitsWarningBanner tenant={tenant} onUpgrade={onUpgradePlan} />
         )}
 
-        {/* Main Stats Grid */}
         <div className="tf-grid-4 mb-6">
           <div className="tf-card-soft p-6 hover:shadow-md transition-shadow">
             <div className="flex items-center justify-between mb-4">
@@ -430,7 +402,6 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Active Plan & Available Units Section */}
         <div className="tf-card-soft p-6 mb-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6 pb-6 border-b border-gray-200">
             <div>
@@ -466,9 +437,7 @@ export default function Dashboard({
             </div>
           </div>
 
-          {/* Usage Cards */}
           <div className="tf-grid-stats-5 mb-6">
-            {/* Resume Upload Units */}
             {<PlanLockedOverlay locked={isPlanLocked('resume_upload')}>{<div className="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200 hover:border-gray-300 transition-all">
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
@@ -493,7 +462,6 @@ export default function Dashboard({
               </div>
             </div>}</PlanLockedOverlay>}
 
-            {/* Job Posting Units */}
             <div className="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200 hover:border-gray-300 transition-all">
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-success-subtle flex items-center justify-center flex-shrink-0">
@@ -518,7 +486,6 @@ export default function Dashboard({
               </div>
             </div>
 
-            {/* Assessment Units */}
             {<PlanLockedOverlay locked={isPlanLocked('assessment')}>{<div className="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200 hover:border-gray-300 transition-all">
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-warning-subtle flex items-center justify-center flex-shrink-0">
@@ -543,7 +510,6 @@ export default function Dashboard({
               </div>
             </div>}</PlanLockedOverlay>}
 
-            {/* AI Interview Units */}
             {<PlanLockedOverlay locked={isPlanLocked('ai_interview')}>{<div className="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200 hover:border-gray-300 transition-all">
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
@@ -578,7 +544,6 @@ export default function Dashboard({
             </div>}</PlanLockedOverlay>}
           </div>
 
-          {/* Plan Features - Dynamic based on actual plan */}
           <div className="pt-4 border-t border-gray-200">
             <div className="tf-grid-3 text-sm">
               {(Object.keys(planFeatures) as PlanFeatureKey[])
@@ -601,12 +566,11 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Published Job Descriptions Section */}
         <div className="tf-card-soft mb-6">
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-gray-900 text-2xl mb-2">Published Job Descriptions</h2>
+                <h2 className="text-gray-900 text-2xl mb-2">Published Jobs</h2>
                 <p className="tf-body-secondary">Active job postings accepting applications</p>
               </div>
               {canCreateJD && (
@@ -746,12 +710,11 @@ export default function Dashboard({
           )}
         </div>
 
-        {/* Draft Job Descriptions Section */}
         <div className="tf-card-soft mb-6">
           <div className="p-6 border-b border-gray-200">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-gray-900 text-2xl mb-2">Draft Job Descriptions</h2>
+                <h2 className="text-gray-900 text-2xl mb-2">Draft Jobs</h2>
                 <p className="tf-body-secondary">Incomplete job postings waiting to be published</p>
               </div>
             </div>
@@ -862,9 +825,7 @@ export default function Dashboard({
           )}
         </div>
 
-        {/* Two Column Layout - Recent Activity & Quick Actions */}
         <div className={`grid gap-6 mb-6 ${user?.is_tenant_admin ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
-          {/* Recent Activity - Tenant Admin Only */}
           {user?.is_tenant_admin && (
             <div className="tf-card-soft lg:col-span-2">
               <div className="p-6 border-b border-gray-200">
@@ -957,7 +918,6 @@ export default function Dashboard({
           </div>
           )}
 
-          {/* Quick Actions */}
           <div className="space-y-6">
             <div className="tf-card-soft p-6">
               <h3 className="text-gray-900 mb-4">Quick Actions</h3>
@@ -1018,7 +978,6 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Job Performance */}
         <div className="tf-grid-split mb-8">
           <div className="tf-card-soft p-6">
             <h2 className="text-gray-900 mb-6">Top Performing Jobs</h2>
@@ -1080,7 +1039,6 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Alerts */}
         <div className="bg-warning-subtle border border-warning-line rounded-lg p-4 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
           <div>

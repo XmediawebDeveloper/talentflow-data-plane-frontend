@@ -143,7 +143,6 @@ function extractMFCC(audioData: Float32Array, sampleRate: number): Float32Array 
     const frame = fi * frameStep;
     const start = frame * hopSize;
 
-    // Hanning window (pre-computed)
     for (let i = 0; i < FFT_SIZE; i++) {
       re[i] = (audioData[start + i] || 0) * HANN_WINDOW[i];
       im[i] = 0;
@@ -156,7 +155,6 @@ function extractMFCC(audioData: Float32Array, sampleRate: number): Float32Array 
     }
   }
 
-  // Apply mel-scale filter bank
   const melCoeffs = new Float32Array(NUM_MFCC_COEFFICIENTS);
   const maxFreq = sampleRate / 2;
   const melMax = 2595 * Math.log10(1 + maxFreq / 700);
@@ -264,7 +262,6 @@ export function useInterviewVoiceVerification(callbacks?: VoiceVerificationCallb
       const audioContext = new AudioContext();
       const source = audioContext.createMediaStreamSource(stream);
 
-      // Use ScriptProcessorNode to collect raw audio
       const bufferSize = 4096;
       const processor = audioContext.createScriptProcessor(bufferSize, 1, 1);
       const audioChunks: Float32Array[] = [];
@@ -277,15 +274,12 @@ export function useInterviewVoiceVerification(callbacks?: VoiceVerificationCallb
       source.connect(processor);
       processor.connect(audioContext.destination);
 
-      // Record for the specified duration
       await new Promise(resolve => setTimeout(resolve, durationMs));
 
-      // Disconnect and close
       processor.disconnect();
       source.disconnect();
       await audioContext.close();
 
-      // Concatenate all chunks
       const totalLength = audioChunks.reduce((sum, chunk) => sum + chunk.length, 0);
       const combined = new Float32Array(totalLength);
       let offset = 0;
@@ -332,7 +326,6 @@ export function useInterviewVoiceVerification(callbacks?: VoiceVerificationCallb
         callbacks?.onVoiceMismatch?.(similarity);
       }
     } else {
-      // Clearly the same speaker — reset the streaks.
       mismatchStreakRef.current = 0;
       changedStreakRef.current = 0;
     }

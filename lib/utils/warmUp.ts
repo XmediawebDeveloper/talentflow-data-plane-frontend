@@ -15,7 +15,6 @@ export function startWarmUp(steps: Array<() => Promise<unknown>>, delayMs = 1200
       try {
         await step();
       } catch {
-        /* the tab loads on its own when opened */
       }
     }
   }, delayMs);

@@ -414,7 +414,6 @@ export default function ResumeTextPreviewModal({
        the centred panel from sm; the resume as a paper page on a light mat. */
     <div className={`tf-preview-overlay ${zIndexClassName}`}>
       <div className="tf-preview-panel">
-        {/* Header */}
         <div className="tf-preview-head">
           <div className="tf-preview-icon">
             <Eye className="w-5 h-5" />
@@ -448,8 +447,6 @@ export default function ResumeTextPreviewModal({
           </IconButton>
         </div>
 
-        {/* Document */}
-        {/* Document — a paper page on a light mat */}
         <div className="tf-preview-mat">
           {documentMode ? (
             effectiveDocumentUrl ? (

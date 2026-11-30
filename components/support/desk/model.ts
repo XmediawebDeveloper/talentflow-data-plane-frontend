@@ -54,7 +54,6 @@ export interface Stats {
   unassigned?: number;
 }
 
-/* ── Labels ── */
 export const SUPPORT_CATEGORIES = [
   { value: 'resume-upload', label: 'Resume Upload Issues' },
   { value: 'job-posting', label: 'Job Posting' },
@@ -105,12 +104,13 @@ export const can = {
   close: (s: Scope) => s !== 'requests',
   reopen: (s: Scope) => s !== 'requests',
   priority: (s: Scope) => s !== 'requests',
+  /** Drag a card to another status column (the Kanban view). Same rule as close/reopen: only the ticket's own area — not a requester looking at their own request to an admin. */
+  dragStatus: (s: Scope) => s !== 'requests',
   /** Server-side category filter / sort (the requester's own list has neither). */
   categoryFilter: (s: Scope) => s !== 'requests',
   sort: (s: Scope) => s !== 'requests',
 };
 
-/* ── Mapping ── */
 const asStatus = (s: string): Status => (s === 'in_progress' ? 'in-progress' : (s as Status));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -201,7 +201,6 @@ function fromInternal(t: InternalTicket, scope: 'team' | 'requests', meId?: stri
   };
 }
 
-/* ── API ── */
 export interface ListQuery {
   page: number;
   pageSize: number;
@@ -311,14 +310,22 @@ export function deskApi(scope: Scope, meId?: string) {
         ? fromSupport((await api.put(sp(`/${id}`), { priority })).data)
         : mapInternal(await internalTicketService.updateTicket(id, { priority: priority as InternalTicket['priority'] }));
     },
+    /** Move a ticket to another status column (Kanban drag-and-drop). */
+    async setStatus(id: string, status: Status) {
+      return scope === 'support'
+        ? fromSupport((await api.put(sp(`/${id}`), { status })).data)
+        : mapInternal(await internalTicketService.updateTicket(id, { status: status as InternalTicket['status'] }));
+    },
     /** Attachments are served through the API (auth required) — fetched as a blob. */
-    async download(id: string, file: { id: string; name: string }) {
+    async blob(id: string, file: { id: string }): Promise<Blob> {
       if (scope === 'support') {
         const { data } = await api.get(sp(`/${id}/attachments/${file.id}/download`), { responseType: 'blob' });
-        saveBlob(data as Blob, file.name);
-        return;
+        return data as Blob;
       }
-      saveBlob(await internalTicketService.downloadAttachment(id, file.id), file.name);
+      return internalTicketService.downloadAttachment(id, file.id);
+    },
+    async download(id: string, file: { id: string; name: string }) {
+      saveBlob(await this.blob(id, file), file.name);
     },
     mapInternal,
   };

@@ -69,13 +69,10 @@ export default function FeatureTour({ isOpen, onClose }: FeatureTourProps) {
 
   return (
     <>
-      {/* Backdrop */}
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-in fade-in duration-200" />
 
-      {/* Tour Modal */}
       <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
         <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col pointer-events-auto animate-in zoom-in-95 duration-200">
-          {/* Header */}
           <div className="bg-gradient-to-r from-gray-800 to-gray-800 px-6 py-5 flex items-center justify-between rounded-t-xl sm:rounded-t-2xl flex-shrink-0">
             <div>
               <h2 className="text-xl text-white font-semibold">{step.title}</h2>
@@ -90,9 +87,7 @@ export default function FeatureTour({ isOpen, onClose }: FeatureTourProps) {
             </IconButton>
           </div>
 
-          {/* Content */}
           <div className="p-8 overflow-y-auto flex-1 min-h-0">
-            {/* Progress Bar */}
             <div className="mb-6">
               <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
                 <div
@@ -102,10 +97,8 @@ export default function FeatureTour({ isOpen, onClose }: FeatureTourProps) {
               </div>
             </div>
 
-            {/* Description */}
             <p className="text-gray-700 text-lg leading-relaxed mb-8">{step.description}</p>
 
-            {/* Visual placeholder */}
             <div className="bg-gradient-to-br from-gray-50 to-gray-50 rounded-xl p-12 mb-6 text-center">
               <div className="text-6xl mb-4">
                 {currentStep === 0 && '👋'}
@@ -118,7 +111,6 @@ export default function FeatureTour({ isOpen, onClose }: FeatureTourProps) {
             </div>
           </div>
 
-          {/* Footer */}
           <div className="px-8 py-5 bg-gray-50 rounded-b-xl sm:rounded-b-2xl flex items-center justify-between border-t border-gray-200 flex-shrink-0">
             <button
               onClick={handleSkip}

@@ -134,7 +134,7 @@ function InlinePageNav({ page, totalPages, onPageChange }: { page: number; total
   };
 
   const navBtnClass =
-    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
+    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors";
 
   return (
     <div className="flex flex-wrap items-center max-sm:justify-center gap-2 sm:gap-3">
@@ -1543,7 +1543,6 @@ export default function AssessmentDetailsView({
     // ==================== COMPILER AVAILABILITY CHECK ====================
     // Only show coding section if coding_enabled AND at least one language has a compiler
     if (assessment.coding_enabled) {
-      // Languages with compilers (Piston API)
       const compilerLanguages = [
         'python', 'python3', 'javascript', 'js', 'java',
         'typescript', 'ts', 'cpp', 'c++', 'c', 'csharp', 'cs',
@@ -1859,7 +1858,6 @@ export default function AssessmentDetailsView({
                                         <Check className="w-3.5 h-3.5 text-brand-blue" />
                                       ) : null}
                                     </span>
-                                    {/* The version number carries the row. */}
                                     <span className="tf-row-title tabular-nums flex-shrink-0">
                                       V{version.version_number ?? 1}
                                     </span>
@@ -2321,10 +2319,8 @@ export default function AssessmentDetailsView({
             the page. */}
         <div className="@container min-w-0 overflow-x-auto scroll-mt-24 py-3 sm:py-4 lg:pt-0 lg:pb-6 w-full bg-white dark:bg-slate-900">
 
-        {/* Overview Tab */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            {/* Assessment Details Section */}
             <div className="tf-card-soft min-w-0">
               <div className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 border-b border-gray-200">
                 <h3 className="tf-row-name sm:text-base flex flex-wrap items-center gap-2 tracking-tight">
@@ -2394,7 +2390,6 @@ export default function AssessmentDetailsView({
 
                 {detailsSubTab === 'configure' && (
                   <>
-                    {/* Total Duration Card */}
                     <div className="bg-gradient-to-r from-brand-blue/5 to-brand-cyan/5 border border-brand-blue/15 rounded-xl p-3 sm:p-4 mb-6 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 flex-shrink-0 rounded-xl bg-brand-blue shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 flex items-center justify-center">
@@ -2410,7 +2405,6 @@ export default function AssessmentDetailsView({
                       </span>
                     </div>
 
-                    {/* Sections Details - Moved from Sections tab */}
                     <div className="mt-8 pt-6 border-t border-gray-200">
                       <h4 className="tf-label mb-4">Section Details</h4>
                       <div className="space-y-3">
@@ -2537,7 +2531,6 @@ export default function AssessmentDetailsView({
                                     </div>
                                   )}
 
-                                  {/* Topics */}
                                   {section.type !== 'hr' && section.topics.length > 0 && (
                                     <div>
                                       <div className="tf-caption mb-1.5">Topics Covered</div>
@@ -2551,7 +2544,6 @@ export default function AssessmentDetailsView({
                                     </div>
                                   )}
 
-                                  {/* Coding Languages */}
                                   {section.type === 'coding' && section.languages && section.languages.length > 0 && (
                                     <div>
                                       <div className="tf-caption mb-1.5">Programming Languages</div>
@@ -2649,7 +2641,6 @@ export default function AssessmentDetailsView({
                               width (it sits beside the side nav), not the
                               viewport's. */}
                           <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 gap-4 sm:gap-5">
-                            {/* Job Complexity Level */}
                             <div className="tf-card-soft min-w-0 p-4 sm:p-5">
                               <div className="flex items-center gap-2 mb-2">
                                 <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2666,7 +2657,6 @@ export default function AssessmentDetailsView({
                               )}
                             </div>
 
-                            {/* Experience Level */}
                             <div className="tf-card-soft min-w-0 p-4 sm:p-5">
                               <div className="flex items-center gap-2 mb-2">
                                 <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
@@ -2683,7 +2673,6 @@ export default function AssessmentDetailsView({
                               )}
                             </div>
 
-                            {/* Primary Domain */}
                             <div className="tf-card-soft min-w-0 p-4 sm:p-5">
                               <div className="flex items-center gap-2 mb-2">
                                 <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2698,7 +2687,6 @@ export default function AssessmentDetailsView({
                               )}
                             </div>
 
-                            {/* Coding Requirement */}
                             <div className="tf-card-soft min-w-0 p-4 sm:p-5">
                               <div className="flex items-center gap-2 mb-2">
                                 <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
@@ -2711,7 +2699,6 @@ export default function AssessmentDetailsView({
                               </span>
                             </div>
 
-                            {/* Eligible Programming Languages */}
                             <div className="tf-card-soft min-w-0 p-4 sm:p-5 @xl:col-span-2">
                               <div className="flex items-center gap-2 mb-2">
                                 <div className="w-9 h-9 flex-shrink-0 rounded-xl bg-brand-orange/10 ring-1 ring-brand-orange/20 flex items-center justify-center">
@@ -3103,7 +3090,6 @@ export default function AssessmentDetailsView({
           />
         )}
 
-        {/* Activity Tab */}
         {activeTab === 'activity' && (
           <div className="tf-card-soft">
             <div className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 border-b border-gray-200">
@@ -3299,7 +3285,6 @@ export default function AssessmentDetailsView({
           </div>
         )}
 
-        {/* Version History Tab */}
         {activeTab === 'versions' && (
           <div className="tf-card-soft">
             <div className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 border-b border-gray-200">
@@ -3325,7 +3310,6 @@ export default function AssessmentDetailsView({
                       <Skeleton className="h-3.5 w-3/4 mb-3" />
                       <Skeleton className="h-3.5 w-40 mb-1" />
                       <Skeleton className="h-3.5 w-56 mb-3 sm:mb-4" />
-                      {/* Configuration box */}
                       <div className="bg-slate-50 border border-gray-200 ring-1 ring-black/[0.02] rounded-xl p-2.5 sm:p-3 lg:p-4">
                         <Skeleton className="h-4 w-32 mb-2 sm:mb-3" />
                         <div className="space-y-1.5 sm:space-y-2">
@@ -3353,7 +3337,6 @@ export default function AssessmentDetailsView({
 
                   return (
                     <div key={version.id} className="space-y-4">
-                      {/* Version Header */}
                       <div className="flex items-start gap-2 sm:gap-3 lg:gap-4">
                         <div className="w-9 h-9 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-full bg-brand-cyan shadow-sm shadow-brand-cyan/25 ring-1 ring-white/10 flex items-center justify-center flex-shrink-0">
                           <span className="text-white font-bold text-sm">V{version.version}</span>
@@ -3373,7 +3356,6 @@ export default function AssessmentDetailsView({
                             {version.version === 1 ? 'Initial assessment created and published' : (version.change_summary || 'Assessment configuration updated')}
                           </p>
 
-                          {/* User & Date Info */}
                           <div className="flex items-center gap-1.5 sm:gap-2 tf-body mb-1 flex-wrap">
                             <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500 flex-shrink-0" />
                             <span className="font-medium min-w-0 [overflow-wrap:anywhere]">{version.changed_by_name || 'Unknown User'}</span>
@@ -3386,7 +3368,6 @@ export default function AssessmentDetailsView({
                             <span>Published on {versionDate} IST (UTC+5:30)</span>
                           </div>
 
-                          {/* Configuration Details */}
                           <div className="bg-slate-50 border border-gray-200 ring-1 ring-black/[0.02] rounded-xl p-2.5 sm:p-3 lg:p-4">
                             <div className="tf-row-name mb-2 sm:mb-3 tracking-tight">
                               {version.version === 1 ? 'Initial Configuration:' : 'Updated Configuration:'}

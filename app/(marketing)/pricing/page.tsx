@@ -55,19 +55,16 @@ interface PlanFeature {
 }
 
 interface PlanQuotas {
-  // Short names (common in API)
   AS?: number;           // Assessment Sessions
   RS?: number;           // Resume Scores
   RU?: number;           // Resume Uploads
   AIU?: number;          // AI Interview Units
-  // Long names (alternative API format)
   assessments?: number;
   resume_scoring?: number;
   resume_uploads?: number;
   resume_storage?: number;
   ai_interviews?: number;
   ai_interview?: number;
-  // Other quotas
   max_jobs?: number | string;
   max_seats?: number | string;
   storage_gb?: number;
@@ -124,13 +121,10 @@ interface DisplayPlan {
   // Recording availability days per billing period (undefined = plan has no such option)
   monthlyRetention?: { ai: number; as: number };
   annualRetention?: { ai: number; as: number };
-  // Discount percentage from API
   discountPercentage?: number;
-  // New fields for monthly/annual plan variants
   monthlyPlanId?: number;
   annualPlanId?: number;
   planSlug: string;
-  // Tier from API for badge display
   planTier?: string;
 }
 
@@ -215,7 +209,6 @@ const getGradientForPlan = (planName: string, tier: string): string => {
   return "from-gray-600 to-gray-700";
 };
 
-// Format currency based on currency code
 const formatCurrency = (amount: number | undefined | null, currency: string): string => {
   if (amount === undefined || amount === null) {
     return 'Contact us';
@@ -341,7 +334,6 @@ export default function PricingPage() {
               ?.filter(f => f.is_enabled)
               ?.map(f => f.feature_name) || [];
 
-            // Use actual prices from API - no calculations
             const monthlyPrice = monthly?.base_price ?? null;
             const yearlyPrice = annual?.base_price ?? null;
 
@@ -366,13 +358,10 @@ export default function PricingPage() {
               annualQuotas: annual?.quotas,
               monthlyRetention: monthly ? { ai: monthly.ai_interview_retention_days ?? 0, as: monthly.assessment_retention_days ?? 0 } : undefined,
               annualRetention: annual ? { ai: annual.ai_interview_retention_days ?? 0, as: annual.assessment_retention_days ?? 0 } : undefined,
-              // Discount percentage from API
               discountPercentage: (groupedPlan as any).discount_percentage ?? annual?.discount_percentage,
-              // New fields for monthly/annual variants
               monthlyPlanId: monthly?.id,
               annualPlanId: annual?.id,
               planSlug: groupedPlan.plan_slug,
-              // Tier from API for badge
               planTier: groupedPlan.plan_tier,
             };
           })
@@ -452,14 +441,12 @@ export default function PricingPage() {
       }
     };
 
-    // Fetch all data
     const loadData = async () => {
       console.log('[Pricing] Fetching fresh data...');
       const discountPercent = await fetchPlanSettings();
       if (!isCancelled) {
         await fetchPlans(discountPercent);
       }
-      // Mark cache as valid after plans are loaded
       cachedData.fetchedAt = Date.now();
     };
 
@@ -477,7 +464,6 @@ export default function PricingPage() {
   /* ── Plan list: the same assembly as before, now rendered by the shared
      PlanCard so the landing and pricing pages draw plans identically. ── */
 
-  // Free-trial card, built from the trial configuration.
   const buildTrialQuotas = (trial: FreeTrialData): PlanQuotas => {
     const q = trial.quotas || {};
     const result: PlanQuotas = {
@@ -572,7 +558,6 @@ export default function PricingPage() {
   return (
     <div className={`${display.variable} overflow-x-clip bg-mkt-canvas text-mkt-ink`}>
       <MotionNoScript />
-      {/* Hero */}
       <section className="relative overflow-hidden">
         <div
           aria-hidden="true"
@@ -617,7 +602,6 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Plans */}
       <section aria-label="Plans" className="pb-12 sm:pb-24 lg:pb-28">
         <div className={SHELL}>
           {isLoading ? (
@@ -682,7 +666,6 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Add-ons */}
       <section className="border-y border-slate-900/[0.07] bg-mkt-surface py-12 dark:border-white/[0.08] sm:py-24 lg:py-28">
         <div className={`${SHELL} grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] lg:gap-16`}>
           <div>
@@ -747,7 +730,6 @@ export default function PricingPage() {
       <UnitsSection />
       <PlanEssentialsSection />
 
-      {/* FAQ */}
       <section className="py-12 sm:py-24 lg:py-28">
         <div className={SHELL}>
           <MarketingFaq items={pricingFaqItems(freeTrial?.trial_days ?? null)} />

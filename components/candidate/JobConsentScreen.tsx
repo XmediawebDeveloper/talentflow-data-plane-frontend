@@ -193,7 +193,6 @@ function TermsDialog({
         onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-3xl max-h-[90dvh] flex flex-col"
       >
-        {/* Header */}
         <div className="flex items-start justify-between gap-4 px-5 sm:px-7 pt-6 pb-4 border-b border-gray-100 shrink-0">
           <div className="min-w-0">
             <h2 id="terms-dialog-title" className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Consent &amp; Terms</h2>
@@ -208,7 +207,6 @@ function TermsDialog({
           </IconButton>
         </div>
 
-        {/* Body (scrolls) */}
         <div className="overflow-y-auto overscroll-contain flex-1 px-5 sm:px-7 py-5 space-y-6">
 
           {/* Key rules — the two that can end or flag the attempt tinted red. */}
@@ -236,7 +234,6 @@ function TermsDialog({
             </ul>
           </section>
 
-          {/* What is monitored. */}
           <section aria-labelledby="proctoring-heading">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mb-2.5">
               <h3 id="proctoring-heading" className={`${T_SECTION} flex items-center gap-2 self-center`}>
@@ -263,7 +260,6 @@ function TermsDialog({
             </ul>
           </section>
 
-          {/* The full terms. */}
           <section aria-labelledby="terms-heading">
             <div className="flex items-center gap-2 mb-2.5">
               <FileText className="w-4 h-4 text-gray-600" />
@@ -280,7 +276,6 @@ function TermsDialog({
           </section>
         </div>
 
-        {/* Footer */}
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 px-5 sm:px-7 py-4 border-t border-gray-100 shrink-0">
           <Button variant="secondary" size="md" onClick={onClose} className="w-full sm:w-auto">
             Close
@@ -340,7 +335,6 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
     }
   };
 
-  // ── The role ────────────────────────────────────────────────────────────
   const rounds = [
     { type: 'hr', enabled: assessmentInfo.has_hr_round, name: 'HR Round', icon: Users, iconClass: '' },
     /* The gear the question screen shows for this round, tilted the same way. */
@@ -387,7 +381,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
 
   return (
     <div className={CANDIDATE_PAGE} lang="en">
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={1} />
       </div>
@@ -401,7 +395,6 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                 last, right above where the candidate acts. */}
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-5 xl:gap-6 items-start">
 
-              {/* ── Left: the job ─────────────────────────────────────── */}
               <div className="min-w-0 space-y-5">
 
                 {/* Job brief — as on the AI interview's first step: the role
@@ -520,7 +513,6 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                 )}
               </div>
 
-              {/* ── Right: before you begin + consent ─────────────────── */}
               {/* Sticky on desktop, clear of the pinned header + stepper (the
                   stepper is taller below `xl`, where it shows its step line
                   and labelled columns). Capped to the space left under them,

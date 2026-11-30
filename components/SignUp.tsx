@@ -69,7 +69,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
     fetchTrialDays();
   }, []);
 
-  // Auto-generate subdomain from company name
   useEffect(() => {
     if (form.companyName && !form.subdomain) {
       const generated = form.companyName
@@ -82,7 +81,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
     }
   }, [form.companyName]);
 
-  // Check subdomain availability with debounce
   useEffect(() => {
     if (form.subdomain.length < 3) {
       setSubdomainStatus('idle');
@@ -166,12 +164,10 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
         throw new Error(data.detail || data.message || 'Registration failed');
       }
 
-      // Store tokens if provided
       if (data.access_token && data.refresh_token) {
         await setTokens(data.access_token, data.refresh_token);
       }
 
-      // Convert to User type and login
       const user: UserType = {
         id: data.tenant_id || data.id || crypto.randomUUID(),
         tenantId: data.tenant_id || data.id,
@@ -203,7 +199,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
     }
   };
 
-  // Styles
   const containerStyle: React.CSSProperties = {
     minHeight: '100vh',
     background: 'linear-gradient(135deg, var(--raw-f8fafc) 0%, var(--raw-eef2ff) 50%, var(--raw-e0e7ff) 100%)',
@@ -494,13 +489,11 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
 
   return (
     <div style={containerStyle}>
-      {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', bottom: -32, left: '50%', width: 288, height: 288, backgroundColor: 'var(--raw-a5b4fc)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
       <div style={contentStyle}>
-        {/* Left Side - Branding */}
         <div style={leftSideStyle}>
           <div style={logoContainerStyle}>
             <div style={logoBoxStyle}>
@@ -552,10 +545,8 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
           </div>
         </div>
 
-        {/* Right Side - Form */}
         <div style={formContainerStyle}>
           <div style={formCardStyle}>
-            {/* Back Button */}
             {onBackToPublic && (
               <button type="button" onClick={onBackToPublic} style={backButtonStyle}>
                 <ArrowLeft style={{ width: 16, height: 16 }} />
@@ -563,7 +554,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
               </button>
             )}
 
-            {/* Mobile Logo */}
             <div style={mobileLogoStyle}>
               <div style={{ ...logoBoxStyle, width: 48, height: 48 }}>
                 <Briefcase style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
@@ -585,7 +575,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
             )}
 
             <form onSubmit={handleSubmit}>
-              {/* Company Name */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Company Name</label>
                 <div style={inputContainerStyle}>
@@ -601,7 +590,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </div>
               </div>
 
-              {/* Subdomain */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Subdomain</label>
                 <div style={inputContainerStyle}>
@@ -626,7 +614,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 )}
               </div>
 
-              {/* Admin Name */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Your Name</label>
                 <div style={inputContainerStyle}>
@@ -642,7 +629,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </div>
               </div>
 
-              {/* Email */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Work Email</label>
                 <div style={inputContainerStyle}>
@@ -658,7 +644,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </div>
               </div>
 
-              {/* Phone Number */}
               <div style={inputGroupStyle}>
                 <label style={labelStyle}>Phone Number</label>
                 <div style={inputContainerStyle}>
@@ -674,7 +659,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </div>
               </div>
 
-              {/* Passwords */}
               <div style={passwordGridStyle}>
                 <div>
                   <label style={labelStyle}>Password</label>
@@ -712,7 +696,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </div>
               </div>
 
-              {/* Terms */}
               <div style={checkboxContainerStyle}>
                 <input type="checkbox" id="terms" required style={{ marginTop: 4 }} />
                 <label htmlFor="terms" style={{ fontSize: 14, color: 'var(--raw-4b5563)' }}>
@@ -723,7 +706,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 </label>
               </div>
 
-              {/* Submit */}
               <button
                 type="submit"
                 disabled={isLoading || subdomainStatus === 'taken'}
@@ -747,7 +729,6 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
               </button>
             </form>
 
-            {/* Footer */}
             <div style={footerStyle}>
               <span style={{ fontSize: 14, color: 'var(--raw-4b5563)' }}>
                 Already have an account?{' '}

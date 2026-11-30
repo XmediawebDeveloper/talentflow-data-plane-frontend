@@ -69,7 +69,6 @@ const WARNING_MESSAGES: Record<ProctoringEventType, string> = {
   unauthorized_object: 'An unauthorised item was detected in view. Please remove it from your workspace.',
 };
 
-// Severity mapping
 const EVENT_SEVERITY: Record<ProctoringEventType, 'low' | 'medium' | 'high'> = {
   tab_switch: 'low',
   copy_attempt: 'medium',
@@ -157,5 +156,4 @@ class ProctoringEventBusClass {
   }
 }
 
-// Singleton — shared across the app
 export const ProctoringEventBus = new ProctoringEventBusClass();

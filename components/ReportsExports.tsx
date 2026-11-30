@@ -21,7 +21,7 @@ export default function ReportsExports() {
       reports: [
         {
           id: 'jd-summary',
-          name: 'Job Descriptions Summary',
+          name: 'Jobs Summary',
           description: 'Complete list of all JDs with status, applications, and hiring metrics',
           icon: FileText,
           lastGenerated: '2025-12-03',
@@ -173,7 +173,6 @@ export default function ReportsExports() {
     const reportCount = selectedReports.length;
     const formatLabel = selectedFormat.toUpperCase();
 
-    // Show progress toast
     const toastId = toast.loading(`Generating ${reportCount} report${reportCount !== 1 ? 's' : ''}...`, {
       description: `Preparing ${formatLabel} export`,
     });
@@ -184,7 +183,6 @@ export default function ReportsExports() {
       dateRange
     });
 
-    // Simulate report generation (replace with actual API call)
     try {
       await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -197,7 +195,6 @@ export default function ReportsExports() {
         },
       });
 
-      // Clear selection after successful generation
       setSelectedReports([]);
     } catch (error) {
       toast.error('Failed to generate reports', {
@@ -241,7 +238,6 @@ export default function ReportsExports() {
   return (
     <div className="flex-1 p-8 overflow-y-auto bg-gray-50">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
         <div className="mb-6">
           <h1 className="tf-page-title mb-2">Reports & Exports</h1>
           <p className="tf-body-secondary">
@@ -249,10 +245,8 @@ export default function ReportsExports() {
           </p>
         </div>
 
-        {/* Top Controls */}
         <div className="tf-card-soft p-6 mb-6">
           <div className="grid grid-cols-4 gap-4 mb-4">
-            {/* Date Range */}
             <div>
               <label className="block tf-body mb-2">Date From</label>
               <DateField
@@ -271,7 +265,6 @@ export default function ReportsExports() {
               />
             </div>
 
-            {/* Format Selection */}
             <div>
               <label className="block tf-body mb-2">Export Format</label>
               <FilterSelect
@@ -288,7 +281,6 @@ export default function ReportsExports() {
               />
             </div>
 
-            {/* Action Buttons */}
             <div className="flex items-end gap-2">
               <button
                 onClick={handleGenerateReports}
@@ -310,7 +302,6 @@ export default function ReportsExports() {
             </div>
           </div>
 
-          {/* Selection Actions */}
           <div className="flex items-center justify-between pt-4 border-t border-gray-200">
             <button
               onClick={handleSelectAll}
@@ -334,7 +325,6 @@ export default function ReportsExports() {
           </div>
         </div>
 
-        {/* Report Categories */}
         <div className="space-y-6">
           {reportCategories.map((category) => {
             const CategoryIcon = category.icon;
@@ -342,7 +332,6 @@ export default function ReportsExports() {
 
             return (
               <div key={category.id} className="tf-card-soft">
-                {/* Category Header */}
                 <div className="p-6 border-b border-gray-200">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -365,7 +354,6 @@ export default function ReportsExports() {
                   </div>
                 </div>
 
-                {/* Reports List */}
                 <div className="divide-y divide-gray-100">
                   {category.reports.map((report) => {
                     const ReportIcon = report.icon;
@@ -379,7 +367,6 @@ export default function ReportsExports() {
                         onClick={() => handleSelectReport(report.id)}
                       >
                         <div className="flex items-start gap-4">
-                          {/* Checkbox */}
                           <IconButton bare label="Select report"
                             className="mt-1"
                             onClick={(e) => {
@@ -394,12 +381,10 @@ export default function ReportsExports() {
                             )}
                           </IconButton>
 
-                          {/* Icon */}
                           <div className={`w-12 h-12 rounded-lg ${isSelected ? 'bg-gray-100' : 'bg-gray-100'} flex items-center justify-center flex-shrink-0`}>
                             <ReportIcon className={`w-6 h-6 ${isSelected ? 'text-gray-800' : 'text-gray-600'}`} />
                           </div>
 
-                          {/* Content */}
                           <div className="flex-1">
                             <h3 className={`text-sm mb-1 ${isSelected ? 'text-gray-800' : 'text-gray-900'}`}>
                               {report.name}
@@ -419,7 +404,6 @@ export default function ReportsExports() {
                             </div>
                           </div>
 
-                          {/* Quick Download */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -441,7 +425,6 @@ export default function ReportsExports() {
           })}
         </div>
 
-        {/* Scheduled Reports Section */}
         <div className="tf-card-soft mt-6 p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -459,7 +442,6 @@ export default function ReportsExports() {
             </button>
           </div>
 
-          {/* Sample Scheduled Reports */}
           <div className="space-y-3">
             <div className="p-4 border border-gray-200 rounded-lg">
               <div className="flex items-center justify-between">
@@ -489,7 +471,6 @@ export default function ReportsExports() {
           </div>
         </div>
 
-        {/* Help Text */}
         <div className="mt-6 bg-gray-50 border border-gray-200 rounded-lg p-4">
           <div className="flex gap-3">
             <FileDown className="w-5 h-5 text-gray-800 flex-shrink-0 mt-0.5" />

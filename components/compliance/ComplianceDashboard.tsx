@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import {
   Shield,
   RefreshCw,
@@ -62,7 +62,7 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
       setModSummary(modData);
       setRecentCorrections(correctionsData.items);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load compliance data');
+      showErrorToast(error, "Couldn't load compliance data", { retry: loadDashboardData });
     } finally {
       setIsLoading(false);
     }
@@ -86,7 +86,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="tf-card-soft">
         <div className="px-6 py-4 border-b border-gray-200">
           <div className="flex items-center justify-between">
@@ -125,10 +124,8 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
           </div>
         </div>
 
-        {/* Compliance Status Cards */}
         <div className="p-6">
           <div className="tf-grid-4">
-            {/* Immutability Status */}
             <div className="p-4 bg-gray-50 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Lock className="w-4 h-4 text-gray-500" />
@@ -149,7 +146,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
               </p>
             </div>
 
-            {/* Modification Attempts */}
             <div className="p-4 bg-gray-50 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <AlertTriangle className="w-4 h-4 text-gray-500" />
@@ -163,7 +159,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
               </p>
             </div>
 
-            {/* Total Corrections */}
             <div className="p-4 bg-gray-50 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <FileText className="w-4 h-4 text-gray-500" />
@@ -177,7 +172,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
               </p>
             </div>
 
-            {/* Legal Holds */}
             <div className="p-4 bg-gray-50 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Lock className="w-4 h-4 text-gray-500" />
@@ -194,7 +188,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
         </div>
       </div>
 
-      {/* Compliance Flags */}
       <div className="tf-card-soft">
         <button
           onClick={() => toggleSection('compliance')}
@@ -275,7 +268,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
         )}
       </div>
 
-      {/* Modification Attempts by Table */}
       {modSummary && Object.keys(modSummary.by_table).length > 0 && (
         <div className="tf-card-soft">
           <button
@@ -340,7 +332,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
         </div>
       )}
 
-      {/* Recent Corrections */}
       <div className="tf-card-soft">
         <button
           onClick={() => toggleSection('corrections')}
@@ -398,7 +389,6 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
         )}
       </div>
 
-      {/* Audit Summary */}
       {showFullReport && report && (
         <div className="tf-card-soft">
           <button

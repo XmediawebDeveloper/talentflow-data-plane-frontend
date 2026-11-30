@@ -9,10 +9,8 @@
  */
 
 import api from './api';
+import { errorNextStep } from '@/lib/utils/errorToast';
 
-// =============================================================================
-// TYPES
-// =============================================================================
 
 export type AgreementType =
   | 'TERMS_OF_SERVICE'
@@ -120,9 +118,6 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-// =============================================================================
-// API FUNCTIONS
-// =============================================================================
 
 function handleApiError(error: any): Error {
   if (error.response?.data?.detail) {
@@ -134,13 +129,12 @@ function handleApiError(error: any): Error {
       return new Error(detail.message);
     }
   }
-  return new Error(error.message || 'An error occurred');
+  // No backend detail: say what to do next (network / 5xx / 403 …) instead of
+  // axios's raw text ("Network Error", "Request failed with status code 500").
+  return new Error(errorNextStep(error));
 }
 
 export const agreementService = {
-  // =========================================================================
-  // AGREEMENT LOGGING (Public - for signup/activation)
-  // =========================================================================
 
   /**
    * Log single agreement acceptance
@@ -196,9 +190,6 @@ export const agreementService = {
     }
   },
 
-  // =========================================================================
-  // AGREEMENT VERIFICATION
-  // =========================================================================
 
   /**
    * Check if specific agreement has been accepted
@@ -265,9 +256,6 @@ export const agreementService = {
     }
   },
 
-  // =========================================================================
-  // COMPLIANCE REPORTING (Authenticated - for tenant admins)
-  // =========================================================================
 
   /**
    * Get agreement logs for compliance reporting
@@ -320,7 +308,6 @@ export const agreementService = {
   },
 };
 
-// Helper function to get agreement type display name
 export function getAgreementTypeName(type: string): string {
   const names: Record<string, string> = {
     TERMS_OF_SERVICE: 'Terms of Service',

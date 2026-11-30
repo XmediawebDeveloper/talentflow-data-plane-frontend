@@ -95,7 +95,6 @@ export interface CandidateInterviewInfo {
   identity_name?: string | null;
   // Interview mode: 'fixed' (per-question 2-min timer) | 'flexible' (global timer only)
   interview_mode?: string | null;
-  // Proctoring
   copy_paste_blocking?: boolean | null;
   // True once the interview was terminated for a proctoring violation
   // (candidate left the interview screen). Sticky — routes to the terminated page.
@@ -106,7 +105,6 @@ export interface CandidateInterviewInfo {
   // When true, show the "hide the screen-share bar" (vision-LLM verified) step
   // between the final consent and interview start.
   verify_share_bar_hidden?: boolean | null;
-  // Expiry timestamp for client-side expiry checks
   expires_at?: string | null;
 }
 
@@ -559,7 +557,6 @@ export const candidateAIInterviewService = {
 
   async endProctorFrames(token: string): Promise<void> {
     try {
-      // keepalive: this also runs from unmount / page teardown.
       await fetch(
         `${API_BASE_URL}/candidate/ai-interview/${token}/proctor-frame/end?ts=${Date.now()}`,
         { method: 'POST', keepalive: true },

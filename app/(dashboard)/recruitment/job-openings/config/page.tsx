@@ -67,7 +67,7 @@ function JobOpeningsConfigContent() {
             className="mb-4 md:mb-6"
             items={[
               { label: 'Dashboard', href: '/dashboard' },
-              { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+              { label: 'Jobs', href: '/recruitment/job-openings' },
               { label: 'Configuration' },
             ]}
           />

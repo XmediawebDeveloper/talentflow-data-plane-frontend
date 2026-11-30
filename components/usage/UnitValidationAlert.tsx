@@ -35,7 +35,6 @@ export default function UnitValidationAlert({
 }: ValidationAlertProps) {
   if (!isVisible) return null;
 
-  // Determine alert style based on validation result
   const styles = {
     success: {
       bg: 'bg-green-50',
@@ -83,7 +82,6 @@ export default function UnitValidationAlert({
       <div className="flex items-start gap-3">
         <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${style.iconColor}`} />
         <div className="flex-1">
-          {/* Title */}
           <div className="flex items-center justify-between">
             <h4 className={`font-medium ${style.text}`}>
               {valid ? '✓ Validation Passed' : error || 'Validation Failed'}
@@ -99,14 +97,12 @@ export default function UnitValidationAlert({
             )}
           </div>
 
-          {/* Message */}
           {message && (
             <p className={`text-sm mt-1 ${style.text}`}>
               {message}
             </p>
           )}
 
-          {/* Unit Details */}
           {!valid && unitName && (
             <div className="mt-2 text-sm space-y-1">
               <div className="flex items-center justify-between">
@@ -144,7 +140,6 @@ export default function UnitValidationAlert({
             </div>
           )}
 
-          {/* Success Message for Available Units */}
           {valid && (
             <div className="mt-2 text-sm">
               <p className={style.text}>

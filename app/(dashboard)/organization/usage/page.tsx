@@ -54,7 +54,6 @@ export default function UsagePage() {
           description={subtitle}
         />
 
-        {/* Role-Based Content */}
         <TenantUnitPool compact={false} showHistory={true} />
       </div>
       </div>

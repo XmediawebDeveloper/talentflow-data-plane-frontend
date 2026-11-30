@@ -45,7 +45,6 @@ interface ScoringCategory {
 export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAnalysisProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'detailed' | 'resume'>('overview');
 
-  // Generate detailed scoring breakdown
   const scoringCategories: ScoringCategory[] = [
     {
       category: 'Skills Match',
@@ -247,7 +246,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
 
   return (
     <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto bg-gray-50">
-      {/* Header */}
       <div className="mb-8">
         <button
           onClick={onBack}
@@ -274,7 +272,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
               Applied for: <span className="text-gray-800">{jobTitle}</span> • {applicant.appliedDate}
             </p>
             
-            {/* Contact Info */}
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 tf-body-secondary">
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-gray-500" />
@@ -302,7 +299,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
         </div>
       </div>
 
-      {/* Overall Score Card */}
       <div className="bg-gradient-to-br from-gray-800 to-gray-800 rounded-xl shadow-lg p-4 sm:p-6 lg:p-8 mb-6 lg:mb-8 text-white">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex-1">
@@ -366,7 +362,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="tf-card-soft mb-6">
         <div className="border-b border-gray-200 px-4 sm:px-6">
           <div className="flex gap-4 sm:gap-6 overflow-x-auto scrollbar-hide">
@@ -403,11 +398,9 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
           </div>
         </div>
 
-        {/* Tab Content */}
         <div className="p-4 sm:p-6">
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              {/* Scoring Table */}
               <div>
                 <h3 className="text-gray-900 mb-4">Scoring Breakdown</h3>
                 <div className="space-y-3">
@@ -449,7 +442,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
                 </div>
               </div>
 
-              {/* AI Recommendations */}
               <div className="bg-gradient-to-r from-gray-50 to-gray-50 border border-gray-200 rounded-lg p-4 sm:p-6">
                 <div className="flex items-center gap-3 mb-4">
                   <Sparkles className="w-6 h-6 text-gray-800" />
@@ -532,7 +524,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
                 );
               })}
 
-              {/* Strengths & Areas for Improvement */}
               <div className="tf-grid-2">
                 <div className="border border-success-line rounded-lg p-4 sm:p-6 bg-success-subtle">
                   <div className="flex items-center gap-2 mb-4">
@@ -569,7 +560,6 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
 
           {activeTab === 'resume' && (
             <div className="space-y-6">
-              {/* Resume Preview */}
               <div className="bg-gray-50 rounded-lg p-2 sm:p-6 lg:p-8 border border-gray-200">
                 <div className="max-w-4xl mx-auto bg-white p-4 sm:p-8 lg:p-12 shadow-lg rounded-lg">
                   <div className="text-center mb-8">

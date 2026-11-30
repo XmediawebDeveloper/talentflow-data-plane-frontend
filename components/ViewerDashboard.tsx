@@ -89,13 +89,11 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           <WelcomeBanner user={user} tenant={tenant} />
         </div>
 
-        {/* Read-only context strip */}
         <div className="mb-6 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-slate-800 tf-meta">
           <Eye className="w-3.5 h-3.5" />
           Read-only view · Hiring insights
         </div>
 
-        {/* KPI tiles */}
         <div className="tf-grid-4 mb-6">
           <KpiTile
             label="Active JDs"
@@ -131,7 +129,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           />
         </div>
 
-        {/* Pipeline + Hiring trends */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2 p-6">
             <div className="flex items-center justify-between mb-4">
@@ -153,10 +150,10 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
             <div className="h-72 -ml-2">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
-                  <ReTooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} />
                   <Line type="monotone" dataKey="applications" stroke="var(--raw-0f3c99)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="hires" stroke="var(--raw-ed881c)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
@@ -185,7 +182,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           </div>
         </div>
 
-        {/* JD leaderboard + Source of hire */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2">
             <div className="p-6 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between">
@@ -205,7 +201,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                 <thead className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-700/60">
                   <tr>
                     <th className="tf-th-cell text-left tf-th">#</th>
-                    <th className="tf-th-cell text-left tf-th">Job description</th>
+                    <th className="tf-th-cell text-left tf-th">Job</th>
                     <th className="tf-th-cell text-left tf-th">Department</th>
                     <th className="tf-th-cell text-right tf-th">Applicants</th>
                     <th className="tf-th-cell text-right tf-th">Avg score</th>
@@ -251,7 +247,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                     ))}
                   </Pie>
                   <ReTooltip
-                    contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }}
+                    contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
                     formatter={(v: any) => [`${v}%`, '']}
                   />
                 </PieChart>
@@ -271,7 +267,6 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
           </div>
         </div>
 
-        {/* Recent assessments (read-only) */}
         <div className="tf-card-soft mb-6">
           <div className="p-6 border-b border-gray-100 dark:border-slate-700/60">
             <h2 className="tf-section-title">Recent assessments</h2>

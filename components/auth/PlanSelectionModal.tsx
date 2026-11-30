@@ -102,7 +102,6 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 const reduceMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ------------------------------------------------------------------ */
 
 function SelectablePlanCard({
   plan,
@@ -162,7 +161,6 @@ function SelectablePlanCard({
     { dependencies: [selected] }
   );
 
-  // Extra features slide in when the list opens.
   useGSAP(
     () => {
       if (!seen.current.expanded) {
@@ -190,7 +188,6 @@ function SelectablePlanCard({
       ? 'bg-mkt-accent-solid/10 text-mkt-accent'
       : 'bg-slate-900/[0.05] text-slate-600 dark:bg-white/10 dark:text-slate-300';
 
-  /* ---- Shared pieces ---- */
 
   // Label pill + radio: fixed height so names and prices line up across cards.
   const topRow = (
@@ -269,11 +266,9 @@ function SelectablePlanCard({
     </div>
   );
 
-  /* ---- Only plan in its tab: a two-panel card across the full width ---- */
   if (wide) {
     return cardRoot(
       <div className="grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.55fr)]">
-        {/* Identity + price, on a soft brand wash */}
         <div className="flex flex-col border-b border-slate-900/[0.07] bg-[linear-gradient(160deg,var(--raw-rgba-15-60-153-0p07),transparent_75%)] p-6 dark:border-white/10 dark:bg-[linear-gradient(160deg,var(--raw-rgba-123-164-255-0p12),transparent_75%)] sm:p-8 lg:border-b-0 lg:border-r">
           {topRow}
           <h4 className={`${DISPLAY} mt-4 text-xl font-extrabold tracking-[-0.025em] text-mkt-ink sm:text-2xl`}>{plan.name}</h4>
@@ -303,7 +298,6 @@ function SelectablePlanCard({
           </span>
         </div>
 
-        {/* Usage + features */}
         <div className="p-6 sm:p-8">
           {quotas.length > 0 && (
             <>
@@ -341,7 +335,6 @@ function SelectablePlanCard({
     );
   }
 
-  /* ---- Regular card in the grid ---- */
   const quotaList = quotas.length > 0 && (
     <dl className="mt-4 space-y-2 border-y border-slate-900/[0.07] py-3.5 text-[13px] dark:border-white/10 sm:mt-5 sm:text-sm">
       {quotas.map((row) => (
@@ -394,7 +387,6 @@ function SelectablePlanCard({
   );
 }
 
-/* ------------------------------------------------------------------ */
 
 export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: PlanSelectionModalProps) {
   const router = useRouter();
@@ -469,7 +461,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
     return () => controller.abort();
   }, [isOpen, reloadKey]);
 
-  // Escape closes, like every other dialog.
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && handleClose();
@@ -531,7 +522,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
     if (!bar || !pill) return;
     placeTabPill(bar, pill, pillPlaced.current);
     pillPlaced.current = true;
-    // Label widths settle once the display font loads.
     const observer = new ResizeObserver(() => placeTabPill(bar, pill, false));
     observer.observe(bar);
     return () => observer.disconnect();
@@ -606,14 +596,12 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
         className={`${display.variable} relative flex h-[94dvh] w-full max-w-[1240px] flex-col overflow-hidden rounded-t-[28px] bg-mkt-canvas text-mkt-ink shadow-[0_48px_120px_-40px_rgba(8,19,46,0.7)] outline-none ring-1 ring-slate-900/[0.06] dark:ring-white/10 sm:h-[min(92vh,900px)] sm:rounded-[28px]`}
       >
         <style>{TAB_SWAP_CSS}</style>
-        {/* Soft brand glow, as on the landing hero. */}
         <div
           aria-hidden="true"
           data-glow
           className="pointer-events-none absolute -right-40 -top-48 h-[420px] w-[420px] rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p16),transparent)] dark:bg-[radial-gradient(closest-side,var(--raw-rgba-76-123-232-0p22),transparent)]"
         />
 
-        {/* ------------------------------------------------ Header */}
         <header className="relative shrink-0 px-5 pt-5 sm:px-8 sm:pt-7 lg:px-10">
           <div data-enter className="flex items-center justify-between gap-4">
             <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-mkt-accent">
@@ -664,7 +652,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
             )}
           </div>
 
-          {/* Tier tabs */}
           {groups.length > 1 && (
             <div
               // A plain button group (not role="tablist"): globals.css restyles every
@@ -717,7 +704,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
           )}
         </header>
 
-        {/* ------------------------------------------------ Plans */}
         {/* scrollbar-gutter: stable reserves the scrollbar's width on every tab, so
             switching between short and long types doesn't shove the cards sideways. */}
         <div ref={contentRef} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-5 pb-6 pt-5 sm:px-8 sm:pt-6 lg:px-10">
@@ -772,7 +758,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
                     isYearly={isYearly}
                     selected={plan.id === selectedId}
                     wide={activeGroup.plans.length === 1}
-                    // Clicking the selected card again clears the choice.
                     onSelect={() => setSelectedId((current) => (current === plan.id ? null : plan.id))}
                   />
                 ))}
@@ -783,7 +768,6 @@ export default function PlanSelectionModal({ isOpen, onPlanSelected, onClose }: 
           )}
         </div>
 
-        {/* ------------------------------------------------ Footer */}
         <footer className="relative flex shrink-0 flex-col gap-3 border-t border-slate-900/[0.08] bg-mkt-surface px-5 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
           <div ref={summaryRef} className="min-w-0" aria-live="polite">
             {selectedPlan && selectedPrice ? (

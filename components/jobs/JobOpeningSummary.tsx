@@ -446,7 +446,6 @@ export default function JobOpeningSummary({
       </div>
 
       {mergeInfoRows ? (
-        /* Both rows as one line */
         <div className={`flex items-center text-sm text-gray-600 dark:text-slate-400 mb-2 ${MERGED_INFO_ROW}`}>
           <JobOpeningPrimaryItems job={job} hideEmpty={hideEmptyFields} />
           {showMetaRow && <JobOpeningMetaItems job={job} showIcons={showMetaIcons} showCounts={showCountBadges} coloredCounts={coloredCountBadges} applicantsLabel={applicantsLabel} />}
@@ -464,14 +463,13 @@ export default function JobOpeningSummary({
 
           {/* Primary Info Row 2 - Dates / Posted By / Applicants */}
           {showMetaRow && (
-            <div className={`mb-2 ${phoneGrid ? 'max-sm:mt-2 max-sm:pt-2 max-sm:border-t max-sm:border-gray-100 max-sm:mb-0' : ''}`}>
+            <div className={`mb-2 ${phoneGrid ? 'max-sm:mt-2 max-sm:pt-2 max-sm:border-t max-sm:border-gray-100 dark:max-sm:border-[var(--border)] max-sm:mb-0' : ''}`}>
               <JobOpeningMeta job={job} singleLine={metaSingleLine} showIcons={showMetaIcons} showCounts={showCountBadges} coloredCounts={coloredCountBadges} applicantsLabel={applicantsLabel} phoneGrid={phoneGrid} />
             </div>
           )}
         </>
       )}
 
-      {/* Additional Info Row - Salary & Skills */}
       <div className="flex items-center flex-wrap gap-2">
         {extras.salary && (
           <div className="flex items-center gap-1.5 px-3 py-1 bg-green-50 dark:bg-green-950/30 rounded-lg text-sm">

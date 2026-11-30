@@ -201,28 +201,23 @@ func main() {
   },
 };
 
-// Get all available languages as array
 export const AVAILABLE_LANGUAGES = Object.values(LANGUAGE_CONFIGS);
 
-// Get language config by ID
 export function getLanguageConfig(languageId: string): LanguageConfig | undefined {
   return LANGUAGE_CONFIGS[languageId.toLowerCase()];
 }
 
-// Get language by compiler name
 export function getLanguageByCompilerName(compilerName: string): LanguageConfig | undefined {
   return Object.values(LANGUAGE_CONFIGS).find(
     (config) => config.compilerName === compilerName.toLowerCase()
   );
 }
 
-// Get Monaco language from language ID
 export function getMonacoLanguage(languageId: string): string {
   const config = getLanguageConfig(languageId);
   return config?.monacoLanguage || 'plaintext';
 }
 
-// Get template for a language
 export function getLanguageTemplate(languageId: string): string {
   const config = getLanguageConfig(languageId);
   return config?.template || '// Write your code here\n';
@@ -249,7 +244,6 @@ export function detectsInputRequired(code: string, languageId: string): boolean 
   const pattern = patterns[languageId.toLowerCase()];
   if (!pattern) return false;
 
-  // Remove comments before checking
   const codeWithoutComments = code
     .replace(/\/\/.*$/gm, '') // Single line comments
     .replace(/\/\*[\s\S]*?\*\//g, '') // Multi-line comments
@@ -258,7 +252,6 @@ export function detectsInputRequired(code: string, languageId: string): boolean 
   return pattern.test(codeWithoutComments);
 }
 
-// Common language aliases mapping
 export const LANGUAGE_ALIASES: Record<string, string> = {
   'python3': 'python',
   'py': 'python',
@@ -274,7 +267,6 @@ export const LANGUAGE_ALIASES: Record<string, string> = {
   'rb': 'ruby',
 };
 
-// Resolve language alias to standard ID
 export function resolveLanguageAlias(language: string): string {
   const normalized = language.toLowerCase().trim();
   return LANGUAGE_ALIASES[normalized] || normalized;

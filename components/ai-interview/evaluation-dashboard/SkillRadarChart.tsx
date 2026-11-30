@@ -37,10 +37,10 @@ export function SkillRadarChart({ mustHaveClusters, niceToHaveClusters }: Props)
       <ResponsiveContainer width="100%" height={360}>
         <RadarChart data={data}>
           <PolarGrid stroke="var(--border)" />
-          <PolarAngleAxis dataKey="cluster" tick={{ fontSize: 11 }} />
-          <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10 }} />
+          <PolarAngleAxis dataKey="cluster" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+          <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10, fill: 'var(--text-muted)' }} />
           <Radar name="Coverage %" dataKey="coverage" stroke="var(--score-high)" fill="var(--score-high)" fillOpacity={0.3} strokeWidth={2} />
-          <Tooltip />
+          <Tooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 8 }} />
         </RadarChart>
       </ResponsiveContainer>
 

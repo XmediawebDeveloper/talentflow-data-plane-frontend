@@ -75,7 +75,7 @@ export default function LeaveJDDialog({
 
   const discardHint = nothingSavedYet
     ? 'Nothing has been saved yet. You leave the page and what you typed is cleared.'
-    : `Undo what you changed and go back to ${discardTarget}. The JD stays in Job Descriptions.`;
+    : `Undo what you changed and go back to ${discardTarget}. The job stays in Jobs.`;
 
   return (
     <AppModal mobileSheet

@@ -46,7 +46,6 @@ import { IconButton } from '@/components/ui/icon-button';
    button that no longer exists is worse than no guide.
    ───────────────────────────────────────────────────────────────────────────── */
 
-// ── Building blocks ──────────────────────────────────────────────────────────
 
 const H2 = ({ icon: Icon, children }: { icon?: LucideIcon; children: React.ReactNode }) => (
   <h2 className="text-xl font-semibold text-gray-900 dark:text-slate-50 mb-4 flex items-center gap-2">
@@ -197,7 +196,6 @@ const StatusBand = ({ tone, label, text }: { tone: 'success' | 'warning' | 'mute
   );
 };
 
-// ── Articles ─────────────────────────────────────────────────────────────────
 
 type Article = {
   id: string;
@@ -231,7 +229,7 @@ const helpArticles: Record<string, Article> = {
 
         <Section title="Finding your way around" icon={ListChecks}>
           <CardGrid items={[
-            ['Dashboard → Quick access', 'Tiles for Job Descriptions, Resume Scoring, AI Talent Match, AI Assessments, AI Interviews, Resume Database, User Management and Teams.'],
+            ['Dashboard → Quick access', 'Tiles for Jobs, Resume Scoring, AI Talent Match, AI Assessments, AI Interviews, Resume Database, User Management and Teams.'],
             ['Profile menu (your name, top right)', 'Profile Settings, Upgrade Plans, Company Profile, Audit Log, User Guide, Support Tickets and Sign Out.'],
             ['Units pill (header)', 'Shows how many units you have left. Open it to see each unit type, or click "Purchase Add-ons".'],
             ['Chat & notifications (header)', 'The chat icon opens Team Chat with its own unread badge; the bell shows system notifications.'],
@@ -252,7 +250,7 @@ const helpArticles: Record<string, Article> = {
             <p>Click <strong>“Invite User”</strong> and pick a role. They receive an email with a temporary password and set their own on first login.</p>
           </Step>
           <Step number={3} title="Create a job description">
-            <NavPath items={['Dashboard', 'Job Descriptions']} href="/recruitment/job-openings" />
+            <NavPath items={['Dashboard', 'Jobs']} href="/recruitment/job-openings" />
             <p>Click <strong>“Create New Job”</strong>, let AI write it (or paste your own), review the extracted skills and publish.</p>
           </Step>
           <Step number={4} title="Upload resumes">
@@ -280,7 +278,7 @@ const helpArticles: Record<string, Article> = {
 
   'create-job-description': {
     id: 'create-job-description',
-    title: 'How to Create a Job Description',
+    title: 'How to Create a Job',
     subtitle: 'AI-generated or manual JDs, extraction, publishing and versions',
     category: 'recruitment',
     readTime: '7 min',
@@ -293,7 +291,7 @@ const helpArticles: Record<string, Article> = {
             Every job description (JD) is the source for scoring, matching, assessments and AI interviews — the
             skills you mark as <strong>Must-Have</strong> and <strong>Nice-to-Have</strong> drive how candidates are evaluated.
           </P>
-          <NavPath items={['Dashboard', 'Job Descriptions']} href="/recruitment/job-openings" />
+          <NavPath items={['Dashboard', 'Jobs']} href="/recruitment/job-openings" />
         </Section>
 
         <Section title="Creating a JD">
@@ -932,7 +930,6 @@ export default function HelpCenterPage() {
     );
   }
 
-  // Article view
   if (selectedArticle) {
     const sameCategory = allArticles.filter((a) => a.id !== selectedArticle.id && a.category === selectedArticle.category);
     const others = allArticles.filter((a) => a.id !== selectedArticle.id && a.category !== selectedArticle.category);
@@ -1004,7 +1001,6 @@ export default function HelpCenterPage() {
     );
   }
 
-  // Help center home
   return (
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">

@@ -65,7 +65,6 @@ export function useNetworkStatus(): NetworkStatusHook {
       setBrowserOnline(false);
     };
 
-    // Check initial state
     setBrowserOnline(navigator.onLine);
 
     window.addEventListener('online', handleOnline);
@@ -99,7 +98,6 @@ export function useNetworkStatus(): NetworkStatusHook {
         await fetch('/favicon.ico', {
           method: 'HEAD',
           cache: 'no-store',
-          // AbortSignal.timeout is widely supported in modern browsers
           signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
         });
         consecutiveFailures = 0;
@@ -128,7 +126,6 @@ export function useNetworkStatus(): NetworkStatusHook {
     return () => clearInterval(pollInterval);
   }, []);
 
-  // Detect connection type and speed
   useEffect(() => {
     // @ts-ignore - NetworkInformation API not fully typed
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;

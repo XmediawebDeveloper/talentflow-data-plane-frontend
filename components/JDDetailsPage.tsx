@@ -35,7 +35,6 @@ const formatEmploymentType = (type: string | undefined): string => {
 type TabType = 'overview' | 'scored-resumes' | 'assessment-results';
 
 
-// Assessment Results Tab Component
 function AssessmentResultsTab({ jdId }: { jdId: string }) {
   const [results, setResults] = useState<JDAssessmentResultsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -216,7 +215,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
 
   return (
     <div className="space-y-6">
-      {/* Stats Cards */}
       <div className="tf-grid-stats-5">
         <div className="tf-panel p-4">
           <div className="text-2xl font-bold text-gray-900">{results.assessments_count}</div>
@@ -242,10 +240,8 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="tf-panel p-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-          {/* Search */}
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
             <input
@@ -258,7 +254,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
             />
           </div>
 
-          {/* Status Filter */}
           <FilterSelect
             value={statusFilter}
             onChange={(v) => {
@@ -275,7 +270,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
             ]}
           />
 
-          {/* Passed Filter */}
           <FilterSelect
             value={passedFilter}
             onChange={(v) => {
@@ -301,7 +295,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
         </div>
       </div>
 
-      {/* Results Table */}
       <div className="tf-panel overflow-hidden">
         {loading ? (
           <div className="tf-table-shell hidden lg:block">
@@ -464,7 +457,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
               ))}
             </MobileRecordList>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:gap-2">
                 <div className="tf-body-muted max-sm:text-center">
@@ -493,7 +485,7 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Previous page"
                     onClick={() => setPage(page - 1)}
                     disabled={page === 1}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -503,7 +495,7 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Next page"
                     onClick={() => setPage(page + 1)}
                     disabled={page === totalPages}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -517,7 +509,6 @@ function AssessmentResultsTab({ jdId }: { jdId: string }) {
   );
 }
 
-// Scored Resumes Tab Component
 function ScoredResumesTab({ jdId }: { jdId: string }) {
   const [resumes, setResumes] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -645,7 +636,6 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
 
   return (
     <div className="space-y-6">
-      {/* Search */}
       <div className="tf-panel p-4">
         <div className="flex items-center gap-4">
           <div className="flex-1 relative">
@@ -668,7 +658,6 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
         </div>
       </div>
 
-      {/* Results Table */}
       <div className="tf-panel overflow-hidden">
         {loading ? (
           <div className="tf-table-shell hidden lg:block">
@@ -762,7 +751,6 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
               ))}
             </MobileRecordList>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:gap-2">
                 <div className="tf-body-muted max-sm:text-center">
@@ -791,7 +779,7 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Previous page"
                     onClick={() => setPage(page - 1)}
                     disabled={page === 1}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -801,7 +789,7 @@ function ScoredResumesTab({ jdId }: { jdId: string }) {
                   <IconButton bare label="Next page"
                     onClick={() => setPage(page + 1)}
                     disabled={page === totalPages}
-                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                    className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                   >
                     <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </IconButton>
@@ -838,7 +826,6 @@ export default function JDDetailsPage() {
     }
   }, [jdId]);
 
-  // Update active tab when URL param changes
   useEffect(() => {
     if (tabParam && ['overview', 'scored-resumes', 'assessment-results'].includes(tabParam)) {
       setActiveTab(tabParam);
@@ -873,7 +860,6 @@ export default function JDDetailsPage() {
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-    // Update URL without full reload
     const newUrl = new URL(window.location.href);
     newUrl.searchParams.set('tab', tab);
     window.history.pushState({}, '', newUrl.toString());
@@ -883,7 +869,7 @@ export default function JDDetailsPage() {
     if (!jd) return;
     try {
       await jdService.publish(jd.id);
-      toast.success('Job description published!');
+      toast.success('Job published!');
       fetchJD();
     } catch (error) {
       showErrorToast(error, "Couldn't publish the job description");
@@ -894,7 +880,7 @@ export default function JDDetailsPage() {
     if (!jd) return;
     try {
       await jdService.archive(jd.id);
-      toast.success('Job description archived');
+      toast.success('Job archived');
       fetchJD();
     } catch (error) {
       showErrorToast(error, "Couldn't archive the job description");
@@ -922,7 +908,6 @@ export default function JDDetailsPage() {
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-            {/* Breadcrumb */}
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-3" />
@@ -931,7 +916,6 @@ export default function JDDetailsPage() {
               <Skeleton className="h-3 w-20" />
             </div>
 
-            {/* Header */}
             <div className="mb-6">
               <Skeleton className="h-4 w-44 mb-4" />
               <div className="flex items-start justify-between">
@@ -955,16 +939,13 @@ export default function JDDetailsPage() {
               </div>
             </div>
 
-            {/* Tabs */}
             <div className="mb-6 border-b border-gray-200 flex gap-6 pb-3">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-5 w-28" />
               ))}
             </div>
 
-            {/* Overview body */}
             <div className="tf-grid-3">
-              {/* Description */}
               <div className="lg:col-span-2 space-y-6">
                 <div className="tf-panel p-6 space-y-3">
                   <Skeleton className="h-6 w-40 mb-2" />
@@ -975,7 +956,6 @@ export default function JDDetailsPage() {
                 </div>
               </div>
 
-              {/* Sidebar — Statistics, Job Details, Metadata */}
               <div className="space-y-6">
                 {Array.from({ length: 3 }).map((_, card) => (
                   <div key={card} className="tf-panel p-6 space-y-4">
@@ -1000,7 +980,7 @@ export default function JDDetailsPage() {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-gray-50">
         <FileText className="w-16 h-16 text-gray-300 mb-4" />
-        <h2 className="text-xl font-medium text-gray-900 mb-2">Job Description Not Found</h2>
+        <h2 className="text-xl font-medium text-gray-900 mb-2">Job Not Found</h2>
         <p className="text-gray-500 mb-6">The job description you're looking for doesn't exist.</p>
         <Button
           variant="primary"
@@ -1020,11 +1000,10 @@ export default function JDDetailsPage() {
             className="mb-4 md:mb-6"
             items={[
               { label: 'Dashboard', href: '/dashboard' },
-              { label: 'Job Descriptions', href: '/recruitment/jd-list' },
+              { label: 'Jobs', href: '/recruitment/jd-list' },
               { label: 'JD Details' },
             ]}
           />
-        {/* Header */}
         <div className="mb-6">
           <button
             onClick={() => router.push('/recruitment/jd-list')}
@@ -1118,7 +1097,6 @@ export default function JDDetailsPage() {
           </div>
         </div>
 
-        {/* Tabs */}
         <div className="mb-6 border-b border-gray-200">
           <nav className="-mb-px flex gap-4 sm:gap-6 overflow-x-auto scrollbar-hide">
             <button
@@ -1164,12 +1142,9 @@ export default function JDDetailsPage() {
           </nav>
         </div>
 
-        {/* Tab Content */}
         {activeTab === 'overview' && (
           <div className="tf-grid-3">
-            {/* Main Content */}
             <div className="lg:col-span-2 space-y-6">
-              {/* Description */}
               <div className="tf-panel p-6">
                 <h2 className="tf-section-title mb-4">Job Description</h2>
                 <div className="markdown-content tf-body leading-relaxed">
@@ -1179,7 +1154,6 @@ export default function JDDetailsPage() {
                 </div>
               </div>
 
-              {/* Assessment Guidance */}
               {jd.assessment_guidance && (
                 <div className="tf-panel p-6">
                   <h2 className="tf-section-title mb-4">Assessment Guidance</h2>
@@ -1187,7 +1161,6 @@ export default function JDDetailsPage() {
                 </div>
               )}
 
-              {/* Internal Comments */}
               {jd.internal_comments && (
                 <div className="bg-warning-subtle rounded-xl border border-warning-line p-6">
                   <h2 className="text-lg font-semibold text-warning-strong mb-4">Internal Comments</h2>
@@ -1196,9 +1169,7 @@ export default function JDDetailsPage() {
               )}
             </div>
 
-            {/* Sidebar */}
             <div className="space-y-6">
-              {/* Stats */}
               <div className="tf-panel p-6">
                 <h2 className="tf-section-title mb-4">Statistics</h2>
                 <div className="space-y-4">
@@ -1226,7 +1197,6 @@ export default function JDDetailsPage() {
                 </div>
               </div>
 
-              {/* Job Details */}
               <div className="tf-panel p-6">
                 <h2 className="tf-section-title mb-4">Job Details</h2>
                 <div className="space-y-4">
@@ -1284,7 +1254,6 @@ export default function JDDetailsPage() {
                 </div>
               </div>
 
-              {/* Metadata */}
               <div className="tf-panel p-6">
                 <h2 className="tf-section-title mb-4">Metadata</h2>
                 <div className="space-y-4 text-sm">
@@ -1326,7 +1295,6 @@ export default function JDDetailsPage() {
                 </div>
               </div>
 
-              {/* Version History */}
               {versions.length > 0 && (
                 <div className="tf-panel p-6">
                   <button

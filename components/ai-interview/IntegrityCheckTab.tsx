@@ -85,7 +85,6 @@ interface IntegrityCheckTabProps {
   }>;
 }
 
-/* ── local time helpers (kept self-contained) ─────────────────────────────── */
 function formatClock(ts?: string): string {
   if (!ts) return '—';
   try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
@@ -104,7 +103,6 @@ function formatOffset(sec: number | null): string {
   return `${mm}:${String(ss).padStart(2, '0')}`;
 }
 
-/* ── severity styling ─────────────────────────────────────────────────────── */
 type Tone = 'critical' | 'warning' | 'info' | 'neutral' | 'clean';
 
 const SEV_TONE: Record<RecruiterSeverity, Tone> = {
@@ -148,7 +146,7 @@ const CATEGORY_TONE: Record<CategoryKey, Tone> = {
 
 const CARD_ACCENT: Record<Tone, string> = {
   critical: 'border-l-red-500', warning: 'border-l-brand-orange',
-  info: 'border-l-brand-blue', neutral: 'border-l-slate-300', clean: 'border-l-green-500',
+  info: 'border-l-brand-blue', neutral: 'border-l-slate-300 dark:border-l-[var(--border)]', clean: 'border-l-green-500',
 };
 
 /* ── confidence tag ───────────────────────────────────────────────────────── */
@@ -164,7 +162,6 @@ function ConfidenceTag({ record }: { record: ViolationRecord }) {
   );
 }
 
-/* ── environment verification: video link + match badges ─────────────────── */
 function EnvironmentVerificationDetail({ record }: { record: ViolationRecord }) {
   const [loadingVideo, setLoadingVideo] = useState(false);
   if (!record.event_type.startsWith('environment_verification_')) return null;
@@ -228,7 +225,6 @@ function EnvironmentVerificationDetail({ record }: { record: ViolationRecord }) 
   );
 }
 
-/* ── aggregation types ────────────────────────────────────────────────────── */
 interface TypeGroup {
   /** Grouping identity — event_type, or event_type:object_class for detections. */
   key: string;
@@ -299,7 +295,6 @@ export default function IntegrityCheckTab({
     return out;
   }, [groups]);
 
-  // Categories present, in display order, with their groups.
   const categoryBlocks = useMemo(() => {
     return CATEGORY_ORDER
       .map(key => ({ key, groups: groups.filter(g => g.category === key) }))
@@ -308,7 +303,6 @@ export default function IntegrityCheckTab({
 
   const verdict = useMemo(() => buildVerdict(summary, groups, startTs), [summary, groups, startTs]);
 
-  // Timeline
   const durationSec = useMemo(() => {
     const fromEnd = offsetSeconds(completedAt, startTs);
     if (fromEnd && fromEnd > 0) return fromEnd;
@@ -335,7 +329,6 @@ export default function IntegrityCheckTab({
 
   const firstSeriousMark = timelineMarks.find(m => m.tone === 'critical');
 
-  // Filter state for the event log
   const [filter, setFilter] = useState<'all' | CategoryKey>('all');
   const eventLogRef = useRef<HTMLDivElement>(null);
   // A "What we found" chip filters the Event log to its category and
@@ -365,7 +358,6 @@ export default function IntegrityCheckTab({
   [shownGroups]);
   // Quality signals (advisory) don't count, so their card starts collapsed.
   const [showAdvisory, setShowAdvisory] = useState(false);
-  // Expanded rows list at most this many occurrences.
   const OCCURRENCE_LIMIT = 100;
 
   const seekOffset = (ts?: string) => {
@@ -391,7 +383,6 @@ export default function IntegrityCheckTab({
   return (
     <div className="space-y-6">
 
-      {/* ── VERDICT ─────────────────────────────────────────────────────── */}
       <div className={`rounded-xl border ${verdict.box} border-l-4 ${CARD_ACCENT[verdict.tone]} ring-1 ring-black/[0.02] shadow-sm`}>
         <div className="flex items-start gap-3.5 px-5 py-4">
           <div className={`w-10 h-10 flex-none rounded-xl grid place-items-center ${verdict.iconWrap}`}>
@@ -410,7 +401,6 @@ export default function IntegrityCheckTab({
         </div>
       </div>
 
-      {/* ── AT A GLANCE ─────────────────────────────────────────────────── */}
       <div>
         <h3 className="tf-row-title mb-3 tracking-tight">At a glance</h3>
         <div className="tf-grid-stats">
@@ -426,7 +416,6 @@ export default function IntegrityCheckTab({
         </div>
       </div>
 
-      {/* ── WHAT WE FOUND ───────────────────────────────────────────────── */}
       <div>
         <h3 className="tf-row-title mb-3 tracking-tight">What we found</h3>
         <div className="space-y-3">
@@ -496,7 +485,6 @@ export default function IntegrityCheckTab({
         </div>
       </div>
 
-      {/* ── TIMELINE ────────────────────────────────────────────────────── */}
       {timelineMarks.length > 0 && durationSec > 0 && (
         <div>
           <h3 className="tf-row-title mb-3 tracking-tight">When it happened</h3>
@@ -511,7 +499,7 @@ export default function IntegrityCheckTab({
               )}
               {timelineMarks.map((m, i) => {
                 const tip = `${m.label} · ${SEV_LABEL[toneToSev(m.tone)]} · ${formatOffset(m.off)}`;
-                const dot = `absolute top-9 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white ${TONE_DOT[m.tone]} ${m.tone === 'critical' ? 'w-3 h-3' : 'w-2.5 h-2.5'}`;
+                const dot = `absolute top-9 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-[var(--surface)] ${TONE_DOT[m.tone]} ${m.tone === 'critical' ? 'w-3 h-3' : 'w-2.5 h-2.5'}`;
                 // With a recording, a dot jumps to that moment (same as the
                 // Event log's time links).
                 return hasRecording ? (
@@ -540,7 +528,6 @@ export default function IntegrityCheckTab({
         </div>
       )}
 
-      {/* ── EVENT LOG ───────────────────────────────────────────────────── */}
       <div ref={eventLogRef} className="scroll-mt-24">
         <h3 className="tf-row-title mb-3 tracking-tight">Event log</h3>
         <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -889,7 +876,6 @@ export default function IntegrityCheckTab({
         </p>
       </div>
 
-      {/* ── SCREEN-SHARE VERIFICATION ───────────────────────────────────── */}
       {shareBarAttempts.length > 0 && (
         <div>
           <h3 className="tf-row-title mb-3 tracking-tight">Screen-share verification</h3>
@@ -952,7 +938,6 @@ export default function IntegrityCheckTab({
         </div>
       )}
 
-      {/* ── VIOLATION EVIDENCE ──────────────────────────────────────────── */}
       {evidenceGroups.length > 0 && (
         <div>
           <h3 className="tf-row-title mb-3 tracking-tight">Violation evidence</h3>
@@ -967,7 +952,6 @@ export default function IntegrityCheckTab({
         </div>
       )}
 
-      {/* ── VOICE ENROLLMENT ────────────────────────────────────────────── */}
       <VoiceEnrollmentSection interviewId={interviewId} />
     </div>
   );
@@ -981,7 +965,7 @@ type VoiceClip = { stage: string; label: string; speech_seconds?: number | null;
  * is fetched through GET /ai-interview/{id}/voice-enrollment/{stage}/audio
  * with the auth header, so it plays from a local blob URL. Hidden when the
  * interview has no enrollment; shows the expiry note once the viewing window
- * (RECORDING_VIEW_DAYS) has closed.
+ * (the plan's AI Interview retention days) has closed.
  */
 function VoiceEnrollmentSection({ interviewId }: { interviewId: string }) {
   const [data, setData] = useState<{ clips: VoiceClip[]; expired: boolean; view_days: number; view_until: string | null } | null>(null);
@@ -1229,7 +1213,6 @@ function ShareBarScreenshotCard({ interviewId, which, label, attemptIndex }: {
   );
 }
 
-/* ── small presentational helpers ─────────────────────────────────────────── */
 function GlanceTile({ label, value, tone, sub, dot }: {
   label: string; value: number; tone: Tone; sub: string; dot?: boolean;
 }) {
@@ -1267,7 +1250,6 @@ function shortCat(k: CategoryKey): string {
   }
 }
 
-/* ── verdict ──────────────────────────────────────────────────────────────── */
 interface Verdict {
   tone: Tone; headline: string; body: string; recommendation?: string;
   box: string; iconWrap: string; title: string;
@@ -1299,7 +1281,6 @@ function buildVerdict(
     return off != null ? ` (first at ${clock}, ≈ ${formatOffset(off)} into the recording)` : ` (first at ${clock})`;
   };
 
-  // 1. Interview terminated
   if (summary.terminated) {
     const term = find('interview_terminated');
     return {
@@ -1311,7 +1292,6 @@ function buildVerdict(
     };
   }
 
-  // 2. Someone else present
   if (summary.someoneElse) {
     const voiceTypes = ['multiple_voices', 'voice_identity_changed', 'voice_mismatch'];
     const faceTypes = ['multiple_faces', 'face_identity_changed', 'face_mismatch'];
@@ -1386,7 +1366,6 @@ function buildVerdict(
     };
   }
 
-  // 5. Moderate only
   if (summary.moderate > 0) {
     return {
       tone: 'warning',
@@ -1396,7 +1375,6 @@ function buildVerdict(
     };
   }
 
-  // 6. Minor only
   if (summary.minor > 0) {
     return {
       tone: 'info',
@@ -1406,7 +1384,6 @@ function buildVerdict(
     };
   }
 
-  // 7. Advisory only / nothing counted
   return {
     tone: 'clean',
     headline: 'No integrity concerns detected',

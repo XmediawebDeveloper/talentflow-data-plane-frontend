@@ -33,7 +33,6 @@ export async function ensureFaceApiCpuBackend(faceapi: FaceApiModule): Promise<v
     try {
       await tf.ready();
     } catch {
-      // Continue — some builds still recover fine after setBackend().
     }
   }
 

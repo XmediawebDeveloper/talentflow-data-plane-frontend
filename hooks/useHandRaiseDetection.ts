@@ -34,17 +34,14 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
     callbacksRef.current = config;
   }, [config]);
 
-  // Wave detection
   const handPositionsRef = useRef<Array<{ x: number; timestamp: number }>>([]);
   const lastWaveTimeRef = useRef(0);
 
-  // Stabilization settings - MORE LENIENT
   const FRAMES_TO_CONFIRM_RAISED = 2; // Faster response
   const FRAMES_TO_CONFIRM_LOWERED = 4; // Faster lowering
   const disabled = config?.disabled ?? false;
   const enabled = !disabled && (config?.enabled ?? true);
 
-  // Detect if hand is raised - SIMPLER LOGIC
   const detectHandRaised = useCallback((landmarks: any[]): boolean => {
     if (!landmarks || landmarks.length === 0) return false;
 
@@ -71,7 +68,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
 
     // MUST be in raised state already (from lastStateRef)
     if (!lastStateRef.current) {
-      // Clear positions if hand not raised
       handPositionsRef.current = [];
       return false;
     }
@@ -86,16 +82,13 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
       return false;
     }
 
-    // Track hand positions
     handPositionsRef.current.push({ x: wrist.x, timestamp: now });
     handPositionsRef.current = handPositionsRef.current.filter(
       (pos) => now - pos.timestamp < 1000
     );
 
-    // Need more samples for reliable detection
     if (handPositionsRef.current.length < 12) return false;
 
-    // Cooldown between waves
     if (now - lastWaveTimeRef.current < 2500) return false;
 
     const positions = handPositionsRef.current;
@@ -128,7 +121,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
     return isWaving;
   }, [detectHandRaised]);
 
-  // Set video element reference
   const setVideoElement = useCallback((video: HTMLVideoElement | null) => {
     videoRef.current = video;
   }, []);
@@ -145,7 +137,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
       document.head.appendChild(s);
     });
 
-  // Initialize MediaPipe Hands (only once)
   useEffect(() => {
     if (disabled) {
       setIsLoading(false);
@@ -196,14 +187,12 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
 
           const landmarks = results.multiHandLandmarks[0];
 
-          // Check wave first
           const isWaving = detectWave(landmarks);
           if (isWaving) {
             callbacksRef.current?.onWaveDetected?.();
             return;
           }
 
-          // Check hand raise
           const handRaised = detectHandRaised(landmarks);
 
           if (handRaised) {
@@ -214,7 +203,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
             raisedCountRef.current = 0;
           }
 
-          // State transitions
           if (!lastStateRef.current && raisedCountRef.current >= FRAMES_TO_CONFIRM_RAISED) {
             lastStateRef.current = true;
             setIsHandRaised(true);
@@ -251,7 +239,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
     };
   }, []); // Empty deps - only initialize once
 
-  // Process video frames
   useEffect(() => {
     if (!enabled || !handsRef.current || isLoading || processingRef.current) return;
 
@@ -265,7 +252,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
     const processFrame = async (timestamp: number) => {
       if (!processingRef.current) return;
 
-      // Wait for video element
       if (!videoRef.current) {
         retryCount++;
         if (retryCount < MAX_RETRIES) {
@@ -276,7 +262,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
         return;
       }
 
-      // Throttle processing
       if (timestamp - lastProcessTime < PROCESS_INTERVAL) {
         animationFrameRef.current = requestAnimationFrame(processFrame);
         return;
@@ -285,7 +270,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
 
       const video = videoRef.current;
 
-      // Check if video is ready
       if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
         animationFrameRef.current = requestAnimationFrame(processFrame);
         return;
@@ -296,7 +280,6 @@ export function useHandRaiseDetection(config?: UseHandRaiseDetectionConfig) {
           await handsRef.current.send({ image: video });
         }
       } catch (e) {
-        // Ignore processing errors
       }
 
       animationFrameRef.current = requestAnimationFrame(processFrame);

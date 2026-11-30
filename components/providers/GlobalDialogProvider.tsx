@@ -14,9 +14,6 @@ import { Button } from '@/components/ui/button';
 import { APP_MODAL_WIDTH, MODAL_FOOTER_BUTTON_CLASS, MODAL_FOOTER_ROW_CLASS } from '@/components/ui/app-modal';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /** `delete` is its own variant (not reusing `error`) so a destructive confirm
  *  always gets the trash-in-a-circle treatment, while `error` stays free for
@@ -48,6 +45,8 @@ interface DialogOptions {
    *  permanently happens — e.g. "Deleting this job opening will permanently
    *  remove it from your job openings and cannot be restored." */
   warningNote?: string;
+  /** Smaller icon, title, text and buttons (e.g. quick confirms inside a side panel). */
+  compact?: boolean;
 }
 
 interface DialogState extends DialogOptions {
@@ -70,9 +69,6 @@ interface GlobalDialogContextType {
   showInfo: (title: string, message: string) => Promise<void>;
 }
 
-// ---------------------------------------------------------------------------
-// Variant config
-// ---------------------------------------------------------------------------
 
 const variantConfig: Record<
   DialogVariant,
@@ -121,9 +117,6 @@ const variantConfig: Record<
   },
 };
 
-// ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
 
 const GlobalDialogContext = createContext<GlobalDialogContextType | undefined>(
   undefined,
@@ -137,9 +130,6 @@ export function useGlobalDialog() {
   return ctx;
 }
 
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
 
 const initialState: DialogState = {
   open: false,
@@ -156,10 +146,8 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<DialogState>(initialState);
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Focus the primary button when dialog opens
   useEffect(() => {
     if (dialog.open) {
-      // Small delay to let the DOM render
       const id = setTimeout(() => {
         confirmBtnRef.current?.focus();
       }, 50);
@@ -167,7 +155,6 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
     }
   }, [dialog.open]);
 
-  // Close on Escape
   useEffect(() => {
     if (!dialog.open) return;
     const handler = (e: KeyboardEvent) => {
@@ -212,6 +199,7 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
           cancelText: options.cancelText ?? 'Cancel',
           hideCancelButton: options.hideCancelButton ?? false,
           item: options.item,
+          compact: options.compact,
           warningNote: options.warningNote,
           resolve,
         });
@@ -271,17 +259,14 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      {/* ---- Dialog Render ---- */}
       {dialog.open && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
             onClick={() => handleClose(false)}
             aria-hidden="true"
           />
 
-          {/* Dialog */}
           <ModalA11y closeOnEscape={false}><div
             role="alertdialog"
             aria-modal="true"
@@ -295,26 +280,23 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
             >
               {/* No top-right X — the dialog is dismissed via the Cancel button
                   (confirm-style), the OK button (alerts), the backdrop, or Esc. */}
-              <div className="p-4 pt-6 sm:p-6 sm:pt-8">
-                {/* Icon */}
+              <div className={dialog.compact ? 'p-4 pt-5 sm:p-5 sm:pt-6' : 'p-4 pt-6 sm:p-6 sm:pt-8'}>
                 <div
-                  className={`w-16 h-16 ${config.iconBg} rounded-full flex items-center justify-center mx-auto mb-4`}
+                  className={`${dialog.compact ? 'w-12 h-12 mb-3' : 'w-16 h-16 mb-4'} ${config.iconBg} rounded-full flex items-center justify-center mx-auto`}
                 >
-                  <Icon className={`w-7 h-7 ${config.iconColor}`} />
+                  <Icon className={`${dialog.compact ? 'w-5 h-5' : 'w-7 h-7'} ${config.iconColor}`} />
                 </div>
 
-                {/* Title */}
                 <h3
                   id="global-dialog-title"
-                  className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 text-center mb-2 leading-snug"
+                  className={`${dialog.compact ? 'text-base sm:text-lg mb-1' : 'text-xl sm:text-2xl mb-2'} font-bold text-gray-900 dark:text-gray-100 text-center leading-snug`}
                 >
                   {dialog.title}
                 </h3>
 
-                {/* Message */}
                 <p
                   id="global-dialog-desc"
-                  className="tf-body-secondary text-center whitespace-pre-line mb-4"
+                  className={`tf-body-secondary text-center whitespace-pre-line mb-4 ${dialog.compact ? '!text-[0.8125rem]' : ''}`}
                 >
                   {dialog.message}
                 </p>
@@ -366,7 +348,7 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
                       variant="secondary"
                       size="md"
                       onClick={() => handleClose(false)}
-                      className={MODAL_FOOTER_BUTTON_CLASS}
+                      className={`${MODAL_FOOTER_BUTTON_CLASS} ${dialog.compact ? '!h-9 !text-[0.8125rem]' : ''}`}
                     >
                       {dialog.cancelText}
                     </Button>
@@ -375,7 +357,7 @@ export function GlobalDialogProvider({ children }: { children: ReactNode }) {
                     ref={confirmBtnRef}
                     type="button"
                     onClick={() => handleClose(true)}
-                    className={`h-10 px-4 text-sm font-medium text-white rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 inline-flex items-center justify-center gap-2 whitespace-nowrap max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:whitespace-normal ${MODAL_FOOTER_BUTTON_CLASS} ${config.confirmBtn}`}
+                    className={`${dialog.compact ? 'h-9 px-3.5 text-[0.8125rem]' : 'h-10 px-4 text-sm'} font-medium text-white rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 inline-flex items-center justify-center gap-2 whitespace-nowrap max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:whitespace-normal ${MODAL_FOOTER_BUTTON_CLASS} ${config.confirmBtn}`}
                   >
                     {dialog.variant === 'delete' && <Trash2 className="w-4 h-4" />}
                     {dialog.confirmText}

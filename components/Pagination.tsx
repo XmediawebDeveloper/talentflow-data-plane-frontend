@@ -44,13 +44,12 @@ export default function Pagination({
   };
 
   const navBtnClass =
-    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors";
+    "inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors";
 
   return (
     // flex-wrap: in a narrow column (beside a side panel) the row used to
     // squash and clip Next even though the viewport passed `sm`.
     <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-100 bg-white">
-      {/* Left: Items per page */}
       {showItemsPerPage && (
         <div className="flex items-center gap-2">
           <span className="tf-body-secondary">Show</span>
@@ -65,16 +64,13 @@ export default function Pagination({
         </div>
       )}
 
-      {/* Center: Page info */}
       <div className="tf-body-secondary text-center">
         Showing <span className="text-brand-blue font-semibold">{startItem}</span> to{' '}
         <span className="text-brand-blue font-semibold">{endItem}</span> of{' '}
         <span className="text-brand-blue font-semibold">{totalItems}</span> results
       </div>
 
-      {/* Right: Pagination controls */}
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Go to page */}
         <div className="flex items-center gap-1.5">
           <span className="tf-body-secondary whitespace-nowrap">Go to</span>
           <input
@@ -95,7 +91,6 @@ export default function Pagination({
           />
         </div>
 
-        {/* Previous page */}
         <IconButton bare label="Previous page"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
@@ -104,12 +99,10 @@ export default function Pagination({
           <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </IconButton>
 
-        {/* Current / total */}
         <span className="tf-label px-1 whitespace-nowrap">
           <span className="text-brand-blue font-semibold">{currentPage}</span> / {totalPages}
         </span>
 
-        {/* Next page */}
         <IconButton bare label="Next page"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage === totalPages}

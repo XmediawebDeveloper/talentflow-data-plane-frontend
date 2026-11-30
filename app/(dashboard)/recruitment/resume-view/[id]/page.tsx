@@ -20,19 +20,16 @@ import {
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Full Resume Content Component with better UI
 function FullResumeContent({ text }: { text: string }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'formatted' | 'raw'>('formatted');
 
-  // Parse text into sections
   const sections = useMemo(() => {
     const lines = text.split('\n');
     const result: { title: string; content: string[] }[] = [];
     let currentSection: { title: string; content: string[] } = { title: 'Overview', content: [] };
 
-    // Common section headers in resumes
     const sectionHeaders = [
       'experience', 'work experience', 'employment', 'professional experience',
       'education', 'academic', 'qualifications',
@@ -53,7 +50,6 @@ function FullResumeContent({ text }: { text: string }) {
         return;
       }
 
-      // Check if this line is a section header
       const lowerLine = trimmedLine.toLowerCase().replace(/[:\-_]/g, ' ').trim();
       const isHeader = sectionHeaders.some(header =>
         lowerLine === header ||
@@ -62,7 +58,6 @@ function FullResumeContent({ text }: { text: string }) {
       );
 
       if (isHeader && trimmedLine.length < 50) {
-        // Save previous section if it has content
         if (currentSection.content.length > 0 || currentSection.title !== 'Overview') {
           result.push(currentSection);
         }
@@ -72,7 +67,6 @@ function FullResumeContent({ text }: { text: string }) {
       }
     });
 
-    // Add last section
     if (currentSection.content.length > 0) {
       result.push(currentSection);
     }
@@ -80,7 +74,6 @@ function FullResumeContent({ text }: { text: string }) {
     return result.filter(s => s.content.some(c => c.trim()));
   }, [text]);
 
-  // Stats
   const wordCount = text.split(/\s+/).filter(w => w).length;
   const charCount = text.length;
   const lineCount = text.split('\n').filter(l => l.trim()).length;
@@ -95,7 +88,6 @@ function FullResumeContent({ text }: { text: string }) {
 
   return (
     <div className="bg-gray-50 border border-gray-300 rounded-lg overflow-hidden">
-      {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gray-100">
         <div className="flex items-center gap-3">
           <FileText className="w-5 h-5 text-gray-500" />
@@ -112,7 +104,6 @@ function FullResumeContent({ text }: { text: string }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {/* Tab Toggle */}
           <div className="flex bg-gray-200 rounded-lg p-0.5">
             <button
               onClick={() => setActiveTab('formatted')}
@@ -137,7 +128,6 @@ function FullResumeContent({ text }: { text: string }) {
               Raw
             </button>
           </div>
-          {/* Copy Button */}
           <button
             onClick={handleCopy}
             className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors"
@@ -148,7 +138,6 @@ function FullResumeContent({ text }: { text: string }) {
         </div>
       </div>
 
-      {/* Content */}
       <div className={`${maxHeight} overflow-y-auto transition-all duration-300`}>
         {activeTab === 'formatted' ? (
           <div className="p-4 space-y-4">
@@ -180,7 +169,6 @@ function FullResumeContent({ text }: { text: string }) {
         )}
       </div>
 
-      {/* Expand/Collapse Button */}
       <div className="border-t border-gray-200 bg-gray-100 p-2">
         <button
           onClick={() => setIsExpanded(!isExpanded)}
@@ -207,6 +195,7 @@ import { resumeService, Resume as ApiResume, folderService, isArchivedFolder, ar
 import { jdService } from '@/lib/services/jdService';
 import { scoringService } from '@/lib/services/scoringService';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
 import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { trackScoringBatch, applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import AITalentMatchSelectJobModal from '@/components/AITalentMatchSelectJobModal';
@@ -266,7 +255,6 @@ export default function ResumeViewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Prev/Next navigation from My Resumes list
   const [navList, setNavList] = useState<string[]>([]);
   useEffect(() => {
     try {
@@ -388,7 +376,7 @@ export default function ResumeViewPage() {
     // then the job itself. "Scored Resumes" alone named a tab rather than the
     // record, and skipped the list the job was reached from.
     : viewSource === 'job-details' ? [
-      { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+      { label: 'Jobs', href: '/recruitment/job-openings' },
       { label: crumbJobLabel(jobDetailsTitle, 'Job Details'), href: jobDetailsReturnUrl || '/recruitment/job-openings' },
     ]
     : [resumeDatabaseCrumb];
@@ -397,7 +385,6 @@ export default function ResumeViewPage() {
      return from Candidate Activity. */
   const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}` : '';
 
-  // Apply to Job modal state
   const [isApplyToJobModalOpen, setIsApplyToJobModalOpen] = useState(false);
   const [publishedJobs, setPublishedJobs] = useState<Job[]>([]);
   const [showAITalentMatchModal, setShowAITalentMatchModal] = useState(false);
@@ -407,11 +394,9 @@ export default function ResumeViewPage() {
      run the corner widget carries once minimised. */
   const [scoringBatchId, setScoringBatchId] = useState<string | null>(null);
 
-  // Version selection state for Apply to Job
   const [showVersionSelectModal, setShowVersionSelectModal] = useState(false);
   const [selectedVersionForApply, setSelectedVersionForApply] = useState<string | null>(null);
 
-  // Share modal state
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
@@ -420,13 +405,11 @@ export default function ResumeViewPage() {
   /** Reading the attachment from inside the share dialog. */
   const [isSharePreviewOpen, setIsSharePreviewOpen] = useState(false);
 
-  // Version comparison state
   const [compareLeftId, setCompareLeftId] = useState<string | null>(null);
   const [compareRightId, setCompareRightId] = useState<string | null>(null);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [compareChecked, setCompareChecked] = useState<string[]>([]);
 
-  // Version preview state
   const [versionPreviewUrl, setVersionPreviewUrl] = useState<string | null>(null);
   const [versionPreviewLabel, setVersionPreviewLabel] = useState<string>('');
 
@@ -553,7 +536,6 @@ export default function ResumeViewPage() {
   const assessmentPlanLocked = isPlanLocked('assessment');
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
 
-  /* File Properties drawer — slides in from the right. */
   const [showFileProperties, setShowFileProperties] = useState(false);
   /* Resume Details (the resume's sections) | Candidate Activity. */
   const [detailsTab, setDetailsTab] = useState<'resume' | 'activity'>('resume');
@@ -759,7 +741,6 @@ export default function ResumeViewPage() {
           });
         } catch (err) {
           console.warn('Failed to fetch full version data:', err);
-          // Continue with original versions data
         }
       }
 
@@ -779,6 +760,7 @@ export default function ResumeViewPage() {
     id: r.id,
     is_archived: r.is_archived,
     is_tenant_user_email: r.is_tenant_user_email ?? r.isTenantUserEmail ?? false,
+    candidate_cid: r.candidate_cid ?? null,
     name: r.candidate_name || r.file_name?.replace(/\.[^/.]+$/, '') || 'Unknown',
     email: r.email || 'No email',
     phone: r.phone || 'No phone',
@@ -839,7 +821,6 @@ export default function ResumeViewPage() {
       uploadedBy: v.uploaded_by_name || 'Unknown',
       version: v.version || 1,
       fileName: v.file_name,
-      // Parsed content for comparison
       skills: v.skills || [],
       technicalSkills: v.technical_skills || [],
       experience: v.experience || [],
@@ -849,12 +830,10 @@ export default function ResumeViewPage() {
       currentCompany: v.current_company,
       location: v.location,
       professionalSummary: v.professional_summary,
-      // Full extracted text for line-by-line comparison
       extractedText: v.extracted_text || '',
     })),
     versionCount: r.version_count || versionsData.length || 1,
     extractedText: r.extracted_text,
-    // NEW FIELDS - Projects, Awards, etc.
     projects: r.projects || [],
     awards: r.awards || [],
     hobbies: r.hobbies || [],
@@ -915,7 +894,6 @@ Best regards`);
       return;
     }
 
-    // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(shareEmail.trim())) {
       toast.error('Please enter a valid email address');
@@ -925,7 +903,6 @@ Best regards`);
     setIsSendingEmail(true);
 
     try {
-      // Call API to send email
       const result = await resumeService.share(resumeId, shareEmail.trim(), shareMessage);
 
       if (result.success) {
@@ -1038,6 +1015,17 @@ Best regards`);
      match's JD — no job search/list, and the resume versions are picked inside
      the dialog itself (all listed, latest pre-selected). */
   const [aiMatchScoringJob, setAiMatchScoringJob] = useState<Job | null>(null);
+  /* Back from Usage & Quotas (the Resume Scoring popup's Add-ons): reopen the
+     popup — same job (when it was fixed), version and picks. */
+  const [scoringRestore, setScoringRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('resume-view', (h) => {
+    const saved = (h.payload ?? {}) as { fixedJob?: Job | null; versionId?: string | null };
+    setAiMatchScoringJob(saved.fixedJob ?? null);
+    setSelectedVersionForApply(saved.versionId ?? null);
+    setScoringRestore(h.restore);
+    if (!saved.fixedJob) void fetchPublishedJobs();
+    setIsApplyToJobModalOpen(true);
+  });
   // App-wide scoring progress popup — the AI Talent Match flow's scoring is
   // tracked there so it follows the user to the job's page.
   const scoringProgress = useScoringProgress();
@@ -1086,11 +1074,9 @@ Best regards`);
   const openScoreTable = async () => {
     if (!jobDetailsJobId) return;
     setLoadingScoreTable(true);
-    /* The candidate ID is the candidate's assessment CID — on their latest
-       assessment attempt, from the resume's activity. None yet → none shown. */
-    const candidateIdRequest = resumeService.getActivity(resumeId)
-      .then((a) => a.assessments?.items?.find((x) => x.candidate_display_id)?.candidate_display_id ?? null)
-      .catch(() => null);
+    /* The candidate ID is the resume's own CID (one per email, created when the
+       resume is uploaded) — not the assessment-attempt CID. */
+    const candidateIdRequest = Promise.resolve<string | null>(resume?.candidate_cid ?? null);
     try {
       const PAGE_SIZE = 100;
       let found: { resume_id?: string; resume_version?: number | null } | null = null;
@@ -1185,7 +1171,6 @@ Best regards`);
         return;
       } catch (error) {
         console.error('Failed to load the AI Talent Match job for scoring:', error);
-        // Fall through to the normal job picker.
       }
     }
     setAiMatchScoringJob(null);
@@ -1267,6 +1252,7 @@ Best regards`);
     if (jobIds.length === 0 || resumeIds.length === 0) return;
 
     setIsApplyToJobModalOpen(false);
+    setScoringRestore(undefined);
 
     const jobId = jobIds[0];
     // Use selected version if available, otherwise use current resume
@@ -1335,7 +1321,6 @@ Best regards`);
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-            {/* Breadcrumb */}
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-3" />
@@ -1346,9 +1331,7 @@ Best regards`);
               <Skeleton className="h-3 w-28" />
             </div>
 
-            {/* Body — candidate hero card + section cards */}
             <div className="space-y-6">
-              {/* Candidate hero card */}
               <div className="tf-card-soft p-4 sm:p-6">
                 <div className="flex items-start gap-4">
                   <Skeleton className="w-16 h-16 rounded-full flex-shrink-0" />
@@ -1373,7 +1356,6 @@ Best regards`);
                 </div>
               </div>
 
-              {/* Section cards */}
               {Array.from({ length: 3 }).map((_, card) => (
                 <div key={card} className="tf-card-soft p-4 sm:p-6">
                   <div className="flex items-center gap-2 mb-4">
@@ -1410,7 +1392,6 @@ Best regards`);
     );
   }
 
-  // Use real data from resume object
   const detailedResume = {
     ...resume,
     summary: resume.professionalSummary || '',
@@ -1462,7 +1443,6 @@ Best regards`);
             ) : undefined}
           />
 
-      {/* Content */}
       <div>
         <div className="space-y-4 sm:space-y-6">
 
@@ -1517,6 +1497,14 @@ Best regards`);
                           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight break-words sm:truncate">
                             {name}
                           </h2>
+                          {resume.candidate_cid && (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold font-mono bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20 flex-shrink-0"
+                              title="Candidate ID"
+                            >
+                              {resume.candidate_cid}
+                            </span>
+                          )}
                           {/* The current version with View Resume joined to it as
                               an eye, right of the name — the candidate page's
                               version badge. */}
@@ -1595,7 +1583,7 @@ Best regards`);
                               aria-disabled={!canDeleteResume || undefined}
                               className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 ${
                                 canDeleteResume
-                                  ? 'text-red-600 hover:bg-red-50 hover:border-red-300'
+                                  ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 hover:border-red-300'
                                   : '!bg-gray-50 dark:!bg-slate-800 text-gray-400 dark:text-slate-500 !border-gray-200 dark:!border-slate-700 cursor-not-allowed opacity-60'
                               }`}
                             >
@@ -1839,8 +1827,8 @@ Best regards`);
                   // so switching tabs never shifts the row by a pixel.
                   className={`shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 text-sm transition-colors rounded-t-lg whitespace-nowrap cursor-pointer border-x border-t-2 ${
                     detailsTab === tab.id
-                      ? 'font-semibold text-brand-blue bg-white border-x-gray-200 border-t-brand-blue'
-                      : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70'
+                      ? 'font-semibold text-brand-blue bg-white border-x-gray-200 dark:border-x-[var(--border)] border-t-brand-blue'
+                      : 'font-medium text-gray-600 border-transparent hover:text-gray-900 hover:bg-white/70 dark:hover:bg-[var(--surface-hover)]'
                   }`}
                 >
                   {tab.label}
@@ -1863,7 +1851,6 @@ Best regards`);
             className={`space-y-4 sm:space-y-6 ${isTenantUserEmailResume ? 'opacity-50 grayscale-[0.3] pointer-events-none select-none' : ''}`}
             aria-hidden={isTenantUserEmailResume || undefined}
           >
-          {/* Professional Summary */}
           {detailedResume.summary && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -1876,7 +1863,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Work Experience */}
           {detailedResume.experience.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -1888,7 +1874,7 @@ Best regards`);
               <div className="space-y-6">
                 {detailedResume.experience.map((exp, index) => (
                   <div key={index} className="relative pl-6 pb-6 border-l-2 border-brand-blue/30 last:pb-0">
-                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white shadow-sm shadow-brand-blue/30"></div>
+                    <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-brand-blue border-2 border-white dark:border-[var(--surface)] shadow-sm shadow-brand-blue/30"></div>
                     <div className="mb-3">
                       <div className="flex items-start justify-between mb-2">
                         <div>
@@ -1952,7 +1938,6 @@ Best regards`);
               smaller screens. */}
           {(detailedResume.education.length > 0 || detailedResume.skills.technical.length > 0 || detailedResume.skills.soft.length > 0) && (
             <div className="tf-grid-split lg:[&>*:only-child]:col-span-2">
-            {/* Education */}
             {detailedResume.education.length > 0 && (
               <div className="tf-card-soft p-4 sm:p-6">
                 <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -1998,7 +1983,6 @@ Best regards`);
               </div>
             )}
 
-            {/* Skills */}
             {(detailedResume.skills.technical.length > 0 || detailedResume.skills.soft.length > 0) && (
               <div className="tf-card-soft p-4 sm:p-6">
                 <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2008,7 +1992,6 @@ Best regards`);
                   <h3 className="tf-section-title sm:text-lg tracking-tight">Skills</h3>
                 </div>
 
-                {/* Technical Skills */}
                 {detailedResume.skills.technical.length > 0 && (
                   <div className="mb-6">
                     <h4 className="tf-row-name mb-3">Technical Skills</h4>
@@ -2023,7 +2006,6 @@ Best regards`);
                   </div>
                 )}
 
-                {/* Soft Skills */}
                 {detailedResume.skills.soft.length > 0 && (
                   <div>
                     <h4 className="tf-row-name mb-3">Soft Skills</h4>
@@ -2047,7 +2029,6 @@ Best regards`);
               Stacked on smaller screens. */}
           {(detailedResume.certifications.length > 0 || detailedResume.languages.length > 0 || (resume.linkedinUrl || resume.githubUrl || resume.portfolioUrl)) && (
             <div className="tf-grid-split lg:[&>*:only-child]:col-span-2">
-            {/* Certifications */}
             {detailedResume.certifications.length > 0 && (
               <div className="tf-card-soft p-4 sm:p-5">
                 <div className="flex items-center gap-2 mb-4">
@@ -2152,7 +2133,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Projects */}
           {resume.projects && resume.projects.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2192,7 +2172,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Awards */}
           {resume.awards && resume.awards.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2226,7 +2205,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Achievements */}
           {resume.achievements && resume.achievements.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2249,7 +2227,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Volunteer Experience */}
           {resume.volunteerExperience && resume.volunteerExperience.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2276,7 +2253,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Hobbies & Interests */}
           {resume.hobbies && resume.hobbies.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
@@ -2295,7 +2271,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Objective (if different from summary) */}
           {resume.objective && resume.objective !== resume.professionalSummary && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -2308,7 +2283,6 @@ Best regards`);
             </div>
           )}
 
-          {/* Additional Information */}
           {resume.additionalInfo && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -2326,7 +2300,6 @@ Best regards`);
             <FullResumeContent text={resume.extractedText} />
           )} */}
 
-          {/* Version History */}
           {resume.versions && resume.versions.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 gap-y-2 mb-6 flex-wrap">
@@ -2376,7 +2349,6 @@ Best regards`);
                         <div className="p-4">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                             <div className="flex items-center gap-3 flex-1 min-w-0">
-                              {/* Compare checkbox */}
                               {resume.versions.length > 1 && (
                                 <label className="flex items-center cursor-pointer flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                                   <input
@@ -2422,7 +2394,6 @@ Best regards`);
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-                              {/* View Changes - opens popup comparing to previous version */}
                               {previousVersion && (
                                 <button
                                   onClick={() => openCompareModal(previousVersion.id, version.id)}
@@ -2435,7 +2406,6 @@ Best regards`);
                               {!previousVersion && (
                                 <span className="px-3 py-1.5 tf-hint italic">First version</span>
                               )}
-                              {/* View (preview) button */}
                               <IconButton bare label="View resume"
                                 onClick={() => handleVersionPreview(version.id, `Version ${versionNumber}`)}
                                 className={`p-2 rounded-md transition-colors ${
@@ -2446,7 +2416,6 @@ Best regards`);
                               >
                                 <Eye className="w-4 h-4" />
                               </IconButton>
-                              {/* Download button */}
                               <IconButton bare label={canDownloadThisResume ? 'Download this version' : DOWNLOAD_BLOCKED_MESSAGE}
                                 onClick={async () => {
                                   if (!canDownloadThisResume) return;
@@ -2505,7 +2474,6 @@ Best regards`);
               ...sourceCrumbs.filter((c): c is { label: string; href: string } => !!c.href),
               { label: resume?.name || 'Resume Details', href: `/recruitment/resume-view/${resumeId}${sourceQuery}` },
             ]}
-            /* File Properties — the icon that opens its drawer. */
             headerAction={
               <IconButton bare label="File Properties"
                 type="button"
@@ -2693,11 +2661,9 @@ Best regards`);
         );
       })()}
 
-      {/* Version Selection Modal for Apply to Job */}
       {showVersionSelectModal && resume && resume.versions && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden animate-scale-in max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
-            {/* Header */}
             <div className="flex-shrink-0 flex items-center justify-between gap-3 p-4 sm:p-6 border-b border-gray-100 bg-gray-50">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-brand-blue flex items-center justify-center shadow-sm shadow-brand-blue/25 ring-1 ring-white/10">
@@ -2715,12 +2681,10 @@ Best regards`);
               </IconButton>
             </div>
 
-            {/* Version List */}
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
               {/* min-w-0 + wrap on each version row: the long file names and
                   the date · size · uploader line ran out of the card on phones. */}
               <div className="space-y-3">
-                {/* Current Version */}
                 <label
                   className={`block p-4 rounded-lg border-2 cursor-pointer transition-all ${
                     selectedVersionForApply === resumeId
@@ -2762,7 +2726,6 @@ Best regards`);
                   </div>
                 </label>
 
-                {/* Previous Versions */}
                 {resume.versions.filter(v => v.id !== resumeId).map((version, index) => (
                   <label
                     key={version.id}
@@ -2809,7 +2772,6 @@ Best regards`);
               </div>
             </div>
 
-            {/* Footer */}
             <div className="flex-shrink-0 flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-100 bg-slate-50">
               <button
                 onClick={() => selectedVersionForApply && handleVersionSelectForApply(selectedVersionForApply)}
@@ -2824,7 +2786,6 @@ Best regards`);
         </div></ModalA11y>
       )}
 
-      {/* Apply to Job Modal */}
       {isApplyToJobModalOpen && resume && (
         <ApplyToJobModal
           resumes={[resume]}
@@ -2838,8 +2799,11 @@ Best regards`);
           onClose={() => {
             setIsApplyToJobModalOpen(false);
             setSelectedVersionForApply(null);
+            setScoringRestore(undefined);
           }}
           onApply={handleApplyToJobSubmit}
+          unitsReturn={{ host: 'resume-view', payload: { fixedJob: aiMatchScoringJob, versionId: selectedVersionForApply } }}
+          restore={scoringRestore}
         />
       )}
 
@@ -2887,7 +2851,6 @@ Best regards`);
       {/* Create / Send Assessment | AI Interview — Job Details' popup. */}
       <JobInviteDialogHost request={inviteRequest} onClose={() => setInviteRequest(null)} />
 
-      {/* AI Talent Match Modal */}
       {showAITalentMatchModal && resume && (
         <AITalentMatchSelectJobModal
           resumes={[resume]}
@@ -2929,7 +2892,6 @@ Best regards`);
         />
       )}
 
-      {/* Share via Email Modal */}
       {isShareModalOpen && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
@@ -2992,7 +2954,6 @@ Best regards`);
                   })()}
                 </div>
 
-                {/* Email Input */}
                 <div>
                   <label className="block tf-label mb-1">
                     Recipient Email <span className="text-red-500">*</span>
@@ -3006,7 +2967,6 @@ Best regards`);
                   />
                 </div>
 
-                {/* Subject Input */}
                 <div>
                   <label className="block tf-label mb-1">
                     Subject
@@ -3020,7 +2980,6 @@ Best regards`);
                   />
                 </div>
 
-                {/* Message Input */}
                 <div>
                   <label className="block tf-label mb-1">
                     Message
@@ -3035,7 +2994,6 @@ Best regards`);
                 </div>
               </div>
 
-              {/* Actions */}
               <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
                 <button
                   onClick={handleSendEmail}

@@ -121,7 +121,6 @@ export interface AIInterviewCreate {
   ai_voice_language?: string;
   custom_questions?: string[];
   special_instructions?: string;
-  // New JD-linked round-based fields
   jd_id?: string;
   rounds_config?: AIInterviewRoundConfig[];
   title?: string;
@@ -394,8 +393,8 @@ export interface AIInterviewResponse {
   identity_photo_path?: string;
   screen_recording_file_path?: string;
   screen_recording_url?: string;
-  /** Recruiter viewing window (RECORDING_VIEW_DAYS in backend .env). Once
-   *  expired the backend blanks the recording paths/URLs. */
+  /** Recruiter viewing window = the tenant plan's AI Interview retention days.
+   *  Once expired the backend blanks the recording paths/URLs. */
   recording_view_days?: number | null;
   recording_view_until?: string | null;
   recording_view_expired?: boolean;
@@ -764,6 +763,8 @@ export interface AIInterviewAuditActivity {
   actor_name?: string;
   candidate_name?: string;
   candidate_email?: string;
+  /** Global Candidate ID (CID), looked up from the candidate's email. */
+  candidate_cid?: string | null;
   score?: number;
   timestamp: string;
   details?: Record<string, any>;
@@ -1847,6 +1848,9 @@ export const aiInterviewService = {
      *  `kept`. The caller removes these from the saved main-skill list so the
      *  same pair isn't re-sent (and re-judged) on every regeneration. */
     removed_duplicates?: { skill: string; kept: string; bucket: 'mth' | 'nth' }[];
+    /** Set when the model call failed and the skills were grouped by rule. */
+    used_fallback?: boolean;
+    warning?: string;
   }> {
     try {
       const response = await api.post('/ai-interview/generate-clusters', {
@@ -1923,6 +1927,9 @@ export const aiInterviewService = {
     mth_clusters: { id: string; name: string; priority: number; skills: string[]; reason?: string }[];
     nth_clusters: { id: string; name: string; priority: number; skills: string[]; reason?: string }[];
     capacity?: ClusterCapacityReport;
+    /** Set when the model call failed and the skills were regrouped by rule. */
+    used_fallback?: boolean;
+    warning?: string;
   }> {
     try {
       const response = await api.post('/ai-interview/refine-clusters', {

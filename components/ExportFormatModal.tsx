@@ -121,7 +121,6 @@ export default function ExportFormatModal({
   const pickedColumns = pickable ? columns!.filter(c => picks[c]) : columns ?? [];
   const allPicked = pickable && pickedColumns.length === columns!.length;
 
-  // Fresh choice on every open.
   useEffect(() => {
     if (open) {
       setFormat(defaultFormat);
@@ -129,7 +128,6 @@ export default function ExportFormatModal({
     }
   }, [open, defaultFormat]);
 
-  // Escape closes via AppModal (disabled while exporting).
 
   if (!open) return null;
 

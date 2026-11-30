@@ -216,7 +216,6 @@ export function useInterviewFaceVerification(callbacks?: FaceVerificationCallbac
     if (loadPromiseRef.current) return loadPromiseRef.current;
 
     loadPromiseRef.current = (async () => {
-      // Preferred: the off-thread worker (see header).
       if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
         const worker = createFaceIdentityWorker({ modelUrls: FACE_API_MODEL_URLS, inputSize: DETECTOR_INPUT_SIZE });
         if (await worker.ready) {
@@ -476,7 +475,6 @@ export function useInterviewFaceVerification(callbacks?: FaceVerificationCallbac
         return false;
       }
 
-      // Average all captured descriptors
       const avg = new Float32Array(descriptors[0].length);
       for (const d of descriptors) {
         for (let i = 0; i < d.length; i++) {
@@ -581,7 +579,6 @@ export function useInterviewFaceVerification(callbacks?: FaceVerificationCallbac
             scheduleConfirm();
           }
         } else {
-          // Clearly the same person — reset streaks.
           mismatchStreak = 0;
           changedStreak = 0;
         }

@@ -14,16 +14,16 @@ const PHONE_MAX_WIDTH = 640;
 /** Set by `<DropdownMenu mobileSheet>` for its content. */
 const MobileSheetContext = React.createContext(false);
 
+/* Read during render (not in an effect): a menu opened on a phone must be the sheet
+   on its first frame — reading it after paint flashed the dropdown first. */
+const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH - 0.02}px)`;
+const subscribePhone = (onChange: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
 function useIsPhone(enabled: boolean) {
-  const [isPhone, setIsPhone] = React.useState(false);
-  React.useEffect(() => {
-    if (!enabled) return;
-    const mq = window.matchMedia(`(max-width: ${PHONE_MAX_WIDTH - 0.02}px)`);
-    const update = () => setIsPhone(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [enabled]);
+  const isPhone = React.useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
   return enabled && isPhone;
 }
 

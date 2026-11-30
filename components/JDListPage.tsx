@@ -22,7 +22,6 @@ import ConfirmationDialog from '@/components/ConfirmationDialog';
 import DisableJobModal from '@/components/DisableJobModal';
 import { formatJobVersionLabel } from '@/lib/utils/jobOpeningDisplay';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-// ✅ PERMISSION FIX: Import permission hook for CRUD checks
 import { useModulePermissions } from '@/lib/hooks/usePermissions';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -81,7 +80,6 @@ export default function JDListPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const dialog = useGlobalDialog();
-  // ✅ PERMISSION FIX: Get JD CRUD permissions
   const jdPerms = useModulePermissions('jd');
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canRunScoring = isTenantAdmin || (user?.permissions?.canRunScoring ?? false);
@@ -132,7 +130,6 @@ export default function JDListPage() {
   const [showJDSheet, setShowJDSheet] = useState(false);
   const [editingJDId, setEditingJDId] = useState<string | null>(null);
 
-  // Confirmation dialog state
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     type: 'disable' | 'archive' | 'delete' | null;
@@ -149,7 +146,6 @@ export default function JDListPage() {
   });
   const [confirmLoading, setConfirmLoading] = useState(false);
 
-  // Read status from URL query parameter on mount
   useEffect(() => {
     const statusParam = searchParams.get('status');
     if (statusParam && ['published', 'draft', 'archived', 'disabled'].includes(statusParam)) {
@@ -186,21 +182,17 @@ export default function JDListPage() {
         const response = await jdService.accessCheck();
         setAccessCheck(response);
 
-        // Show warnings if any
         if (response.warnings && response.warnings.length > 0) {
           response.warnings.forEach(warning => toast.warning(warning));
         }
 
-        // Show blocking error
         if (!response.can_create_jd && response.blocking_error) {
           setAccessError(response.blocking_error);
         }
       } catch (error: any) {
         console.error('Access check failed:', error);
-        // Parse error response for suspension/expiry messages
         const errorResponse = error?.response?.data;
         if (errorResponse) {
-          // Handle tenant suspended/expired errors from backend
           if (errorResponse.error === 'TENANT_SUSPENDED') {
             setAccessError(errorResponse.message || 'Your organization\'s account has been suspended.');
             setAccessCheck({
@@ -232,7 +224,6 @@ export default function JDListPage() {
               failed_checks: ['Account Inactive'],
             } as any);
           } else if (errorResponse.detail) {
-            // Handle other structured errors
             const detail = typeof errorResponse.detail === 'string'
               ? errorResponse.detail
               : errorResponse.detail.message || JSON.stringify(errorResponse.detail);
@@ -247,7 +238,6 @@ export default function JDListPage() {
     checkAccess();
   }, []);
 
-  // Fetch JDs from API
   const fetchJDs = async () => {
     setLoading(true);
     try {
@@ -295,7 +285,6 @@ export default function JDListPage() {
       setJdDeletionStatus(statusMap);
     } catch (error: any) {
       console.error('Failed to fetch JDs:', error);
-      // Handle tenant suspended/expired errors
       const errorResponse = error?.response?.data;
       if (errorResponse?.error === 'TENANT_SUSPENDED') {
         setAccessError(errorResponse.message || 'Your organization\'s account has been suspended.');
@@ -315,7 +304,6 @@ export default function JDListPage() {
     fetchJDs();
   }, [statusFilter, currentPage, sortBy, versionFilter]);
 
-  // Debounced search
   useEffect(() => {
     const timer = setTimeout(() => {
       setCurrentPage(1);
@@ -324,7 +312,6 @@ export default function JDListPage() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Clear selection when data changes
   useEffect(() => {
     setSelectedJds([]);
   }, [jds]);
@@ -333,7 +320,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.archive(jdId);
-      toast.success('Job description archived');
+      toast.success('Job archived');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error) {
@@ -348,7 +335,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.delete(jdId);
-      toast.success('Job description deleted successfully');
+      toast.success('Job deleted');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error: any) {
@@ -368,7 +355,7 @@ export default function JDListPage() {
     }
     try {
       await jdService.publish(jdId);
-      toast.success('Job description published');
+      toast.success('Job published');
       fetchJDs();
     } catch (error) {
       showErrorToast(error, "Couldn't publish the job description");
@@ -381,7 +368,7 @@ export default function JDListPage() {
     setConfirmLoading(true);
     try {
       await jdService.disable(jdId);
-      toast.success('Job description disabled');
+      toast.success('Job disabled');
       fetchJDs();
       setConfirmDialog({ isOpen: false, type: null, jdId: null, jdTitle: '' });
     } catch (error) {
@@ -395,7 +382,7 @@ export default function JDListPage() {
   const handleBulkDelete = async () => {
     if (selectedJds.length === 0) return;
     if (!await dialog.confirm({
-      title: 'Delete Job Descriptions',
+      title: 'Delete Jobs',
       message: `Are you sure you want to delete ${selectedJds.length} job description(s)?\nThis action cannot be undone.`,
       variant: 'delete',
       confirmText: 'Delete',
@@ -500,7 +487,7 @@ export default function JDListPage() {
 
 
     const dateStr = new Date().toISOString().split('T')[0];
-    await exportData(format, rows, JD_EXPORT_COLUMNS, `job-descriptions-${dateStr}`, { sheetName: 'Job Descriptions' });
+    await exportData(format, rows, JD_EXPORT_COLUMNS, `job-descriptions-${dateStr}`, { sheetName: 'Jobs' });
     toast.success(`Exported ${jdsToExport.length} job description${jdsToExport.length !== 1 ? 's' : ''}`);
     // Export succeeded: clear the selection and close the bulk menu. No refresh — nothing changed.
     setSelectedJds([]);
@@ -590,10 +577,9 @@ export default function JDListPage() {
           </div>
         )}
 
-        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-0 mb-6">
           <div>
-            <h1 className="tf-page-title">Job Descriptions</h1>
+            <h1 className="tf-page-title">Jobs</h1>
             <p className="tf-body-secondary mt-1">
               Manage your job descriptions ({total} total)
             </p>
@@ -647,7 +633,6 @@ export default function JDListPage() {
           ))}
         </div>
 
-        {/* Bulk Actions Bar */}
         {selectedJds.length > 0 && (
           <div className="bg-gray-800 text-white rounded-lg p-4 mb-6 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-4">
@@ -708,10 +693,8 @@ export default function JDListPage() {
           </div>
         )}
 
-        {/* Search Bar */}
         <div className="tf-panel p-4 mb-6">
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            {/* Select All Checkbox */}
             {jds.length > 0 && (
               <div className="flex items-center">
                 <input
@@ -750,7 +733,6 @@ export default function JDListPage() {
                 ]}
               />
             </div>
-            {/* JD version filter */}
             <FilterSelect
               value={versionFilter}
               onChange={(v) => { setVersionFilter(v); setCurrentPage(1); }}
@@ -758,7 +740,6 @@ export default function JDListPage() {
               className="w-auto px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300"
               options={VERSION_OPTIONS}
             />
-            {/* Results count */}
             <div className="flex items-center gap-2 tf-body-muted">
               <span className="px-2 py-1 bg-gray-100 rounded">
                 {total} results
@@ -767,7 +748,6 @@ export default function JDListPage() {
           </div>
         </div>
 
-        {/* JD List */}
         {loading ? (
           /* Skeleton mirrors the JD card list below: same `space-y-4` stack of
              `bg-white rounded-xl border p-6` cards, each with the checkbox, the
@@ -788,17 +768,14 @@ export default function JDListPage() {
                         <Skeleton className="h-6 w-20 rounded-full" />
                         <Skeleton className="h-6 w-14 rounded-full" />
                       </div>
-                      {/* Meta chip row */}
                       <div className="flex items-center gap-4 mb-3 flex-wrap">
                         <Skeleton className="h-4 w-24" />
                         <Skeleton className="h-4 w-20" />
                         <Skeleton className="hidden sm:block h-4 w-24" />
                         <Skeleton className="hidden sm:block h-4 w-28" />
                       </div>
-                      {/* Description (two lines) */}
                       <Skeleton className="h-4 w-full mb-2" />
                       <Skeleton className="h-4 w-4/5" />
-                      {/* Stats footer */}
                       <div className="flex items-center gap-6 mt-4 pt-4 border-t border-gray-100">
                         <Skeleton className="h-4 w-24" />
                         <Skeleton className="h-4 w-20" />
@@ -806,7 +783,6 @@ export default function JDListPage() {
                       </div>
                     </div>
                   </div>
-                  {/* Right-hand actions */}
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <Skeleton className="h-8 w-16 rounded-lg" />
                     <Skeleton className="h-8 w-16 rounded-lg" />
@@ -854,7 +830,6 @@ export default function JDListPage() {
                 className={`bg-white rounded-xl border ${selectedJds.includes(jd.id) ? 'border-gray-400 ring-1 ring-gray-400' : 'border-gray-200'} p-4 sm:p-6 hover:shadow-md transition-shadow`}
               >
                 <div className="flex items-start gap-3 sm:gap-4">
-                  {/* Checkbox */}
                   <div className="flex items-start gap-4 flex-1 min-w-0 overflow-hidden">
                     <input
                       type="checkbox"
@@ -888,7 +863,6 @@ export default function JDListPage() {
                             <span>{formatEmploymentType(jd.employment_type)}</span>
                           </span>
                         )}
-                        {/* Hidden on mobile - secondary info */}
                         {jd.remote_type && (
                           <span className="hidden sm:flex items-center gap-1">
                             <Monitor className="w-4 h-4" />
@@ -910,7 +884,6 @@ export default function JDListPage() {
                             Posted {formatISTDate(jd.published_at)}
                           </span>
                         )}
-                        {/* Hidden on mobile */}
                         {jd.created_by_name && (
                           <span className="hidden md:flex items-center gap-1">
                             <User className="w-4 h-4" />
@@ -921,7 +894,6 @@ export default function JDListPage() {
                       <p className="tf-body-secondary line-clamp-2">
                         {jd.description?.substring(0, 200)}...
                       </p>
-                      {/* Stats */}
                       <div className="flex items-center gap-x-6 gap-y-2 flex-wrap mt-4 pt-4 border-t border-gray-100">
                         <div className="flex items-center gap-2 text-sm">
                           <Users className="w-4 h-4 text-gray-500" />
@@ -941,7 +913,6 @@ export default function JDListPage() {
 
                   {/* Actions - View, Edit buttons and 3-dot menu - FIX-008: Mobile-friendly */}
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    {/* View Button - icon only on mobile */}
                     <Button
                       variant="secondary"
                       size="sm"
@@ -953,7 +924,6 @@ export default function JDListPage() {
                     </Button>
 
                     {/* Edit Button - FIX-003: Open in sheet, icon only on mobile */}
-                    {/* Always visible; disabled (non-clickable) without canUpdateJD permission */}
                     <Button
                       variant="secondary"
                       size="sm"
@@ -988,7 +958,6 @@ export default function JDListPage() {
                         <>
                           <div className="fixed inset-0 z-[9]" onClick={() => setActiveDropdown(null)} />
                           <div className="absolute right-0 top-full mt-1 w-48 max-w-[calc(100vw-1.5rem)] max-h-[70dvh] overflow-y-auto bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
-                          {/* View Applicants */}
                           <button
                             onClick={() => { router.push(`/recruitment/jd-details?id=${jd.id}&tab=applicants`); setActiveDropdown(null); }}
                             className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
@@ -996,7 +965,6 @@ export default function JDListPage() {
                             <Users className="w-4 h-4" />
                             View Applicants
                           </button>
-                          {/* Score Resumes - only for published JDs + scoring permission */}
                           {jd.status === 'published' && canRunScoring && (
                             <button
                               onClick={() => { router.push(`/recruitment/resume-scoring?jd_id=${jd.id}&mode=new`); setActiveDropdown(null); }}
@@ -1044,7 +1012,7 @@ export default function JDListPage() {
                               title={!jdPerms.canDisable ? 'You do not have permission to disable job descriptions' : ''}
                               className={`w-full flex items-center gap-2 px-4 py-2 text-sm ${
                                 jdPerms.canDisable
-                                  ? 'text-orange-700 hover:bg-orange-50'
+                                  ? 'text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-500/10'
                                   : 'text-gray-400 cursor-not-allowed opacity-60'
                               }`}
                             >
@@ -1052,7 +1020,6 @@ export default function JDListPage() {
                               Disable Job
                             </button>
                           )}
-                          {/* Archive action — always visible; disabled without archive permission */}
                           {jd.status !== 'archived' && (
                             <button
                               onClick={() => {
@@ -1080,7 +1047,6 @@ export default function JDListPage() {
                               Archive Job
                             </button>
                           )}
-                          {/* Delete section — always shown; disabled without delete permission */}
                           {(() => {
                             if (!jdPerms.canDelete) {
                               return (
@@ -1098,7 +1064,6 @@ export default function JDListPage() {
 
                             const delStatus = jdDeletionStatus[jd.id];
 
-                            // Still loading — show nothing (delete button stays hidden)
                             if (delStatus === null || delStatus === undefined) return null;
 
                             // Has active assessments — show ONLY the warning message, NO delete button
@@ -1119,7 +1084,6 @@ export default function JDListPage() {
                               );
                             }
 
-                            // No active assessments — show delete button
                             return (
                               <button
                                 onClick={() => {
@@ -1149,7 +1113,6 @@ export default function JDListPage() {
           </div>
         )}
 
-        {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-6">
             <p className="tf-body-secondary max-sm:text-center">
@@ -1178,7 +1141,7 @@ export default function JDListPage() {
               <IconButton bare label="Previous page"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -1188,7 +1151,7 @@ export default function JDListPage() {
               <IconButton bare label="Next page"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -1226,7 +1189,6 @@ export default function JDListPage() {
                       router.push(`${returnUrl}/create?jd_id=${encodeURIComponent(String(jdId))}`);
                     }, 500);
                   } else {
-                    // Draft saved - just redirect back
                     toast.success(editingJDId ? 'JD updated successfully. Redirecting...' : 'JD saved successfully. Redirecting...');
                     setTimeout(() => {
                       router.push(returnUrl);
@@ -1244,7 +1206,6 @@ export default function JDListPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Confirmation Dialogs */}
       {/* Disable confirm — the shared component, not the generic
           `ConfirmationDialog`. That one flattened the consequences into a
           sentence and named a fourth module ("Reporting") the other two
@@ -1272,7 +1233,7 @@ export default function JDListPage() {
       {confirmDialog.type === 'archive' && (
         <ConfirmationDialog
           isOpen={confirmDialog.isOpen}
-          title="Archive Job Description?"
+          title="Archive Job?"
           message={`Are you sure you want to archive "${confirmDialog.jdTitle}"? This will remove the JD from all active modules. Archived JDs can be restored later.`}
           type="warning"
           confirmText="Yes, Archive"
@@ -1286,7 +1247,7 @@ export default function JDListPage() {
       {confirmDialog.type === 'delete' && (
         <ConfirmationDialog
           isOpen={confirmDialog.isOpen}
-          title="Delete Job Description?"
+          title="Delete Job?"
           message={`Are you sure you want to permanently delete "${confirmDialog.jdTitle}"? This action cannot be undone.`}
           type="danger"
           confirmText="Yes, Delete"
@@ -1300,7 +1261,7 @@ export default function JDListPage() {
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
-        title="Export Job Descriptions"
+        title="Export Jobs"
         recordCount={showExportModal ? getJdsToExport().length : undefined}
         selected={selectedJds.length > 0}
         columns={JD_EXPORT_COLUMNS.map(c => c.header)}

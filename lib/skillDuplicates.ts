@@ -84,7 +84,6 @@ const GENERIC_QUALIFIER_WORDS = [
   'activity', 'activities', 'task', 'tasks', 'duty', 'duties',
   'essential', 'essentials', 'overview', 'general', 'core', 'misc', 'various',
   'language',
-  // software-flavoured descriptors (still descriptors, not subjects)
   'programming', 'program', 'coding', 'code', 'scripting', 'script',
   'development', 'develop', 'dev', 'engineering', 'framework', 'library', 'stack',
   // CREDENTIAL markers — mirrors backend addition. "AWS Certification"/"AWS
@@ -114,7 +113,6 @@ const COMPOUND_SPLITS: Record<string, string> = {
   cardiopulmonary: 'cardio pulmonary', supplychain: 'supply chain',
   cashflow: 'cash flow', bookkeeping: 'book keeping', stakeholder: 'stake holder',
   timesheet: 'time sheet', caseload: 'case load', onboarding: 'on boarding',
-  // software
   database: 'data base', databases: 'data base', codebase: 'code base',
   testcase: 'test case', testsuite: 'test suite', datastore: 'data store',
   sourcecontrol: 'source control', versioncontrol: 'version control',

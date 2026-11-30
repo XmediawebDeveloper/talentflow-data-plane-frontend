@@ -60,7 +60,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
     setIsLoading(false);
   };
 
-  // Build dependency tree
   const dependencyTree = useMemo(() => {
     if (!matrix) return [];
 
@@ -83,7 +82,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
       level: 0,
     }));
 
-    // Calculate levels based on dependencies
     const calculateLevel = (code: string, visited: Set<string> = new Set()): number => {
       if (visited.has(code)) return 0;
       visited.add(code);
@@ -99,7 +97,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
       node.level = calculateLevel(node.code);
     });
 
-    // Sort by level (root features first)
     return nodes.sort((a, b) => a.level - b.level);
   }, [matrix]);
 
@@ -122,7 +119,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
       .sort((a, b) => b.total - a.total),
   []);
 
-  // Get selected feature info
   const selectedFeatureInfo = useMemo(() => {
     if (!selectedFeature || !matrix) return null;
 
@@ -158,7 +154,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
           </div>
       }
     >
-        {/* Content */}
         <div className="flex-1 min-h-[50dvh] overflow-hidden flex flex-col lg:flex-row bg-gray-50/40">
           {isLoading ? (
             <div className="flex-1 flex items-center justify-center">
@@ -166,7 +161,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
             </div>
           ) : (
             <div className="flex-1 overflow-auto p-3 sm:p-6">
-              {/* Tree View */}
               <div className="space-y-4 sm:space-y-6">
                 <div className="rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] p-3 sm:p-4 tf-body flex items-start gap-2">
                   <Info className="w-4 h-4 text-brand-blue flex-shrink-0 mt-0.5" />
@@ -179,7 +173,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
                   </div>
                 </div>
 
-                {/* Whole sections that need another permission */}
                 <div className="tf-card-soft p-4 sm:p-5">
                   <h3 className="tf-section-title max-sm:text-sm mb-1 flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-destructive/90 flex items-center justify-center shadow-sm">
@@ -209,7 +202,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
                   </div>
                 </div>
 
-                {/* Root features (no dependencies) */}
                 <div className="tf-card-soft p-4 sm:p-5">
                   <h3 className="tf-section-title max-sm:text-sm mb-3 flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-success flex items-center justify-center shadow-sm">
@@ -249,7 +241,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
                   </div>
                 </div>
 
-                {/* Main permission → entry points in other sections */}
                 <div className="tf-card-soft p-4 sm:p-5">
                   <h3 className="tf-section-title max-sm:text-sm mb-1 flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-brand-orange/90 flex items-center justify-center shadow-sm">
@@ -277,7 +268,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
                   </div>
                 </div>
 
-                {/* Dependent features */}
                 <div>
                   <h3 className="tf-section-title max-sm:text-sm mb-3 flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-cyan to-brand-blue flex items-center justify-center shadow-sm">
@@ -321,7 +311,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
                             </div>
                           </button>
 
-                          {/* Dependencies */}
                           <div className="mt-3 flex items-center gap-1.5 sm:gap-2 flex-wrap">
                             <span className="tf-eyebrow">Needs:</span>
                             {node.dependencies.map((dep, i) => (
@@ -353,7 +342,6 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
             </div>
           )}
 
-          {/* Selected feature detail panel */}
           {selectedFeatureInfo && (
             <div className="w-full lg:w-72 xl:w-80 border-t lg:border-t-0 lg:border-l border-gray-200 p-3 sm:p-4 bg-gradient-to-b from-brand-blue/[0.03] to-white overflow-auto flex-shrink-0">
               <div className="flex items-center gap-2 mb-4">

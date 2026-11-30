@@ -168,13 +168,10 @@ export function DashboardTilt() {
       // Touch has no hover: a tap swings it round, another tap back.
       onClick={onTap}
     >
-      {/* Soft halo behind the object */}
       <div className="pointer-events-none absolute inset-x-[8%] inset-y-[10%] -z-10 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-15-60-153-0p22),transparent)] blur-2xl dark:bg-[radial-gradient(closest-side,var(--raw-rgba-76-123-232-0p3),transparent)]" />
 
       <div ref={stage} className="relative [transform-style:preserve-3d]">
-        {/* Base panel */}
         <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-3 rounded-[22px] border border-slate-900/[0.08] bg-mkt-surface p-3 shadow-[0_50px_100px_-40px_rgba(15,60,153,0.45),0_2px_6px_rgba(8,19,46,0.06)] [transform-style:preserve-3d] dark:border-white/10 dark:shadow-[0_50px_100px_-40px_rgba(0,0,0,0.7)] sm:grid-cols-[44px_minmax(0,1fr)] sm:gap-4 sm:rounded-[26px] sm:p-5">
-          {/* Sidebar */}
           <div className="flex flex-col items-center gap-3 border-r border-slate-900/[0.06] pr-2 pt-1 dark:border-white/[0.08] sm:gap-4 sm:pr-3">
             <img src="/logos/favicon.png" alt="" className="h-6 w-6 object-contain sm:h-7 sm:w-7" />
             {[Home, Briefcase, BarChart3, Users, Settings].map((Icon, i) => (
@@ -189,7 +186,6 @@ export function DashboardTilt() {
             ))}
           </div>
 
-          {/* Main */}
           <div className="min-w-0 [transform-style:preserve-3d]">
             <div className="flex items-center justify-between gap-2">
               <p className={`${DISPLAY} flex items-center gap-1 text-[13px] font-bold text-mkt-ink sm:text-base`}>
@@ -200,7 +196,6 @@ export function DashboardTilt() {
               </span>
             </div>
 
-            {/* Stats — each card its own raised layer */}
             <div className="mt-3 grid grid-cols-3 gap-2 [transform-style:preserve-3d] sm:mt-4 sm:gap-3">
               {STATS.map((stat, i) => (
                 <Layer
@@ -226,7 +221,6 @@ export function DashboardTilt() {
               ))}
             </div>
 
-            {/* Chart + pipeline */}
             <div className="mt-2 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-2 [transform-style:preserve-3d] sm:mt-3 sm:gap-3">
               <Layer z={28} className="relative rounded-xl border border-slate-900/[0.07] bg-mkt-surface p-2.5 shadow-[0_18px_30px_-20px_rgba(15,60,153,0.4)] dark:border-white/10 sm:rounded-2xl sm:p-4">
                 <p className="text-[9px] font-semibold text-mkt-ink sm:text-xs">Shortlists per day</p>
@@ -248,7 +242,6 @@ export function DashboardTilt() {
                     <path data-area d={AREA} fill="url(#dt-area)" />
                     <path data-line d={LINE} fill="none" stroke="url(#dt-line)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                   </svg>
-                  {/* Peak marker, raised above the chart */}
                   <div className="pointer-events-none absolute left-[76.6%] top-[48%] [transform-style:preserve-3d]">
                     <Layer z={30} className="-translate-x-1/2 -translate-y-1/2">
                       <div data-peak className="flex flex-col items-center">
@@ -309,7 +302,6 @@ export function DashboardTilt() {
           </div>
         </div>
 
-        {/* Floating chips — the highest layers */}
         <Layer z={110} className="absolute -top-4 right-3 sm:-top-7 sm:-right-4">
           <div data-float className="flex items-center gap-2 rounded-2xl border border-slate-900/[0.08] bg-mkt-surface/95 px-3 py-2 shadow-[0_24px_44px_-20px_rgba(15,60,153,0.55)] dark:border-white/10 sm:gap-3 sm:px-4 sm:py-3">
             <span className="grid h-7 w-7 place-items-center rounded-xl bg-mkt-accent-solid/10 text-mkt-accent sm:h-9 sm:w-9">

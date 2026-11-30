@@ -52,6 +52,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import DashboardQuickAccess from '@/components/dashboard/DashboardQuickAccess';
+import GettingStartedChecklist from '@/components/dashboard/GettingStartedChecklist';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import { useAuth } from '@/lib/hooks/useAuth';
 import {
@@ -349,7 +350,7 @@ function KpiCard({ label, value, note, icon: Icon, accent, bar, loading, trendVa
   return (
     <Wrapper
       {...wrapperProps}
-      className="group relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-12px_rgba(15,23,42,0.15)]"
+      className="group relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all motion-reduce:transition-none hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-12px_rgba(15,23,42,0.15)]"
     >
       <span className={`absolute inset-x-0 top-0 h-0.5 ${bar} opacity-80`} />
       <div className="flex items-start justify-between gap-2">
@@ -364,7 +365,7 @@ function KpiCard({ label, value, note, icon: Icon, accent, bar, loading, trendVa
       </div>
       <p className="mt-3 text-2xs font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-500">{label}</p>
       <p className="mt-0.5 text-xl font-semibold leading-tight tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-        {loading ? <span className="inline-block h-6 w-14 animate-pulse rounded bg-slate-100 dark:bg-slate-800" /> : formatCompactNumber(value)}
+        {loading ? <span className="inline-block h-6 w-14 animate-pulse motion-reduce:animate-none rounded bg-slate-100 dark:bg-slate-800" /> : formatCompactNumber(value)}
       </p>
       <p className="mt-0.5 line-clamp-1 text-2xs text-slate-500 dark:text-slate-500">{note}</p>
     </Wrapper>
@@ -381,7 +382,6 @@ function DashboardSkeleton() {
     <div className="relative flex-1">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="p-3 sm:p-4 md:p-8 w-full space-y-4 md:space-y-6">
-          {/* Profile banner */}
           <section className="rounded-2xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-5 shadow-sm md:px-8 md:py-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-start gap-3 sm:gap-4">
@@ -399,7 +399,6 @@ function DashboardSkeleton() {
             </div>
           </section>
 
-          {/* Quick Access */}
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
             <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4 sm:py-4 md:px-8">
               <div className="flex items-center gap-2.5">
@@ -488,7 +487,6 @@ export default function DashboardPage() {
     };
   }, []);
 
-  // ───── Identity (from useAuth — already in context, no API call) ─────
   const firstName = extractFirstName(user?.name || user?.email);
   // First letter of every word in caps ("arunraj s" → "Arunraj S"); the rest is kept as typed.
   const displayName = (user?.name || firstName || '').replace(/(^|\s)(\S)/g, (_m, sp: string, ch: string) => sp + ch.toUpperCase());
@@ -501,14 +499,12 @@ export default function DashboardPage() {
   const lastLoginLabel = formatShortDate(user?.lastLogin);
   const memberSinceLabel = formatShortDate(user?.createdAt);
 
-  // ───── Stats (from /dashboard) ─────
   const stats = dashboardData?.stats;
   const recentActivity = dashboardData?.recent_activity ?? [];
   const userRecentActivity = dashboardData?.user_recent_activity ?? [];
   const jdActivity = dashboardData?.jd_recent_activity ?? [];
   const units = useMemo(() => normalizeUnits(dashboardData?.subscription_units), [dashboardData?.subscription_units]);
 
-  // ───── Interview stats (from /ai-interviews/stats) ─────
   const interviewTotal = interviewStats?.total_interviews ?? null;
   const interviewCompleted = interviewStats?.completed ?? 0;
   const interviewScheduled = interviewStats?.scheduled ?? 0;
@@ -516,7 +512,6 @@ export default function DashboardPage() {
   const interviewAvgScore = interviewStats?.average_score ?? null;
   const candidatesInvited = interviewStats?.candidates_invited ?? 0;
 
-  // ───── Derived (from real numbers above; no synthesis) ─────
   const assessmentCompletion =
     stats?.total_assessments && stats.total_assessments > 0
       ? Math.min(100, Math.round(((stats.assessment_completed_count ?? 0) / stats.total_assessments) * 100))
@@ -552,7 +547,6 @@ export default function DashboardPage() {
   }, [recentActivity, userRecentActivity]);
   const inflowHasData = inflowBuckets.some((b) => b.value > 0);
 
-  // ───── Today's focus — derived from real stats only ─────
   const focusItems: Array<{
     id: string;
     title: string;
@@ -620,72 +614,72 @@ export default function DashboardPage() {
   }
 
   // ───── KPI definitions (real fields only) ─────
-  // const metricCards: KpiCardProps[] = [
-  //   {
-  //     label: 'Active jobs',
-  //     value: stats?.active_jds ?? null,
-  //     note:
-  //       typeof stats?.draft_jds === 'number' && stats.draft_jds > 0
-  //         ? `${stats.draft_jds} draft in progress`
-  //         : 'Published roles in market',
-  //     icon: Briefcase,
-  //     accent: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/15',
-  //     bar: 'bg-brand-blue',
-  //     loading,
-  //     trendValue:
-  //       typeof stats?.draft_jds === 'number' && stats.draft_jds > 0 ? `${stats.draft_jds} drafts` : undefined,
-  //     href: '/recruitment/job-openings',
-  //   },
-  //   {
-  //     label: 'Resume volume',
-  //     value: stats?.total_resumes ?? null,
-  //     note:
-  //       typeof stats?.resumes_this_week === 'number'
-  //         ? `${stats.resumes_this_week} added this week`
-  //         : 'Candidate inventory',
-  //     icon: FileText,
-  //     accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
-  //     bar: 'bg-brand-cyan',
-  //     loading,
-  //     trendValue:
-  //       typeof stats?.resumes_this_week === 'number' && stats.resumes_this_week > 0
-  //         ? `+${stats.resumes_this_week} 7d`
-  //         : undefined,
-  //     href: '/recruitment/my-resumes',
-  //   },
-  //   {
-  //     label: 'Assessments',
-  //     value: stats?.total_assessments ?? null,
-  //     note:
-  //       typeof stats?.assessment_completed_count === 'number'
-  //         ? `${stats.assessment_completed_count} completed`
-  //         : 'Evaluation workflow',
-  //     icon: ClipboardList,
-  //     accent: 'bg-brand-orange/10 text-brand-orange ring-brand-orange/15',
-  //     bar: 'bg-brand-orange',
-  //     loading,
-  //     trendValue: assessmentCompletion > 0 ? `${assessmentCompletion}%` : undefined,
-  //     href: '/recruitment/assessments',
-  //   },
-  //   {
-  //     label: 'AI interviews',
-  //     value: interviewTotal,
-  //     note:
-  //       interviewCompleted > 0
-  //         ? `${interviewCompleted} completed`
-  //         : interviewTotal && interviewTotal > 0
-  //           ? 'Pipeline live'
-  //           : 'Ready to schedule',
-  //     icon: Video,
-  //     accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
-  //     bar: 'bg-brand-cyan',
-  //     loading,
-  //     trendValue: interviewScheduled > 0 ? `${interviewScheduled} upcoming` : undefined,
-  //     href: '/recruitment/ai-interviews',
-  //   },
-  // ];
+  const canSeeInterviewKpi = isTenantAdmin || hasPermission('canViewAIInterviews') || hasPermission('canRunAiInterviews');
+  const metricCards: KpiCardProps[] = [
+    {
+      label: 'Active jobs',
+      value: stats?.active_jds ?? null,
+      note:
+        typeof stats?.draft_jds === 'number' && stats.draft_jds > 0
+          ? `${stats.draft_jds} draft in progress`
+          : 'Published roles in market',
+      icon: Briefcase,
+      accent: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/15',
+      bar: 'bg-brand-blue',
+      loading,
+      trendValue:
+        typeof stats?.draft_jds === 'number' && stats.draft_jds > 0 ? `${stats.draft_jds} drafts` : undefined,
+      href: '/recruitment/job-openings',
+    },
+    {
+      label: 'Resume volume',
+      value: stats?.total_resumes ?? null,
+      note:
+        typeof stats?.resumes_this_week === 'number'
+          ? `${stats.resumes_this_week} added this week`
+          : 'Candidate inventory',
+      icon: FileText,
+      accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
+      bar: 'bg-brand-cyan',
+      loading,
+      trendValue:
+        typeof stats?.resumes_this_week === 'number' && stats.resumes_this_week > 0
+          ? `+${stats.resumes_this_week} 7d`
+          : undefined,
+      href: '/recruitment/my-resumes',
+    },
+    {
+      label: 'Assessments',
+      value: stats?.total_assessments ?? null,
+      note:
+        typeof stats?.assessment_completed_count === 'number'
+          ? `${stats.assessment_completed_count} completed`
+          : 'Evaluation workflow',
+      icon: ClipboardList,
+      accent: 'bg-brand-orange/10 text-brand-orange ring-brand-orange/15',
+      bar: 'bg-brand-orange',
+      loading,
+      trendValue: assessmentCompletion > 0 ? `${assessmentCompletion}%` : undefined,
+      href: '/recruitment/assessments',
+    },
+    {
+      label: 'AI interviews',
+      value: interviewTotal,
+      note:
+        interviewCompleted > 0
+          ? `${interviewCompleted} completed`
+          : interviewTotal && interviewTotal > 0
+            ? 'Pipeline live'
+            : 'Ready to schedule',
+      icon: Video,
+      accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
+      bar: 'bg-brand-cyan',
+      loading,
+      trendValue: interviewScheduled > 0 ? `${interviewScheduled} upcoming` : undefined,
+      href: '/recruitment/ai-interviews',
+    },
+  ];
 
-  // ───── Pipeline (real values only) ─────
   const pipelineSteps = [
     { key: 'resumes', label: 'Resumes', value: stats?.total_resumes ?? 0, color: 'var(--raw-0f3c99)' },
     { key: 'scoring', label: 'Scoring runs', value: stats?.total_scorings ?? 0, color: 'var(--raw-079cc4)' },
@@ -740,16 +734,13 @@ export default function DashboardPage() {
         )}
 
         <div className="space-y-4 md:space-y-6">
-        {/* ── PROFILE BANNER ── useAuth only ──────────────────────────── */}
         <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.10)] md:px-8 md:py-6">
-          {/* Soft brand accent in the corner (decoration only). */}
           <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-brand-blue/[0.06] dark:bg-brand-blue/15" />
           <div aria-hidden="true" className="pointer-events-none absolute -right-4 top-10 h-16 w-16 rounded-full bg-brand-blue/[0.04] dark:bg-brand-blue/10" />
 
           {/* Identity block above the CTA on phones and tablets; lg+ puts the CTA on the right. */}
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 flex-1">
-              {/* Avatar beside greeting + name at every width. */}
               <div className="flex items-center gap-3 sm:gap-4">
                 {/* Avatar — solid rounded square, one size down on phones */}
                 <div className="grid h-11 w-11 sm:h-14 sm:w-14 shrink-0 place-items-center overflow-hidden rounded-xl sm:rounded-2xl bg-brand-blue text-sm sm:text-base font-semibold text-white shadow-md shadow-brand-blue/20 ring-1 ring-white/20">
@@ -827,18 +818,22 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* ── QUICK ACCESS — categorized navigation hub ── */}
+        {/* Headline numbers — each card opens its list. The AI interviews card
+            needs the same access as its stats call (see the fetch above). */}
+        <div className="tf-grid-4">
+          {metricCards
+            .filter((card) => card.href !== '/recruitment/ai-interviews' || canSeeInterviewKpi)
+            .map((card) => (
+              <KpiCard key={card.label} {...card} />
+            ))}
+        </div>
+
+        <GettingStartedChecklist stats={stats} />
+
         <DashboardQuickAccess />
         </div>
 
-        {/* ── KPI ROW ── real fields only ─────────────────────────────── */}
-        {/* <div className="tf-grid-4">
-          {metricCards.map((card) => (
-            <KpiCard key={card.label} {...card} />
-          ))}
-        </div> */}
 
-        {/* ── FUNNEL + CAPACITY ── stats + subscription_units ─────────── */}
         {/* <div className="grid gap-6 xl:grid-cols-[1.3fr_0.9fr]">
           <SectionShell
             eyebrow="Pipeline"
@@ -1008,7 +1003,6 @@ export default function DashboardPage() {
           </SectionShell>
         </div> */}
 
-        {/* ── FOCUS + RESUME INFLOW ── derived + bucketed real data ───── */}
         {/* <div className="grid gap-6 xl:grid-cols-[0.9fr_1.3fr]">
           <SectionShell
             eyebrow="Today"
@@ -1035,7 +1029,7 @@ export default function DashboardPage() {
                     <Link
                       key={item.id}
                       href={item.href}
-                      className="group flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/30 hover:bg-slate-50/60"
+                      className="group flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/30 hover:bg-slate-50/60 dark:hover:bg-[var(--surface-hover)]"
                     >
                       <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ${item.accent}`}>
                         <ItemIcon className="h-4 w-4" />
@@ -1115,7 +1109,6 @@ export default function DashboardPage() {
           </SectionShell>
         </div> */}
 
-        {/* ── ACTIVITY FEEDS ── recent_activity + user_recent_activity ── */}
         {/* <div className="grid gap-6 lg:grid-cols-2">
           <SectionShell
             eyebrow="Workspace"
@@ -1157,7 +1150,7 @@ export default function DashboardPage() {
                     return (
                       <div
                         key={activity.id}
-                        className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition-all hover:border-brand-blue/30 hover:bg-slate-50/60"
+                        className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition-all hover:border-brand-blue/30 hover:bg-slate-50/60 dark:hover:bg-[var(--surface-hover)]"
                       >
                         <div className={`flex h-9 w-9 items-center justify-center rounded-lg ring-1 ${visual.accent}`}>
                           <Icon className="h-4 w-4" />
@@ -1260,7 +1253,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-50">{item.action_display}</p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.jd_title || 'Job description update'}</p>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.jd_title || 'Job update'}</p>
                   </div>
                   <span className="whitespace-nowrap text-2xs text-slate-500 dark:text-slate-400">{item.time_ago}</span>
                 </div>

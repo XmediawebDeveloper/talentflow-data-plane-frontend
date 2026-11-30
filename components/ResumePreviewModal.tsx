@@ -40,7 +40,6 @@ export default function ResumePreviewModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4 sm:p-6">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-4xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col">
-        {/* Header */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center">
@@ -58,7 +57,6 @@ export default function ResumePreviewModal({
           </IconButton>
         </div>
 
-        {/* Toolbar */}
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <IconButton bare label="Zoom Out"
@@ -97,7 +95,6 @@ export default function ResumePreviewModal({
           </div>
         </div>
 
-        {/* Resume Preview Content */}
         <div className="flex-1 overflow-y-auto bg-gray-200 p-6">
           <div
             className="bg-white dark:bg-slate-900 shadow-lg mx-auto"
@@ -111,7 +108,6 @@ export default function ResumePreviewModal({
           >
             {/* Resume Content - A4 Paper Style */}
             <div className="p-12">
-              {/* Header */}
               <div className="border-b-2 border-gray-800 pb-4 mb-6">
                 <h1 className="tf-page-title mb-2">{candidateName}</h1>
                 <div className="flex items-center gap-4 tf-body-secondary">
@@ -123,7 +119,6 @@ export default function ResumePreviewModal({
                 </div>
               </div>
 
-              {/* Professional Summary */}
               <div className="mb-6">
                 <h2 className="tf-section-title mb-2 uppercase tracking-wide">Professional Summary</h2>
                 <p className="tf-body leading-relaxed">
@@ -133,7 +128,6 @@ export default function ResumePreviewModal({
                 </p>
               </div>
 
-              {/* Work Experience */}
               <div className="mb-6">
                 <h2 className="tf-section-title mb-3 uppercase tracking-wide">Work Experience</h2>
                 <div className="space-y-4">
@@ -185,7 +179,6 @@ export default function ResumePreviewModal({
                 </div>
               </div>
 
-              {/* Education */}
               <div className="mb-6">
                 <h2 className="tf-section-title mb-3 uppercase tracking-wide">Education</h2>
                 <div>
@@ -200,7 +193,6 @@ export default function ResumePreviewModal({
                 </div>
               </div>
 
-              {/* Skills */}
               <div className="mb-6">
                 <h2 className="tf-section-title mb-3 uppercase tracking-wide">Technical Skills</h2>
                 <div className="grid grid-cols-2 gap-x-8 gap-y-2 tf-body">
@@ -213,7 +205,6 @@ export default function ResumePreviewModal({
                 </div>
               </div>
 
-              {/* Certifications */}
               <div className="mb-6">
                 <h2 className="tf-section-title mb-3 uppercase tracking-wide">Certifications</h2>
                 <ul className="space-y-1 tf-body">
@@ -228,7 +219,6 @@ export default function ResumePreviewModal({
                 </ul>
               </div>
 
-              {/* Languages */}
               <div>
                 <h2 className="tf-section-title mb-3 uppercase tracking-wide">Languages</h2>
                 <p className="tf-body">

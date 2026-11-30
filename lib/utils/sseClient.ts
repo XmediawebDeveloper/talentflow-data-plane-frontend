@@ -134,12 +134,10 @@ export class JDStreamClient {
       callbacks.onConnected?.();
       console.log('[Stream] Connected successfully');
 
-      // Read the stream
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
 
-      // Helper function to process SSE lines
       const processLine = (line: string): boolean => {
         if (line.startsWith('data: ')) {
           const jsonStr = line.slice(6); // Remove 'data: ' prefix
@@ -208,10 +206,8 @@ export class JDStreamClient {
           break;
         }
 
-        // Decode the chunk
         buffer += decoder.decode(value, { stream: true });
 
-        // Process complete SSE messages
         const lines = buffer.split('\n');
         buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
@@ -243,7 +239,6 @@ export class JDStreamClient {
         return this.connect(data, callbacks);
       }
 
-      // All retries failed
       const message = error instanceof Error ? error.message : 'Streaming failed';
       callbacks.onError?.(message);
       throw error;

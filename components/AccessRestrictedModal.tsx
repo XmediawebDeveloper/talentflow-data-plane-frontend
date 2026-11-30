@@ -104,13 +104,10 @@ export default function AccessRestrictedModal() {
           behind it is interactive. No click-to-dismiss: the only way out is Sign Out. */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
 
-      {/* Modal */}
       <div className="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
 
-        {/* Top red banner */}
         <div className="h-1.5 bg-red-500 shrink-0" />
 
-        {/* Header */}
         <div className="pt-7 pb-2 px-6 sm:px-8 text-center shrink-0">
           <div className="mx-auto w-16 h-16 sm:w-20 sm:h-20 bg-red-100 dark:bg-red-500/15 ring-1 ring-red-200 dark:ring-red-500/30 rounded-full flex items-center justify-center mb-4">
             <ShieldAlert className="w-8 h-8 sm:w-10 sm:h-10 text-red-600" strokeWidth={2} />
@@ -125,16 +122,13 @@ export default function AccessRestrictedModal() {
           </p>
         </div>
 
-        {/* Body */}
         <div className="px-6 sm:px-8 pb-6 flex-1 overflow-y-auto">
 
-          {/* Explanation */}
           <p id="access-restricted-desc" className="mt-4 tf-body-secondary leading-relaxed text-center">
             Your current session has ended and you can no longer access the application.
             If you believe this restriction was made in error, please contact your administrator.
           </p>
 
-          {/* Affected user info */}
           {(affectedUser.name || affectedUser.email) && (
             <div className="mt-5 mb-5 p-4 bg-slate-50 dark:bg-slate-950 rounded-lg border border-gray-100 dark:border-slate-700/60">
               {affectedUser.name && (
@@ -154,7 +148,6 @@ export default function AccessRestrictedModal() {
             </div>
           )}
 
-          {/* Sign Out */}
           <button
             onClick={handleSignOut}
             autoFocus

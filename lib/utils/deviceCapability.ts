@@ -22,7 +22,6 @@ export interface DeviceCapability {
   /** ms taken by the micro-benchmark (lower = faster CPU); null if not run. */
   benchmarkMs: number | null;
 
-  // ── Derived feature flags (read by the interview UI) ──────────────────────
   /** Silero / neural VAD — only on 'high'. Otherwise amplitude VAD + server EndOfTurn. */
   useNeuralVad: boolean;
   /** 3D TalkingHead avatar — off on 'low' (falls back to a static image), and

@@ -8,7 +8,6 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Title + actions */}
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-2">
               <Skeleton className="h-6 w-44" />
@@ -20,7 +19,6 @@ export default function Loading() {
             </div>
           </div>
 
-          {/* Stat cards */}
           <div className="tf-grid-3 mb-6">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="tf-panel p-5">
@@ -36,7 +34,6 @@ export default function Loading() {
             ))}
           </div>
 
-          {/* Table */}
           <div className="tf-panel overflow-hidden">
             <div className="border-b border-gray-100 bg-gray-50 px-4 py-4 sm:px-6">
               <Skeleton className="h-4 w-20" />
@@ -55,7 +52,7 @@ export default function Loading() {
                 </div>
                 <div>
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] items-center gap-4 px-5 py-5 even:bg-gray-50/60">
+                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
                       <div className="flex items-center gap-2.5">
                         <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
                         <Skeleton className="h-4 w-24" />

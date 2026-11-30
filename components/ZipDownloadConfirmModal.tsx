@@ -34,17 +34,14 @@ export default function ZipDownloadConfirmModal({
 
   return (
     <>
-      {/* Backdrop */}
       <div className="fixed inset-0 bg-black/50 z-50 animate-in fade-in duration-200" onClick={close} />
-      {/* Modal */}
       <ModalA11y innerDialog><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="zip-download-confirm-title"
-          className="pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md animate-in zoom-in-95 duration-200"
+          className="pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in zoom-in-95 duration-200"
         >
-          {/* Header */}
           <div className="flex items-start justify-between gap-4 p-6 border-b border-gray-200 dark:border-slate-700">
             <div className="flex items-center gap-4">
               <div className="w-14 h-14 bg-brand-blue/10 rounded-2xl flex items-center justify-center flex-shrink-0">
@@ -64,7 +61,6 @@ export default function ZipDownloadConfirmModal({
             </IconButton>
           </div>
 
-          {/* Content */}
           <div className="p-6 flex items-center gap-4 border-b border-gray-200 dark:border-slate-700">
             <div className="w-16 h-16 bg-brand-blue/5 rounded-2xl flex items-center justify-center flex-shrink-0">
               <Users className="w-7 h-7 text-brand-blue" />
@@ -80,7 +76,6 @@ export default function ZipDownloadConfirmModal({
             </div>
           </div>
 
-          {/* Info */}
           <div className="flex items-center gap-3 px-6 py-4">
             <div className="w-7 h-7 bg-brand-blue/10 rounded-full flex items-center justify-center flex-shrink-0">
               <Info className="w-4 h-4 text-brand-blue" />
@@ -90,7 +85,6 @@ export default function ZipDownloadConfirmModal({
             </p>
           </div>
 
-          {/* Footer */}
           <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 dark:bg-slate-800/50 rounded-b-2xl border-t border-gray-200 dark:border-slate-700">
             <button
               onClick={onConfirm}

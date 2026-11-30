@@ -77,7 +77,7 @@ export interface AccessModule {
 }
 
 const MODULE_COPY: Record<string, { name: string; group: ModuleGroup; always?: boolean; about: string; can: { view: string; full: string } }> = {
-  job_description: { name: 'Job Descriptions', group: 'Hiring', about: 'Create and manage job descriptions', can: { view: 'See job descriptions and their versions', full: 'Create, edit, archive, disable, delete and export job descriptions' } },
+  job_description: { name: 'Jobs', group: 'Hiring', about: 'Create and manage jobs', can: { view: 'See jobs and their versions', full: 'Create, edit, archive, disable, delete and export job descriptions' } },
   resume_scoring: { name: 'Resume Scoring', group: 'Hiring', about: 'Score resumes against a job description', can: { view: 'See scoring results and scorecards', full: 'Score resumes, export results and download scorecards' } },
   ai_talent_match: { name: 'AI Talent Match', group: 'Hiring', about: 'Find the best-matching candidates for a job from all company resumes, and work with the ones it finds', can: { view: 'See AI Talent Match results', full: 'Run AI Talent Match and open, score, invite and export the resumes it finds' } },
   assessments: { name: 'Assessments', group: 'Hiring', about: 'Create assessments and invite candidates to take them', can: { view: 'See assessments and candidate results', full: 'Create, edit, invite candidates, share, download reports, export, and use the HR Question Bank' } },
@@ -167,9 +167,6 @@ export const isHostOn = (codes: Set<string>, hostId: string): boolean => {
 
 export const moduleName = (id: string): string => MODULE_BY_ID[id]?.name ?? id;
 
-// ---------------------------------------------------------------------------
-// Turning codes on / off (always through permissionRules)
-// ---------------------------------------------------------------------------
 
 export const turnOn = (codes: Set<string>, add: string[]): Set<string> => withRequired([...codes, ...add]);
 
@@ -188,9 +185,7 @@ export const setModuleLevel = (codes: Set<string>, m: AccessModule, level: Acces
   return next;
 };
 
-// ---------------------------------------------------------------------------
 // Reading a module's level
-// ---------------------------------------------------------------------------
 
 export interface ModuleDescription {
   /** On (full) when the role has anything in the area, else none. */
@@ -241,9 +236,7 @@ export const moduleCount = (codes: Set<string>, m: AccessModule): [number, numbe
   return [all.filter((c) => codes.has(c)).length, all.length];
 };
 
-// ---------------------------------------------------------------------------
 // Quick Setup change: set one module, keep the others clean
-// ---------------------------------------------------------------------------
 
 export interface LevelChange { module: AccessModule; from: AccessLevel; to: AccessLevel }
 
@@ -325,11 +318,9 @@ export const applyQuickSetup = (
   return { codes: next, changed };
 };
 
-// ---------------------------------------------------------------------------
 // "Auto" areas: switched on because another area needs them (client rule,
 // 2026-11-10). They are marked, and turn off again once nothing that needed
 // them is on. Areas the admin set themselves are never turned off this way.
-// ---------------------------------------------------------------------------
 
 /** area id -> the area ids that needed it switched on. */
 export type AutoMap = Record<string, string[]>;
