@@ -23,7 +23,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { PERMISSION_DENIED_MESSAGE } from '@/components/shared/PermissionLockedOverlay';
-import { isRouteAuthorized } from '@/lib/navigation/routeAccess';
+import { isRouteAuthorized, canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import NameAvatar from '@/components/ui/name-avatar';
 import { clearRbacSessionCache } from '@/lib/utils/rbacSessionCache';
 import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
@@ -510,14 +510,15 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     });
   }, [user, quotaData, fetchNotificationCount]);
 
-  // Status notifications: Check expiry, quota exhausted, quota low on first quota load per session
-  const statusCheckCalledRef = useRef(false);
+  // Status notifications: Check expiry, quota exhausted, quota low on every quota
+  // refresh (fetchQuotaStatus, plan change, WebSocket), so a quota that runs low
+  // mid-session is notified without a re-login. The endpoint is idempotent; the
+  // last-payload key only skips re-sending an unchanged status.
+  const lastStatusCheckKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || !quotaData || statusCheckCalledRef.current) return;
+    if (!user || !quotaData) return;
     if (!['active', 'trial', 'expired'].includes(quotaData.subscription_status || '')) return;
-
-    statusCheckCalledRef.current = true;
 
     // Build quota payload from quotaData
     // safeInt: coerce any value to a finite integer safe for Pydantic's `int` field.
@@ -543,14 +544,19 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       }
     }
 
-    notificationService.checkStatusNotifications({
+    const statusPayload = {
       plan_name: quotaData.plan_name || quotaData.plan_info?.plan_name,
       is_trial: !!quotaData.is_trial,
       subscription_status: quotaData.subscription_status,
       plan_expiry_date: quotaData.plan_expiry_date,
       trial_end_date: quotaData.trial_end_date || quotaData.trial_info?.trial_end_date,
       quotas: quotaPayload,
-    }).then((result) => {
+    };
+    const statusKey = `${user.id}:${JSON.stringify(statusPayload)}`;
+    if (lastStatusCheckKeyRef.current === statusKey) return;
+    lastStatusCheckKeyRef.current = statusKey;
+
+    notificationService.checkStatusNotifications(statusPayload).then((result) => {
       if (result.count > 0) {
         fetchNotificationCount();
       }
@@ -620,7 +626,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
     }
-    if (user.role === 'tenant_admin' && notification.action_url) {
+    if (canOpenActionUrl(notification.action_url, { isTenantAdmin, hasPermission })) {
       setShowNotifications(false);
       router.push(notification.action_url);
     }
@@ -1583,7 +1589,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                                 <span className="mt-px shrink-0 text-2xs text-gray-500 whitespace-nowrap">{notification.time_ago}</span>
                               </span>
                               <span className="mt-0.5 block tf-meta !text-xs leading-snug line-clamp-2">{notification.message}</span>
-                              {user.role === 'tenant_admin' && notification.action_label && (
+                              {notification.action_label && canOpenActionUrl(notification.action_url, { isTenantAdmin, hasPermission }) && (
                                 <span className={`mt-1 inline-flex items-center gap-0.5 text-xs font-medium ${style.labelColor}`}>
                                   {notification.action_label}
                                   <ChevronRight className="w-3 h-3 transition-transform group-hover/n:translate-x-0.5 motion-reduce:transition-none" aria-hidden />

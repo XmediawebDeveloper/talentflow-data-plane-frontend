@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import notificationService, { Notification } from '@/lib/services/notificationService';
+import { canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
@@ -25,7 +26,8 @@ import { IconButton } from '@/components/ui/icon-button';
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { isTenantAdmin } = useAuth();
+  const { isTenantAdmin, hasPermission } = useAuth();
+  const canOpen = (n: Notification) => canOpenActionUrl(n.action_url, { isTenantAdmin, hasPermission });
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -184,7 +186,7 @@ export default function NotificationsPage() {
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
     }
-    if (isTenantAdmin && notification.action_url) {
+    if (canOpen(notification)) {
       router.push(notification.action_url);
     }
   };
@@ -370,7 +372,7 @@ export default function NotificationsPage() {
                       </div>
                       <p className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
                       <div className="flex items-center gap-3">
-                        {isTenantAdmin && notification.action_label && (
+                        {notification.action_label && canOpen(notification) && (
                           <span className="text-xs text-brand-blue font-medium hover:underline">
                             {notification.action_label}
                           </span>
