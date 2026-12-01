@@ -603,6 +603,33 @@ export default function GlobalScoringProgressIndicator() {
   /* Page tasks (e.g. a finished resume upload) that can be cleared. */
   const finishedExternal = externalTasks.filter(t => t.done && t.onDismiss);
 
+  /* ✕ closes the list AND clears what finished cleanly. Running tasks stay on
+     the round button; finished-with-failures ("Need a look") stay too, so they
+     aren't missed. Nothing left → the whole dock goes. History keeps them all. */
+  const okScoring = finishedScoring.filter(j => j.failed === 0);
+  const okInvites = finishedInvites.filter(j => !bulkInviteNeedsLook(j));
+  const okFeedTasks = finishedFeedTasks.filter(t => !t.failed);
+  const okExternal = finishedExternal.filter(t => !t.failed);
+  const clearableCount = okScoring.length + okInvites.length + okFeedTasks.length + okExternal.length;
+  const closeTooltip = clearableCount
+    ? `Close · clears ${clearableCount} finished${runningCount ? ` (${runningCount} still running)` : ''}`
+    : 'Close (tasks keep running)';
+  const closeDock = () => {
+    setListOpen(false);
+    setMinimized(true);
+    if (clearableCount) {
+      okScoring.forEach(j => clearJob(j.jobId));
+      if (okInvites.length) invite?.dismiss(okInvites.map(j => j.job_id));
+      const refs: ActivityRef[] = (feedItems ?? [])
+        .filter(a => okFeedTasks.some(t => t.id === `feed:${a.type}:${a.id}`))
+        .map(a => ({ type: a.type, id: a.id }));
+      if (refs.length) feedDismiss?.(refs);
+      okExternal.forEach(t => t.onDismiss?.());
+      toast.success(`${clearableCount} finished task${clearableCount === 1 ? '' : 's'} cleared from My Activities`);
+    }
+    toggleRef.current?.focus();
+  };
+
   const dockRows = items.flatMap(i => (i.row ? [i.row] : []));
   /* The popup is the history: sends / runs from Today and Yesterday (and
      older on "Load more"), cleared ones included — read from the server
@@ -860,11 +887,11 @@ export default function GlobalScoringProgressIndicator() {
                 <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
-            {/* Close: hides the list back into the round button. Tasks keep
-                running; nothing is removed. */}
-            <IconButton bare label="Close My Activities" tooltip="Close (tasks keep running)"
+            {/* Close: hides the list back into the round button and clears
+                tasks that finished cleanly (closeDock). */}
+            <IconButton bare label="Close My Activities" tooltip={closeTooltip}
               type="button"
-              onClick={() => { setListOpen(false); setMinimized(true); toggleRef.current?.focus(); }}
+              onClick={closeDock}
               className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-colors hover:bg-destructive-subtle hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
             >
               <X className="h-3.5 w-3.5" />

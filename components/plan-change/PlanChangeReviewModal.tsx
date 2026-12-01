@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import type { IconComponent } from '@/lib/types/icon';
 import {
-  X, Check, AlertTriangle, Loader2, ArrowRight,
+  Check, AlertTriangle, Loader2, ArrowRight,
   TrendingUp, TrendingDown, Minus, Plus, DollarSign,
-  Gauge, Zap, Clock,
+  Gauge, Zap, Clock, Sparkles,
 } from 'lucide-react';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
 import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
@@ -13,7 +13,6 @@ import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/pla
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
-import { IconButton } from '@/components/ui/icon-button';
 
 const changeTypeLabels: Record<string, { title: string; icon: IconComponent; color: string }> = {
   price_increase: { title: 'Price Change', icon: DollarSign, color: 'text-amber-600' },
@@ -335,34 +334,38 @@ export default function PlanChangeReviewModal() {
     <ModalA11y><div className="fixed inset-0 z-[88] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         {/* Header */}
-        <div className={`bg-gradient-to-r ${isUpgrade ? 'from-emerald-500 to-green-600' : 'from-amber-500 to-orange-600'} px-6 py-5 flex items-center justify-between shrink-0`}>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-              <ChangeIcon className="w-5 h-5 text-white" />
+        {isUpgrade ? (
+          <div className="border-b border-gray-200 bg-white px-6 py-5 flex items-center gap-3 shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-blue shadow shadow-brand-blue/25 flex items-center justify-center shrink-0" aria-hidden>
+              <Sparkles className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-white">{isUpgrade ? 'Your plan is getting better' : changeType.title}</h2>
-              <p className={`${isUpgrade ? 'text-green-100' : 'text-amber-100'} text-sm`}>
-                {isUpgrade ? 'Good news! Your plan is being upgraded at no extra cost' : 'Review the upcoming changes to your plan'}
-              </p>
+            <div className="min-w-0">
+              <p className="text-2xs font-semibold uppercase tracking-wider text-brand-blue dark:text-brand-cyan">Plan upgrade</p>
+              <h2 className="text-lg font-bold text-gray-900">Your plan is getting better</h2>
+              <p className="text-sm text-gray-500">Good news! Your plan is being upgraded at <span className="font-semibold text-brand-blue dark:text-brand-cyan">no extra cost</span></p>
             </div>
           </div>
-          {isInAcceptancePeriod && !showRejectReason && (
-            <IconButton bare label="Close"
-              onClick={closeReviewModal}
-              className="p-2 rounded-lg hover:bg-white/20 transition-colors"
-            >
-              <X className="w-5 h-5 text-white" />
-            </IconButton>
-          )}
-        </div>
+        ) : (
+          <div className="bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-5 flex items-center shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center shrink-0">
+                <ChangeIcon className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white">{changeType.title}</h2>
+                <p className="text-amber-100 text-sm">Review the upcoming changes to your plan</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Urgency bar */}
         {isUpgrade ? (
-          <div className="bg-green-50 border-b border-green-200 px-6 py-3 flex items-center gap-2 shrink-0">
-            <Clock className="w-4 h-4 text-green-600 flex-shrink-0" />
-            <p className="text-sm text-green-700">
-              These changes apply from your next billing cycle: <span className="font-semibold">{effectiveDate}</span>
+          <div className="bg-white px-6 pt-4 flex items-center gap-2 shrink-0">
+            <Clock className="w-4 h-4 text-brand-cyan flex-shrink-0" aria-hidden />
+            <p className="text-sm text-gray-600">
+              These changes apply from your next billing cycle:{' '}
+              <span className="inline-block rounded-full bg-brand-orange/15 px-2 py-0.5 font-semibold text-brand-orange-deep dark:text-brand-orange">{effectiveDate}</span>
             </p>
           </div>
         ) : daysRemaining !== null && (
@@ -406,10 +409,12 @@ export default function PlanChangeReviewModal() {
 
           {/* Impact explanation */}
           {isUpgrade ? (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4 space-y-2">
+            <div className="bg-brand-blue/5 border border-brand-blue/15 dark:bg-brand-cyan/10 dark:border-brand-cyan/25 rounded-lg p-4 space-y-2">
               <h4 className="tf-row-title">What happens next?</h4>
               <p className="flex items-start gap-2 tf-meta">
-                <Check className="w-3.5 h-3.5 text-green-500 mt-0.5 flex-shrink-0" />
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-cyan/15" aria-hidden>
+                  <Check className="w-3 h-3 text-brand-cyan" />
+                </span>
                 <span>Nothing to do. Your current plan continues as it is, and the upgrade applies automatically from <strong>{effectiveDate}</strong>.</span>
               </p>
             </div>
@@ -466,11 +471,20 @@ export default function PlanChangeReviewModal() {
 
         {/* Footer */}
         {isUpgrade ? (
-        <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
+        <div className="border-t border-gray-200 bg-slate-50/60 dark:bg-slate-950 px-6 py-4 flex items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch shrink-0">
+          {isInAcceptancePeriod && (
+            <button
+              onClick={closeReviewModal}
+              disabled={accepting}
+              className="px-4 py-2 text-sm bg-white text-gray-700 rounded-lg font-medium border border-gray-300 hover:bg-gray-50 transition-colors motion-reduce:transition-none disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Cancel
+            </button>
+          )}
           <button
             onClick={handleAccept}
             disabled={accepting}
-            className="flex-1 px-5 py-2.5 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-medium hover:from-green-700 hover:to-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="px-4 py-2 text-sm bg-brand-blue text-white rounded-lg font-medium hover:bg-brand-blue/90 transition-colors motion-reduce:transition-none disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
           >
             {accepting ? (<><Loader2 className="w-4 h-4 animate-spin" />Saving...</>) : (<><Check className="w-4 h-4" />OK, got it</>)}
           </button>
