@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle, BarChart3 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -865,6 +865,14 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     deniedMessage?: string;
     alwaysEnabled?: boolean;
   }[] = [
+    {
+      id: 'reports',
+      icon: BarChart3,
+      title: 'Reports',
+      subtitle: 'Your recruitment performance',
+      href: '/reports/performance-reports',
+      deniedMessage: 'You do not have permission to view reports',
+    },
     {
       id: 'profile',
       icon: User,

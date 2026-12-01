@@ -1,64 +1,126 @@
 'use client';
 
-import { BarChart3, TrendingUp, TrendingDown, Users, Briefcase, Clock, Target, Award, Calendar, Download, Filter, Eye, CheckCircle, XCircle, Activity, AlertCircle, ThumbsUp, MessageSquare, Zap, TrendingDown as Down } from 'lucide-react';
-import { useState } from 'react';
+import { BarChart3, TrendingUp, TrendingDown, Users, Briefcase, Clock, Target, Award, Calendar, Download, CheckCircle, Activity, ThumbsUp, Zap, FileText, ClipboardCheck, Video, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Button } from '@/components/ui/button';
 import FilterSelect from '@/components/ui/filter-select';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
+import { reportsService, type PerformanceRange, type PerformanceReport } from '@/lib/services/reportsService';
+import { showErrorToast } from '@/lib/utils/errorToast';
 
-const TOP_PERFORMING_JOBS = [
-  { title: 'Senior Full Stack Developer', apps: 64, interviews: 18, offers: 4, hired: 3, conversion: 4.7, status: 'Active', quality: 'high' },
-  { title: 'Backend Engineer (Python)', apps: 52, interviews: 14, offers: 3, hired: 2, conversion: 3.8, status: 'Active', quality: 'high' },
-  { title: 'DevOps Specialist', apps: 38, interviews: 11, offers: 2, hired: 2, conversion: 5.3, status: 'Filled', quality: 'high' },
-  { title: 'Frontend Developer (React)', apps: 71, interviews: 16, offers: 3, hired: 3, conversion: 4.2, status: 'Active', quality: 'high' },
-  { title: 'Product Manager', apps: 45, interviews: 10, offers: 2, hired: 1, conversion: 2.2, status: 'Active', quality: 'medium' },
-  { title: 'UI/UX Designer', apps: 48, interviews: 12, offers: 2, hired: 1, conversion: 2.1, status: 'Active', quality: 'medium' },
-  { title: 'Data Analyst', apps: 24, interviews: 8, offers: 1, hired: 1, conversion: 4.2, status: 'Filled', quality: 'high' },
-];
+const RANGES: PerformanceRange[] = ['7days', '30days', '90days', '1year'];
+
+const ACTIVITY_STYLE: Record<string, { icon: typeof Activity; color: string; bg: string }> = {
+  assessment: { icon: ClipboardCheck, color: 'text-gray-800', bg: 'bg-gray-100' },
+  interview: { icon: Video, color: 'text-orange-600', bg: 'bg-orange-100' },
+  scoring: { icon: Sparkles, color: 'text-success', bg: 'bg-success-subtle' },
+  resume: { icon: FileText, color: 'text-gray-800', bg: 'bg-gray-100' },
+  jd: { icon: Briefcase, color: 'text-gray-800', bg: 'bg-gray-100' },
+  other: { icon: Activity, color: 'text-gray-800', bg: 'bg-gray-100' },
+};
+
+const FUNNEL_COLORS = ['bg-gray-800', 'bg-gray-800', 'bg-gray-800', 'bg-gray-600', 'bg-fuchsia-600', 'bg-orange-600', 'bg-success'];
+const RESPONSE_COLORS = ['bg-success', 'bg-gray-800', 'bg-warning', 'bg-destructive'];
+const SOURCE_COLORS = ['bg-gray-800', 'bg-orange-600', 'bg-gray-800', 'bg-success', 'bg-gray-600'];
+const STAGE_COLORS = ['bg-gray-800', 'bg-gray-800', 'bg-gray-800', 'bg-gray-600', 'bg-fuchsia-600'];
+
+/** Up/down % badge. `lowerIsBetter` flips the colour (response time). Hidden when there is no earlier period to compare. */
+function Trend({ value, lowerIsBetter = false }: { value: number | null | undefined; lowerIsBetter?: boolean }) {
+  if (value === null || value === undefined) return null;
+  const good = lowerIsBetter ? value <= 0 : value >= 0;
+  return (
+    <div className={`flex items-center gap-1 text-sm ${good ? 'text-success' : 'text-destructive'}`}>
+      {value >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+      <span>{Math.abs(value)}%</span>
+    </div>
+  );
+}
+
+function SmallTrend({ value, suffix }: { value: number | null | undefined; suffix: string }) {
+  if (value === null || value === undefined) return <div className="tf-meta">{suffix}</div>;
+  const good = value >= 0;
+  return (
+    <div className={`flex items-center gap-1 text-xs ${good ? 'text-success' : 'text-destructive'}`}>
+      {good ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+      <span>{Math.abs(value)}% {suffix}</span>
+    </div>
+  );
+}
+
+function EmptyNote({ children }: { children: React.ReactNode }) {
+  return <div className="tf-body-secondary py-6 text-center">{children}</div>;
+}
 
 export default function Analytics() {
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   const canExportAnalytics = isTenantAdmin || hasPermissionCode('analytics:export');
-  const [timeRange, setTimeRange] = useState('30days');
-  const [selectedMetric, setSelectedMetric] = useState('overview');
+  const [timeRange, setTimeRange] = useState<PerformanceRange>('30days');
+  const [report, setReport] = useState<PerformanceReport | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  // This is a static analytics view — only the time-range selector meaningfully
-  // changes what's shown, so persist just that plus the scroll position.
+  // Only the time-range selector changes what's shown, so persist just that plus the scroll position.
   const rootRef = useScrollRestoration<HTMLElement>('reports-performance', true);
   useListStatePersistence(
     'reports-performance',
     { timeRange },
     (s) => {
-      if (typeof s.timeRange === 'string') setTimeRange(s.timeRange);
+      if (typeof s.timeRange === 'string' && (RANGES as string[]).includes(s.timeRange)) setTimeRange(s.timeRange as PerformanceRange);
     },
   );
 
-  const stats = {
-    myActiveJobs: 8,
-    totalApplicantsReceived: 342,
-    avgResponseTime: 4.2,
-    interviewsScheduled: 24,
-    offersExtended: 6,
-    hiredCandidates: 5,
-  };
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const trends = {
-    activeJobs: 14.3,
-    applicants: 12.5,
-    responseTime: -18.2, // negative is good (faster)
-    interviews: 8.7,
-    offers: 20.0,
-    hired: 25.0,
-  };
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    reportsService
+      .getPerformance(timeRange)
+      .then((data) => {
+        if (!cancelled) setReport(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        showErrorToast(err, "Couldn't load your performance report", { id: 'performance-report', retry: () => setReloadKey((k) => k + 1) });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [timeRange, reloadKey]);
 
-  const comparison = {
-    previousPeriod: timeRange === '7days' ? 'vs last week' : 
-                    timeRange === '30days' ? 'vs last month' : 
-                    timeRange === '90days' ? 'vs last quarter' : 'vs last year',
-  };
+  const stats = report?.stats;
+  const trends = report?.trends;
+  const vs = report?.comparison ?? '';
+  const timeline = report?.timeline.points ?? [];
+  const timelineMax = Math.max(1, ...timeline.map((p) => p.value));
+  const topJobs = report?.top_jobs ?? [];
+  const funnel = report?.funnel ?? [];
+  const stages = report?.stages ?? [];
+  const sources = report?.sources ?? [];
+  const bands = report?.response_bands ?? [];
+  const assessmentPerf = report?.assessment_performance ?? [];
+  const activity = report?.recent_activity ?? [];
+  const myAvg = stats?.avg_response_hours ?? null;
+  const teamAvg = stats?.team_avg_response_hours ?? null;
+  const bestSource = sources[0];
+  const slowestStage = [...stages].filter((x) => x.days != null).sort((a, b) => (b.days ?? 0) - (a.days ?? 0))[0];
+
+  const highlights: string[] = [];
+  if (trends?.candidates_scored != null && trends.candidates_scored > 0) highlights.push(`scored ${trends.candidates_scored}% more candidates`);
+  if (trends?.response_time != null && trends.response_time < 0) highlights.push(`candidates started ${Math.abs(trends.response_time)}% sooner after your invites`);
+  if (trends?.completed != null && trends.completed > 0) highlights.push(`${trends.completed}% more assessments and interviews were completed`);
+
+  const jobStatusPill = (status: string) =>
+    `px-3 py-1 rounded-full text-xs font-medium ${status === 'Active' ? 'bg-success-subtle text-success' : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300'}`;
+
+  const rateTone = (rate: number | null) =>
+    rate === null ? 'text-gray-500' : rate >= 60 ? 'text-success' : rate >= 30 ? 'text-gray-800 dark:text-slate-100' : 'text-orange-600';
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -83,7 +145,7 @@ export default function Analytics() {
           <div className="flex items-center gap-3">
             <FilterSelect
               value={timeRange}
-              onChange={(v) => setTimeRange(v)}
+              onChange={(v) => setTimeRange(v as PerformanceRange)}
               ariaLabel="Time range"
               options={[
                 { value: '7days', label: 'Last 7 days' },
@@ -109,19 +171,49 @@ export default function Analytics() {
         </div>
       </div>
 
-      <div className="mb-6 bg-gradient-to-r from-green-50 to-gray-50 border border-success-line rounded-xl p-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 bg-success-subtle rounded-lg flex items-center justify-center">
-            <ThumbsUp className="w-5 h-5 text-success" />
+      {loading && !report && (
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading your performance report">
+          <div className="tf-grid-3">
+            {[0, 1, 2].map((i) => <div key={i} className="tf-card-soft h-40" />)}
           </div>
-          <div className="flex-1">
-            <div className="tf-row-name mb-1">Great Performance This Month! 🎉</div>
-            <div className="tf-body">
-              You've received <span className="font-semibold text-success">12.5% more applications</span> and your response time improved by <span className="font-semibold text-success">18.2%</span> compared to last month.
+          <div className="tf-grid-3">
+            {[0, 1, 2].map((i) => <div key={i} className="tf-card-soft h-28" />)}
+          </div>
+          <div className="tf-card-soft h-80" />
+        </div>
+      )}
+
+      {!loading && !report && (
+        <div className="tf-card-soft p-8 text-center">
+          <p className="tf-body mb-4">We couldn&apos;t load your performance report.</p>
+          <Button variant="secondary" onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>
+        </div>
+      )}
+
+      {report && stats && (
+      <div className={loading ? 'opacity-60 transition-opacity pointer-events-none' : 'transition-opacity'}>
+      {highlights.length > 0 && (
+        <div className="mb-6 bg-gradient-to-r from-green-50 to-gray-50 border border-success-line rounded-xl p-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 bg-success-subtle rounded-lg flex items-center justify-center">
+              <ThumbsUp className="w-5 h-5 text-success" />
+            </div>
+            <div className="flex-1">
+              <div className="tf-row-name mb-1">Great Performance!</div>
+              <div className="tf-body">
+                Compared to the previous period you{' '}
+                {highlights.map((h, i) => (
+                  <span key={h}>
+                    <span className="font-semibold text-success">{h}</span>
+                    {i < highlights.length - 2 ? ', ' : i === highlights.length - 2 ? ' and ' : ''}
+                  </span>
+                ))}
+                .
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="tf-grid-3 mb-8">
         <div className="tf-card-soft p-6 hover:shadow-xl transition-all">
@@ -129,14 +221,11 @@ export default function Analytics() {
             <div className="w-12 h-12 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center">
               <Briefcase className="w-6 h-6 text-gray-800 dark:text-slate-100" />
             </div>
-            <div className={`flex items-center gap-1 text-sm ${trends.activeJobs > 0 ? 'text-success' : 'text-destructive'}`}>
-              {trends.activeJobs > 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-              <span>{Math.abs(trends.activeJobs)}%</span>
-            </div>
+            <Trend value={trends?.jobs_published} />
           </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{stats.myActiveJobs}</div>
+          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{stats.active_jobs}</div>
           <div className="tf-body-secondary mb-3">My Active Jobs</div>
-          <div className="tf-meta">{comparison.previousPeriod}</div>
+          <div className="tf-meta">{stats.jobs_published_in_period} published {vs ? `(trend ${vs})` : 'in this period'}</div>
         </div>
 
         <div className="tf-card-soft p-6 hover:shadow-xl transition-all">
@@ -144,14 +233,11 @@ export default function Analytics() {
             <div className="w-12 h-12 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center">
               <Users className="w-6 h-6 text-gray-800 dark:text-slate-100" />
             </div>
-            <div className={`flex items-center gap-1 text-sm ${trends.applicants > 0 ? 'text-success' : 'text-destructive'}`}>
-              {trends.applicants > 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-              <span>{Math.abs(trends.applicants)}%</span>
-            </div>
+            <Trend value={trends?.candidates_scored} />
           </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{stats.totalApplicantsReceived}</div>
-          <div className="tf-body-secondary mb-3">Applicants Received</div>
-          <div className="tf-meta">Avg {Math.round(stats.totalApplicantsReceived / stats.myActiveJobs)} per job</div>
+          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{stats.candidates_scored}</div>
+          <div className="tf-body-secondary mb-3">Candidates Scored</div>
+          <div className="tf-meta">Avg {stats.avg_scored_per_job} per active job</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-success-line p-6 hover:shadow-xl transition-all">
@@ -159,17 +245,18 @@ export default function Analytics() {
             <div className="w-12 h-12 bg-success-subtle rounded-lg flex items-center justify-center">
               <Clock className="w-6 h-6 text-success" />
             </div>
-            <div className={`flex items-center gap-1 text-sm ${trends.responseTime < 0 ? 'text-success' : 'text-destructive'}`}>
-              {trends.responseTime < 0 ? <Down className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
-              <span>{Math.abs(trends.responseTime)}%</span>
+            <Trend value={trends?.response_time} lowerIsBetter />
+          </div>
+          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{myAvg === null ? '—' : `${myAvg}h`}</div>
+          <div className="tf-body-secondary mb-3">Avg Candidate Response</div>
+          {myAvg !== null && teamAvg !== null ? (
+            <div className={`text-xs flex items-center gap-1 ${myAvg <= teamAvg ? 'text-success' : 'text-orange-600'}`}>
+              <CheckCircle className="w-3 h-3" />
+              {myAvg <= teamAvg ? 'Faster' : 'Slower'} than team avg ({teamAvg}h)
             </div>
-          </div>
-          <div className="text-3xl font-bold text-gray-900 dark:text-slate-50 mb-1">{stats.avgResponseTime}h</div>
-          <div className="tf-body-secondary mb-3">Avg Response Time</div>
-          <div className="text-xs text-success flex items-center gap-1">
-            <CheckCircle className="w-3 h-3" />
-            Faster than team avg (6.2h)
-          </div>
+          ) : (
+            <div className="tf-meta">Invite sent to candidate start</div>
+          )}
         </div>
       </div>
 
@@ -180,14 +267,11 @@ export default function Analytics() {
               <Calendar className="w-5 h-5 text-gray-800 dark:text-slate-100" />
             </div>
             <div>
-              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.interviewsScheduled}</div>
-              <div className="tf-body-secondary">Interviews Scheduled</div>
+              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.invites_sent}</div>
+              <div className="tf-body-secondary">Invites Sent</div>
             </div>
           </div>
-          <div className="flex items-center gap-1 text-xs text-success">
-            <TrendingUp className="w-3 h-3" />
-            <span>{trends.interviews}% {comparison.previousPeriod}</span>
-          </div>
+          <SmallTrend value={trends?.invites_sent} suffix={vs} />
         </div>
 
         <div className="tf-card-soft p-6">
@@ -196,14 +280,11 @@ export default function Analytics() {
               <Target className="w-5 h-5 text-orange-600" />
             </div>
             <div>
-              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.offersExtended}</div>
-              <div className="tf-body-secondary">Offers Extended</div>
+              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.assessments_sent}</div>
+              <div className="tf-body-secondary">Assessments Sent</div>
             </div>
           </div>
-          <div className="flex items-center gap-1 text-xs text-success">
-            <TrendingUp className="w-3 h-3" />
-            <span>{trends.offers}% {comparison.previousPeriod}</span>
-          </div>
+          <div className="tf-meta">{stats.ai_interviews_sent} AI interviews sent</div>
         </div>
 
         <div className="tf-card-soft p-6">
@@ -212,89 +293,64 @@ export default function Analytics() {
               <CheckCircle className="w-5 h-5 text-success" />
             </div>
             <div>
-              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.hiredCandidates}</div>
-              <div className="tf-body-secondary">Successfully Hired</div>
+              <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{stats.completed}</div>
+              <div className="tf-body-secondary">Completed by Candidates</div>
             </div>
           </div>
-          <div className="flex items-center gap-1 text-xs text-success">
-            <TrendingUp className="w-3 h-3" />
-            <span>{trends.hired}% {comparison.previousPeriod}</span>
-          </div>
+          <SmallTrend value={trends?.completed} suffix={vs} />
         </div>
       </div>
 
       <div className="tf-grid-2 mb-8">
-        {/* My Applications Over Time — a column, so the chart (flex-1 below)
-            takes the height the row gives this card beside the taller Hiring
-            Funnel, instead of leaving ~430px blank under the total. */}
+        {/* A column, so the chart (flex-1 below) takes the height the row gives
+            this card beside the taller funnel, instead of leaving blank space. */}
         <div className="tf-card-soft p-6 flex flex-col">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Applications Over Time</h3>
-              <p className="tf-meta mt-1">Applications received for your jobs</p>
-            </div>
-            <Button variant="secondary" size="sm" icon={<Filter className="w-4 h-4" />}>
-              Filter
-            </Button>
+          <div className="mb-6">
+            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Candidates Scored Over Time</h3>
+            <p className="tf-meta mt-1">Resumes you scored against your jobs</p>
           </div>
-          
-          <div className="min-h-64 flex-1 flex items-end justify-between gap-1 sm:gap-2">
-            {[12, 18, 15, 24, 28, 32, 29, 35, 42, 38, 45, 48].map((value, idx) => (
-              /* h-full + flex-1 bar area: the column had no height, so the
-                 bars' % heights resolved to 0 and the chart drew empty. */
-              <div key={idx} className="flex-1 min-w-0 h-full flex flex-col items-center gap-2">
-                <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
-                  <div 
-                    className="w-full bg-brand-blue rounded-t-lg hover:opacity-80 transition-opacity motion-reduce:transition-none cursor-pointer group relative"
-                    style={{ height: `${(value / 48) * 100}%` }}
-                  >
-                    <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-700 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                      {value} applications
+
+          {report.timeline.total === 0 ? (
+            <EmptyNote>No candidates scored in this period.</EmptyNote>
+          ) : (
+            <div className="min-h-64 flex-1 flex items-end justify-between gap-1 sm:gap-2">
+              {timeline.map((p, idx) => (
+                <div key={idx} className="flex-1 min-w-0 h-full flex flex-col items-center gap-2">
+                  <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
+                    <div
+                      className="w-full bg-brand-blue rounded-t-lg hover:opacity-80 transition-opacity motion-reduce:transition-none cursor-pointer group relative"
+                      style={{ height: `${Math.max((p.value / timelineMax) * 100, p.value ? 2 : 0)}%` }}
+                    >
+                      <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-700 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                        {p.value} scored
+                      </div>
                     </div>
                   </div>
+                  {/* On narrow screens the labels don't all fit — show every other one */}
+                  <div className={`tf-meta whitespace-nowrap ${idx % 2 === 1 ? 'invisible sm:visible' : ''}`}>{p.label}</div>
                 </div>
-                {/* On narrow screens 12 labels don't fit — show every other week */}
-                <div className={`tf-meta whitespace-nowrap ${idx % 2 === 1 ? 'invisible sm:visible' : ''}`}>
-                  {['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10', 'W11', 'W12'][idx]}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700 flex items-center justify-between text-sm">
-            <div className="text-gray-600 dark:text-slate-400">Total: <span className="font-semibold text-gray-900 dark:text-slate-50">342 applications</span></div>
-            <div className="text-success flex items-center gap-1">
-              <TrendingUp className="w-4 h-4" />
-              <span className="font-semibold">+12.5%</span>
+              ))}
             </div>
+          )}
+          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700 flex items-center justify-between text-sm">
+            <div className="text-gray-600 dark:text-slate-400">Total: <span className="font-semibold text-gray-900 dark:text-slate-50">{report.timeline.total} scored</span></div>
+            <Trend value={trends?.candidates_scored} />
           </div>
         </div>
 
         <div className="tf-card-soft p-6">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Hiring Funnel</h3>
-              <p className="tf-meta mt-1">Conversion rates at each stage</p>
-            </div>
-            <Button variant="secondary" size="sm" icon={<Eye className="w-4 h-4" />}>
-              Details
-            </Button>
+          <div className="mb-6">
+            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Hiring Funnel</h3>
+            <p className="tf-meta mt-1">Candidates at each stage of your pipeline</p>
           </div>
-          
+
           <div className="space-y-4">
-            {[
-              { stage: 'Applications', count: 342, percentage: 100, color: 'bg-gray-800', conversion: null },
-              { stage: 'Screened', count: 247, percentage: 72, color: 'bg-gray-800', conversion: 72 },
-              { stage: 'Assessment Sent', count: 186, percentage: 54, color: 'bg-gray-800', conversion: 75 },
-              { stage: 'Assessment Passed', count: 142, percentage: 42, color: 'bg-gray-600', conversion: 76 },
-              { stage: 'Interviews', count: 89, percentage: 26, color: 'bg-fuchsia-600', conversion: 63 },
-              { stage: 'Offers', count: 32, percentage: 9, color: 'bg-orange-600', conversion: 36 },
-              { stage: 'Hired', count: 28, percentage: 8, color: 'bg-success', conversion: 88 },
-            ].map((stage, idx) => (
-              <div key={idx}>
+            {funnel.map((stage, idx) => (
+              <div key={stage.stage}>
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <span className="tf-body">{stage.stage}</span>
-                    {stage.conversion && (
+                    {stage.conversion !== null && (
                       <span className="tf-meta bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
                         {stage.conversion}% conversion
                       </span>
@@ -303,11 +359,11 @@ export default function Analytics() {
                   <span className="tf-row-name">{stage.count}</span>
                 </div>
                 <div className="w-full h-8 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
-                  <div 
-                    className={`h-full ${stage.color} flex items-center justify-end pr-3 text-white text-xs font-medium transition-all`}
-                    style={{ width: `${stage.percentage}%` }}
+                  <div
+                    className={`h-full ${FUNNEL_COLORS[idx % FUNNEL_COLORS.length]} flex items-center justify-end pr-3 text-white text-xs font-medium transition-all`}
+                    style={{ width: stage.count ? `max(${stage.percentage}%, 2.75rem)` : '0%' }}
                   >
-                    {stage.percentage}%
+                    {stage.count ? `${stage.percentage}%` : ''}
                   </div>
                 </div>
               </div>
@@ -315,8 +371,8 @@ export default function Analytics() {
           </div>
           <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600 dark:text-slate-400">Overall Conversion Rate:</span>
-              <span className="text-lg font-bold text-success">8.2%</span>
+              <span className="text-gray-600 dark:text-slate-400">Assessment Pass Rate:</span>
+              <span className="text-lg font-bold text-success">{report.assessment_pass_rate === null ? '—' : `${report.assessment_pass_rate}%`}</span>
             </div>
           </div>
         </div>
@@ -326,183 +382,162 @@ export default function Analytics() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Top Performing Jobs</h3>
-            <p className="tf-meta mt-1">Jobs posted by you, ranked by success metrics</p>
+            <p className="tf-meta mt-1">Jobs posted by you, ranked by candidate completions</p>
           </div>
-          <button className="text-sm text-gray-800 dark:text-slate-100 hover:text-gray-900">View All My Jobs</button>
+          <Link href="/recruitment/job-openings" className="text-sm text-gray-800 dark:text-slate-100 hover:text-gray-900">View All My Jobs</Link>
         </div>
 
-        <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200 dark:border-slate-700">
-                <th className="text-left tf-th pb-3">Job Title</th>
-                <th className="text-left tf-th pb-3">Applications</th>
-                <th className="text-left tf-th pb-3">Interviews</th>
-                <th className="text-left tf-th pb-3">Offers</th>
-                <th className="text-left tf-th pb-3">Hired</th>
-                <th className="text-left tf-th pb-3">Conversion</th>
-                <th className="text-left tf-th pb-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {TOP_PERFORMING_JOBS.map((job, idx) => (
-                <tr key={idx} className="border-b border-gray-100 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
-                  <td className="tf-td tf-body">{job.title}</td>
-                  <td className="tf-td tf-body">{job.apps}</td>
-                  <td className="tf-td tf-body">{job.interviews}</td>
-                  <td className="tf-td tf-body">{job.offers}</td>
-                  <td className="tf-td tf-row-name">{job.hired}</td>
-                  <td className="tf-td">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-sm font-medium ${
-                        job.conversion >= 4 ? 'text-success' :
-                        job.conversion >= 3 ? 'text-gray-800 dark:text-slate-100' :
-                        'text-orange-600'
-                      }`}>
-                        {job.conversion}%
-                      </span>
-                      {job.quality === 'high' && (
-                        <Zap className="w-4 h-4 text-success" />
-                      )}
-                    </div>
-                  </td>
-                  <td className="tf-td">
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      job.status === 'Active' ? 'bg-success-subtle text-success' :
-                      'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300'
-                    }`}>
-                      {job.status}
-                    </span>
-                  </td>
-                </tr>
+        {topJobs.length === 0 ? (
+          <EmptyNote>No activity on your jobs in this period.</EmptyNote>
+        ) : (
+          <>
+            <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-slate-700">
+                    <th className="text-left tf-th pb-3">Job Title</th>
+                    <th className="text-left tf-th pb-3">Scored</th>
+                    <th className="text-left tf-th pb-3">Assessments</th>
+                    <th className="text-left tf-th pb-3">AI Interviews</th>
+                    <th className="text-left tf-th pb-3">Completed</th>
+                    <th className="text-left tf-th pb-3">Completion</th>
+                    <th className="text-left tf-th pb-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topJobs.map((job, idx) => (
+                    <tr key={idx} className="border-b border-gray-100 dark:border-slate-700/60 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors">
+                      <td className="tf-td tf-body">{job.title}</td>
+                      <td className="tf-td tf-body">{job.scored}</td>
+                      <td className="tf-td tf-body">{job.assessments}</td>
+                      <td className="tf-td tf-body">{job.interviews}</td>
+                      <td className="tf-td tf-row-name">{job.completed}</td>
+                      <td className="tf-td">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-sm font-medium ${rateTone(job.completion_rate)}`}>
+                            {job.completion_rate === null ? '—' : `${job.completion_rate}%`}
+                          </span>
+                          {job.completion_rate !== null && job.completion_rate >= 60 && <Zap className="w-4 h-4 text-success" />}
+                        </div>
+                      </td>
+                      <td className="tf-td">
+                        <span className={jobStatusPill(job.status)}>{job.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <MobileRecordList>
+              {topJobs.map((job, idx) => (
+                <MobileRecordCard
+                  key={idx}
+                  badges={<span className={jobStatusPill(job.status)}>{job.status}</span>}
+                  title={job.title}
+                  fields={[
+                    {
+                      label: 'Completion',
+                      value: (
+                        <span className="inline-flex items-center gap-1">
+                          <span className={`font-medium ${rateTone(job.completion_rate)}`}>
+                            {job.completion_rate === null ? '—' : `${job.completion_rate}%`}
+                          </span>
+                          {job.completion_rate !== null && job.completion_rate >= 60 && <Zap className="w-4 h-4 text-success" />}
+                        </span>
+                      ),
+                    },
+                  ]}
+                  footer={
+                    <>
+                      <MobileStatChip tone="neutral" icon={<Users className="w-3.5 h-3.5" />}>{job.scored} Scored</MobileStatChip>
+                      <MobileStatChip tone="info" icon={<Calendar className="w-3.5 h-3.5" />}>{job.assessments} Assessments</MobileStatChip>
+                      <MobileStatChip tone="warning" icon={<Award className="w-3.5 h-3.5" />}>{job.interviews} Interviews</MobileStatChip>
+                      <MobileStatChip tone="success" icon={<CheckCircle className="w-3.5 h-3.5" />}>{job.completed} Completed</MobileStatChip>
+                    </>
+                  }
+                />
               ))}
-            </tbody>
-          </table>
-        </div>
-        <MobileRecordList>
-          {TOP_PERFORMING_JOBS.map((job, idx) => (
-            <MobileRecordCard
-              key={idx}
-              badges={
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                  job.status === 'Active' ? 'bg-success-subtle text-success' :
-                  'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300'
-                }`}>
-                  {job.status}
-                </span>
-              }
-              title={job.title}
-              fields={[
-                {
-                  label: 'Conversion',
-                  value: (
-                    <span className="inline-flex items-center gap-1">
-                      <span className={`font-medium ${
-                        job.conversion >= 4 ? 'text-success' :
-                        job.conversion >= 3 ? 'text-gray-800 dark:text-slate-100' :
-                        'text-orange-600'
-                      }`}>
-                        {job.conversion}%
-                      </span>
-                      {job.quality === 'high' && (
-                        <Zap className="w-4 h-4 text-success" />
-                      )}
-                    </span>
-                  ),
-                },
-              ]}
-              footer={
-                <>
-                  <MobileStatChip tone="neutral" icon={<Users className="w-3.5 h-3.5" />}>{job.apps} Applications</MobileStatChip>
-                  <MobileStatChip tone="info" icon={<Calendar className="w-3.5 h-3.5" />}>{job.interviews} Interviews</MobileStatChip>
-                  <MobileStatChip tone="warning" icon={<Award className="w-3.5 h-3.5" />}>{job.offers} Offers</MobileStatChip>
-                  <MobileStatChip tone="success" icon={<CheckCircle className="w-3.5 h-3.5" />}>{job.hired} Hired</MobileStatChip>
-                </>
-              }
-            />
-          ))}
-        </MobileRecordList>
+            </MobileRecordList>
+          </>
+        )}
         <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700 tf-body-secondary">
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-success" />
-            <span>High performer = Conversion rate above 4%</span>
+            <span>High performer = 60% or more of invited candidates completed</span>
           </div>
         </div>
       </div>
 
       <div className="tf-grid-2 mb-8">
         <div className="tf-card-soft p-6">
-          <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium mb-6">Response Time Analysis</h3>
-          <div className="space-y-4">
-            {[
-              { timeframe: '< 2 hours', count: 142, percentage: 42, color: 'bg-success', label: 'Excellent' },
-              { timeframe: '2-6 hours', count: 124, percentage: 36, color: 'bg-gray-800', label: 'Good' },
-              { timeframe: '6-24 hours', count: 58, percentage: 17, color: 'bg-warning', label: 'Fair' },
-              { timeframe: '> 24 hours', count: 18, percentage: 5, color: 'bg-destructive', label: 'Needs Improvement' },
-            ].map((metric, idx) => (
-              <div key={idx}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="tf-body">{metric.timeframe}</span>
-                    <span className="tf-meta bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                      {metric.label}
-                    </span>
+          <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium mb-1">Candidate Response Time</h3>
+          <p className="tf-meta mb-6">How quickly candidates started after your invite</p>
+          {report.response_total === 0 ? (
+            <EmptyNote>No candidates have started an invite from this period yet.</EmptyNote>
+          ) : (
+            <div className="space-y-4">
+              {bands.map((metric, idx) => (
+                <div key={metric.timeframe}>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="tf-body">{metric.timeframe}</span>
+                      <span className="tf-meta bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">{metric.label}</span>
+                    </div>
+                    <span className="tf-row-name">{metric.count} responses</span>
                   </div>
-                  <span className="tf-row-name">{metric.count} responses</span>
-                </div>
-                <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
-                  <div 
-                    className={`h-full ${metric.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `max(${metric.percentage}%, 2.75rem)` }}
-                  >
-                    {metric.percentage}%
+                  <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
+                    <div
+                      className={`h-full ${RESPONSE_COLORS[idx]} flex items-center justify-end pr-3 text-white text-xs font-medium`}
+                      style={{ width: metric.count ? `max(${metric.percentage}%, 2.75rem)` : '0%' }}
+                    >
+                      {metric.count ? `${metric.percentage}%` : ''}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
-            <div className="flex items-center gap-2 text-sm text-success">
-              <CheckCircle className="w-4 h-4" />
-              <span>78% of responses within 6 hours - Great job! 🎯</span>
+              ))}
             </div>
-          </div>
+          )}
+          {report.response_total > 0 && (
+            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+              <div className="flex items-center gap-2 text-sm text-success">
+                <CheckCircle className="w-4 h-4" />
+                <span>{(bands[0]?.percentage ?? 0) + (bands[1]?.percentage ?? 0)}% of candidates started within 6 hours</span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="tf-card-soft p-6">
           <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium mb-6">Assessment Performance</h3>
-          <div className="space-y-6">
-            {[
-              { type: 'Coding Assessment', sent: 124, completed: 98, passed: 84, rate: 86 },
-              { type: 'Technical Quiz', sent: 156, completed: 134, passed: 117, rate: 87 },
-              { type: 'Behavioral Test', sent: 89, completed: 82, passed: 74, rate: 90 },
-            ].map((assessment, idx) => (
-              <div key={idx} className="pb-4 border-b border-gray-200 dark:border-slate-700 last:border-0 last:pb-0">
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <div className="tf-row-name">{assessment.type}</div>
-                    <div className="tf-meta mt-1">
-                      {assessment.sent} sent • {assessment.completed} completed ({Math.round((assessment.completed/assessment.sent)*100)}%) • {assessment.passed} passed
+          {assessmentPerf.length === 0 ? (
+            <EmptyNote>No assessment invites sent in this period.</EmptyNote>
+          ) : (
+            <div className="space-y-6">
+              {assessmentPerf.map((assessment, idx) => (
+                <div key={idx} className="pb-4 border-b border-gray-200 dark:border-slate-700 last:border-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div className="min-w-0">
+                      <div className="tf-row-name truncate">{assessment.type}</div>
+                      <div className="tf-meta mt-1">
+                        {assessment.sent} sent • {assessment.completed} completed ({assessment.sent ? Math.round((assessment.completed / assessment.sent) * 100) : 0}%) • {assessment.passed} passed
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{assessment.rate}%</div>
+                      <div className="tf-meta">pass rate</div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-gray-900 dark:text-slate-50">{assessment.rate}%</div>
-                    <div className="tf-meta">pass rate</div>
+                  <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-brand-blue rounded-full" style={{ width: `${assessment.rate}%` }}></div>
                   </div>
                 </div>
-                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-brand-blue rounded-full"
-                    style={{ width: `${assessment.rate}%` }}
-                  ></div>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
           <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-600 dark:text-slate-400">Overall Assessment Completion:</span>
-              <span className="tf-section-title">86%</span>
+              <span className="tf-section-title">{report.assessment_completion_rate === null ? '—' : `${report.assessment_completion_rate}%`}</span>
             </div>
           </div>
         </div>
@@ -511,79 +546,81 @@ export default function Analytics() {
       <div className="tf-grid-2 mb-8">
         <div className="tf-card-soft p-6">
           <div className="mb-6">
-            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Application Sources</h3>
-            <p className="tf-meta mt-1">Where candidates found your jobs</p>
+            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Resume Sources</h3>
+            <p className="tf-meta mt-1">How the resumes you added reached your pipeline</p>
           </div>
-          <div className="space-y-4">
-            {[
-              { source: 'LinkedIn', count: 142, percentage: 42, color: 'bg-gray-800', conversion: 9.2 },
-              { source: 'Indeed', count: 89, percentage: 26, color: 'bg-orange-600', conversion: 7.8 },
-              { source: 'Company Website', count: 68, percentage: 20, color: 'bg-gray-800', conversion: 11.8 },
-              { source: 'Referrals', count: 28, percentage: 8, color: 'bg-success', conversion: 21.4 },
-              { source: 'Other', count: 15, percentage: 4, color: 'bg-gray-600', conversion: 6.7 },
-            ].map((source, idx) => (
-              <div key={idx}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="tf-body">{source.source}</span>
-                    <span className="tf-meta">({source.conversion}% conversion)</span>
+          {sources.length === 0 ? (
+            <EmptyNote>No resumes added in this period.</EmptyNote>
+          ) : (
+            <div className="space-y-4">
+              {sources.map((source, idx) => (
+                <div key={source.source}>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="tf-body">{source.source}</span>
+                      <span className="tf-meta">({source.scored_rate}% scored)</span>
+                    </div>
+                    <span className="tf-row-name">{source.count}</span>
                   </div>
-                  <span className="tf-row-name">{source.count}</span>
-                </div>
-                <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
-                  <div 
-                    className={`h-full ${source.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `max(${source.percentage}%, 2.75rem)` }}
-                  >
-                    {source.percentage}%
+                  <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
+                    <div
+                      className={`h-full ${SOURCE_COLORS[idx % SOURCE_COLORS.length]} flex items-center justify-end pr-3 text-white text-xs font-medium`}
+                      style={{ width: `max(${source.percentage}%, 2.75rem)` }}
+                    >
+                      {source.percentage}%
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
-            <div className="flex items-center gap-2 text-sm">
-              <Zap className="w-4 h-4 text-success" />
-              <span className="text-gray-600 dark:text-slate-400">Best source: <span className="font-semibold text-success">Referrals (21.4% conversion)</span></span>
+              ))}
             </div>
-          </div>
+          )}
+          {bestSource && (
+            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+              <div className="flex items-center gap-2 text-sm">
+                <Zap className="w-4 h-4 text-success" />
+                <span className="text-gray-600 dark:text-slate-400">Top source: <span className="font-semibold text-success">{bestSource.source} ({bestSource.count} resumes)</span></span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="tf-card-soft p-6">
           <div className="mb-6">
-            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Time to Hire Breakdown</h3>
-            <p className="tf-meta mt-1">Average days spent in each stage</p>
+            <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">Time Between Stages</h3>
+            <p className="tf-meta mt-1">Average days candidates spend moving through your pipeline</p>
           </div>
-          <div className="space-y-4">
-            {[
-              { stage: 'Application to Screening', days: 1.2, color: 'bg-gray-800', percentage: 7 },
-              { stage: 'Screening to Assessment', days: 2.8, color: 'bg-gray-800', percentage: 16 },
-              { stage: 'Assessment to Interview', days: 3.5, color: 'bg-gray-800', percentage: 20 },
-              { stage: 'Interview to Offer', days: 6.2, color: 'bg-gray-600', percentage: 35 },
-              { stage: 'Offer to Acceptance', days: 3.9, color: 'bg-fuchsia-600', percentage: 22 },
-            ].map((stage, idx) => (
-              <div key={idx}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="tf-body">{stage.stage}</span>
-                  <span className="tf-row-name">{stage.days} days</span>
-                </div>
-                <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
-                  <div 
-                    className={`h-full ${stage.color} flex items-center justify-end pr-3 text-white text-xs font-medium`}
-                    style={{ width: `max(min(${stage.percentage * 3}%, 100%), 2.75rem)` }}
-                  >
-                    {stage.percentage}%
+          {stages.every((x) => x.days === null) ? (
+            <EmptyNote>Not enough activity in this period to measure.</EmptyNote>
+          ) : (
+            <div className="space-y-4">
+              {stages.map((stage, idx) => (
+                <div key={stage.stage}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="tf-body">{stage.stage}</span>
+                    <span className="tf-row-name">{stage.days === null ? '—' : `${stage.days} days`}</span>
+                  </div>
+                  <div className="w-full h-6 bg-gray-100 dark:bg-slate-800 rounded-lg overflow-hidden">
+                    {stage.days !== null && (
+                      <div
+                        className={`h-full ${STAGE_COLORS[idx % STAGE_COLORS.length]} flex items-center justify-end pr-3 text-white text-xs font-medium`}
+                        style={{ width: `max(${Math.round(((stage.days ?? 0) / Math.max(...stages.map((x) => x.days ?? 0), 0.1)) * 100)}%, 2.75rem)` }}
+                      >
+                        {stage.percentage}%
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600 dark:text-slate-400">Total Average Time to Hire:</span>
-              <span className="tf-section-title">17.6 days</span>
+              ))}
             </div>
-          </div>
+          )}
+          {slowestStage && (
+            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-600 dark:text-slate-400">Slowest stage:</span>
+                <span className="tf-section-title">{slowestStage.stage} ({slowestStage.days} days)</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -591,39 +628,39 @@ export default function Analytics() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h3 className="text-lg text-gray-900 dark:text-slate-50 font-medium">My Recent Activity</h3>
-            <p className="tf-meta mt-1">Latest updates from your jobs and candidates</p>
+            <p className="tf-meta mt-1">Your latest actions across jobs, resumes, assessments and interviews</p>
           </div>
-          <button className="text-sm text-gray-800 dark:text-slate-100 hover:text-gray-900">View All Activity</button>
+          <Link href="/audits/activity" className="text-sm text-gray-800 dark:text-slate-100 hover:text-gray-900">View All Activity</Link>
         </div>
 
-        <div className="space-y-4">
-          {[
-            { icon: CheckCircle, color: 'text-success', bg: 'bg-success-subtle', text: 'Sarah Johnson accepted your offer for Senior Full Stack Developer', time: '12 min ago', action: 'Offer Accepted' },
-            { icon: Users, color: 'text-gray-800', bg: 'bg-gray-100', text: '8 new applications received for Backend Engineer position', time: '45 min ago', action: 'New Applications' },
-            { icon: Award, color: 'text-gray-800', bg: 'bg-gray-100', text: 'Michael Chen scored 94% in your coding assessment', time: '2 hours ago', action: 'Assessment Completed' },
-            { icon: Calendar, color: 'text-orange-600', bg: 'bg-orange-100', text: 'Interview scheduled with Emily Rodriguez for tomorrow at 2:00 PM', time: '3 hours ago', action: 'Interview Scheduled' },
-            { icon: MessageSquare, color: 'text-gray-800', bg: 'bg-gray-100', text: 'David Kim sent you a message regarding the DevOps position', time: '5 hours ago', action: 'Candidate Message' },
-            { icon: XCircle, color: 'text-destructive', bg: 'bg-destructive-subtle', text: 'Alex Thompson withdrew application for Product Manager', time: '6 hours ago', action: 'Application Withdrawn' },
-          ].map((activity, idx) => {
-            const Icon = activity.icon;
-            return (
-              <div key={idx} className="flex items-start gap-4 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
-                <div className={`w-10 h-10 rounded-lg ${activity.bg} flex items-center justify-center flex-shrink-0`}>
-                  <Icon className={`w-5 h-5 ${activity.color}`} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="tf-eyebrow tracking-wider">{activity.action}</span>
-                    <span className="tf-hint">•</span>
-                    <span className="tf-meta">{activity.time}</span>
+        {activity.length === 0 ? (
+          <EmptyNote>No recent activity yet.</EmptyNote>
+        ) : (
+          <div className="space-y-4">
+            {activity.map((a) => {
+              const style = ACTIVITY_STYLE[a.kind] ?? ACTIVITY_STYLE.other;
+              const Icon = style.icon;
+              return (
+                <div key={a.id} className="flex items-start gap-4 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors">
+                  <div className={`w-10 h-10 rounded-lg ${style.bg} flex items-center justify-center flex-shrink-0`}>
+                    <Icon className={`w-5 h-5 ${style.color}`} />
                   </div>
-                  <p className="tf-body">{activity.text}</p>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      {a.entity_id && <span className="tf-eyebrow tracking-wider">{a.entity_id}</span>}
+                      {a.entity_id && <span className="tf-hint">•</span>}
+                      <span className="tf-meta">{a.time_ago}</span>
+                    </div>
+                    <p className="tf-body">{a.action}</p>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
+      </div>
+      )}
       </div>
       </div>
     </main>
