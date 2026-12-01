@@ -577,7 +577,7 @@ const normalizeForDuplicate = (value: string): string => {
     .toLowerCase()
     .replace(/\((?:\s*(?:e\.?g\.?|i\.?e\.?|for example|such as|including)\b).*?\)/g, ' ');
   const tokens = withoutParens
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^a-z0-9#+]+/g, ' ')
     .split(' ')
     .filter((token) => token && !DUPLICATE_STOPWORDS.has(token));
   tokens.sort();
