@@ -19,7 +19,11 @@ export interface TermsAcceptanceStatus {
   has_accepted_current: boolean;
   acceptance_record: Record<string, any> | null;
   grace_period_end: string | null;
+  /** This tenant's own grace end (later than grace_period_end for tenants created after publish) */
+  tenant_grace_period_end?: string | null;
   days_remaining: number | null;
+  /** Control Plane verdict: not accepted and this tenant's grace has ended (same rule the API gate uses) */
+  acceptance_overdue?: boolean;
 }
 
 export interface TermsAcceptanceRecord {
