@@ -48,7 +48,7 @@ import InviteFilterBar, { EMPTY_INVITE_FILTERS, AI_INTERVIEW_INVITE_STATUS_OPTIO
 import InviteStatCards, { INVITE_CARD_TONES } from '@/components/InviteStatCards';
 import AIInterviewTrackInvitesModal from '@/components/AIInterviewTrackInvitesModal';
 import InviteProgressDialog from '@/components/bulk-invite/InviteProgressDialog';
-import AIInterviewInviteTable, { isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
+import AIInterviewInviteTable, { ReshareSessionDialog, isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { downloadSessionReports, canTryReport } from '@/components/ai-interview/evaluation-dashboard/downloadSessionReport';
 import {
@@ -403,6 +403,7 @@ export default function AIInterview() {
   const invitesHeightLock = useDialogHeightLock<HTMLDivElement>();
   const [resendingEmailFor, setResendingEmailFor] = useState<string | null>(null); // session id
   const [resendInviteTarget, setResendInviteTarget] = useState<any | null>(null);
+  const [reshareInviteTarget, setReshareInviteTarget] = useState<any | null>(null);
   const [revokeInviteTarget, setRevokeInviteTarget] = useState<any | null>(null);
   const [revokingInviteFor, setRevokingInviteFor] = useState<string | null>(null); // session id
   // Bulk revoke — checkbox selection (current invitations page) + confirm dialog state
@@ -4980,6 +4981,7 @@ export default function AIInterview() {
                         allSelected={allPageSelected}
                         onToggleSelectAll={toggleSelectAllOnPage}
                         onResend={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setResendInviteTarget(inv); }}
+                        onReshare={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setReshareInviteTarget(inv); }}
                         onEdit={(inv) => {
                           if (blockIfInviteJdDisabled(inv)) return;
                           setEditInviteForm({
@@ -5535,6 +5537,12 @@ export default function AIInterview() {
           }
         }}
         isLoading={!!(resendingEmailFor && resendingEmailFor === resendInviteTarget?.id)}
+      />
+
+      <ReshareSessionDialog
+        target={reshareInviteTarget}
+        onClose={() => setReshareInviteTarget(null)}
+        onDone={() => { setSelectedInviteIds(new Set()); return refreshAfterInviteAction(viewInvitationsConfig?.id); }}
       />
 
       {/* Revoke confirmation — flips status to REVOKED; old link stops working immediately */}

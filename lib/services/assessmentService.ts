@@ -1445,6 +1445,26 @@ export const assessmentService = {
     }
   },
 
+  /** What the Re-share confirmation shows: last status, problem on our side, cost. */
+  async getReshareInvitationPreview(assessmentId: string, invitationId: string): Promise<any> {
+    try {
+      const response = await api.get(`/assessments/${assessmentId}/invitations/${invitationId}/reshare-preview`);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string): Promise<any> {
+    try {
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, { reason });
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
   /**
    * Revoke a single sent invitation — distinct from revokePendingInvitations,
    * which revokes every pending/sent invitation on the assessment at once.
@@ -1858,6 +1878,7 @@ withListCacheInvalidation(assessmentService, [
   'revokePendingInvitations',
   'createInviteLink',
   'resendInvitation',
+  'reshareInvitation',
   'revokeInvitation',
   'updateInvitationEmail',
   'updateInvitationDetails',

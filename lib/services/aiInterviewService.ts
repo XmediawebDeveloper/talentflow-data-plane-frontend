@@ -2112,6 +2112,18 @@ export const aiInterviewService = {
     return response.data;
   },
 
+  /** What the Re-share confirmation shows: last status, problem on our side, cost. */
+  async getReshareSessionPreview(sessionId: string): Promise<any> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/reshare-preview`);
+    return response.data;
+  },
+
+  /** Re-share: a new invitation and a brand-new interview for a candidate who already started or finished. */
+  async reshareSession(sessionId: string, reason: string): Promise<{ message: string; session_id: string }> {
+    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin });
+    return response.data;
+  },
+
   /**
    * Revoke a sent invitation. The candidate's existing link stops working
    * immediately; the invitation row/token are kept so it can be edited and
@@ -2245,6 +2257,7 @@ withListCacheInvalidation(aiInterviewService, [
   'generateShareLink',
   'createInviteLink',
   'sendSessionEmail',
+  'reshareSession',
   'revokeInvitation',
   'revokePendingInvitations',
   'updateInvitation',

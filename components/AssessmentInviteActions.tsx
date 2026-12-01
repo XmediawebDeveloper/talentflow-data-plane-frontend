@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
+import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -98,6 +99,15 @@ export const canEditInvitation = (inv: any): boolean => ['revoked', 'bounced'].i
 export const canResendInvite = (inv: any): boolean => {
   const s = resolveInviteStatus(inv);
   return (s === 'expired' || s === 'failed' || isInviteExpired(inv)) && !inv.started_at && !inv.completed_at;
+};
+
+/** Re-share — a new invitation and new questions for a candidate who already
+ *  started, finished or was terminated (Resend only covers the not-started
+ *  ones). Offered for every such status; a running attempt is refused by the
+ *  server with a clear message. */
+export const canReshareInvite = (inv: any): boolean => {
+  const s = resolveInviteStatus(inv);
+  return !!(inv.started_at || inv.completed_at || inv.terminated_at || inv.system_issue_at || ['completed', 'abandoned'].includes(s));
 };
 
 /** Copy Link — available whenever the link is live: pending (a Copy Link
@@ -515,6 +525,8 @@ export const NO_INVITE_PERMISSION_MESSAGE = "You can view invitations, but your 
 
 export function buildInvitationRowActions(inv: any, opts: {
   onResend?: (inv: any) => void;
+  /** Re-share (fresh attempt) for a candidate who already started or finished. */
+  onReshare?: (inv: any) => void;
   resendingId?: string | null;
   /** Pre-existing "fix a bad address" flow — failed (Edit Email) / bounced (Change Email). */
   onEditEmail?: (inv: any) => void;
@@ -576,6 +588,21 @@ export function buildInvitationRowActions(inv: any, opts: {
       disabled: opts.resendingId === inv.id || locked,
       iconClassName: 'text-menu-icon-share',
       ...(locked ? { title: lockedMessage } : {}),
+      ...noInviteProps,
+    });
+  }
+  if (opts.onReshare && canReshareInvite(inv)) {
+    const recommended = !!inv.system_issue_at;
+    actions.push({
+      key: 'reshare',
+      label: 'Re-share',
+      Icon: RefreshCw,
+      run: () => opts.onReshare!(inv),
+      disabled: locked,
+      iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
+      title: locked ? lockedMessage : recommended
+        ? 'A problem on our side stopped this candidate. Re-share recommended.'
+        : 'Give this candidate a new invitation with new questions',
       ...noInviteProps,
     });
   }
@@ -865,6 +892,36 @@ export function RevokeInvitationDialog({ target, onClose, getAssessmentId, onRev
     />
   );
 }
+
+/** Re-share confirmation — shared by the three invitation surfaces. */
+export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDone }: {
+  target: any | null;
+  onClose: () => void;
+  getAssessmentId: (inv: any) => string;
+  onDone: () => void | Promise<void>;
+}) {
+  return (
+    <ReshareModal
+      kind="assessment"
+      target={target}
+      loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
+      onCancel={onClose}
+      onConfirm={async (reason) => {
+        try {
+          await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason);
+        } catch (err: any) {
+          showErrorToast(err, "Couldn't re-share the assessment");
+          throw err;
+        }
+        toast.success(`New invitation sent to ${target.candidate_email}`);
+        await onDone();
+        onClose();
+      }}
+    />
+  );
+}
+
+export { SystemIssueBadge };
 
 /** Full history modal — every send, resend, revoke, edit and candidate
  *  lifecycle milestone as its own row, OLDEST FIRST (the order they happened

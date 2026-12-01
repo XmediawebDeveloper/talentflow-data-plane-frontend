@@ -94,6 +94,8 @@ import {
   hasMoreTimelineHistory,
   EditInvitationModal,
   RevokeInvitationDialog,
+  ReshareInvitationDialog,
+  SystemIssueBadge,
   InvitationHistoryDialog,
   timelineEvents,
   latestTimelineStatus,
@@ -782,6 +784,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // shared by the Track Invites popup and the Invitation Status tab, since
   // both surfaces get the full action set and only one is ever visible.
   const [revokeInviteTarget, setRevokeInviteTarget] = useState<any | null>(null);
+  const [reshareInviteTarget, setReshareInviteTarget] = useState<any | null>(null);
   const [editInviteTarget, setEditInviteTarget] = useState<any | null>(null);
   const [historyInviteTarget, setHistoryInviteTarget] = useState<any | null>(null);
   /* Clear Sort for the All / Active / Draft / Archived tables: the button
@@ -8766,6 +8769,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   canInvite: canInviteFromStatusTab,
                   unitRefund,
                   onResend: (target) => setResendTargetInvitation(target),
+                  onReshare: (target) => setReshareInviteTarget(target),
                   resendingId: isResending ? resendTargetInvitation?.id : null,
                   onEdit: (target) => setEditInviteTarget(target),
                   onRevoke: (target) => setRevokeInviteTarget(target),
@@ -9327,6 +9331,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <div className="min-w-0">
                                         <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
                                         <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
+                                        <SystemIssueBadge inv={inv} />
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0">
@@ -9499,6 +9504,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <div className="min-w-0 max-w-[240px]">
                                             <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
                                             <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
+                                            <SystemIssueBadge inv={inv} />
                                           </div>
                                         )}
                                       </div>
@@ -10643,6 +10649,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         onClose={() => setRevokeInviteTarget(null)}
         getAssessmentId={getInviteAssessmentId}
         onRevoked={() => { setTrackingSelectedIds(new Set()); refreshInviteSurfaces(); }}
+      />
+      <ReshareInvitationDialog
+        target={reshareInviteTarget}
+        onClose={() => setReshareInviteTarget(null)}
+        getAssessmentId={getInviteAssessmentId}
+        onDone={() => { setTrackingSelectedIds(new Set()); return refreshInviteSurfaces(); }}
       />
       {archiveConfirmModal}
       {deleteConfirmModal}

@@ -41,6 +41,8 @@ import {
   ViewFullHistoryLink,
   InvitationHistoryDialog,
   RevokeInvitationDialog,
+  ReshareInvitationDialog,
+  SystemIssueBadge,
   EditInvitationModal,
   isRevocableInvitation,
   canResendInvite,
@@ -235,6 +237,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const [resendTarget, setResendTarget] = useState<{ id: string; assessment_id?: string; candidate_email?: string; sent_at?: string | null; created_at?: string | null; expires_at?: string | null } | null>(null);
   const [historyTarget, setHistoryTarget] = useState<any | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<any | null>(null);
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const [editTarget, setEditTarget] = useState<any | null>(null);
   useEffect(() => {
     if (isOpen && jdId) loadInvitations();
@@ -455,6 +458,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const rowActionOptions = {
     unitRefund,
     onResend: (inv) => setResendTarget(inv),
+    onReshare: (inv: any) => setReshareTarget(inv),
     resendingId,
     onEdit: (inv: any) => setEditTarget(inv),
     onRevoke: (inv: any) => setRevokeTarget(inv),
@@ -1049,6 +1053,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       title={
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate max-sm:whitespace-normal max-sm:break-words">{capitalizedCase(invitation.candidate_name)}</span>
+                          <SystemIssueBadge inv={invitation} />
                         </span>
                       }
                       badges={
@@ -1281,6 +1286,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
                                 <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
+                                <SystemIssueBadge inv={invitation} />
                               </div>
                             </div>
                           </td>
@@ -1499,6 +1505,12 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         </div>
       </div>
 
+      <ReshareInvitationDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        getAssessmentId={(inv) => inv.assessment_id}
+        onDone={handleInvitesChanged}
+      />
       <RevokeInvitationDialog
         target={revokeTarget}
         onClose={() => setRevokeTarget(null)}

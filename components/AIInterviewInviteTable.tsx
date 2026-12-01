@@ -18,6 +18,8 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { TrackerCheckbox, TrackerTimeline, TrackerScorePill } from '@/components/ui/tracker-look';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
+import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
@@ -114,6 +116,38 @@ const canEdit = (inv: any): boolean => inv.status === 'revoked' || inv.status ==
  * fresh link), and a revoked row's resend lives inside the Edit modal too.
  * As long as the candidate hasn't already started or completed.
  */
+/** Re-share: a new invitation and a brand-new interview for a candidate who
+ *  already started, finished or was terminated (Resend only covers expired). */
+export const canReshareInvite = (inv: any): boolean =>
+  !!(inv.started_at || inv.completed_at || inv.system_issue_at || ['completed', 'terminated'].includes(String(inv.status || '').toLowerCase()));
+
+/** Re-share confirmation, shared by the Interviews page and the Track popup. */
+export function ReshareSessionDialog({ target, onClose, onDone }: {
+  target: any | null;
+  onClose: () => void;
+  onDone: () => void | Promise<void>;
+}) {
+  return (
+    <ReshareModal
+      kind="interview"
+      target={target}
+      loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
+      onCancel={onClose}
+      onConfirm={async (reason) => {
+        try {
+          await aiInterviewService.reshareSession(target.id, reason);
+        } catch (err: any) {
+          showReshareErrorToast(err, "Couldn't re-share the interview");
+          throw err;
+        }
+        toast.success(`New interview invitation sent to ${target.candidate_email}`);
+        await onDone();
+        onClose();
+      }}
+    />
+  );
+}
+
 const canResendInvite = (inv: any): boolean =>
   isExpiredForActions(inv) &&
   !inv.started_at &&
@@ -743,6 +777,8 @@ export interface AIInterviewInviteTableProps {
   /** Row actions. Each omitted callback simply drops that action from the menu,
    *  which is how the Job Details tracker stays read-only. */
   onResend?: (inv: any) => void;
+  /** Re-share (fresh interview) for a candidate who already started or finished. */
+  onReshare?: (inv: any) => void;
   onEdit?: (inv: any) => void;
   onRevoke?: (inv: any) => void;
   onViewDetails?: (inv: any) => void;
@@ -793,6 +829,7 @@ export default function AIInterviewInviteTable({
   onToggleSelectAll,
   selectAllBlockedReason,
   onResend,
+  onReshare,
   onEdit,
   onRevoke,
   onViewDetails,
@@ -899,6 +936,21 @@ export default function AIInterviewInviteTable({
         busy: resendingId === inv.id,
         disabled: resendingId === inv.id,
         iconClassName: 'text-menu-icon-share',
+        ...lockedProps,
+        ...noInviteProps,
+      });
+    }
+    if (onReshare && canReshareInvite(inv)) {
+      const recommended = !!inv.system_issue_at;
+      actions.push({
+        key: 'reshare',
+        label: 'Re-share',
+        Icon: RefreshCw,
+        run: () => onReshare(inv),
+        title: recommended
+          ? 'A problem on our side stopped this candidate. Re-share recommended.'
+          : 'Give this candidate a new invitation and a new interview',
+        iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
         ...lockedProps,
         ...noInviteProps,
       });
@@ -1102,6 +1154,7 @@ export default function AIInterviewInviteTable({
                   <p className="tf-meta truncate" title={inv.candidate_email}>
                     {inv.candidate_email || '—'}
                   </p>
+                  <SystemIssueBadge inv={inv} />
                 </div>
                 {inv.candidate_cid && (
                   <span className="text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded shrink-0">
@@ -1225,6 +1278,7 @@ export default function AIInterviewInviteTable({
               title={
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                  <SystemIssueBadge inv={inv} />
                 </span>
               }
               badges={
@@ -1438,6 +1492,7 @@ export default function AIInterviewInviteTable({
                         <p className="tf-meta truncate" title={inv.candidate_email}>
                           {inv.candidate_email}
                         </p>
+                        <SystemIssueBadge inv={inv} />
                       </div>
                     </div>
                   ),
