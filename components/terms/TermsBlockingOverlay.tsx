@@ -6,18 +6,39 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { getLoginUrl } from '@/lib/services/authService';
 import { useRouter } from 'next/navigation';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import type { ReactNode } from 'react';
+
+const DOCUMENT_LABELS: Record<string, string> = {
+  TERMS_AND_CONDITIONS: 'Terms & Conditions',
+  PRIVACY_POLICY: 'Privacy Policy',
+  COOKIES_POLICY: 'Cookies Policy',
+};
+
+/**
+ * Renders the generic suspended screen unless the block is an overdue legal
+ * document. The terms status endpoints only answer for a suspended tenant
+ * when it was suspended for not accepting documents (backend rule), so
+ * `isBlocked` here means the admin can fix it by accepting.
+ */
+export function SuspendedUnlessTermsBlocked({ children }: { children: ReactNode }) {
+  const { isBlocked } = useTerms();
+  if (isBlocked) return null;
+  return <>{children}</>;
+}
 
 interface TermsBlockingOverlayProps {
+  /** Kept for callers; a terms-caused suspension still shows this overlay. */
   accountSuspended?: boolean;
 }
 
-export default function TermsBlockingOverlay({ accountSuspended }: TermsBlockingOverlayProps) {
-  const { isBlocked, openAcceptanceModal, currentTerms } = useTerms();
+export default function TermsBlockingOverlay(_props: TermsBlockingOverlayProps) {
+  const { isBlocked, openAcceptanceModal, currentTerms, currentDocumentType } = useTerms();
   const { logout, isTenantAdmin, user } = useAuth();
   const router = useRouter();
 
-  // Don't render if not blocked, or if account is suspended (suspension overlay takes priority)
-  if (!isBlocked || accountSuspended) return null;
+  if (!isBlocked) return null;
+
+  const documentLabel = (currentDocumentType && DOCUMENT_LABELS[currentDocumentType]) || 'Terms & Conditions';
 
   const handleSignOut = async () => {
     const loginUrl = getLoginUrl();
@@ -26,7 +47,7 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
   };
 
   const handleContactSupport = () => {
-    window.location.href = 'mailto:support@talentflow.com?subject=Terms & Conditions - Support Request';
+    window.location.href = 'mailto:support@talentflow.com?subject=Legal documents - Support Request';
   };
 
   return (
@@ -42,7 +63,7 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                   <FileText className="w-6 h-6 sm:w-8 sm:h-8 text-white" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 sm:border-l sm:border-white/30 sm:pl-6">
-                  <h1 className="text-xl sm:text-2xl font-bold text-white">Terms & Conditions Update</h1>
+                  <h1 className="text-xl sm:text-2xl font-bold text-white">{documentLabel} Update</h1>
                   <p className="text-blue-100 text-sm sm:text-base mt-1">Action required to continue using TalentFlow</p>
                 </div>
               </div>
@@ -66,19 +87,19 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                   {isTenantAdmin ? (
                     <>
                       <p className="text-base sm:text-lg font-semibold text-gray-900 mb-1.5">
-                        Our Terms & Conditions have been updated and require your acceptance to continue.
+                        Our {documentLabel} has been updated and requires your acceptance to continue.
                       </p>
                       <p className="text-sm text-gray-600">
-                        The grace period for accepting the updated terms has expired. Please review and accept them to regain access.
+                        The grace period for accepting the update has ended. Please review and accept it to regain access.
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="text-base sm:text-lg font-semibold text-gray-900 mb-1.5">
-                        Your organization&apos;s administrator needs to accept the updated Terms & Conditions.
+                        Your organization&apos;s administrator needs to accept the updated {documentLabel}.
                       </p>
                       <p className="text-sm text-gray-600">
-                        Access has been restricted until the account owner accepts the updated terms. Please contact your administrator{user?.tenantAdminEmail ? ` at ${user.tenantAdminEmail}` : ''} to restore access.
+                        Access is on hold until the account owner accepts the updated {documentLabel}. Please contact your administrator{user?.tenantAdminEmail ? ` at ${user.tenantAdminEmail}` : ''} to restore access.
                       </p>
                     </>
                   )}
@@ -104,7 +125,7 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                       <FileText className="w-5 h-5 text-blue-700" aria-hidden="true" />
                     </div>
                     <div className="min-w-0 pt-0.5">
-                      <h3 className="font-semibold text-gray-900 mb-1">Updated Terms</h3>
+                      <h3 className="font-semibold text-gray-900 mb-1">Updated {documentLabel}</h3>
                       <p className="tf-body-secondary">
                         {currentTerms.title} - Version {currentTerms.version}
                       </p>
@@ -120,7 +141,7 @@ export default function TermsBlockingOverlay({ accountSuspended }: TermsBlocking
                     className="group sm:flex-[3] px-5 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-600/25 hover:shadow-xl flex items-center justify-center gap-2.5"
                   >
                     <FileText className="w-5 h-5" aria-hidden="true" />
-                    Review & Accept Terms
+                    Review & Accept
                     <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
                   </button>
                 )}
