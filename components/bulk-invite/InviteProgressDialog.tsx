@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ClipboardList, Loader2, Send, Video, X } from 'lucide-react';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
-import BulkInviteProgressPanel from '@/components/bulk-invite/BulkInviteProgressPanel';
+import BulkInviteProgressPanel, { BulkInviteRowsSkeleton } from '@/components/bulk-invite/BulkInviteProgressPanel';
 import { bulkInviteService, isBulkInviteActive, type BulkInviteJob, type BulkInviteKind } from '@/lib/services/bulkInviteService';
 import { formatIST } from '@/lib/utils/dateUtils';
 import FilterSelect from '@/components/ui/filter-select';
@@ -138,7 +138,9 @@ export default function InviteProgressDialog({
             {error ? (
               <div role="alert" className="rounded-xl border border-destructive-line bg-destructive-subtle px-4 py-3 text-sm text-destructive">{error}</div>
             ) : sends === null ? (
-              <div className="flex items-center justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
+              <ul aria-busy="true" aria-label="Loading invite progress" className="rounded-xl border border-gray-200 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
+                <BulkInviteRowsSkeleton />
+              </ul>
             ) : !picked ? (
               <div className="rounded-xl border border-dashed border-gray-200 dark:border-slate-700 py-12 px-4 flex flex-col items-center gap-2 text-center">
                 <Send className="w-6 h-6 text-gray-500" aria-hidden="true" />

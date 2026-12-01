@@ -260,10 +260,7 @@ function VideoPane({
   }
   if (loading) {
     return (
-      <div className="text-center py-12">
-        <Loader2 className="w-8 h-8 text-brand-blue animate-spin mx-auto mb-3" />
-        <p className="tf-body-muted">Loading {label.toLowerCase()}…</p>
-      </div>
+      <Skeleton className="w-full aspect-video rounded-lg" aria-busy="true" aria-label={`Loading ${label.toLowerCase()}`} />
     );
   }
   if (blobUrl) {
@@ -2681,8 +2678,24 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     <p className="text-sm text-destructive">{resultJdError}</p>
                   </div>
                 ) : !resultJdLoaded || !resultJd ? (
-                  <div className="px-3 sm:px-4 lg:px-6 py-12 flex items-center justify-center tf-loader-center">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  /* The JD document: identity header, then the overview sections. */
+                  <div className="space-y-4 sm:space-y-5" aria-busy="true" aria-label="Loading job description">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <Skeleton className="h-5 w-16 rounded-md" />
+                        <Skeleton className="h-6 w-56 max-w-full" />
+                        <Skeleton className="h-5 w-14 rounded-full" />
+                      </div>
+                      <Skeleton className="h-4 w-80 max-w-full" />
+                    </div>
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <div key={i} className="tf-card-soft px-3 sm:px-4 lg:px-6 py-4 space-y-2.5">
+                        <Skeleton className="h-5 w-40 mb-1" />
+                        <Skeleton className="h-3.5 w-full" />
+                        <Skeleton className="h-3.5 w-11/12" />
+                        <Skeleton className="h-3.5 w-3/4" />
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <>

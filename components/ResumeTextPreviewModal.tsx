@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Eye, Download, FileText, Loader2 } from 'lucide-react';
+import { X, Eye, Download, FileText } from 'lucide-react';
 import { ResumeHeadline, ResumeLine } from '@/components/resumes/ResumeDocLine';
 import PdfDocumentViewer from '@/components/resumes/PdfDocumentViewer';
 import { openLinksInNewTab } from '@/lib/utils/externalUrl';
@@ -460,8 +460,15 @@ export default function ResumeTextPreviewModal({
                    controls), hidden with #toolbar=0&navpanes=0. */
               <div className="relative bg-white rounded-xl shadow-sm ring-1 ring-black/5 max-w-2xl mx-auto h-full overflow-hidden">
                 {!(pdfJsFailed ? pdfFrameLoaded : pdfJsLoaded) && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white z-10">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  <div aria-busy="true" aria-label="Loading resume preview" className="absolute inset-0 bg-white z-10 p-5 sm:p-8 space-y-4 overflow-hidden">
+                    <Skeleton className="h-6 w-1/2" />
+                    <Skeleton className="h-4 w-1/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-5/6" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-4/5" />
                   </div>
                 )}
                 {pdfJsFailed ? (
@@ -501,8 +508,15 @@ export default function ResumeTextPreviewModal({
                  its 8.5in print width. See app/globals.css. */
               <div className="relative max-w-2xl mx-auto h-full">
                 {!docxReady && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white rounded-lg border border-gray-200">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  <div aria-busy="true" aria-label="Loading resume preview" className="absolute inset-0 bg-white rounded-lg border border-gray-200 p-5 sm:p-8 space-y-4 overflow-hidden">
+                    <Skeleton className="h-6 w-1/2" />
+                    <Skeleton className="h-4 w-1/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-5/6" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-4/5" />
                   </div>
                 )}
                 <div

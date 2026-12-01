@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
-import { Clock, History, Loader2, MailCheck, User, X } from 'lucide-react';
+import { Clock, History, MailCheck, User, X } from 'lucide-react';
 import { IconButton } from '@/components/ui/icon-button';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** How many timeline events a results row shows before "View History" —
  *  the Job Details Assessment Result and AI Interview Result tabs. */
@@ -168,9 +169,25 @@ export function TimelineHistoryDialog({
             each card is taller there); older events scroll. */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 sm:px-5 sm:pb-5 pt-1 max-h-[31.5rem] sm:max-h-[22rem]">
           {!rows && !error ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin motion-reduce:animate-none" />
-            </div>
+            <ol className="space-y-2.5" aria-busy="true" aria-label="Loading invitation history">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <li key={i} className="flex items-stretch gap-3">
+                  <div className="w-4 shrink-0 flex justify-center" aria-hidden>
+                    <Skeleton className="self-center w-3 h-3 rounded-full" />
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5">
+                    <Skeleton className="w-9 h-9 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-4 w-32 max-w-full" />
+                      <Skeleton className="h-3 w-40 max-w-full" />
+                    </div>
+                    <div className="shrink-0 max-sm:basis-full max-sm:pl-12">
+                      <Skeleton className="h-5 w-24 rounded-md" />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
           ) : error ? (
             <p className="text-sm text-destructive py-6 text-center">{error}</p>
           ) : rows && rows.length > 0 ? (

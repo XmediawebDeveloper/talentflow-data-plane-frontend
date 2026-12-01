@@ -19,6 +19,7 @@ import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { UnitsMeter } from '@/components/ui/units';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Default constants for fallback
 const DEFAULT_MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB
@@ -808,7 +809,11 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
                   Resume Storage units (RU)
                   <Info className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500" aria-hidden />
                 </span>
-                <span className="tf-body-muted">{isCheckingQuota ? 'Checking...' : 'Unable to check quota'}</span>
+                {isCheckingQuota ? (
+                  <Skeleton aria-busy="true" aria-label="Loading units" className="h-4 w-24" />
+                ) : (
+                  <span className="tf-body-muted">Unable to check quota</span>
+                )}
               </div>
             ) : (
               <div title="Each resume you store consumes one Resume Storage Unit from your plan.">

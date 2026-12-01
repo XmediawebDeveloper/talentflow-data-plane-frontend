@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/hooks/useAuth';
 import api from '@/lib/services/api';
 
-import VersionList, { STATUS_PILL, VersionTitle, VersionUsage } from './VersionList';
+import VersionList, { STATUS_PILL, VersionListSkeleton, VersionTitle, VersionUsage } from './VersionList';
+import { Skeleton } from '@/components/ui/skeleton';
 import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerSelection } from './ServerCandidatePicker';
 import ExtraCandidatesInput, { MAX_EXTRA_CANDIDATES, type EmailCheck, type ExistingCandidateMatch, type ExtraCounts, type ExtraMode, type PickedPerson } from './ExtraCandidatesInput';
 import InviteQuotaBar, { isUnlimitedQuota } from './InviteQuotaBar';
@@ -1421,8 +1422,9 @@ export default function VersionInviteDialog({
               /* No job given: every published one, any job — the pick names
                  the job and the version. */
               jobPickList === null ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center tf-loader-center--compact">
-                  <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                <div className="space-y-3" aria-busy="true" aria-label={`Loading ${kind === 'assessment' ? 'assessments' : 'AI interviews'}`}>
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                  {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
                 </div>
               ) : kind === 'interview' ? (
                 <div className="flex flex-col min-h-full">
@@ -1448,8 +1450,18 @@ export default function VersionInviteDialog({
                  widget keeps following it after this popup closes. */
               <BulkInviteProgressPanel jobId={bulkJob.job_id} initialJob={bulkJob} compact onJobChange={onBulkJobChange} />
             ) : !loaded ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-56 max-w-full" />
+                  <Skeleton className="h-4 w-80 max-w-full" />
+                </div>
+                <div className={`${BLOCK} space-y-4`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-4 w-20" />
+                  </div>
+                  <VersionListSkeleton label={`Loading ${singularInText} versions`} />
+                </div>
               </div>
             ) : current === 'version' ? (
               <div className="space-y-4">

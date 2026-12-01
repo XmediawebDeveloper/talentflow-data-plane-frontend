@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { GitBranch, RefreshCw } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { jdService, JDLineageVersion } from '@/lib/services/jdService';
 import { formatISTDate } from '@/lib/utils/dateUtils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * "View Versions" for a job description card, with its history expanding in
@@ -101,10 +102,15 @@ export default function JDVersionHistory({ jdId, version, className = '' }: JDVe
         <div className="mt-2">
           <p className="tf-caption mb-1">Version history</p>
           {loading && !lineage ? (
-            <div className="flex items-center gap-2 py-2 tf-meta">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              Loading versions...
-            </div>
+            <ul aria-busy="true" aria-label="Loading versions">
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="pl-8 py-1.5 flex items-center gap-2">
+                  <Skeleton className="h-5 w-10 rounded-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-3.5 w-20" />
+                </li>
+              ))}
+            </ul>
           ) : failed ? (
             <button
               type="button"

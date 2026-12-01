@@ -11,6 +11,7 @@ import {
   resolveLanguageAlias,
 } from '@/lib/constants/languageTemplates';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface CodingLanguagePickerStepProps {
   token: string;
@@ -82,8 +83,28 @@ export default function CodingLanguagePickerStep({
   if (compilable === null) {
     return (
       <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 max-w-[95vw] sm:max-w-2xl w-full p-6 sm:p-8 flex items-center justify-center min-h-[200px]">
-          <Loader2 className="w-6 h-6 text-gray-500 animate-spin" />
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 max-w-[95vw] sm:max-w-2xl w-full p-6 sm:p-8" aria-busy="true" aria-label="Loading language options">
+          <Skeleton className="w-12 h-12 rounded-full mb-4" />
+          <Skeleton className="h-6 w-64 max-w-full mb-2" />
+          <div className="space-y-1.5 mb-5">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-5/6" />
+          </div>
+          <div className="space-y-2 mb-5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700">
+                <span className="flex items-center gap-2.5">
+                  <Skeleton className="w-7 h-7 rounded-lg" />
+                  <Skeleton className={`h-4 ${i % 2 ? 'w-16' : 'w-24'}`} />
+                </span>
+                <Skeleton className="w-5 h-5 rounded-full" />
+              </div>
+            ))}
+          </div>
+          <Skeleton className="h-16 w-full rounded-xl mb-5" />
+          <div className="flex justify-end">
+            <Skeleton className="h-10 w-full sm:w-44 rounded-lg" />
+          </div>
         </div>
       </div>
     );

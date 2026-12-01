@@ -19,6 +19,7 @@ import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY 
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { VersionHistorySkeleton } from '@/components/ui/version-list-skeleton';
 
 /* ── Status palette for the results donut ─────────────────────────────
    Invited · Completed · In Progress · Revoked · Expired. Validated (dataviz
@@ -383,7 +384,7 @@ export default function AssessmentVersionHistoryModal({
             </div>
 
             {(loading || !loaded) && versions.length === 0 ? (
-              <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
+              <VersionHistorySkeleton tableClassName="h-[339px]" headerClassName="h-[72px]" />
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No assessment has been created for this job yet.</div>
             ) : (

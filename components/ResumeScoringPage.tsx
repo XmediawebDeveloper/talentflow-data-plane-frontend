@@ -805,12 +805,16 @@ export default function ResumeScoringPage({
   /* The Scoring History modal lists every score of the job's lineage. The
      landing index carries counts only, so opening it loads each version's
      scores that are not in yet (once; Refresh above re-reads them all). */
+  /* Lineage group whose first load has settled — until then the modal shows
+     skeleton rows instead of flashing "No scoring history available.". */
+  const [historyModalSettledKey, setHistoryModalSettledKey] = useState<string | null>(null);
   useEffect(() => {
     if (!historyModalItem || !onLoadJdScores) return;
     const groupKey = resolveHistoryGroupKey(historyModalItem);
-    scoredHistory
-      .filter((h) => resolveHistoryGroupKey(h) === groupKey && !h.scoresLoaded && !!h.verdictCounts)
-      .forEach((h) => { void onLoadJdScores(h.jobId, h.jobTitle); });
+    const pending = scoredHistory
+      .filter((h) => resolveHistoryGroupKey(h) === groupKey && !h.scoresLoaded && !!h.verdictCounts);
+    void Promise.allSettled(pending.map((h) => onLoadJdScores(h.jobId, h.jobTitle)))
+      .then(() => setHistoryModalSettledKey(groupKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyModalItem]);
 
@@ -6041,7 +6045,29 @@ export default function ResumeScoringPage({
                 <div className="lg:col-span-2 min-w-0 flex flex-col gap-4">
                 {/* Bordered box from lg only (around the table); phones show the cards bare. */}
                 <div className="flex flex-col lg:rounded-lg lg:border lg:border-gray-100 lg:dark:border-slate-700/60 lg:overflow-hidden">
-                  {groups.length === 0 ? (
+                  {allResumes.length === 0 && !!onLoadJdScores && historyModalSettledKey !== modalGroupKey ? (
+                    <div aria-busy="true" aria-label="Loading scoring history" className="flex flex-col">
+                      <div className="lg:hidden tf-record-list">
+                        {Array.from({ length: 3 }).map((_, i) => (
+                          <div key={i} className="rounded-xl border border-gray-100 dark:border-slate-700/60 p-3 space-y-2">
+                            <div className="flex items-center gap-2">
+                              <Skeleton className="h-5 w-8 rounded-md" />
+                              <Skeleton className="h-4 w-32" />
+                            </div>
+                            <Skeleton className="h-3 w-40" />
+                            <div className="flex flex-wrap gap-1.5">
+                              <Skeleton className="h-5 w-28 rounded-full" />
+                              <Skeleton className="h-5 w-16 rounded-full" />
+                              <Skeleton className="h-5 w-16 rounded-full" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="max-lg:hidden rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden" style={{ height: 200 }}>
+                        <TableSkeleton rows={3} columns={9} toolbar={false} className="rounded-none border-0 shadow-none" />
+                      </div>
+                    </div>
+                  ) : groups.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center py-10 text-center tf-body-muted">
                       {allResumes.length === 0 ? 'No scoring history available.' : 'No scoring history matches these filters.'}
                     </div>

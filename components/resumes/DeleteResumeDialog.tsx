@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Trash2, Lock, AlertCircle, HelpCircle, Layers, Loader2, Eye } from 'lucide-react';
+import { Trash2, Lock, AlertCircle, HelpCircle, Layers, Eye } from 'lucide-react';
 import { resumeService } from '@/lib/services/resumeService';
 import {
   AlertDialog,
@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** A single version picked in the version picker. Absent → every version. */
 export interface DeleteResumeVersionTarget {
@@ -123,9 +124,18 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
                 </div>
               </div>
               {loadingVersions && (
-                <p className="flex items-center gap-2 tf-body-muted">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Checking versions…
-                </p>
+                <div aria-busy="true" aria-label="Loading versions" className="space-y-2">
+                  <Skeleton className="mb-2 h-4 w-64 max-w-full" />
+                  {[0, 1].map((i) => (
+                    <div key={i} className="flex items-start gap-3 rounded-lg border border-gray-200 px-3 py-2">
+                      <Skeleton className="mt-1 h-4 w-4 shrink-0 rounded-full" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3 w-48 max-w-full" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
               {multi && rows && (
                 <fieldset className="space-y-2">
