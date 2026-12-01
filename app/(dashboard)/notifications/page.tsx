@@ -24,6 +24,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import { formatISTAgo } from '@/lib/utils/dateUtils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function NotificationsPage() {
   const router = useRouter();
@@ -254,11 +255,9 @@ export default function NotificationsPage() {
           </div>
           <div>
             <h1 className="tf-page-title">Notifications</h1>
-            <p className="tf-body-muted">
-              {loading && total === null
-                ? 'Loading…'
-                : <>{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</>}
-            </p>
+            {loading && total === null
+              ? <Skeleton aria-busy="true" aria-label="Loading notification count" className="mt-1 h-3.5 w-36" />
+              : <p className="tf-body-muted">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</p>}
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -331,8 +330,22 @@ export default function NotificationsPage() {
 
       <div className="tf-card-soft overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-10 tf-loader-center">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+          <div aria-busy="true" aria-label="Loading notifications" className="divide-y divide-gray-100">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="p-3 sm:p-4">
+                <div className="flex gap-2.5 sm:gap-4">
+                  <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2 sm:gap-4">
+                      <Skeleton className="h-4 w-48 max-w-[60%]" />
+                      <Skeleton className="h-3 w-16 shrink-0" />
+                    </div>
+                    <Skeleton className="h-3.5 w-full max-w-xl" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 sm:py-16 text-center px-4">

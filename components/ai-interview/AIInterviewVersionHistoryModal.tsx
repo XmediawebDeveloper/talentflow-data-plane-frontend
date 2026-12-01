@@ -22,6 +22,7 @@ import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY 
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { VersionHistorySkeleton } from '@/components/ui/version-list-skeleton';
 
 /* ── Status palette for the results donut ─────────────────────────────
    Validated (dataviz validate_palette.js) as a RING — the wrap pair
@@ -344,7 +345,7 @@ export default function AIInterviewVersionHistoryModal({
             </div>
 
             {(loading || !loaded) && versions.length === 0 ? (
-              <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
+              <VersionHistorySkeleton tableClassName="h-[307px]" headerClassName="h-10" />
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No AI interview has been created for this job yet.</div>
             ) : (

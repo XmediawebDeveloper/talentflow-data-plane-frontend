@@ -51,6 +51,7 @@ import { modeFromConfig, modeFromDuration } from '@/lib/constants/aiInterviewMod
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import UnpublishedChangesChip, { hasUnpublishedChanges } from './UnpublishedChangesChip';
 import ArchiveAIInterviewModal from './ArchiveAIInterviewModal';
@@ -1407,7 +1408,27 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
           />
       {candidateLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+          {/* The candidate result screen it opens: identity banner, tabs, report blocks. */}
+          <div className="tf-page-sheet w-full max-w-5xl mx-3 max-h-[90dvh] overflow-hidden" aria-busy="true" aria-label="Loading candidate result">
+            <div className="mb-6 flex items-start gap-3 sm:gap-4 rounded-xl border border-brand-blue/15 bg-brand-blue/5 p-5">
+              <Skeleton className="w-16 h-16 sm:w-36 sm:h-28 rounded-xl sm:rounded-lg shrink-0" />
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <Skeleton className="h-6 w-44 max-w-full" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+            </div>
+            <div className="mb-5 flex gap-2 overflow-hidden">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
+              ))}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+              <Skeleton className="h-40 rounded-xl" />
+              <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+            </div>
+          </div>
         </div>
       )}
       {/* Header — the Assessment Details summary card
@@ -1539,9 +1560,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                         <div className="border-t border-gray-100 dark:border-slate-700/60" />
                         <div className="max-h-72 overflow-y-auto py-1">
                           {jobVersionsLoading ? (
-                            <div className="px-3 py-3 flex items-center gap-2 tf-meta">
-                              <Loader2 className="w-3 h-3 animate-spin text-brand-blue" /> Loading job versions…
-                            </div>
+                            <VersionMenuSkeleton label="Loading job versions" />
                           ) : jobVersions.length === 0 ? (
                             <div className="px-3 py-3 tf-meta">No versions available</div>
                           ) : (
@@ -2494,8 +2513,24 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                   <p className="text-sm text-destructive">{jdFullError}</p>
                 </div>
               ) : jdFullLoading || !jdFullData ? (
-                <div className="bg-white rounded-xl border border-gray-200 ring-1 ring-black/[0.02] shadow-sm shadow-brand-blue/5 px-3 sm:px-4 lg:px-6 py-12 flex items-center justify-center tf-loader-center">
-                  <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                /* The JD document: identity header, then the overview sections. */
+                <div className="space-y-4 sm:space-y-5" aria-busy="true" aria-label="Loading job description">
+                  <div className="tf-card-soft px-3 sm:px-4 lg:px-6 py-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-5 w-16 rounded-md" />
+                      <Skeleton className="h-6 w-56 max-w-full" />
+                      <Skeleton className="h-5 w-14 rounded-full" />
+                    </div>
+                    <Skeleton className="h-4 w-80 max-w-full" />
+                  </div>
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="tf-card-soft px-3 sm:px-4 lg:px-6 py-4 space-y-2.5">
+                      <Skeleton className="h-5 w-40 mb-1" />
+                      <Skeleton className="h-3.5 w-full" />
+                      <Skeleton className="h-3.5 w-11/12" />
+                      <Skeleton className="h-3.5 w-3/4" />
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <>

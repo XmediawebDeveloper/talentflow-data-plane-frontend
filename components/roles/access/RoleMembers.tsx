@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { userService, type ApiUser } from '@/lib/services/userService';
@@ -12,6 +12,7 @@ import type { RoleListItem } from '@/lib/types/rbac';
 import { useAuth } from '@/lib/hooks/useAuth';
 import RoleUserPicker, { type PickedUser } from './RoleUserPicker';
 import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { formatIST } from '@/lib/utils/dateUtils';
 
@@ -137,8 +138,18 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
         <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">Nobody has this role yet.</p>
       ) : null}
       {loading && (
-        <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-slate-400">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading people…
+        <div className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-slate-800 dark:border-slate-700" aria-busy="true" aria-label="Loading people">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3.5 py-2">
+              <Skeleton className="h-3 w-4 shrink-0 ml-2" />
+              <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-32 max-w-full" />
+                <Skeleton className="h-3 w-44 max-w-full" />
+              </div>
+              <Skeleton className="hidden h-3 w-28 shrink-0 sm:block" />
+            </div>
+          ))}
         </div>
       )}
       {!loading && people.length < total && (

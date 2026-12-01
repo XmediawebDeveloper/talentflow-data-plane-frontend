@@ -3,7 +3,7 @@
 // `Folder` is already taken by the type imported below, so the icon comes in
 // under an alias.
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
-import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical, Loader2 } from 'lucide-react';
+import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -642,10 +642,14 @@ export default function ResumeTable({
      view with nothing to diff. */
   const handleShowVersionHistory = async (resume: Resume) => {
     setIsLoadingVersions(true);
+    // Open the dialog at once; it shows skeleton rows until the versions land.
+    setVersionHistoryResume(resume);
     try {
       const versions = await resumeService.getVersions(resume.id);
-      setVersionHistoryResume({ ...resume, versions });
+      // Closed while loading: don't reopen it.
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? { ...resume, versions } : prev));
     } catch (error) {
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? null : prev));
       console.error('Failed to fetch versions:', error);
       showErrorToast(error, "Couldn't load version history", { retry: () => handleShowVersionHistory(resume) });
     } finally {
@@ -1309,6 +1313,7 @@ export default function ResumeTable({
             resumeId: versionHistoryResume.id,
           }}
           versions={(versionHistoryResume.versions as any[]) || []}
+          loading={isLoadingVersions}
           onClose={() => setVersionHistoryResume(null)}
           onApplyToJob={onApplyToJob ? () => {
             if (onApplyToJobDisabled) return;
@@ -1318,15 +1323,6 @@ export default function ResumeTable({
           onApplyToJobDisabled={onApplyToJobDisabled}
           onApplyToJobDisabledReason={onApplyToJobDisabledReason}
         />
-      )}
-
-      {isLoadingVersions && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 flex items-center gap-3 shadow-xl shadow-brand-blue/20 ring-1 ring-brand-blue/10">
-            <Loader2 className="w-5 h-5 text-brand-blue animate-spin" />
-            <span className="text-gray-700">Loading versions...</span>
-          </div>
-        </div>
       )}
 
       {showEditModal && selectedResumeForAction && (

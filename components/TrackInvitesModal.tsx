@@ -28,6 +28,7 @@ import { ASSESSMENT_JOB_ARCHIVED_MESSAGE, ASSESSMENT_JOB_DISABLED_MESSAGE } from
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { TRACKER_DIALOG_PANEL_CLASS, TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { assessmentService, isAssessmentArchived } from '@/lib/services/assessmentService';
 import { isJdDisabled } from '@/lib/utils/assessmentJobLock';
 import {
@@ -41,6 +42,8 @@ import {
   ViewFullHistoryLink,
   InvitationHistoryDialog,
   RevokeInvitationDialog,
+  ReshareInvitationDialog,
+  SystemIssueBadge,
   EditInvitationModal,
   isRevocableInvitation,
   canResendInvite,
@@ -235,6 +238,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const [resendTarget, setResendTarget] = useState<{ id: string; assessment_id?: string; candidate_email?: string; sent_at?: string | null; created_at?: string | null; expires_at?: string | null } | null>(null);
   const [historyTarget, setHistoryTarget] = useState<any | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<any | null>(null);
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const [editTarget, setEditTarget] = useState<any | null>(null);
   useEffect(() => {
     if (isOpen && jdId) loadInvitations();
@@ -455,6 +459,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const rowActionOptions = {
     unitRefund,
     onResend: (inv) => setResendTarget(inv),
+    onReshare: (inv: any) => setReshareTarget(inv),
     resendingId,
     onEdit: (inv: any) => setEditTarget(inv),
     onRevoke: (inv: any) => setRevokeTarget(inv),
@@ -1008,9 +1013,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                TRACKER_DIALOG_PLACEHOLDER_CLASS. The dialog's min-height
                reserves the space; this occupies it, so the swap to the table
                happens inside a box that does not change size. */
-            <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-              <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-            </div>
+            <TrackerTableSkeleton />
           ) : visibleInvitations.length === 0 ? (
             <div className={`${TRACKER_DIALOG_PLACEHOLDER_CLASS} text-gray-500 dark:text-slate-500`}>
               <Users className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-gray-300" />
@@ -1049,6 +1052,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       title={
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate max-sm:whitespace-normal max-sm:break-words">{capitalizedCase(invitation.candidate_name)}</span>
+                          <SystemIssueBadge inv={invitation} />
                         </span>
                       }
                       badges={
@@ -1281,6 +1285,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
                                 <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
+                                <SystemIssueBadge inv={invitation} />
                               </div>
                             </div>
                           </td>
@@ -1499,6 +1504,12 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         </div>
       </div>
 
+      <ReshareInvitationDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        getAssessmentId={(inv) => inv.assessment_id}
+        onDone={handleInvitesChanged}
+      />
       <RevokeInvitationDialog
         target={revokeTarget}
         onClose={() => setRevokeTarget(null)}

@@ -10,6 +10,7 @@ import VersionBadge from '@/components/VersionBadge';
 import { aiInterviewService, AIInterviewResponse } from '@/lib/services/aiInterviewService';
 import { formatDateTimeIST } from '@/lib/utils/timezone';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { getStatusConfig, mapJDStatus } from '@/lib/utils/jobOpeningDisplay';
@@ -882,9 +883,16 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     }
     if (isLoading && !hasResults) {
       return (
-        <div className="flex items-center justify-center py-6 text-xs text-gray-500 dark:text-gray-400" role="status">
-          <Loader2 className="w-4 h-4 animate-spin mr-2" />
-          Searching...
+        <div role="status" aria-busy="true" aria-label="Loading search results">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="px-3 py-1.5 sm:py-2 border-b border-gray-50 dark:border-gray-700/60 last:border-b-0">
+              <div className="flex items-center gap-1.5">
+                <Skeleton className="h-4 w-4 shrink-0 rounded" />
+                <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/5' : 'w-1/2'}`} />
+              </div>
+              <Skeleton className="h-2.5 w-2/3 mt-1.5" />
+            </div>
+          ))}
         </div>
       );
     }

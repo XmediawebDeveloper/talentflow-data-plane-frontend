@@ -31,9 +31,20 @@ import type { ScoringProgressItem } from '@/components/BulkScoringProgressModal'
 import type { BatchScoringStatus } from '@/lib/services/scoringService';
 
 /* On demand: mounted from the dashboard layout, opened only while scoring runs. */
-const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), { ssr: false, loading: () => null });
+const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-[min(95vw,1400px)] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] max-h-[880px] p-4 sm:p-6 space-y-3 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0" aria-busy="true" aria-label="Loading scoring progress">
+        <Skeleton className="h-6 w-56 max-w-full mb-5" />
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+      </div>
+    </div>
+  ),
+});
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>
@@ -603,6 +614,33 @@ export default function GlobalScoringProgressIndicator() {
   /* Page tasks (e.g. a finished resume upload) that can be cleared. */
   const finishedExternal = externalTasks.filter(t => t.done && t.onDismiss);
 
+  /* ✕ closes the list AND clears what finished cleanly. Running tasks stay on
+     the round button; finished-with-failures ("Need a look") stay too, so they
+     aren't missed. Nothing left → the whole dock goes. History keeps them all. */
+  const okScoring = finishedScoring.filter(j => j.failed === 0);
+  const okInvites = finishedInvites.filter(j => !bulkInviteNeedsLook(j));
+  const okFeedTasks = finishedFeedTasks.filter(t => !t.failed);
+  const okExternal = finishedExternal.filter(t => !t.failed);
+  const clearableCount = okScoring.length + okInvites.length + okFeedTasks.length + okExternal.length;
+  const closeTooltip = clearableCount
+    ? `Close · clears ${clearableCount} finished${runningCount ? ` (${runningCount} still running)` : ''}`
+    : 'Close (tasks keep running)';
+  const closeDock = () => {
+    setListOpen(false);
+    setMinimized(true);
+    if (clearableCount) {
+      okScoring.forEach(j => clearJob(j.jobId));
+      if (okInvites.length) invite?.dismiss(okInvites.map(j => j.job_id));
+      const refs: ActivityRef[] = (feedItems ?? [])
+        .filter(a => okFeedTasks.some(t => t.id === `feed:${a.type}:${a.id}`))
+        .map(a => ({ type: a.type, id: a.id }));
+      if (refs.length) feedDismiss?.(refs);
+      okExternal.forEach(t => t.onDismiss?.());
+      toast.success(`${clearableCount} finished task${clearableCount === 1 ? '' : 's'} cleared from My Activities`);
+    }
+    toggleRef.current?.focus();
+  };
+
   const dockRows = items.flatMap(i => (i.row ? [i.row] : []));
   /* The popup is the history: sends / runs from Today and Yesterday (and
      older on "Load more"), cleared ones included — read from the server
@@ -860,11 +898,11 @@ export default function GlobalScoringProgressIndicator() {
                 <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
-            {/* Close: hides the list back into the round button. Tasks keep
-                running; nothing is removed. */}
-            <IconButton bare label="Close My Activities" tooltip="Close (tasks keep running)"
+            {/* Close: hides the list back into the round button and clears
+                tasks that finished cleanly (closeDock). */}
+            <IconButton bare label="Close My Activities" tooltip={closeTooltip}
               type="button"
-              onClick={() => { setListOpen(false); setMinimized(true); toggleRef.current?.focus(); }}
+              onClick={closeDock}
               className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-colors hover:bg-destructive-subtle hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
             >
               <X className="h-3.5 w-3.5" />

@@ -38,6 +38,7 @@ import { jdService, type JDLineageVersion } from '@/lib/services/jdService';
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import AIInterviewInviteTable, {
+  ReshareSessionDialog,
   isExpiredForActions,
   isRevocableInvite,
   displayInviteScore,
@@ -374,6 +375,7 @@ export default function AIInterviewTrackInvitesModal({
   });
   // Resend flow — confirm first (the old link stops working), then send.
   const [resendTarget, setResendTarget] = useState<any | null>(null);
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
   // Revoke (single + bulk) and Edit — the same flows the AI Interviews page's
   // tracker runs, against the same endpoints.
@@ -1171,6 +1173,7 @@ export default function AIInterviewTrackInvitesModal({
             interviewVersion={interviewVersion}
             showRowVersions={!!jobScope}
             onResend={(inv) => setResendTarget(inv)}
+            onReshare={(inv) => setReshareTarget(inv)}
             resendingId={resendingId}
             onEdit={(inv) => {
               setEditForm({ candidate_name: inv.candidate_name || '', candidate_email: inv.candidate_email || '' });
@@ -1239,6 +1242,12 @@ export default function AIInterviewTrackInvitesModal({
             onClose={() => { if (!isExporting) setShowExportModal(false); }}
           />
         )}
+
+        <ReshareSessionDialog
+          target={reshareTarget}
+          onClose={() => setReshareTarget(null)}
+          onDone={async () => { setSelectedIds(new Set()); await loadInvitations(true); await onChanged?.(); }}
+        />
 
         {/* Resend confirmation — regenerates the interview token, so the old
             link stops working the moment the new email goes out. Mirrors the

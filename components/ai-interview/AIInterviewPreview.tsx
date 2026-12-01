@@ -582,7 +582,7 @@ export default function AIInterviewPreview() {
 
   if (loading) {
     return (
-      <AIInterviewFlowLoader message="Loading preview…" />
+      <AIInterviewFlowLoader message="Loading preview…" variant="preview" />
     );
   }
 

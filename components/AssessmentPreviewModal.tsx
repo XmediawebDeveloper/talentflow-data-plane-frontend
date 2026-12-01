@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, Users, Brain, Code, Sparkles, Shield, Layers, Info, Loader2, Star } from 'lucide-react';
+import { Clock, Users, Brain, Code, Sparkles, Shield, Layers, Info, Star } from 'lucide-react';
 import { AppModalFooterButtons } from '@/components/ui/app-modal';
 import { assessmentService } from '@/lib/services/assessmentService';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
@@ -7,6 +7,7 @@ import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { parseAssessmentTitle } from '@/lib/utils/assessmentUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface AssessmentPreviewModalProps {
   isOpen: boolean;
@@ -161,9 +162,18 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
     </div>
   );
   const skillsBlock = jdSkills === undefined ? (
-    <p className="mt-2 pl-[2.375rem] flex items-center gap-1.5 tf-micro-hint">
-      <Loader2 className="w-3 h-3 animate-spin" /> Loading skills…
-    </p>
+    <div aria-busy="true" aria-label="Loading skills" className="mt-2 pl-[2.375rem] space-y-2">
+      {[['w-16', 'w-20', 'w-14', 'w-24'], ['w-20', 'w-14']].map((chips, g) => (
+        <div key={g}>
+          <Skeleton className="h-3 w-28 mb-1" />
+          <div className="flex flex-wrap gap-1">
+            {chips.map((w, i) => (
+              <Skeleton key={i} className={`h-5 rounded ${w}`} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   ) : jdSkills ? (
     <div className="mt-2 pl-[2.375rem] space-y-2">
       {jdSkills.mustHave.length > 0 && (

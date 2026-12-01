@@ -6,18 +6,18 @@ import { IconButton } from '@/components/ui/icon-button';
 
 const urgencyConfig = {
   info: {
-    bg: 'bg-blue-50 border-blue-200',
-    text: 'text-blue-800',
+    bg: 'bg-brand-blue/5 border-brand-blue/15 dark:bg-brand-cyan/10 dark:border-brand-cyan/25',
+    text: 'text-brand-blue dark:text-brand-sky',
     icon: Info,
-    iconColor: 'text-blue-500',
-    btnBg: 'bg-blue-600 hover:bg-blue-700',
+    iconColor: 'text-brand-cyan',
+    btnBg: 'bg-brand-blue hover:bg-brand-blue/90',
   },
   warning: {
-    bg: 'bg-amber-50 border-amber-200',
-    text: 'text-amber-800',
+    bg: 'bg-brand-orange/10 border-brand-orange/25',
+    text: 'text-[color-mix(in_srgb,var(--brand-orange-deep)_75%,black)] dark:text-brand-orange',
     icon: AlertTriangle,
-    iconColor: 'text-amber-500',
-    btnBg: 'bg-amber-600 hover:bg-amber-700',
+    iconColor: 'text-brand-orange-deep dark:text-brand-orange',
+    btnBg: 'bg-[color-mix(in_srgb,var(--brand-orange-deep)_85%,black)] hover:bg-[color-mix(in_srgb,var(--brand-orange-deep)_75%,black)]',
   },
   critical: {
     bg: 'bg-red-50 border-red-200',

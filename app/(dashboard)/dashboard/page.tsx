@@ -52,7 +52,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import DashboardQuickAccess from '@/components/dashboard/DashboardQuickAccess';
-import GettingStartedChecklist from '@/components/dashboard/GettingStartedChecklist';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import { useAuth } from '@/lib/hooks/useAuth';
 import {
@@ -816,8 +815,6 @@ export default function DashboardPage() {
             </div>
           </div>
         </section>
-
-        <GettingStartedChecklist stats={stats} />
 
         <DashboardQuickAccess />
         </div>

@@ -32,6 +32,7 @@ import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface IntegrityCheckTabProps {
   violations: ViolationRecord[];
@@ -1034,7 +1035,7 @@ function VoiceClipCard({ interviewId, clip }: { interviewId: string; clip: Voice
       ) : url ? (
         <audio controls preload="metadata" src={url} className="w-full h-9" />
       ) : (
-        <p className="text-2xs text-gray-500">Loading…</p>
+        <Skeleton className="w-full h-9 rounded-full" aria-busy="true" aria-label="Loading audio" />
       )}
     </div>
   );
@@ -1134,7 +1135,7 @@ function EvidenceCard({ interviewId, record, label }: {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt={label} className="w-full h-full object-cover hover:opacity-90 transition-opacity" />
           ) : (
-            <div className="w-full h-full flex items-center justify-center tf-hint">Loading…</div>
+            <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label="Loading image" />
           )}
         </button>
         <div className="px-3 py-2.5">
@@ -1194,7 +1195,7 @@ function ShareBarScreenshotCard({ interviewId, which, label, attemptIndex }: {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt={label} className="w-full h-full object-cover hover:opacity-90 transition-opacity" />
           ) : (
-            <div className="w-full h-full flex items-center justify-center tf-hint">Loading…</div>
+            <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label="Loading image" />
           )}
         </button>
         <div className="px-3 py-2.5">

@@ -13,7 +13,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Monitor, Download, Clock, Loader2, Video, Play, Pause, Volume2, VolumeX, Maximize, Minimize, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { Camera, Monitor, Download, Clock, Video, Play, Pause, Volume2, VolumeX, Maximize, Minimize, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -317,9 +318,7 @@ export function VideoWithDuration({
           Your browser does not support video playback.
         </video>
         {probing && (
-          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-900 text-sm text-slate-300">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading recording…
-          </div>
+          <Skeleton className="absolute inset-0 rounded-none" aria-busy="true" aria-label="Loading recording" />
         )}
         {!probing && duration !== null && (
           <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/80 backdrop-blur-sm text-white text-xs font-medium ring-1 ring-white/10 pointer-events-none">
@@ -526,9 +525,7 @@ function VideoPane({
 }) {
   if (source.loading || source.available === null) {
     return (
-      <div className="h-64 rounded-xl bg-slate-100 flex items-center justify-center tf-body-muted gap-2">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading {label.toLowerCase()}…
-      </div>
+      <Skeleton className="w-full aspect-video max-h-[500px] rounded-xl" aria-busy="true" aria-label={`Loading ${label.toLowerCase()}`} />
     );
   }
   if (source.available === false || !source.url) {

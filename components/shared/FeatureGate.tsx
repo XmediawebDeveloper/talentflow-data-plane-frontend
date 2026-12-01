@@ -4,7 +4,8 @@ import { useRef } from 'react';
 import { usePlanFeature } from '@/lib/hooks/usePlanFeature';
 import { PlanFeatureKey, PLAN_FEATURE_METADATA, PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import FeatureNotAvailablePage from './FeatureNotAvailablePage';
-import { Lock, ArrowRight, Loader2 } from 'lucide-react';
+import { Lock, ArrowRight } from 'lucide-react';
+import { Skeleton, PageSkeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
@@ -34,16 +35,26 @@ export default function FeatureGate({
   }
   const effectiveAvailable = resolvedRef.current;
 
-  // Only show spinner on the very first load (before availability is ever known)
+  // Only show a skeleton on the very first load (before availability is ever known)
   if (effectiveAvailable === null) {
     if (mode === 'hidden') return null;
-    // A page-mode gate stands in for the whole route, so its spinner belongs
-    // in the middle of the page rather than in a 128px box tucked under the
-    // header. A section-mode gate is one block inside a page that has already
-    // rendered, so it keeps an in-place box.
+    // A page-mode gate stands in for the whole route, so it draws a generic
+    // page (header, stats, toolbar, table). A section-mode gate is one block
+    // inside a page that has already rendered, so it keeps an in-place box of
+    // text lines.
+    if (mode === 'section') {
+      return (
+        <div className="p-6 space-y-3" aria-busy="true" aria-label="Loading">
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-5/6" />
+          <Skeleton className="h-3.5 w-2/3" />
+        </div>
+      );
+    }
     return (
-      <div className={mode === 'section' ? 'flex items-center justify-center p-12' : 'tf-loader-page'}>
-        <Loader2 className="w-8 h-8 text-gray-600 animate-spin" />
+      <div aria-busy="true" aria-label="Loading">
+        <PageSkeleton />
       </div>
     );
   }

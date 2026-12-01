@@ -17,7 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoader';
-import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, CardGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { DateField } from '@/components/ui/date-field';
@@ -41,14 +41,16 @@ import AIInterviewReviewPreviewModal from '@/components/ai-interview/AIInterview
 import dynamic from 'next/dynamic';
 /* Candidate results (with the evaluation report, recharts, jsPDF) open on a
    click — loaded on demand, same as the Assessments screens. */
-const CandidateResultsView = dynamic(() => import('@/components/ai-interview/CandidateResultsView'), { ssr: false, loading: () => null });
+const CandidateResultsView = dynamic(() => import('@/components/ai-interview/CandidateResultsView'), { ssr: false, loading: () => <CandidateResultSkeleton /> });
 import AIInterviewAuditTrail from '@/components/AIInterviewAuditTrail';
-const AIInterviewCandidateResults = dynamic(() => import('@/components/ai-interview/AIInterviewCandidateResults'), { ssr: false, loading: () => null });
+const AIInterviewCandidateResults = dynamic(() => import('@/components/ai-interview/AIInterviewCandidateResults'), { ssr: false, loading: () => (
+  <div aria-busy="true" aria-label="Loading candidate results"><TableSkeleton toolbar={false} columns={6} /></div>
+) });
 import InviteFilterBar, { EMPTY_INVITE_FILTERS, AI_INTERVIEW_INVITE_STATUS_OPTIONS, hasActiveInviteFilters, type InviteFilterState, type InviteStatusOption } from '@/components/InviteFilterBar';
 import InviteStatCards, { INVITE_CARD_TONES } from '@/components/InviteStatCards';
 import AIInterviewTrackInvitesModal from '@/components/AIInterviewTrackInvitesModal';
 import InviteProgressDialog from '@/components/bulk-invite/InviteProgressDialog';
-import AIInterviewInviteTable, { isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
+import AIInterviewInviteTable, { ReshareSessionDialog, isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { downloadSessionReports, canTryReport } from '@/components/ai-interview/evaluation-dashboard/downloadSessionReport';
 import {
@@ -116,6 +118,58 @@ import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
+
+/* The candidate result screen while it opens: identity banner, tab row, and
+   the report blocks under it. The body alone sits in a card on the veil over
+   the list; the full skeleton takes the result page's own sheet. */
+function CandidateResultBodySkeleton() {
+  return (
+    <>
+      <div className="mb-6 rounded-xl border border-brand-blue/15 bg-brand-blue/5 p-5">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+            <Skeleton className="w-16 h-16 sm:w-36 sm:h-28 rounded-xl sm:rounded-lg shrink-0" />
+            <div className="min-w-0 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-6 w-44 max-w-full" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
+              <Skeleton className="h-4 w-56 max-w-full" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+          </div>
+          <div className="flex sm:flex-col gap-2 shrink-0">
+            <Skeleton className="h-9 w-32 rounded-lg" />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+          </div>
+        </div>
+      </div>
+      <div className="mb-5 flex gap-2 overflow-hidden">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+      </div>
+    </>
+  );
+}
+
+function CandidateResultSkeleton() {
+  return (
+    <main className="tf-page" aria-busy="true" aria-label="Loading candidate result">
+      <div className="mx-auto w-full max-w-[1400px]">
+        <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
+          <Skeleton className="h-3 w-56 mb-4 md:mb-6" />
+          <CandidateResultBodySkeleton />
+        </div>
+      </div>
+    </main>
+  );
+}
 
 /* The version panel's 3-dot menu trigger — the 32px bordered square matched to
    the Assessment page's `QUICK_ACTION_BASE` in Assessments.tsx, and to the
@@ -403,6 +457,7 @@ export default function AIInterview() {
   const invitesHeightLock = useDialogHeightLock<HTMLDivElement>();
   const [resendingEmailFor, setResendingEmailFor] = useState<string | null>(null); // session id
   const [resendInviteTarget, setResendInviteTarget] = useState<any | null>(null);
+  const [reshareInviteTarget, setReshareInviteTarget] = useState<any | null>(null);
   const [revokeInviteTarget, setRevokeInviteTarget] = useState<any | null>(null);
   const [revokingInviteFor, setRevokingInviteFor] = useState<string | null>(null); // session id
   // Bulk revoke — checkbox selection (current invitations page) + confirm dialog state
@@ -4288,8 +4343,23 @@ export default function AIInterview() {
           {activeTab === 'processing' && (
             <div className="p-3 sm:p-6">
               {processingLoading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                <div className="space-y-3" aria-busy="true" aria-label="Loading interviews in progress">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="tf-panel flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 gap-2 sm:gap-3">
+                      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0" />
+                        <div className="min-w-0 space-y-1.5">
+                          <Skeleton className="h-4 w-36" />
+                          <Skeleton className="h-3.5 w-48 max-w-full" />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 sm:gap-4 pl-10 sm:pl-0">
+                        <Skeleton className="h-3.5 w-14" />
+                        <Skeleton className="h-3.5 w-32" />
+                        <Skeleton className="h-5 w-20 rounded-full" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : processingSessions.length === 0 ? (
                 <div className="text-center py-12">
@@ -4980,6 +5050,7 @@ export default function AIInterview() {
                         allSelected={allPageSelected}
                         onToggleSelectAll={toggleSelectAllOnPage}
                         onResend={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setResendInviteTarget(inv); }}
+                        onReshare={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setReshareInviteTarget(inv); }}
                         onEdit={(inv) => {
                           if (blockIfInviteJdDisabled(inv)) return;
                           setEditInviteForm({
@@ -5188,8 +5259,29 @@ export default function AIInterview() {
               {settingsSubTab === 'proctoring' && !IS_PRODUCTION_ENV && (
                 <div className="max-w-3xl space-y-6">
                   {proctoringLoading ? (
-                    <div className="flex items-center justify-center py-12 tf-loader-center">
-                      <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                    <div aria-busy="true" aria-label="Loading proctoring settings">
+                      <div className="flex items-center justify-between gap-4 mb-4">
+                        <div className="min-w-0 space-y-2">
+                          <Skeleton className="h-5 w-40" />
+                          <Skeleton className="h-4 w-72 max-w-full" />
+                        </div>
+                        <Skeleton className="h-6 w-32 rounded-full shrink-0" />
+                      </div>
+                      <div className="space-y-4">
+                        <Skeleton className="h-4 w-32" />
+                        {Array.from({ length: 6 }).map((_, i) => (
+                          <div key={i} className="tf-panel flex items-center justify-between p-2.5 sm:p-3 gap-2">
+                            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                              <Skeleton className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                              <div className="min-w-0 space-y-1.5">
+                                <Skeleton className="h-4 w-36" />
+                                <Skeleton className="hidden sm:block h-3 w-56" />
+                              </div>
+                            </div>
+                            <Skeleton className="h-6 w-11 rounded-full shrink-0" />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -5347,7 +5439,9 @@ export default function AIInterview() {
 
       {candidateDetailLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60 dark:bg-slate-950/60">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+          <div className="tf-page-sheet w-full max-w-5xl mx-3 max-h-[90dvh] overflow-hidden" aria-busy="true" aria-label="Loading candidate result">
+            <CandidateResultBodySkeleton />
+          </div>
         </div>
       )}
 
@@ -5535,6 +5629,12 @@ export default function AIInterview() {
           }
         }}
         isLoading={!!(resendingEmailFor && resendingEmailFor === resendInviteTarget?.id)}
+      />
+
+      <ReshareSessionDialog
+        target={reshareInviteTarget}
+        onClose={() => setReshareInviteTarget(null)}
+        onDone={() => { setSelectedInviteIds(new Set()); return refreshAfterInviteAction(viewInvitationsConfig?.id); }}
       />
 
       {/* Revoke confirmation — flips status to REVOKED; old link stops working immediately */}
