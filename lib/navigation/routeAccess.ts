@@ -161,3 +161,12 @@ export function isRouteAuthorized(pathname: string, ctx: AuthorizationContext): 
   );
   return !isDefaultAdminOnly;
 }
+
+/**
+ * Can the current user follow a notification's `action_url`? Only in-app
+ * paths ("/..."); query string and hash are ignored for the route match.
+ */
+export function canOpenActionUrl(url: string | null | undefined, ctx: AuthorizationContext): boolean {
+  if (!url || !url.startsWith('/') || url.startsWith('//')) return false;
+  return isRouteAuthorized(url.split(/[?#]/)[0], ctx);
+}
