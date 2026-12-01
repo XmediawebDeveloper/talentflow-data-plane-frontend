@@ -2063,9 +2063,24 @@ export default function AuditTrailPage() {
               )}
 
               {isLoadingAiAudit && (
-                <div className="flex items-center gap-2 text-gray-500 dark:text-slate-500">
-                  <Loader2Icon className="w-4 h-4 animate-spin" />
-                  <span className="text-sm">Loading AI generation data...</span>
+                <div className="space-y-2 sm:space-y-3" aria-busy="true" aria-label="Loading AI generation data">
+                  <Skeleton className="h-3.5 w-40" />
+                  <div className="tf-grid-2">
+                    {[0, 1].map((i) => (
+                      <div key={i} className="rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5 ring-1 ring-gray-100 dark:ring-slate-700">
+                        <Skeleton className="h-2.5 w-24 mb-1.5" />
+                        <Skeleton className="h-4 w-32" />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700 ring-1 ring-gray-100 dark:ring-slate-700 overflow-hidden">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="flex flex-col sm:flex-row sm:items-center px-3 sm:px-4 py-2 sm:py-3 gap-1 sm:gap-4">
+                        <Skeleton className="h-3 w-20 sm:min-w-[140px] sm:w-[140px] shrink-0" />
+                        <Skeleton className={`h-3.5 ${i % 2 ? 'w-24' : 'w-48 max-w-full'}`} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               {aiAuditData && (

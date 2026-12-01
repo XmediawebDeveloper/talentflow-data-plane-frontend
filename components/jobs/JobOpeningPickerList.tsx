@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, CheckCircle, Briefcase, Loader2, Eye, ChevronDown, RefreshCw } from 'lucide-react';
+import { Search, CheckCircle, Briefcase, Eye, ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Job } from '@/lib/types/types';
 import { jdService, type JDListResponse } from '@/lib/services/jdService';
@@ -520,10 +520,7 @@ export default function JobOpeningPickerList({
                 </span>
               )}
               {loadingJobs && (
-                <span className="inline-flex items-center gap-1 tf-meta">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Loading jobs...
-                </span>
+                <Skeleton aria-busy="true" aria-label="Loading jobs" className="h-5 w-24 rounded-full" />
               )}
               {selection && (
                 <span className="flex items-center gap-2">
@@ -565,10 +562,7 @@ export default function JobOpeningPickerList({
               </span>
             )}
             {loadingJobs && (
-              <span className="ml-2 inline-flex items-center gap-1 font-normal text-gray-500 dark:text-slate-400">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Loading jobs...
-              </span>
+              <Skeleton aria-busy="true" aria-label="Loading jobs" className="ml-2 inline-block h-3.5 w-20 align-middle" />
             )}
           </label>
           {selection && (

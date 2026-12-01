@@ -28,6 +28,7 @@ import { ASSESSMENT_JOB_ARCHIVED_MESSAGE, ASSESSMENT_JOB_DISABLED_MESSAGE } from
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { TRACKER_DIALOG_PANEL_CLASS, TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { assessmentService, isAssessmentArchived } from '@/lib/services/assessmentService';
 import { isJdDisabled } from '@/lib/utils/assessmentJobLock';
 import {
@@ -1008,9 +1009,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                TRACKER_DIALOG_PLACEHOLDER_CLASS. The dialog's min-height
                reserves the space; this occupies it, so the swap to the table
                happens inside a box that does not change size. */
-            <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-              <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-            </div>
+            <TrackerTableSkeleton />
           ) : visibleInvitations.length === 0 ? (
             <div className={`${TRACKER_DIALOG_PLACEHOLDER_CLASS} text-gray-500 dark:text-slate-500`}>
               <Users className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-gray-300" />

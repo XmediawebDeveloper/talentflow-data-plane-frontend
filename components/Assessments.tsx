@@ -19,9 +19,27 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import dynamic from 'next/dynamic';
 /* Create / Results / Details are separate screens of this page that open on a
    click; loading them on demand keeps ~700 KB of source out of the landing. */
-const AssessmentCreation = dynamic(() => import('./AssessmentCreation'), { ssr: false, loading: () => null });
+/* While a screen's chunk loads, a skeleton in the screens' shared frame
+   (tf-page > 1400px column > tf-page-sheet) stands in for it, not a blank page. */
+const ScreenSkeleton = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="tf-page" aria-busy="true" aria-label={label}>
+    <div className="mx-auto w-full max-w-[1400px]">
+      <div className="tf-page-sheet">
+        <HeaderSkeleton actions={0} />
+        {children}
+      </div>
+    </div>
+  </div>
+);
+const AssessmentCreation = dynamic(() => import('./AssessmentCreation'), {
+  ssr: false,
+  loading: () => <ScreenSkeleton label="Loading assessment creation"><FormSkeleton /></ScreenSkeleton>,
+});
 import ListPagination from './ListPagination';
-const AssessmentResults = dynamic(() => import('./AssessmentResults'), { ssr: false, loading: () => null });
+const AssessmentResults = dynamic(() => import('./AssessmentResults'), {
+  ssr: false,
+  loading: () => <ScreenSkeleton label="Loading assessment results"><ToolbarSkeleton showTabs={false} /><TableSkeleton toolbar={false} columns={6} /></ScreenSkeleton>,
+});
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import AssessmentAuditTrail from './AssessmentAuditTrail';
 import ConsentLogs from './compliance/ConsentLogs';
@@ -29,7 +47,10 @@ import AssessmentPreviewModal from './AssessmentPreviewModal';
 import AssessmentConfigureModal from './AssessmentConfigureModal';
 import AssessmentEditModal from './AssessmentEditModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
-const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), { ssr: false, loading: () => null });
+const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), {
+  ssr: false,
+  loading: () => <ScreenSkeleton label="Loading assessment details"><StatsGridSkeleton /><TableSkeleton toolbar={false} /></ScreenSkeleton>,
+});
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import {
@@ -61,7 +82,7 @@ import {
   ListToolbarPortal,
   useListToolbarSlot,
 } from '@/components/ui/list-toolbar-slot';
-import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, CardGridSkeleton, HeaderSkeleton, FormSkeleton, ToolbarSkeleton, TableSkeleton, StatsGridSkeleton } from '@/components/ui/skeleton';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { isPhoneWidth } from '@/components/ai-interview/ResultRowActions';

@@ -38,6 +38,7 @@ import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/compon
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface ConsentLogsProps {
   compact?: boolean;
@@ -228,9 +229,54 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   ].filter(Boolean) as FilterChip[];
 
   if (isLoading && !hasLoadedOnce) {
+    /* The loaded card's shape: header, then the table from `lg` and record
+       cards below it. */
     return (
-      <div className="flex items-center justify-center py-12 tf-loader-center">
-        <RefreshCw className="w-6 h-6 animate-spin text-gray-500" />
+      <div className="tf-card-soft" aria-busy="true" aria-label="Loading consent logs">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-gray-200 flex items-center gap-2 sm:gap-3">
+          <Skeleton className="h-7 w-7 sm:h-9 sm:w-9 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-5 w-48 max-w-full" />
+            <Skeleton className="h-3.5 w-80 max-w-full" />
+          </div>
+        </div>
+        <div className={DESKTOP_TABLE_ONLY}>
+          <div className="flex items-center gap-6 border-b border-gray-200 dark:border-slate-700 px-4 py-3">
+            {['w-24', 'w-28', 'w-20', 'w-16', 'w-20', 'w-20', 'w-24'].map((w, i) => (
+              <Skeleton key={i} className={`h-3.5 ${w}`} />
+            ))}
+          </div>
+          <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-6 px-4 py-3.5">
+                <Skeleton className="h-3.5 w-24" />
+                <div className="w-28 flex items-center gap-2">
+                  <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+                  <Skeleton className="h-3.5 flex-1" />
+                </div>
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="tf-record-list lg:hidden">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="tf-record-card space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+                <Skeleton className="h-4 flex-1" />
+                <Skeleton className="h-5 w-20 shrink-0 rounded-full" />
+              </div>
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

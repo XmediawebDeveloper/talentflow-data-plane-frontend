@@ -4222,14 +4222,23 @@ Best regards`);
                       <div className="min-w-0 flex-1">
                         {/* Until the resume record answers, the file's name is
                             not known — the candidate is, so lead with that. */}
-                        <div className="tf-row-name truncate" title={shareFile?.name}>
-                          {shareFile ? shareFile.name : 'Loading resume file…'}
-                        </div>
-                        <div className="tf-meta truncate">
-                          Resume
-                          {shareFile?.type && <> &middot; {shareFile.type}</>}
-                          {shareFile?.sizeKb ? <> &middot; {Math.round(shareFile.sizeKb)} KB</> : null}
-                        </div>
+                        {shareFile ? (
+                          <>
+                            <div className="tf-row-name truncate" title={shareFile.name}>
+                              {shareFile.name}
+                            </div>
+                            <div className="tf-meta truncate">
+                              Resume
+                              {shareFile.type && <> &middot; {shareFile.type}</>}
+                              {shareFile.sizeKb ? <> &middot; {Math.round(shareFile.sizeKb)} KB</> : null}
+                            </div>
+                          </>
+                        ) : (
+                          <div aria-busy="true" aria-label="Loading resume file" className="space-y-1.5 py-0.5">
+                            <Skeleton className="h-4 w-40 max-w-full" />
+                            <Skeleton className="h-3 w-24" />
+                          </div>
+                        )}
                       </div>
                       <Paperclip className="w-4 h-4 text-gray-500 flex-shrink-0" />
                       <IconButton label={`View ${shareCandidate.candidateName}'s resume`} tooltip="View resume"

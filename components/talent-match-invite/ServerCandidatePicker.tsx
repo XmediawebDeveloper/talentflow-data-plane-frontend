@@ -47,6 +47,7 @@ import UploadHistoryButton from '@/components/resumes/UploadHistoryButton';
 import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const PAGE_SIZE = 50;
 
@@ -316,6 +317,28 @@ const matchTone = (status: ServerMatchStatus) =>
   status === 'exact_match' ? 'bg-success-subtle text-success-strong border-success-line'
     : status === 'partial_match' ? 'bg-warning-subtle text-warning-strong border-warning-line'
     : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-300 dark:border-slate-700';
+
+/** The candidate list's loading placeholder: its header strip and rows. */
+function CandidateRowsSkeleton({ label }: { label: string }) {
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden" aria-busy="true" aria-label={label}>
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800">
+        <Skeleton className="h-3 w-28" />
+        <Skeleton className="h-3 w-16" />
+      </div>
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-2.5 px-3 py-2">
+          <Skeleton className="h-4 w-4 shrink-0 rounded" />
+          <Skeleton className="max-sm:hidden h-8 w-8 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-40 max-w-full" />
+            <Skeleton className="h-3 w-56 max-w-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const SECTION = 'text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500';
 const CONTROL = 'text-xs border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-blue/40';
@@ -1450,9 +1473,7 @@ export default function ServerCandidatePicker({
       {/* The list: only the loaded rows are in the DOM; 50 more on scroll. */}
       {archivedHere ? (
         archivedLoading ? (
-          <div className="flex items-center justify-center py-10 rounded-lg border border-dashed border-gray-200 dark:border-slate-700">
-            <Loader2 className="w-5 h-5 animate-spin text-brand-blue" />
-          </div>
+          <CandidateRowsSkeleton label="Loading archived resumes" />
         ) : archived?.error ? (
           <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-3 text-sm text-destructive">{archived.error}</p>
         ) : !archived || archived.rows.length === 0 ? (
@@ -1538,9 +1559,7 @@ export default function ServerCandidatePicker({
 
         <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-3 text-sm text-destructive">{error}</p>
       ) : loading ? (
-        <div className="flex items-center justify-center py-10 rounded-lg border border-dashed border-gray-200 dark:border-slate-700">
-          <Loader2 className="w-5 h-5 animate-spin text-brand-blue" />
-        </div>
+        <CandidateRowsSkeleton label="Loading candidates" />
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-200 dark:border-slate-700 px-3 py-4 text-center tf-card-desc">
           {tabCount(source) === 0

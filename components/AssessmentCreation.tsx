@@ -540,8 +540,21 @@ const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 dark:
 const JDCreation = dynamic(() => import('@/components/JDCreation'), {
   ssr: false,
   loading: () => (
-    <div className="flex items-center justify-center h-full">
-      <Loader2 className="h-8 w-8 text-brand-blue animate-spin" />
+    <div aria-busy="true" aria-label="Loading job creation" className="h-full overflow-hidden p-4 sm:p-6">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="space-y-2">
+          <Skeleton className="h-3.5 w-24" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-3.5 w-32" />
+          <Skeleton className="h-56 w-full rounded-lg" />
+        </div>
+        <div className="flex justify-end gap-3">
+          <Skeleton className="h-10 w-24 rounded-lg" />
+          <Skeleton className="h-10 w-36 rounded-lg" />
+        </div>
+      </div>
     </div>
   ),
 });

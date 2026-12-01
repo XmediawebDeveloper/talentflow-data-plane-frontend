@@ -95,6 +95,7 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { criterionScoringLabel, requirementBadge } from '@/lib/utils/scoringCriteria';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
+import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { formatCandidateFirstName } from '@/lib/utils/candidateNameDisplay';
 import { toOneDecimalScore } from '@/lib/utils/score';
@@ -3084,10 +3085,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                         className="absolute left-0 top-full mt-2 w-56 max-w-[calc(100vw-1.5rem)] max-h-72 overflow-y-auto bg-white dark:bg-slate-900 rounded-lg shadow-lg border border-gray-200 dark:border-slate-700 py-1 z-50"
                       >
                         {versionMenuLoading ? (
-                          <div className="flex items-center gap-2 px-3 py-3 tf-meta">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            Loading versions...
-                          </div>
+                          <VersionMenuSkeleton label="Loading job versions" />
                         ) : versionMenuError ? (
                           <div className="px-3 py-3 tf-error">
                             {versionMenuError}
