@@ -2876,7 +2876,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           <p className="text-gray-600 mb-6">
             {isRevokedError
               ? 'Please reach out to the interviewer for further assistance.'
-              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : 'An error occurred while loading your interview.')}
+              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
           </p>
           {!isExpiredError && !isRevokedError && (
             <button

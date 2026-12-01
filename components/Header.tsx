@@ -27,6 +27,7 @@ import { isRouteAuthorized } from '@/lib/navigation/routeAccess';
 import NameAvatar from '@/components/ui/name-avatar';
 import { clearRbacSessionCache } from '@/lib/utils/rbacSessionCache';
 import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
+import { formatISTAgo } from '@/lib/utils/dateUtils';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
 import { getAccessToken } from '@/lib/services/api';
 import { IconButton } from '@/components/ui/icon-button';
@@ -123,6 +124,13 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   const [showQuickActions, setShowQuickActions] = useState(false);
   const planMenu = useMenuPresence(showPlanMenu);
   const notificationsMenu = useMenuPresence(showNotifications);
+  // Re-render once a minute while the popup is open so "5m ago" stays current.
+  const [, setAgoTick] = useState(0);
+  useEffect(() => {
+    if (!showNotifications) return;
+    const id = setInterval(() => setAgoTick((t) => t + 1), 60000);
+    return () => clearInterval(id);
+  }, [showNotifications]);
   const userMenu = useMenuPresence(showUserMenu);
   // Escape closes the Units, Notifications and Profile menus (Quick actions and
   // Chat handle their own) and puts focus back on the button that opened them.
@@ -1583,14 +1591,14 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="flex items-start gap-2">
-                                <span className={`min-w-0 flex-1 text-[0.8125rem] leading-snug line-clamp-2 ${
+                                <span title={notification.title} className={`min-w-0 flex-1 text-[0.8125rem] leading-snug line-clamp-2 ${
                                   unread ? 'font-semibold text-gray-900 dark:text-slate-100' : 'font-medium text-gray-700 dark:text-slate-300'
                                 }`}>
                                   {notification.title}
                                 </span>
-                                <span className="mt-px shrink-0 text-2xs text-gray-500 whitespace-nowrap">{notification.time_ago}</span>
+                                <span className="mt-px shrink-0 text-2xs text-gray-500 whitespace-nowrap">{formatISTAgo(notification.created_at, notification.time_ago)}</span>
                               </span>
-                              <span className="mt-0.5 block tf-meta !text-xs leading-snug line-clamp-2">{notification.message}</span>
+                              <span title={notification.message} className="mt-0.5 block tf-meta !text-xs leading-snug line-clamp-2">{notification.message}</span>
                               {user.role === 'tenant_admin' && notification.action_label && (
                                 <span className={`mt-1 inline-flex items-center gap-0.5 text-xs font-medium ${style.labelColor}`}>
                                   {notification.action_label}

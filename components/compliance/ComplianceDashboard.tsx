@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import {
   Shield,
   RefreshCw,
@@ -62,7 +62,7 @@ export default function ComplianceDashboard({ showFullReport = true }: Complianc
       setModSummary(modData);
       setRecentCorrections(correctionsData.items);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load compliance data');
+      showErrorToast(error, "Couldn't load compliance data", { retry: loadDashboardData });
     } finally {
       setIsLoading(false);
     }

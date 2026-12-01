@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
-import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import {
   FileCheck,
   Search,
@@ -75,7 +75,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
       setLogs(result.items);
       setTotal(result.total);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load agreement logs');
+      showErrorToast(error, "Couldn't load agreement logs", { retry: loadLogs });
     } finally {
       setIsLoading(false);
     }
@@ -90,7 +90,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
       setAuditTrail(result.items);
       setShowAuditTrail(true);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load audit trail');
+      showErrorToast(error, "Couldn't load the audit trail", { retry: () => loadAuditTrail(agreementLogId) });
     }
   };
 

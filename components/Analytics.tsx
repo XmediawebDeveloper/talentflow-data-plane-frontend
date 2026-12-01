@@ -133,8 +133,8 @@ export default function Analytics() {
             Report" squeezed down to "Exp" before it hit the viewport edge. */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-gray-800 to-gray-800 rounded-xl flex items-center justify-center shadow-lg">
-              <BarChart3 className="w-7 h-7 text-white" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
+              <BarChart3 className="h-5 w-5 text-brand-blue" aria-hidden />
             </div>
             <div>
               <h1 className="tf-page-title">My Recruitment Analytics</h1>
@@ -318,7 +318,7 @@ export default function Analytics() {
                 <div key={idx} className="flex-1 min-w-0 h-full flex flex-col items-center gap-2">
                   <div className="relative w-full flex-1 min-h-0 flex items-end justify-center">
                     <div
-                      className="w-full bg-gradient-to-t from-gray-800 to-gray-800 rounded-t-lg hover:from-gray-700 hover:to-gray-900 transition-all cursor-pointer group relative"
+                      className="w-full bg-brand-blue rounded-t-lg hover:opacity-80 transition-opacity motion-reduce:transition-none cursor-pointer group relative"
                       style={{ height: `${Math.max((p.value / timelineMax) * 100, p.value ? 2 : 0)}%` }}
                     >
                       <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-700 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -528,7 +528,7 @@ export default function Analytics() {
                     </div>
                   </div>
                   <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-gray-800 to-gray-800 rounded-full" style={{ width: `${assessment.rate}%` }}></div>
+                    <div className="h-full bg-brand-blue rounded-full" style={{ width: `${assessment.rate}%` }}></div>
                   </div>
                 </div>
               ))}

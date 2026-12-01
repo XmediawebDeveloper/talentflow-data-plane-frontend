@@ -414,7 +414,9 @@ export default function ApplyToJobModal({
                   <span className="flex items-center gap-1.5">
                     <CheckCircle className="w-4 h-4 text-brand-blue flex-shrink-0" />
                     {isScoringMode
-                      ? `Ready to score ${includedResumes.length} resume${includedResumes.length === 1 ? '' : 's'} against 1 job`
+                      ? `Ready to score ${includedResumes.length} resume${includedResumes.length === 1 ? '' : 's'} against 1 job${
+                          // Cost before the click: 1 unit per resume, "up to" as resumes already scored for this job are skipped.
+                          rsState === 'unlimited' ? '' : ` · uses up to ${includedResumes.length} Resume Scoring unit${includedResumes.length === 1 ? '' : 's'}`}`
                       : isMatchMode
                         ? `Ready to match ${includedResumes.length} candidate${includedResumes.length === 1 ? '' : 's'} against 1 job`
                         : `Ready to apply ${includedResumes.length} candidate${includedResumes.length === 1 ? '' : 's'} to 1 job`}

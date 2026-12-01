@@ -2477,7 +2477,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       case 'error':
         return (
           <ErrorScreen
-            message={error || 'An error occurred'}
+            message={error || "We couldn't load your assessment. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link."}
             variant={isRevokedLink ? 'revoked' : (isCancelledLink ? 'cancelled' : (isExpiredLink ? 'expired' : 'error'))}
             onRetry={(isExpiredLink || isRevokedLink || isCancelledLink) ? undefined : () => {
               isFlowActiveRef.current = false;

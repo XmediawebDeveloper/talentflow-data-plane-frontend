@@ -151,7 +151,7 @@ export default function LegalCompliancePage() {
         setHistory(data);
       } catch (err: any) {
         console.error('[Legal] Failed to fetch acceptance history:', err);
-        setError(err.message || 'Failed to load acceptance history');
+        setError(`Couldn't load acceptance history. ${err.message || 'Please try again.'}`);
       } finally {
         setLoading(false);
       }
@@ -179,7 +179,7 @@ export default function LegalCompliancePage() {
       const doc = await termsService.getCurrentTerms(documentType);
       setViewingDoc(doc);
     } catch (err: any) {
-      setDocError(err.message || 'Failed to load document');
+      setDocError(`Couldn't load this document. ${err.message || 'Please try again.'}`);
     } finally {
       setDocLoading(false);
     }
