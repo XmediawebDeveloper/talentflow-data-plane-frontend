@@ -940,7 +940,8 @@ export default function AIInterviewInviteTable({
         ...noInviteProps,
       });
     }
-    if (onReshare && canReshareInvite(inv)) {
+    // Resend covers not-started rows, Re-share started/finished ones: never both.
+    if (onReshare && canReshareInvite(inv) && !(canResendInvite(inv) || inv.status === 'failed')) {
       const recommended = !!inv.system_issue_at;
       actions.push({
         key: 'reshare',

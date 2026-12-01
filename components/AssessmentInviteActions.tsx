@@ -591,7 +591,8 @@ export function buildInvitationRowActions(inv: any, opts: {
       ...noInviteProps,
     });
   }
-  if (opts.onReshare && canReshareInvite(inv)) {
+  // Resend covers not-started rows, Re-share started/finished ones: never both.
+  if (opts.onReshare && canReshareInvite(inv) && !canResendInvite(inv)) {
     const recommended = !!inv.system_issue_at;
     actions.push({
       key: 'reshare',

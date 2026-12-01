@@ -96,6 +96,7 @@ import {
   RevokeInvitationDialog,
   ReshareInvitationDialog,
   SystemIssueBadge,
+  NO_INVITE_PERMISSION_MESSAGE,
   InvitationHistoryDialog,
   timelineEvents,
   latestTimelineStatus,
@@ -2479,6 +2480,23 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     >
       <Shield className="w-3.5 h-3.5 text-gray-500" />
       <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
+    </DropdownMenuItem>
+  ) : null;
+
+  /* Re-share from a Results row: the dialog and endpoint address the INVITATION,
+     so the row is handed over as one (id = invitation_id), as View full history does. */
+  const resultReshareItem = (result: CandidateResultRow) => result.invitation_id ? (
+    <DropdownMenuItem
+      className={`${assessmentDropdownMenuItemClass} ${!canInviteFromStatusTab ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+      aria-disabled={!canInviteFromStatusTab}
+      title={!canInviteFromStatusTab ? NO_INVITE_PERMISSION_MESSAGE : 'Give this candidate a new invitation with new questions'}
+      onSelect={(e) => {
+        if (!canInviteFromStatusTab) { e.preventDefault(); return; }
+        setReshareInviteTarget({ ...result, id: result.invitation_id });
+      }}
+    >
+      <RefreshCw className="w-3.5 h-3.5 text-menu-icon-share" />
+      <span className={MENU_ITEM_SCALE_CLASS}>Re-share</span>
     </DropdownMenuItem>
   ) : null;
 
@@ -8389,6 +8407,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                         </DropdownMenuItem>
+                                        {resultReshareItem(result)}
                                         {resultRefundItem(result)}
                                         </>
                                       }
@@ -8454,6 +8473,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                       <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                     </DropdownMenuItem>
+                                    {resultReshareItem(result)}
                                     {resultRefundItem(result)}
                                     </>
                                   }
