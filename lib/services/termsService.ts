@@ -6,6 +6,7 @@
  */
 
 import api from './api';
+import { errorNextStep } from '@/lib/utils/errorToast';
 import { takeBootstrapPart } from './shellBootstrap';
 import type {
   TermsAndConditions,
@@ -70,7 +71,9 @@ function handleApiError(error: any): Error {
     if (typeof detail === 'string') return new Error(detail);
     if (detail.message) return new Error(detail.message);
   }
-  return new Error(error.message || 'An error occurred');
+  // No backend detail: say what to do next (network / 5xx / 403 …) instead of
+  // axios's raw text ("Network Error", "Request failed with status code 500").
+  return new Error(errorNextStep(error));
 }
 
 export const termsService = {

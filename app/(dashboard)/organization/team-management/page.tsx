@@ -1112,8 +1112,13 @@ export default function TeamManagementPage() {
                       <IllustratedEmptyState
                         bordered={false}
                         illustration={<IconTileIllustration icon={UserCheck} />}
-                        title="No members found"
-                        description="Try a different search query or assign users to a team."
+                        title={searchQuery || memberTeamFilter ? 'No members found' : 'No team members yet'}
+                        description={searchQuery || memberTeamFilter
+                          ? 'Nobody matches this search or team filter.'
+                          : 'Members show up here once they are added to a team. Open a team to add people.'}
+                        action={searchQuery || memberTeamFilter
+                          ? { label: 'Clear search', variant: 'link', onClick: () => { setSearchQuery(''); setMemberTeamFilter(''); } }
+                          : { label: 'View teams', onClick: () => setListView('teams-all') }}
                       />
                     ) : (
                       <>
