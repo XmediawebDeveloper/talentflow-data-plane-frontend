@@ -241,9 +241,16 @@ function UnifiedFolderResumeSearch({
       {isOpen && query.trim() && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.02]">
           {isLoading && !hasResults ? (
-            <div className="flex items-center justify-center py-8 tf-body-muted">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Searching...
+            <div aria-busy="true" aria-label="Loading search results">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="border-b border-gray-50 px-4 py-2.5 last:border-b-0">
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-4 w-12 shrink-0 rounded-full" />
+                    <Skeleton className={`h-4 ${i % 2 ? 'w-36' : 'w-48'} max-w-full`} />
+                  </div>
+                  <Skeleton className="mt-1.5 h-3 w-56 max-w-full" />
+                </div>
+              ))}
             </div>
           ) : !hasResults ? (
             <div className="py-8 text-center tf-body-muted">

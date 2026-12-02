@@ -43,6 +43,7 @@ import AssessmentInviteTable, {
   opensTrackedInviteDetails,
 } from '@/components/assessments/AssessmentInviteTable';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { tabPill } from '@/components/ui/filter-pills';
@@ -1971,10 +1972,7 @@ export default function AssessmentDetailsView({
 
                         <div className="max-h-72 overflow-y-auto py-1">
                         {assessmentVersionsLoading ? (
-                          <div className="px-3 py-3 flex items-center gap-2 tf-meta">
-                            <Loader2 className="w-3 h-3 animate-spin text-brand-blue" />
-                            Loading assessment versions…
-                          </div>
+                          <VersionMenuSkeleton label="Loading assessment versions" />
                         ) : sortedAssessmentVersions.length === 0 ? (
                           /* Says which job version is empty, and offers
                              nothing in its place - another job version's
@@ -3626,8 +3624,31 @@ export default function AssessmentDetailsView({
               <p className="text-sm text-destructive">{jdError}</p>
             </div>
           ) : jdLoading || !jdData ? (
-            <div className="bg-white rounded-xl border border-gray-200 ring-1 ring-black/[0.02] shadow-sm shadow-brand-blue/5 px-3 sm:px-4 lg:px-6 py-12 flex items-center justify-center tf-loader-center">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+            <div aria-busy="true" aria-label="Loading job description" className="space-y-4 sm:space-y-5">
+              <div className="tf-panel p-4 sm:p-5">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <Skeleton className="h-5 w-16" />
+                  <Skeleton className="h-6 w-56 max-w-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <Skeleton className="h-4 w-72 max-w-full" />
+              </div>
+              <div className="tf-panel p-4 sm:p-5">
+                <Skeleton className="h-5 w-40 mb-3" />
+                <div className="space-y-2 mb-4">
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-2/3" />
+                </div>
+                <div className="space-y-2.5">
+                  {['w-5/6', 'w-3/4', 'w-4/5', 'w-2/3'].map((w) => (
+                    <div key={w} className="flex items-center gap-2">
+                      <Skeleton className="h-1.5 w-1.5 shrink-0 rounded-full" />
+                      <Skeleton className={`h-3.5 ${w}`} />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             <>

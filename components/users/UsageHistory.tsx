@@ -29,7 +29,6 @@ import {
   User,
   Info,
   ExternalLink,
-  Loader2,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1168,9 +1167,33 @@ function InlineTeamMembersUsage({
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center gap-2 text-sm text-brand-blue tf-loader-center">
-        <Loader2 className="w-4 h-4 animate-spin" />
-        Loading team users usage...
+      <div className="tf-card-soft overflow-hidden" aria-busy="true" aria-label="Loading team users usage">
+        <div className="flex items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-3 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9" />
+            <div className="min-w-0 space-y-1.5">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="hidden h-3 w-44 sm:block" />
+            </div>
+          </div>
+          <Skeleton className="h-5 w-14 shrink-0 rounded-full" />
+        </div>
+        <div className="divide-y divide-gray-100">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-4">
+              <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-36 max-w-full" />
+                <Skeleton className="h-3 w-48 max-w-full" />
+              </div>
+              <div className="hidden items-center gap-6 lg:flex">
+                {Array.from({ length: 5 }).map((__, j) => (
+                  <Skeleton key={j} className="h-3.5 w-10" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

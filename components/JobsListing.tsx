@@ -76,6 +76,7 @@ import {
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /** The fields the job list sorts by — one list for the Sort control and the phone Sort menu. */
@@ -1776,18 +1777,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 </button>
                               ))}
                             </div>
-                            <p className="mt-1.5 text-xs text-gray-500 tabular-nums" aria-live="polite">
+                            <div className="mt-1.5 text-xs text-gray-500 tabular-nums" aria-live="polite">
                               {bulkVersionScope === 'selected'
                                 ? `Only the ${selectedVisibleJobs.length === 1 ? 'version' : `${selectedVisibleJobs.length} versions`} you ticked.`
                                 : scopeLoading
                                   ? (
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                                      Loading versions…
-                                    </span>
+                                    <Skeleton aria-busy="true" aria-label="Loading versions" className="h-3 my-0.5 w-48 max-w-full" />
                                   )
                                   : `Every version of the ${selectedByLineage.size === 1 ? 'selected job' : `${selectedByLineage.size} selected jobs`} — ${bulkTargets.length} version${bulkTargets.length === 1 ? '' : 's'}.`}
-                            </p>
+                            </div>
                           </div>
                         )}
                         {showDisableAction && renderBulkStatusItem({

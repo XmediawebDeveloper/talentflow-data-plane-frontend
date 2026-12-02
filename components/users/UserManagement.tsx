@@ -2804,13 +2804,13 @@ export default function UserManagement() {
             </div>
             {role ? (
               <RoleAccessSummary codes={codesOfRole(role)} roleName={role.name} description={role.description} auto={role.auto_enabled_areas} />
+            ) : !isOwner && !rolesLoaded ? (
+              <Skeleton className="h-5 w-24 rounded-full" aria-busy="true" aria-label="Loading role" />
             ) : (
               <p className="text-sm text-gray-500 dark:text-slate-400">
                 {isOwner
                   ? 'The account owner has full access to everything.'
-                  : rolesLoaded
-                    ? "This user's role could not be found."
-                    : 'Loading role…'}
+                  : "This user's role could not be found."}
               </p>
             )}
           </AppModal>

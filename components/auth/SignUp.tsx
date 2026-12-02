@@ -26,6 +26,7 @@ import type { TermsAndConditions } from '@/lib/types/terms';
 import { setTokens, clearTokens } from '@/lib/services/api';
 import { sanitizeHtml } from '@/lib/utils/sanitizeHtml';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
@@ -1438,9 +1439,11 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
             <div style={{ maxHeight: 300, overflowY: 'auto', padding: '16px 18px', border: '1px solid var(--tf-border)', borderTop: 'none', borderRadius: '0 0 var(--tf-radius-sm) var(--tf-radius-sm)', marginBottom: 16 }}>
               {termsConsentLoading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 60, gap: 14 }}>
-                  <Loader2 className="tf-auth-spin" style={{ width: 28, height: 28, color: 'var(--tf-brand-ink)' }} />
-                  <p style={{ fontSize: 13.5, color: 'var(--tf-ink-subtle)', margin: 0 }}>Loading documents…</p>
+                <div className="space-y-2.5" aria-busy="true" aria-label="Loading documents">
+                  <Skeleton className="h-4 w-1/2 mb-4" />
+                  {['w-full', 'w-full', 'w-11/12', 'w-full', 'w-4/5', 'w-full', 'w-full', 'w-2/3'].map((w, i) => (
+                    <Skeleton key={i} className={`h-3 ${w}`} />
+                  ))}
                 </div>
               ) : activeTermsTab === 'terms' ? (
                 termsConsentContent.terms ? (

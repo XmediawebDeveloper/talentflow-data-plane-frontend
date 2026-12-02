@@ -31,9 +31,20 @@ import type { ScoringProgressItem } from '@/components/BulkScoringProgressModal'
 import type { BatchScoringStatus } from '@/lib/services/scoringService';
 
 /* On demand: mounted from the dashboard layout, opened only while scoring runs. */
-const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), { ssr: false, loading: () => null });
+const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-[min(95vw,1400px)] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] max-h-[880px] p-4 sm:p-6 space-y-3 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0" aria-busy="true" aria-label="Loading scoring progress">
+        <Skeleton className="h-6 w-56 max-w-full mb-5" />
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+      </div>
+    </div>
+  ),
+});
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>

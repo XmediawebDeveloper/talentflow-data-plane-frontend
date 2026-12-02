@@ -24,6 +24,7 @@ import {
   Mic, Monitor, Pause, Play, Smartphone, Users, X,
 } from 'lucide-react';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export type EnvVerificationRecordLike = {
   verification_id: string;
@@ -452,9 +453,7 @@ export default function EnvVerificationStudio({
             {!v.video_uploaded ? (
               <div className="aspect-video grid place-items-center text-sm text-gray-300 px-6 text-center">{notUploadedMessage}</div>
             ) : videoStillLoading ? (
-              <div className="aspect-video grid place-items-center text-sm text-gray-300">
-                <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading video…</span>
-              </div>
+              <Skeleton className="w-full aspect-video rounded-none" aria-busy="true" aria-label="Loading video" />
             ) : !videoSrc ? (
               <div className="aspect-video grid place-items-center text-sm text-gray-300">The video is not available.</div>
             ) : (
@@ -763,10 +762,10 @@ export default function EnvVerificationStudio({
                             {f?.url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={f.url} alt={`Camera frame at ${r.second - 0.5}s`} className="w-full h-full object-cover" loading="lazy" />
+                            ) : framesLoading ? (
+                              <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label="Loading frame" />
                             ) : (
-                              <span className="flex w-full h-full items-center justify-center text-2xs text-gray-500">
-                                {framesLoading ? 'Loading…' : 'No frame'}
-                              </span>
+                              <span className="flex w-full h-full items-center justify-center text-2xs text-gray-500">No frame</span>
                             )}
                           </button>
                           <div className="px-2 py-1.5 space-y-0.5">

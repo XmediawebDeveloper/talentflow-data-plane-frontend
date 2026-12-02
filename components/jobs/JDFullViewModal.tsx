@@ -6,7 +6,6 @@ import {
   Briefcase,
   ExternalLink,
   FileText,
-  Loader2,
   X,
 } from 'lucide-react';
 import { jdService, type JDResponse } from '@/lib/services/jdService';
@@ -15,6 +14,7 @@ import JDHeaderCard from '@/components/jobs/JDHeaderCard';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * ONE JD, in full, in a dialog.
@@ -136,9 +136,13 @@ export default function JDFullViewModal({
               <h2 className="tf-section-title sm:text-lg tracking-tight">
                 Job Description
               </h2>
-              <p className="tf-body-secondary truncate">
-                {jd?.title || jdTitle || 'Loading…'}
-              </p>
+              {jd?.title || jdTitle || !isLoading ? (
+                <p className="tf-body-secondary truncate">
+                  {jd?.title || jdTitle || 'Loading…'}
+                </p>
+              ) : (
+                <Skeleton aria-busy="true" aria-label="Loading job title" className="h-4 my-0.5 w-40" />
+              )}
             </div>
           </div>
           {!cancelInFooter && (
@@ -156,8 +160,25 @@ export default function JDFullViewModal({
             viewport whatever the JD's length. */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5">
           {isLoading ? (
-            <div className="py-12 flex items-center justify-center">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+            <div aria-busy="true" aria-label="Loading job description" className="space-y-6">
+              {[0, 1].map((s) => (
+                <div key={s}>
+                  <Skeleton className="h-5 w-48 mb-3" />
+                  <div className="space-y-2">
+                    <Skeleton className="h-3.5 w-full" />
+                    <Skeleton className="h-3.5 w-11/12" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                  </div>
+                  <div className="mt-4 space-y-2.5">
+                    {['w-3/4', 'w-2/3', 'w-5/6'].map((w) => (
+                      <div key={w} className="flex items-center gap-2">
+                        <Skeleton className="h-1.5 w-1.5 shrink-0 rounded-full" />
+                        <Skeleton className={`h-3.5 ${w}`} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : error ? (
             <div className="py-10 text-center">

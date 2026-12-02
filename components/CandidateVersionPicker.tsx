@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Eye, FileText, Layers, Loader2 } from 'lucide-react';
+import { Eye, FileText, Layers } from 'lucide-react';
 import { Resume } from '@/lib/types/types';
 import { resumeService } from '@/lib/services/resumeService';
 import { formatISTDate } from '@/lib/utils/dateUtils';
@@ -9,6 +9,7 @@ import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import NameAvatar from '@/components/ui/name-avatar';
 import type { VersionChoice } from './SelectedCandidatesPanel';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface ResumeVersionRow {
   id: string;
@@ -82,9 +83,18 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
         </div>
 
         {!versions ? (
-          <div className="flex items-center justify-center gap-2 py-6 tf-meta">
-            <Loader2 className="w-4 h-4 animate-spin text-brand-blue" />
-            Loading resume versions…
+          <div aria-busy="true" aria-label="Loading resume versions" className="divide-y divide-gray-100 dark:divide-slate-800">
+            {[0, 1].map((i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+                <Skeleton className="h-4 w-4 rounded-full flex-shrink-0" />
+                <Skeleton className="h-5 w-8 rounded-md flex-shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-40 max-w-full" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+                <Skeleton className="h-7 w-7 rounded-lg flex-shrink-0" />
+              </div>
+            ))}
           </div>
         ) : (
           <div role="radiogroup" aria-label={`${name}'s resume versions`} className="max-h-60 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-800">

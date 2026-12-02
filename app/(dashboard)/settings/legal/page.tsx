@@ -255,11 +255,13 @@ export default function LegalCompliancePage() {
             </span>
             <div className="min-w-0">
               <h2 className="tf-section-title">Acceptance History</h2>
-              <p className="tf-meta">
-                {loading
-                  ? 'Loading…'
-                  : `${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
-              </p>
+              {loading ? (
+                <Skeleton className="mt-1 h-3 w-40" aria-busy="true" aria-label="Loading acceptance count" />
+              ) : (
+                <p className="tf-meta">
+                  {`${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
+                </p>
+              )}
             </div>
           </div>
           {!loading && !error && history.length > 0 && (

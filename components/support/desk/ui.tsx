@@ -348,7 +348,19 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
               : t.scope === 'requests' ? 'No replies yet. Your administrator will reply here.' : 'No replies yet.'}
           </p>
         )}
-        {desk.detailLoading && <p className="flex items-center justify-center gap-2 py-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading the full conversation…</p>}
+        {desk.detailLoading && (
+          <div className="space-y-4" aria-busy="true" aria-label="Loading the full conversation">
+            {[false, true].map(mine => (
+              <div key={String(mine)} className={`flex gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
+                <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                <div className={`flex min-w-0 max-w-[85%] flex-1 flex-col gap-1.5 ${mine ? 'items-end' : ''}`}>
+                  <Skeleton className="h-3 w-32" />
+                  <Skeleton className={`h-14 w-3/4 rounded-2xl ${mine ? 'rounded-tr-md' : 'rounded-tl-md'}`} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {desk.detailFailed && <p className="py-2 text-center text-xs text-destructive">Couldn’t load the full ticket — showing the summary.</p>}
       </div>
       {t.status === 'closed' ? (

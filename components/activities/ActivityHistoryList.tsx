@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { ActivityKind, ActivityRow } from './ActivitiesOverviewModal';
 
 /** One candidate (invite) or resume (scoring) inside a send / run. */
@@ -219,7 +220,11 @@ export default function ActivityHistoryList({
                             {rowOpen && (
                               <div className="bg-slate-50/60 px-3 pb-3 pl-16 dark:bg-slate-950/30">
                                 {data === 'loading' || data === undefined ? (
-                                  <p className="flex items-center gap-2 py-2 tf-meta"><Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading {noun}…</p>
+                                  <div aria-busy="true" aria-label={`Loading ${noun}`} className="space-y-2 py-2">
+                                    <Skeleton className="h-3.5 w-2/3" />
+                                    <Skeleton className="h-3.5 w-1/2" />
+                                    <Skeleton className="h-3.5 w-3/5" />
+                                  </div>
                                 ) : data === 'error' ? (
                                   <p className="py-2 text-xs text-destructive">Couldn’t load the {noun}. <button type="button" className="font-semibold underline" onClick={() => { setOpenRows(prev => toggle(prev, r.key)); expand(r); }}>Try again</button></p>
                                 ) : data.length === 0 ? (

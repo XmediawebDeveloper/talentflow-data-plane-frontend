@@ -1624,8 +1624,31 @@ export default function CandidateResultDetails({
                     <p className="text-sm text-red-600 dark:text-red-400">{jdError}</p>
                   </div>
                 ) : jdLoading || !jdData ? (
-                  <div className="tf-panel px-3 sm:px-4 lg:px-6 py-12 flex items-center justify-center tf-loader-center">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  <div aria-busy="true" aria-label="Loading job description" className="space-y-4 sm:space-y-5">
+                    <div className="tf-panel p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <Skeleton className="h-5 w-16" />
+                        <Skeleton className="h-6 w-56 max-w-full" />
+                        <Skeleton className="h-5 w-16 rounded-full" />
+                      </div>
+                      <Skeleton className="h-4 w-72 max-w-full" />
+                    </div>
+                    <div className="tf-panel p-4 sm:p-5">
+                      <Skeleton className="h-5 w-40 mb-3" />
+                      <div className="space-y-2 mb-4">
+                        <Skeleton className="h-3.5 w-full" />
+                        <Skeleton className="h-3.5 w-full" />
+                        <Skeleton className="h-3.5 w-2/3" />
+                      </div>
+                      <div className="space-y-2.5">
+                        {['w-5/6', 'w-3/4', 'w-4/5', 'w-2/3'].map((w) => (
+                          <div key={w} className="flex items-center gap-2">
+                            <Skeleton className="h-1.5 w-1.5 shrink-0 rounded-full" />
+                            <Skeleton className={`h-3.5 ${w}`} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -3719,10 +3742,12 @@ function ShareBarImageCard({ attemptId, index, which, label }: {
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt={label} className="w-full h-full object-contain hover:opacity-90 transition-opacity" />
-          ) : (
+          ) : failed ? (
             <div className="w-full h-full flex items-center justify-center text-xs text-gray-500">
-              {failed ? 'Image no longer available' : 'Loading…'}
+              Image no longer available
             </div>
+          ) : (
+            <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label={`Loading ${label}`} />
           )}
         </button>
         <div className="px-3 py-2.5">
@@ -3782,7 +3807,7 @@ function AssessmentEvidenceCard({ event }: { event: ProctoringEvent }) {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt={label} className="w-full h-full object-cover hover:opacity-90 transition-opacity" />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-xs text-gray-500">Loading…</div>
+            <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label={`Loading ${label}`} />
           )}
         </button>
         <div className="px-3 py-2.5">

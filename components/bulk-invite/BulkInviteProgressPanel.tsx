@@ -63,6 +63,23 @@ async function copyText(text: string, what: string) {
   }
 }
 
+/** The candidate rows' loading placeholder (`<li>`s, for inside the rows' `<ul>`) —
+ *  also the Invite progress popup's first load, so both look the same. */
+export const BulkInviteRowsSkeleton = () => (
+  <>
+    {Array.from({ length: 4 }).map((_, i) => (
+      <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
+        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <Skeleton className="h-3.5 w-40 max-w-full" />
+          <Skeleton className="h-3 w-56 max-w-full" />
+        </div>
+        <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
+      </li>
+    ))}
+  </>
+);
+
 export const bulkInviteStatusLine = (job: BulkInviteJob) => {
   switch (job.status) {
     case 'queued': return 'Waiting to start…';
@@ -268,9 +285,16 @@ export default function BulkInviteProgressPanel({
   };
 
   if (!job) {
+    if (!loadError) {
+      return (
+        <ul aria-busy="true" aria-label="Loading invite progress">
+          <BulkInviteRowsSkeleton />
+        </ul>
+      );
+    }
     return (
       <div className="flex items-center justify-center py-10 tf-body-secondary">
-        {loadError ? loadError : <><Loader2 className="w-4 h-4 animate-spin mr-2 text-brand-blue" /> Loading…</>}
+        {loadError}
       </div>
     );
   }
@@ -598,16 +622,7 @@ export default function BulkInviteProgressPanel({
             <span className="text-right">Actions</span>
           </li>
         )}
-        {rows.length === 0 && (loadingRows || !rowsLoaded) && Array.from({ length: 4 }).map((_, i) => (
-          <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
-            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className="h-3.5 w-40 max-w-full" />
-              <Skeleton className="h-3 w-56 max-w-full" />
-            </div>
-            <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
-          </li>
-        ))}
+        {rows.length === 0 && (loadingRows || !rowsLoaded) && <BulkInviteRowsSkeleton />}
         {rows.length === 0 && !loadingRows && rowsLoaded && (
           <li className="px-3 py-6 text-center tf-body-muted">
             {tab === 'all' ? 'No candidates in this send.' : `No ${tab === 'remaining' ? 'queued' : tab} candidates${search ? ' match' : ''}.`}

@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, isInterviewConfigArchived, INTERVIEW_ARCHIVED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { JobVersionStatusPill, jobLockKindOf } from '@/components/jobs/JobLockNotice';
@@ -1087,9 +1088,7 @@ export default function AIInterviewInviteTable({
      standing in for is what removes that. */
   if (isLoading) {
     return (
-      <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-        <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-      </div>
+      <TrackerTableSkeleton grid={displayMode === 'grid'} />
     );
   }
 
