@@ -112,14 +112,14 @@ export default function SetPassword() {
           <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'linear-gradient(135deg, var(--raw-6366f1), var(--raw-8b5cf6))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Briefcase size={22} color="var(--raw-ffffff)" />
           </div>
-          <span style={{ fontSize: '22px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>TalentFlow</span>
+          <span style={{ fontSize: '22px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>Talent72</span>
           <Sparkles size={16} color="var(--raw-6366f1)" />
         </div>
 
         <div style={{ background: isDark ? 'var(--raw-1f2937)' : 'var(--raw-ffffff)', borderRadius: '16px', boxShadow: isDark ? '0 4px 24px var(--raw-rgba-0-0-0-0p3)' : '0 4px 24px var(--raw-rgba-0-0-0-0p08)', padding: isMobile ? '24px' : '40px', border: isDark ? '1px solid var(--raw-374151)' : undefined }}>
           <h1 style={{ fontSize: '22px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginBottom: '8px' }}>Set your password</h1>
           <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: '14px', marginBottom: accountEmail ? '16px' : '28px', lineHeight: '1.5' }}>
-            You were invited to TalentFlow. Please set a permanent password to activate your account.
+            You were invited to Talent72. Please set a permanent password to activate your account.
           </p>
 
           {accountEmail && (

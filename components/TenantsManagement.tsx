@@ -17,8 +17,8 @@ interface TenantsManagementProps {
 const mockTenants = [
   {
     id: '1',
-    name: 'TalentFlow Demo Company',
-    email: 'demo@talentflow.com',
+    name: 'Talent72 Demo Company',
+    email: 'demo@talent72.ai',
     isActive: true,
     userCount: 5,
     createdAt: '2024-01-15',

@@ -97,7 +97,7 @@ function ClassicHeader() {
           >
               <img
               src="/logos/talent_flow_logo.png"
-              alt="TalentFlow"
+              alt="Talent72"
               className="h-8 sm:h-10 w-auto"
             />
           </Link>

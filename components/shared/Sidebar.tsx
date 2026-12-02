@@ -168,7 +168,7 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
         <Link href="/dashboard" prefetch={false} className="flex items-center justify-center flex-1">
          <img
               src="/logos/talent_flow_logo.png"
-              alt="TalentFlow"
+              alt="Talent72"
               className="h-8 sm:h-10 w-auto"
             />
         </Link>
@@ -277,7 +277,7 @@ export default function Sidebar({ user, tenant, subscriptionExpired, accountSusp
 
       <div className="px-4 py-3 border-t border-gray-100 shrink-0">
         <p className="text-2xs text-gray-500 text-center font-medium tracking-wide">
-          {tenant?.name || 'TalentFlow'} <span className="opacity-60">·</span> v1.0
+          {tenant?.name || 'Talent72'} <span className="opacity-60">·</span> v1.0
         </p>
       </div>
     </aside>

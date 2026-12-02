@@ -205,7 +205,7 @@ export default function ApiManagementPage() {
               </div>
               <div>
                 <h1 className="tf-page-title">API Management</h1>
-                <p className="mt-2 max-w-2xl tf-body-secondary">Provision, rotate, and revoke keys used to call the TalentFlow API.</p>
+                <p className="mt-2 max-w-2xl tf-body-secondary">Provision, rotate, and revoke keys used to call the Talent72 API.</p>
               </div>
             </div>
             <Button
@@ -246,7 +246,7 @@ export default function ApiManagementPage() {
                 <Key className="w-6 h-6 text-brand-blue" />
               </span>
               <h3 className="tf-section-title mb-2">No API Keys</h3>
-              <p className="text-gray-500 dark:text-slate-500 mb-4">Create your first API key to start using the TalentFlow API.</p>
+              <p className="text-gray-500 dark:text-slate-500 mb-4">Create your first API key to start using the Talent72 API.</p>
               <Button
                 variant="primary"
                 onClick={() => {
@@ -346,7 +346,7 @@ export default function ApiManagementPage() {
             <div>
               <h3 className="tf-row-title">API Documentation</h3>
               <p className="tf-body-secondary mt-1">
-                Learn how to integrate TalentFlow into your applications. View our comprehensive API documentation for endpoints, authentication, and examples.
+                Learn how to integrate Talent72 into your applications. View our comprehensive API documentation for endpoints, authentication, and examples.
               </p>
               <button className="mt-3 text-sm font-semibold text-brand-blue hover:text-brand-blue-2">
                 View Documentation →

@@ -772,7 +772,7 @@ export default function ForgotPasswordModal({ isOpen, onClose }: ForgotPasswordM
               <div className="tf-auth-alert tf-auth-alert--danger" style={{ display: 'block' }}>
                 <div className="tf-auth-alert-title" style={{ marginBottom: 2 }}>What to do next</div>
                 <div className="tf-auth-alert-body">
-                  Please contact <strong style={{ fontWeight: 600 }}>TalentFlow support</strong> to resolve
+                  Please contact <strong style={{ fontWeight: 600 }}>Talent72 support</strong> to resolve
                   the suspension and restore access to your account.
                 </div>
               </div>

@@ -1,5 +1,5 @@
 /**
- * TalentFlow API Client
+ * Talent72 API Client
  * Base configuration and axios instance
  */
 
@@ -821,7 +821,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.trial_end_date,
             action_required: 'upgrade_plan',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }
@@ -836,7 +836,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.plan_expiry_date,
             action_required: 'renew_subscription',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }
@@ -854,7 +854,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.billing_period.end,
             action_required: 'renew_subscription',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }

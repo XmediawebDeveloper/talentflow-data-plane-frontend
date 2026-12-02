@@ -241,7 +241,7 @@ export default function StyleGuidePage() {
 
       <PageContainer>
         <PageHeader
-          title="TalentFlow Design System"
+          title="Talent72 Design System"
           description="Live reference of every token, primitive, and layout pattern used in this app — toggle dark mode above to check both themes."
           icon={<Sparkles className="w-5 h-5" />}
         />

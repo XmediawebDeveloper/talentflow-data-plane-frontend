@@ -1,5 +1,5 @@
 /**
- * TalentFlow API Services
+ * Talent72 API Services
  * Export all services for easy imports
  */
 

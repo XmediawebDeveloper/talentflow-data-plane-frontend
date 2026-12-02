@@ -5,11 +5,11 @@ import { Footer } from "@/components/marketing/Footer";
 export const metadata: Metadata = {
   title: {
     default:
-      "TalentFlow | AI Hiring Platform: JD Creation, Resume Scoring, AI Assessments & AI Interviews",
-    template: "%s | TalentFlow",
+      "Talent72 | AI Hiring Platform: JD Creation, Resume Scoring, AI Assessments & AI Interviews",
+    template: "%s | Talent72",
   },
   description:
-    "Hire faster with TalentFlow. AI writes job descriptions, ranks and scores resumes, runs proctored coding and skill tests, and conducts voice interviews, all in one platform.",
+    "Hire faster with Talent72. AI writes job descriptions, ranks and scores resumes, runs proctored coding and skill tests, and conducts voice interviews, all in one platform.",
 };
 
 export default function MarketingLayout({

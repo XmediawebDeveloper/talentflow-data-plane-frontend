@@ -86,7 +86,7 @@ function metaFor(tier: string): GroupMeta {
   return (
     TIER_META[tier] ?? {
       label: tier.charAt(0) + tier.slice(1).toLowerCase(),
-      blurb: 'More ways to buy TalentFlow.',
+      blurb: 'More ways to buy Talent72.',
       icon: LayoutGrid,
       tone: 'bg-slate-900/[0.07] text-mkt-ink dark:bg-white/10',
     }

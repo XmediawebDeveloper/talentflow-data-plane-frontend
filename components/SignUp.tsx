@@ -500,7 +500,7 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
               <Briefcase style={{ width: 28, height: 28, color: 'var(--raw-ffffff)' }} />
             </div>
             <div>
-              <div style={brandNameStyle}>TalentFlow</div>
+              <div style={brandNameStyle}>Talent72</div>
               <div style={brandSubtitleStyle}>Recruitment Platform</div>
             </div>
           </div>
@@ -559,7 +559,7 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
                 <Briefcase style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
               </div>
               <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--raw-111827)' }}>TalentFlow</div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--raw-111827)' }}>Talent72</div>
                 <div style={{ fontSize: 12, color: 'var(--raw-2563eb)' }}>Recruitment Platform</div>
               </div>
             </div>
@@ -740,7 +740,7 @@ export default function SignUp({ onSignUp, onSwitchToLogin, onBackToPublic }: Si
           </div>
 
           <div style={copyrightStyle}>
-            © 2026 TalentFlow. All rights reserved.
+            © 2026 Talent72. All rights reserved.
           </div>
         </div>
       </div>

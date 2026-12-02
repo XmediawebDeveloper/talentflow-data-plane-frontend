@@ -47,7 +47,7 @@ export default function TermsBlockingOverlay(_props: TermsBlockingOverlayProps) 
   };
 
   const handleContactSupport = () => {
-    window.location.href = 'mailto:support@talentflow.com?subject=Legal documents - Support Request';
+    window.location.href = 'mailto:support@talent72.ai?subject=Legal documents - Support Request';
   };
 
   return (
@@ -64,7 +64,7 @@ export default function TermsBlockingOverlay(_props: TermsBlockingOverlayProps) 
                 </div>
                 <div className="min-w-0 sm:border-l sm:border-white/30 sm:pl-6">
                   <h1 className="text-xl sm:text-2xl font-bold text-white">{documentLabel} Update</h1>
-                  <p className="text-blue-100 text-sm sm:text-base mt-1">Action required to continue using TalentFlow</p>
+                  <p className="text-blue-100 text-sm sm:text-base mt-1">Action required to continue using Talent72</p>
                 </div>
               </div>
             </div>
@@ -163,7 +163,7 @@ export default function TermsBlockingOverlay(_props: TermsBlockingOverlayProps) 
                     onClick={handleContactSupport}
                     className="text-blue-600 hover:text-blue-700 font-medium underline inline-flex items-center gap-1"
                   >
-                    support@talentflow.com
+                    support@talent72.ai
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </p>

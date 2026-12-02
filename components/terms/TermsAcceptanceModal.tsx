@@ -249,10 +249,10 @@ export default function TermsAcceptanceModal() {
             <Headphones className="w-4 h-4 text-gray-500" aria-hidden="true" />
             Need help? Contact us at
             <a
-              href="mailto:support@talentflow.com?subject=Terms & Conditions - Support Request"
+              href="mailto:support@talent72.ai?subject=Terms & Conditions - Support Request"
               className="text-blue-600 hover:text-blue-700 font-medium underline inline-flex items-center gap-1"
             >
-              support@talentflow.com
+              support@talent72.ai
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </p>

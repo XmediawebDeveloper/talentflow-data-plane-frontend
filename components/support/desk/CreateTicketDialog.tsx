@@ -1,6 +1,6 @@
 'use client';
 
-/* Support desk — create a ticket (My Support Tickets → TalentFlow support,
+/* Support desk — create a ticket (My Support Tickets → Talent72 support,
    My Requests → your administrator). Kept from the old form: subject (100)
    and description (1500) limits, a placeholder per category, priority
    guidance, starter templates, "include browser details", possible
@@ -41,7 +41,7 @@ const CATEGORY_HINTS: Record<string, string> = {
   'bug-report': 'Steps to reproduce, the expected result, the actual result, and any error message.',
   'general-inquiry': 'How can your administrator help?',
 };
-/** Starter texts. Support = to TalentFlow, requests = to your administrator. `category` is chosen with it. */
+/** Starter texts. Support = to Talent72, requests = to your administrator. `category` is chosen with it. */
 type Template = { label: string; text: string; category?: string };
 const SUPPORT_TEMPLATES: Template[] = [
   { label: 'Bug report', category: 'technical', text: 'Steps to reproduce:\n1. \n2. \n3. \n\nExpected result:\n\nActual result:\n\nError message (if any):' },

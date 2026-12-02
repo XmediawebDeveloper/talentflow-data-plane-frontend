@@ -69,7 +69,7 @@ const UNIT_TONES: Record<string, string> = {
 
 /** Reasons the review team accepts — the API values stay the same, only the words change. */
 export const REASON_OPTIONS = [
-  { value: 'SYSTEM_ERROR', label: 'Platform error', hint: 'TalentFlow crashed, froze or failed to load' },
+  { value: 'SYSTEM_ERROR', label: 'Platform error', hint: 'Talent72 crashed, froze or failed to load' },
   { value: 'TECHNICAL_FAILURE', label: 'Technical problem', hint: "Audio, video, recording or scoring didn't work" },
   { value: 'INTERRUPTED', label: 'Session was interrupted', hint: 'It stopped before it could finish' },
   { value: 'BILLING_ERROR', label: 'Charged by mistake', hint: "Charged twice, or for something that didn't happen" },

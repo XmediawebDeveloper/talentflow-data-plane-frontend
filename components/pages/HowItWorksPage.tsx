@@ -309,7 +309,7 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
             <Clock style={{ width: 16, height: 16 }} />
             Simple Process
           </div>
-          <h1 className="tf-page-title" style={titleStyle}>How TalentFlow Works</h1>
+          <h1 className="tf-page-title" style={titleStyle}>How Talent72 Works</h1>
           <p style={subtitleStyle}>
             From resume upload to final hire, our 5-step process streamlines your entire recruitment workflow.
           </p>
@@ -355,7 +355,7 @@ export default function HowItWorksPage({ onNavigate }: HowItWorksPageProps) {
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Ready to streamline your hiring?</h2>
           <p style={ctaSubtitleStyle}>
-            Join thousands of companies using TalentFlow to build amazing teams.
+            Join thousands of companies using Talent72 to build amazing teams.
           </p>
           <button onClick={() => onNavigate("signup")} style={ctaButtonStyle}>
             Start Free Trial

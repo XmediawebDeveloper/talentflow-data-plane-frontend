@@ -24,7 +24,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     title: "Getting started",
     items: [
       {
-        q: "What is TalentFlow?",
+        q: "What is Talent72?",
         a: "An AI hiring platform that takes you from job description to final interview. AI writes your JD, finds the best resumes, scores them, tests skills and interviews candidates, so your team only meets the best.",
       },
       {
@@ -33,7 +33,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         q: "Does it work outside IT?",
-        a: "Yes. TalentFlow works for any industry and any role: IT, healthcare, finance, retail, manufacturing and more.",
+        a: "Yes. Talent72 works for any industry and any role: IT, healthcare, finance, retail, manufacturing and more.",
       },
       {
         q: "How do I create a job description?",
@@ -99,7 +99,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     items: [
       {
         q: "Who is Bina?",
-        a: "Bina is TalentFlow’s AI interviewer. Bina interviews candidates by voice, asks follow-up questions and gives you a complete report.",
+        a: "Bina is Talent72’s AI interviewer. Bina interviews candidates by voice, asks follow-up questions and gives you a complete report.",
       },
       {
         q: "Is the AI interview a live call?",

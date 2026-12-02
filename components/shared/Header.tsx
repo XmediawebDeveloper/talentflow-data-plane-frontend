@@ -138,7 +138,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                         <div className="flex items-start gap-2">
                           <FileText className="w-4 h-4 text-gray-500 mt-0.5" />
                           <div>
-                            <div className="text-sm text-gray-900 group-hover:text-gray-700">Getting Started with TalentFlow</div>
+                            <div className="text-sm text-gray-900 group-hover:text-gray-700">Getting Started with Talent72</div>
                             <div className="tf-meta">5 min read</div>
                           </div>
                         </div>
@@ -173,7 +173,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                         </div>
                         <div className="flex-1">
                           <div className="tf-body">Email Support</div>
-                          <div className="tf-meta">support@talentflow.com</div>
+                          <div className="tf-meta">support@talent72.ai</div>
                         </div>
                         <ExternalLink className="w-4 h-4 text-gray-500" />
                       </button>

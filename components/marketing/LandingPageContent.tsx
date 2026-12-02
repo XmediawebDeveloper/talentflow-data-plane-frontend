@@ -324,7 +324,7 @@ export function LandingPageContent() {
               Hiring shouldn&apos;t take weeks.
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-[15px]">
-              TalentFlow fixes all three, with AI at every step.
+              Talent72 fixes all three, with AI at every step.
             </p>
           </div>
           <RevealGroup as="ol" className="grid grid-cols-1 sm:grid-cols-3" stagger={0.1}>
@@ -354,7 +354,7 @@ export function LandingPageContent() {
             <RevealGroup>
               <p data-reveal className={LEAD}>
                 Know exactly why a candidate fits, or why they don&apos;t. Then test real skills and
-                interview, without leaving TalentFlow.
+                interview, without leaving Talent72.
               </p>
               <div data-reveal className="mt-7 sm:mt-14">
                 <FeatureShowcase scoringArt="/marketing/home/resume-scoring.webp" artFirst />
@@ -472,7 +472,7 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* ------------------------------------- Why TalentFlow (#about) */}
+      {/* ------------------------------------- Why Talent72 (#about) */}
       <div className={`border-t ${RULE}`}>
         <WhySection />
       </div>

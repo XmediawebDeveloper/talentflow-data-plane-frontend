@@ -51,7 +51,7 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
   const assessment: AssessmentData = {
     id: assessmentId,
     title: 'Senior Software Engineer Assessment',
-    companyName: 'TalentFlow Inc.',
+    companyName: 'Talent72 Inc.',
     jobTitle: 'Senior Software Engineer',
     duration: 30,
     sections: [

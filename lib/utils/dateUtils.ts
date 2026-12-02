@@ -1,5 +1,5 @@
 /**
- * Centralized date/time formatting utility for TalentFlow.
+ * Centralized date/time formatting utility for Talent72.
  *
  * The backend stores all datetimes as naive IST strings (e.g. "2026-03-05T14:30:00")
  * via tz_now() in app/utils/tz.py (ZoneInfo("Asia/Kolkata")).
