@@ -48,6 +48,7 @@ import { useQuota } from '@/contexts/QuotaContext';
 import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
 import AppModal from '@/components/ui/app-modal';
 import { Button } from '@/components/ui/button';
@@ -299,6 +300,9 @@ export default function UserManagement() {
   // "N users" on a role card links here as ?roleFilter=<role code>: open the list filtered to that role.
   // Read once, on the first client render (no effect, so no extra render pass).
   const [roleLinkRead, setRoleLinkRead] = useState(false);
+  // True when a ?roleFilter= link opened the page, so the saved list state
+  // doesn't put back an older role/status/page over the linked one.
+  const [roleLinkApplied] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('roleFilter'));
   if (!roleLinkRead && typeof window !== 'undefined') {
     setRoleLinkRead(true);
     const code = new URLSearchParams(window.location.search).get('roleFilter');
@@ -388,18 +392,27 @@ export default function UserManagement() {
 
   // Persist scroll + view state so returning to User Management lands the user
   // where they left off. Re-detect the scroll container when the two-step view
-  // flips (cards overview vs. list). currentPage is intentionally not persisted:
-  // the existing `setCurrentPage(1)` effect on [searchQuery] resets it on mount,
-  // so a restored page would be immediately clobbered.
+  // flips (cards overview vs. list). The page reset on filter change uses
+  // useResetPageOnChange, so the restored page survives the restore.
   const rootRef = useScrollRestoration<HTMLDivElement>('org-user-management', !isLoading, [pageView]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'org-user-management',
-    { searchQuery, itemsPerPage },
+    { searchQuery, itemsPerPage, statusFilter, roleFilter, roleTypeFilter, currentPage, pageView, sortKey: userSort.sortKey, sortDir: userSort.sortDir },
     (s) => {
-      // statusFilter is deliberately NOT restored — the page always opens on
-      // Total Users.
+      // The status filter (stat card) is restored too, so coming back lands on
+      // the list exactly as left. A ?roleFilter= link wins over the saved filters.
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
+      if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
+      // Column sort (set directly, so it does not jump back to page 1).
+      if (s.sortKey === null || (typeof s.sortKey === 'string' && ['id', 'user', 'role', 'status', 'created', 'lastLogin'].includes(s.sortKey))) {
+        userSort.setSort?.(s.sortKey, s.sortDir === 'desc' ? 'desc' : 'asc');
+      }
+      if (roleLinkApplied) return;
+      if (s.statusFilter === 'all' || s.statusFilter === 'active' || s.statusFilter === 'inactive' || s.statusFilter === 'dormant') setStatusFilter(s.statusFilter);
+      if (typeof s.roleFilter === 'string') setRoleFilter(s.roleFilter);
+      if (s.roleTypeFilter === 'all' || s.roleTypeFilter === 'system' || s.roleTypeFilter === 'custom') setRoleTypeFilter(s.roleTypeFilter);
+      if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
     },
   );
 
@@ -915,9 +928,9 @@ export default function UserManagement() {
       </span>
     ) : null;
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, roleFilter, roleTypeFilter]);
+  // Back to page 1 when search / role filters change — but not when the saved
+  // ones are put back on return (see the hook).
+  useResetPageOnChange([searchQuery, roleFilter, roleTypeFilter], () => setCurrentPage(1), listStateRestored);
 
   const handleCreateUser = async (addAnother = false) => {
     const name = newUser.name.trim();

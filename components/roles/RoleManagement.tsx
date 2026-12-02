@@ -113,12 +113,15 @@ export default function RoleManagement() {
   const rootRef = useScrollRestoration<HTMLDivElement>('org-role-management', !isLoading, [activeTab]);
   useListStatePersistence(
     'org-role-management',
-    { activeTab, searchQuery, roleFilter, roleSort },
+    { activeTab, searchQuery, roleFilter, roleSort, auditPage, auditPageSize, auditSearch },
     (s) => {
       if (s.roleFilter === 'all' || s.roleFilter === 'system' || s.roleFilter === 'custom' || s.roleFilter === 'unused') setRoleFilter(s.roleFilter);
       if (s.roleSort === 'name' || s.roleSort === 'users-desc' || s.roleSort === 'users-asc') setRoleSort(s.roleSort);
       if (s.activeTab === 'roles' || s.activeTab === 'audit') setActiveTab(s.activeTab as TabType);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
+      if (typeof s.auditPage === 'number' && s.auditPage >= 1) setAuditPage(s.auditPage);
+      if (typeof s.auditPageSize === 'number' && s.auditPageSize >= 1) setAuditPageSize(s.auditPageSize);
+      if (typeof s.auditSearch === 'string') setAuditSearch(s.auditSearch);
     },
   );
 

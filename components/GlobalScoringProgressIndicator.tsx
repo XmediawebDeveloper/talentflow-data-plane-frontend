@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScoringProgress, ScoringJob } from '@/contexts/ScoringProgressContext';
 import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { Check, CheckCircle2, Loader2, Layers, ChevronDown, ChevronRight, Maximize2, Search, Trash2, Sparkles, Play, FileText, ClipboardList, Video, Upload, X } from 'lucide-react';
-import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
+import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivitiesOverviewView, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
 import type { ActivityItemLine } from '@/components/activities/ActivityHistoryList';
 import AppModal from '@/components/ui/app-modal';
 import { bulkInviteService } from '@/lib/services/bulkInviteService';
@@ -49,6 +49,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>
   `/recruitment/job-details?id=${encodeURIComponent(jobId)}&tab=scored-resumes&resume=${encodeURIComponent(resumeId)}`;
+
+/* Set when a result is opened from inside this widget's run popup: which run,
+   the page it was open on, and whether it came from Overall Activity. Back
+   on that page the popup reopens with its view as left. */
+const RUN_REOPEN_KEY = 'scoringProgress:reopenRun';
+type RunReopen = { jobId: string; path: string; back: ActivityKind | null };
 
 export default function GlobalScoringProgressIndicator() {
   const router = useRouter();
@@ -180,6 +186,21 @@ export default function GlobalScoringProgressIndicator() {
      jobs or versions) each keep their own popup, opened from their own row. */
   const [modalJobId, setModalJobId] = useState<string | null>(null);
   const modalJob = modalJobId ? activeScoringJobs.find(job => job.jobId === modalJobId) : undefined;
+  /* The open popup restores its saved view (RUN_REOPEN_KEY reopen only). */
+  const [restoreModalView, setRestoreModalView] = useState(false);
+  /* False from leaving a result until the page changes, so the reopen below
+     waits for the way back instead of firing before the navigation. */
+  const leftRunPageRef = useRef(true);
+  const rememberRunForReturn = (jobId: string) => {
+    leftRunPageRef.current = false;
+    const saved: RunReopen = { jobId, path: pathname, back: backToOverview };
+    try { sessionStorage.setItem(RUN_REOPEN_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
+  };
+  /** Any other open (or a close) starts fresh and forgets a pending reopen. */
+  const forgetRunReturn = () => {
+    setRestoreModalView(false);
+    try { sessionStorage.removeItem(RUN_REOPEN_KEY); } catch { /* ignore */ }
+  };
 
   /* 25+ jobs: the list groups each module (AI Assessment / AI Interview /
      Resume Scoring) into one summary card, with status chips and a search;
@@ -220,6 +241,23 @@ export default function GlobalScoringProgressIndicator() {
   /* The run popup was opened from "Overall Activity" (this module's tab):
      its Back button returns there instead of to the page. */
   const [backToOverview, setBackToOverview] = useState<ActivityKind | null>(null);
+  /* The overview's pill / search / page: it unmounts while a run's own popup
+     is up, and "Back to Overall Activity" reopens it as it was left. */
+  const [overviewView, setOverviewView] = useState<ActivitiesOverviewView | null>(null);
+  /* Back on the page a result was opened from (RUN_REOPEN_KEY): reopen that
+     run's popup, with its Back to Overall Activity if it had one. */
+  useEffect(() => {
+    let saved: RunReopen | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(RUN_REOPEN_KEY) || 'null'); } catch { /* ignore */ }
+    if (!saved) return;
+    if (pathname !== saved.path) { leftRunPageRef.current = true; return; }
+    const { jobId, back } = saved;
+    if (!leftRunPageRef.current || !activeScoringJobs.some(job => job.jobId === jobId)) return;
+    try { sessionStorage.removeItem(RUN_REOPEN_KEY); } catch { /* ignore */ }
+    setRestoreModalView(true);
+    setBackToOverview(back);
+    setModalJobId(jobId);
+  }, [pathname, activeScoringJobs]);
   const [dockFilter, setDockFilter] = useState<'all' | 'running' | 'done' | 'look'>('all');
   const [dockQuery, setDockQuery] = useState('');
   /* A group the recruiter opened / closed by hand; otherwise it is open while
@@ -337,6 +375,7 @@ export default function GlobalScoringProgressIndicator() {
           setListOpen(false);
           if (job.completed > 0 && job.failed === 0) { openResults(job); return; }
           // Failures: that run's own popup, to review / re-score them.
+          forgetRunReturn();
           if (onRestorePanel) onRestorePanel(); else setModalJobId(job.jobId);
         };
         const action = { label: 'View', onClick: view };
@@ -444,6 +483,8 @@ export default function GlobalScoringProgressIndicator() {
         progressData={toModalItems(modalJob)}
         headerJobVersion={modalJob.jobVersion}
         showScoreColumn
+        viewStateKey="global-scoring-progress"
+        restoreViewState={restoreModalView}
         onBack={backToOverview ? () => {
           setModalJobId(null);
           setOverviewKind(backToOverview);
@@ -456,6 +497,7 @@ export default function GlobalScoringProgressIndicator() {
         onBatchStatus={(status: BatchScoringStatus) => applyBatchStatus(modalJob, status)}
         onClose={() => {
           setModalJobId(null);
+          forgetRunReturn();
           // A settled run goes; one still queued/processing keeps running and
           // stays reachable from the widget after this closes.
           if (modalJob.queued === 0 && modalJob.processing === 0) clearJob(modalJob.jobId);
@@ -472,6 +514,7 @@ export default function GlobalScoringProgressIndicator() {
         onViewResult={(item) => {
           if (!item.jobId || !item.resumeId) return;
           const { jobId, resumeId } = item;
+          rememberRunForReturn(modalJob.jobId);
           setModalJobId(null);
           setMinimized(true);
           if (isResumeDatabaseRun(modalJob)) {
@@ -481,6 +524,7 @@ export default function GlobalScoringProgressIndicator() {
           }
         }}
         onOpenResume={(resumeId) => {
+          rememberRunForReturn(modalJob.jobId);
           setModalJobId(null);
           setMinimized(true);
           router.push(`/recruitment/resume-view/${resumeId}`);
@@ -506,6 +550,7 @@ export default function GlobalScoringProgressIndicator() {
   const openRun = (job: ScoringJob) => {
     setListOpen(false);
     setBackToOverview(null);
+    forgetRunReturn();
     if (onRestorePanel) { onRestorePanel(); return; }
     setModalJobId(job.jobId);
   };
@@ -681,6 +726,7 @@ export default function GlobalScoringProgressIndicator() {
       /* Always this job's own popup (never a page's minimised one, which may
          be a different job), so Back to Overall Activity is always there. */
       setListOpen(false);
+      forgetRunReturn();
       setModalJobId(job.jobId);
       setBackToOverview(row.kind);
       return;
@@ -1081,6 +1127,8 @@ export default function GlobalScoringProgressIndicator() {
         onRetry={retryOverviewRows}
         onCancel={cancelOverviewRows}
         onMinimize={() => setOverviewKind(null)}
+        view={overviewView}
+        onViewChange={setOverviewView}
       />
 
       <AppModal mobileSheet

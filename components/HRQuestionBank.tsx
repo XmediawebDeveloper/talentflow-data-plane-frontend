@@ -15,6 +15,7 @@ import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
@@ -227,7 +228,7 @@ export default function HRQuestionBank() {
   // Persist + restore the list's scroll position and view state so returning
   // from a detail page lands the user exactly where they left off.
   const rootRef = useScrollRestoration<HTMLElement>('hr-question-bank', !loading);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'hr-question-bank',
     { searchQuery, filterCategory, filterDifficulty, answerTypeFilter, currentPage, itemsPerPage },
     (s) => {
@@ -242,9 +243,11 @@ export default function HRQuestionBank() {
     },
   );
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterCategory, filterDifficulty, answerTypeFilter]);
+  useResetPageOnChange(
+    [searchQuery, filterCategory, filterDifficulty, answerTypeFilter],
+    () => setCurrentPage(1),
+    listStateRestored,
+  );
 
   useEffect(() => {
     if (canViewHRQuestionBank) {

@@ -68,8 +68,7 @@ import AssessmentInviteTable, {
   isValidInviteEmail,
 } from '@/components/assessments/AssessmentInviteTable';
 import ListToolbar from '@/components/ui/list-toolbar';
-import { type FilterChip } from '@/components/ui/filter-chips';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
+import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
 /* The one position every tab's search row lands in. See the note on the
    component: the toolbar itself was already shared, but each tab drew it
@@ -102,6 +101,7 @@ import TabEmptyState from '@/components/ui/tab-empty-state';
 import SearchableSelect, { type SearchableSelectOption } from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import type { AssessmentAttemptResponse, InvitationStatusStats, InvitationStatusPageQuery } from '@/lib/services/assessmentService';
 import { isAssessmentArchived, ASSESSMENT_PAGE_INCLUDE } from '@/lib/services/assessmentService';
 
@@ -486,6 +486,15 @@ type FlatAssessmentTab = Extract<AssessmentPageTab, 'all' | 'active' | 'draft' |
 
 const FLAT_ASSESSMENT_TABS = ['all', 'active', 'draft', 'archived'] as const;
 
+/* The Total Jobs Status filter: the words the job row's status pill shows
+   (`renderJobStatusPill`), sent as the raw status the list endpoint reads. */
+const TOTAL_JOBS_STATUS_OPTIONS = [
+  { value: 'published', label: 'Active' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'closed', label: 'Completed' },
+  { value: 'archived', label: 'Archived' },
+];
+
 const isFlatAssessmentTab = (tab: AssessmentPageTab): tab is FlatAssessmentTab =>
   (FLAT_ASSESSMENT_TABS as readonly AssessmentPageTab[]).includes(tab);
 
@@ -547,6 +556,10 @@ type CandidateResultRow = AssessmentAttemptResponse & {
 
 /** Session key holding the Total Jobs page a job's Results was opened from. */
 const RESULTS_RETURN_PAGE_KEY = 'assessments:resultsReturnPage';
+/** Session key set when a result is opened from inside the Track Invites
+ *  popup: the assessment (and whether it was the whole job) to reopen it on
+ *  when this page mounts again. A normal close clears it. */
+const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:assessments';
 
 /** Distinct candidates in a set of results: one per email (trimmed, lowercased);
  *  rows with no email are left out. */
@@ -774,6 +787,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     jobVersionByJdId: Map<string, number>;
   } | null>(null);
   const [selectedAssessmentForTracking, setSelectedAssessmentForTracking] = useState<any>(null);
+  /* True when the tracker was reopened on the way back from a result opened
+     inside it (`TRACK_INVITES_REOPEN_KEY`): it then restores its saved view. */
+  const [trackingRestoreView, setTrackingRestoreView] = useState(false);
   const [trackingInvitations, setTrackingInvitations] = useState<any[]>([]);
   const [isLoadingInvitations, setIsLoadingInvitations] = useState(false);
   /* Bumped by every tracking-popup list / summary load, and on close, so an
@@ -930,6 +946,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const resendInBackground = useBackgroundResend('assessment');
   /** Reopen the tracking popup on the assessment / job Invite More left. */
   const reopenTracking = (ret: { assessment: typeof selectedAssessmentForTracking; job: typeof trackingJob }) => {
+    /* Back from Invite More: the popup comes back with the filters, search
+       and page it was left on (TrackInvitesModal's saved view). */
+    setTrackingRestoreView(true);
     setIsLoadingInvitations(true);
     setTrackingJob(ret.job);
     setSelectedAssessmentForTracking(ret.assessment);
@@ -1549,6 +1568,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const assessmentListSearch = useListSearch({
     initialFilters: {
       type: 'all' as 'all' | 'Technical' | 'Behavioral' | 'Aptitude',
+      status: 'all',
       createdBy: 'all',
       createdFrom: '',
       createdTo: '',
@@ -1560,6 +1580,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const assessmentSearchQuery = assessmentListSearch.appliedQuery;
   const {
     type: filterType,
+    status: filterStatus,
     createdBy: filterCreatedBy,
     createdFrom: filterCreatedFrom,
     createdTo: filterCreatedTo,
@@ -1663,8 +1684,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      before — what changed is only which controls write them: the toolbar's
      search box and the panel's status/date fields, in place of the
      `InviteFilterBar` row that used to sit inside the card. Same four fields,
-     same commit-as-you-change behaviour, same `EMPTY_INVITE_FILTERS` reset. */
+     same `EMPTY_INVITE_FILTERS` reset; the panel's fields now commit on the
+     popup's Apply (`inviteStatusDraft` below). */
   const [showInviteStatusFilters, setShowInviteStatusFilters] = useState(false);
+  /* The More Filters popup's working copy — copied in on open, written back to
+     `inviteStatusFilters` on Apply. */
+  const [inviteStatusDraft, setInviteStatusDraft] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
 
   /* Rows per page — the pagination bar's Per Page select. */
   const [inviteStatusPageSize, setInviteStatusPageSize] = useState(10);
@@ -1729,7 +1754,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   };
 
   /** Open a job's Results from the Total Jobs list, noting the list page so
-   *  coming back lands on it again — see `heldPageResetKeyRef`. */
+   *  coming back lands on it again — see `RESULTS_RETURN_PAGE_KEY` below. */
   const openJobResults = (href: string) => {
     try {
       window.sessionStorage.setItem(RESULTS_RETURN_PAGE_KEY, String(assessmentCurrentPage));
@@ -1831,14 +1856,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
    * under `RESULTS_RETURN_PAGE_KEY`; the restore below reads it once and puts
    * that page back.
    *
-   * `heldPageResetKeyRef` is the other half: the "back to page 1" effect further
-   * down fires on mount and again when the restore puts the saved tab and
-   * rows-per-page back, and either would throw the returned page away. Set only
-   * on a return from Results, so every other arrival behaves as before.
+   * The "back to page 1" reset on `pageResetKey` further down waits for
+   * `listStateRestored` (`useResetPageOnChange`), so putting the saved tab and
+   * rows-per-page back does not throw the returned page away.
    */
   const pageResetKey = `${activeTab}|${preSelectedJdId ?? ''}|${assessmentItemsPerPage}`;
-  const heldPageResetKeyRef = useRef<string | null>(null);
-  const pageResetMountedRef = useRef(false);
   /* True from the render carrying the restored state — the server-paged lists
      wait for it so landing fetches once, with the restored tab / filters. */
   const listStateRestored = useListStatePersistence(
@@ -1850,6 +1872,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       assessmentItemsPerPage,
       assessmentSearch,
       filterType,
+      filterStatus,
       filterCreatedBy,
       filterCreatedFrom,
       filterCreatedTo,
@@ -1871,17 +1894,28 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       expandedJobVersionsByJob,
       selectedAssessmentVersionByJob,
       listDisplayMode,
+      /* The pill row's Sort by, and the two cross-assessment tabs' own
+         search, filters, page and page size — so Back from a candidate's
+         Result Details lands on the same narrowed page of the tab it left. */
+      listSortBy,
+      completedCandidatesQuery: completedCandidatesSearch.query,
+      completedCandidatesFilters: completedCandidatesSearch.filters,
+      completedCandidatesPage,
+      completedCandidatesPageSize,
+      inviteStatusFilters,
+      inviteStatusPage,
+      inviteStatusPageSize,
     },
     (s) => {
-      /* An arrival that NAMED its tab (`initialListTab`, from `?tab=`) beats
-         the snapshot for everything that decides which rows are on screen.
-         The snapshot is meant for "I went to a detail page and came back";
-         here the recruiter has just been sent somewhere specific, and
-         restoring the last visit's cards view, Draft tab, page 3 or leftover
-         search would land them anywhere but there — intermittently, depending
-         on what they happened to be doing last. What still restores is display
-         preference: rows per page, the settings sub-tab. */
-      if (!initialListTab) {
+      /* An arrival that NAMED its tab (`initialListTab`, from `?tab=`) selects
+         that tab. When it is the tab the recruiter was last on (Result
+         Details' crumb / Back go to `?tab=completed-candidates` /
+         `?tab=invitation-status`), it is a return, and everything is kept —
+         search, filters, sort, page, view. Any other named tab is a fresh
+         arrival there, and only display preference restores (rows per page,
+         the settings sub-tab, List / Card). */
+      const restoreView = !initialListTab || s.activeTab === initialListTab;
+      if (restoreView) {
         if (s.pageView === 'list') setPageView(s.pageView);
         // Consent Logs and Activity Logs both live inside Settings now.
         if ((s.activeTab as string) === 'consent' || (s.activeTab as string) === 'audit') setActiveTab('settings');
@@ -1916,21 +1950,54 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           }
           setSelectedAssessmentVersionByJob(restored);
         }
-        if (typeof s.assessmentCurrentPage === 'number') setAssessmentCurrentPage(s.assessmentCurrentPage);
         if (typeof s.assessmentSearch === 'string') assessmentListSearch.setQuery(s.assessmentSearch);
         assessmentListSearch.setFilters({
           type:
             s.filterType === 'Technical' || s.filterType === 'Behavioral' || s.filterType === 'Aptitude'
               ? s.filterType
               : 'all',
+          status: TOTAL_JOBS_STATUS_OPTIONS.some((o) => o.value === s.filterStatus) ? String(s.filterStatus) : 'all',
           createdBy: typeof s.filterCreatedBy === 'string' ? s.filterCreatedBy : 'all',
           createdFrom: typeof s.filterCreatedFrom === 'string' ? s.filterCreatedFrom : '',
           createdTo: typeof s.filterCreatedTo === 'string' ? s.filterCreatedTo : '',
         });
+        /* After the search and filters: restoring them fires their "back to
+           page 1" `onChange`, and the page update queued last is the one kept. */
+        if (typeof s.assessmentCurrentPage === 'number') setAssessmentCurrentPage(s.assessmentCurrentPage);
+        if (s.listSortBy === 'newest' || s.listSortBy === 'oldest' || s.listSortBy === 'active' || s.listSortBy === 'draft') {
+          setListSortBy(s.listSortBy);
+        }
+        /* Candidate Results: search and filters first (their `onChange` sends
+           the page back to 1), then the page. */
+        if (typeof s.completedCandidatesQuery === 'string') completedCandidatesSearch.setQuery(s.completedCandidatesQuery);
+        const cf = s.completedCandidatesFilters;
+        if (cf && typeof cf === 'object') {
+          completedCandidatesSearch.setFilters({
+            job: typeof cf.job === 'string' ? cf.job : '',
+            outcome: cf.outcome === 'pass' || cf.outcome === 'fail' ? cf.outcome : 'all',
+            completedFrom: typeof cf.completedFrom === 'string' ? cf.completedFrom : '',
+            completedTo: typeof cf.completedTo === 'string' ? cf.completedTo : '',
+          });
+        }
+        if (typeof s.completedCandidatesPageSize === 'number' && s.completedCandidatesPageSize > 0) {
+          setCompletedCandidatesPageSize(s.completedCandidatesPageSize);
+        }
+        if (typeof s.completedCandidatesPage === 'number' && s.completedCandidatesPage >= 1) {
+          setCompletedCandidatesPage(s.completedCandidatesPage);
+        }
+        /* Invitation Status: the applied search is set with the box, not 300 ms
+           later, so the tab's first read already asks for the restored set. */
+        if (s.inviteStatusFilters && typeof s.inviteStatusFilters === 'object') {
+          const restoredInviteFilters = { ...EMPTY_INVITE_FILTERS, ...s.inviteStatusFilters };
+          setInviteStatusFilters(restoredInviteFilters);
+          if (typeof restoredInviteFilters.search === 'string') setInviteAppliedSearch(restoredInviteFilters.search);
+        }
+        if (typeof s.inviteStatusPageSize === 'number' && s.inviteStatusPageSize > 0) setInviteStatusPageSize(s.inviteStatusPageSize);
+        if (typeof s.inviteStatusPage === 'number' && s.inviteStatusPage >= 1) setInviteStatusPage(s.inviteStatusPage);
       }
-      if (!initialListTab && (s.activeTab as string) === 'consent') {
+      if (restoreView && (s.activeTab as string) === 'consent') {
         setSettingsSubTab('consent');
-      } else if (!initialListTab && (s.activeTab as string) === 'audit') {
+      } else if (restoreView && (s.activeTab as string) === 'audit') {
         // Activity Logs is a Settings sub-tab again (it was its own page tab).
         setSettingsSubTab('activity');
       } else if (
@@ -1954,11 +2021,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         if (raw && Number.isInteger(page) && page >= 1) resultsReturnPage = page;
       } catch {
       }
-      if (resultsReturnPage !== null && !initialListTab) {
+      if (resultsReturnPage !== null && restoreView) {
         setAssessmentCurrentPage(resultsReturnPage);
-        const restoredTab = typeof s.activeTab === 'string' ? s.activeTab : activeTab;
-        const restoredPerPage = typeof s.assessmentItemsPerPage === 'number' ? s.assessmentItemsPerPage : assessmentItemsPerPage;
-        heldPageResetKeyRef.current = `${restoredTab}|${preSelectedJdId ?? ''}|${restoredPerPage}`;
       }
     },
   );
@@ -1967,12 +2031,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      `useScrollRestoration` above would otherwise apply and drop the recruiter
      into the middle of the list they were just sent to the top of. Cleared on
      mount, before that hook's restore effect can run (it waits on `!isLoading`
-     — this does not), and only for a tab-named arrival, so returning from a
-     detail page still lands where it left off. Same key, same reason, as
-     `openAssessmentsList`. */
+     — this does not), and only for a tab-named arrival to a tab other than
+     the one last left, so returning from a detail page (including Result
+     Details' `?tab=` crumb / Back) still lands where it left off. Same key,
+     same reason, as `openAssessmentsList`. */
   useEffect(() => {
     if (!initialListTab) return;
     try {
+      const saved = JSON.parse(window.sessionStorage.getItem('listState:assessments') || 'null');
+      if (saved?.activeTab === initialListTab) return;
       window.sessionStorage.removeItem('listScroll:assessments');
     } catch {
     }
@@ -2229,6 +2296,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     const base = `/recruitment/assessments/${resultAssessmentId}/results/details`;
     const cid = invitation.candidate_display_id ? `&cid=${encodeURIComponent(invitation.candidate_display_id)}` : '';
     const name = invitation.candidate_name ? `&candidate_name=${encodeURIComponent(invitation.candidate_name)}` : '';
+    // Coming back to this page reopens the tracker on the same assessment / job.
+    try {
+      sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ assessment: selectedAssessmentForTracking, job: !!trackingJob }));
+    } catch { /* ignore */ }
     router.push(`${base}?candidate_id=${invitation.attempt_id}${cid}${name}`);
   };
 
@@ -3006,6 +3077,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     /* The load just invalidated cannot clear its own spinner any more. */
     setIsLoadingInvitations(false);
     setShowTrackInvitesModal(false);
+    setTrackingRestoreView(false);
+    try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
     setSelectedAssessmentForTracking(null);
     setTrackingJob(null);
     setTrackingInvitations([]);
@@ -3166,6 +3239,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     search: assessmentSearchQuery.trim() || undefined,
     search_scope: assessmentSearchQuery.trim() ? 'job' : undefined,
     type: filterType !== 'all' ? filterType : undefined,
+    status: filterStatus !== 'all' ? filterStatus : undefined,
     created_by: filterCreatedBy !== 'all' ? filterCreatedBy : undefined,
     created_from: filterCreatedFrom || undefined,
     created_to: filterCreatedTo || undefined,
@@ -3833,9 +3907,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       writeListSnapshot('assessments-invite-status:rows', merged);
       perfNote('Assessments / Invitation Status — loaded', startedAt);
       /* A background poll must not yank the recruiter back to page 1 or drop
-         their selection — only an explicit load does. */
+         their selection — only an explicit load does. Opening the tab
+         (`fromCache`) keeps the page too: it may be the one restored on a
+         return, and only a filter / search change sends it back to 1. */
       if (!silent) {
-        setInviteStatusPage(1);
+        if (!fromCache) setInviteStatusPage(1);
         // The ids just went stale; a selection pointing at them would export rows
         // the recruiter can no longer see.
         setSelectedInviteIds(new Set());
@@ -3863,11 +3939,14 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      Each tab loads its own data when opened (and shows its remembered
      snapshot meanwhile). */
 
+  /* Waits for the restore, so a return's first read asks for the restored
+     page, search and filters (and records them as the baseline the
+     filter-change effect below compares with) rather than the defaults. */
   useEffect(() => {
-    if (activeTab !== 'invitation-status') return;
+    if (activeTab !== 'invitation-status' || !listStateRestored) return;
     loadAllInviteStatuses(false, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  }, [activeTab, listStateRestored]);
   /* The search box asks the server 300 ms after the last keystroke. */
   useEffect(() => {
     const t = window.setTimeout(() => setInviteAppliedSearch(inviteStatusFilters.search), 300);
@@ -4031,19 +4110,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       filterType, filterCreatedBy, filterCreatedFrom, filterCreatedTo]);
 
   // The hook's `onChange` covers query/filter changes; this handles the rest.
-  /* Back from Results (`heldPageResetKeyRef`), the mount pass and the pass
-     that only puts the saved tab / rows-per-page back are skipped, so the
-     returned page stands; the first real change resets to page 1 as usual. */
-  useEffect(() => {
-    const held = heldPageResetKeyRef.current;
-    const isMountPass = !pageResetMountedRef.current;
-    pageResetMountedRef.current = true;
-    if (held !== null) {
-      if (isMountPass || pageResetKey === held) return;
-      heldPageResetKeyRef.current = null;
-    }
-    setAssessmentCurrentPage(1);
-  }, [pageResetKey]);
+  /* Not when the restore puts the saved tab / rows-per-page back (back from a
+     detail page or from Results), so the returned page stands; the first real
+     change resets to page 1 as usual. */
+  useResetPageOnChange([pageResetKey], () => setAssessmentCurrentPage(1), listStateRestored);
 
 
   useEffect(() => {
@@ -4366,6 +4436,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
        URL (`?tab=jobs&focus=<id>`) since it navigates rather than closing in
        place. */
     const isDraft = String(assessment?.status || '').toLowerCase() === 'draft';
+    /* A publish opens All Assessments fresh (no saved search / filters / page
+       from an earlier visit) so the new assessment is in view. */
+    if (!isDraft) {
+      try { window.sessionStorage.removeItem('listState:assessments-table:all'); } catch { /* ignore */ }
+    }
     openAssessmentsList(isDraft ? 'jobs' : 'all');
     if (isDraft && assessment?.id) {
       setPendingFocusAssessmentId(String(assessment.id));
@@ -4760,6 +4835,30 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setTrackingSelectedIds(new Set());
     setShowTrackInvitesModal(true);
   };
+
+  /* Back from a result opened inside the tracker: reopen it on the same
+     assessment (or the whole job), with the view it was left in. */
+  useEffect(() => {
+    let saved: { assessment?: { id?: string }; job?: boolean } | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TRACK_INVITES_REOPEN_KEY) || 'null');
+      sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY);
+    } catch { /* ignore */ }
+    const assessment = saved?.assessment;
+    if (!assessment?.id) return;
+    // Once, on mount: reopen the popup the user left from.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTrackingRestoreView(true);
+    if (saved?.job) {
+      void handleTrackJob(assessment);
+      return;
+    }
+    setIsLoadingInvitations(true);
+    setTrackingJob(null);
+    setSelectedAssessmentForTracking(assessment);
+    setShowTrackInvitesModal(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   // Revoke current link and resend with a freshly generated link.
@@ -5197,6 +5296,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      initial value), so the More Filters badge and the tags agree. */
   const assessmentListChips: FilterChip[] = [
     filterType !== 'all' && { key: 'type', label: 'Type', value: String(filterType), onRemove: () => assessmentListSearch.setFilter('type', 'all') },
+    filterStatus !== 'all' && { key: 'status', label: 'Status', value: TOTAL_JOBS_STATUS_OPTIONS.find((o) => o.value === filterStatus)?.label || String(filterStatus), onRemove: () => assessmentListSearch.setFilter('status', 'all') },
     filterCreatedBy !== 'all' && { key: 'createdBy', label: 'Created by', value: String(filterCreatedBy), onRemove: () => assessmentListSearch.setFilter('createdBy', 'all') },
     filterCreatedFrom !== '' && { key: 'createdFrom', label: 'Created from', value: formatChipDate(filterCreatedFrom), onRemove: () => assessmentListSearch.setFilter('createdFrom', '') },
     filterCreatedTo !== '' && { key: 'createdTo', label: 'Created to', value: formatChipDate(filterCreatedTo), onRemove: () => assessmentListSearch.setFilter('createdTo', '') },
@@ -7358,8 +7458,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         <ListToolbarSlot ref={toolbarSlot.ref} className="tf-jobs-slot mb-3 [&>*:last-child:not(:first-child)]:mb-3" />
 
         {/* Total Jobs and Archived — the two tabs the page lists itself. Same
-            ListToolbar, same panel, same handlers as before; the only change is
-            that the wrapper div is now the shared slot above. */}
+            ListToolbar and handlers as before (More Filters now opens a popup); the
+            wrapper div is the shared slot above. */}
           {!activeTabOwnsListContent && (
             <ListToolbarPortal>
               <ListToolbar
@@ -7369,8 +7469,122 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 searchDebounceMs={0}
                 onSearchChange={assessmentListSearch.setQuery}
                 searchPlaceholder="Search by job name or job ID..."
-                onToggleFilters={() => setShowAssessmentFilters(!showAssessmentFilters)}
+                /* More Filters opens a popup beside the button (a bottom sheet
+                   on phones). Its controls edit the hook's draft: Apply
+                   commits it, closing without Apply drops it. */
                 filtersOpen={showAssessmentFilters}
+                onFiltersOpenChange={(open) => {
+                  if (!open) assessmentListSearch.discardDraft();
+                  setShowAssessmentFilters(open);
+                }}
+                filtersPopover={
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                      <div>
+                        <label htmlFor="assessment-type" className="block tf-caption mb-1.5">
+                          Type
+                        </label>
+                        <FilterSelect
+                          id="assessment-type"
+                          value={assessmentListSearch.draftFilters.type}
+                          onChange={(v) => assessmentListSearch.setDraftFilter('type', v as typeof filterType)}
+                          options={[
+                            { value: 'all', label: 'All types' },
+                            { value: 'Technical', label: 'Technical' },
+                            { value: 'Behavioral', label: 'Behavioral' },
+                            { value: 'Aptitude', label: 'Aptitude' },
+                          ]}
+                          className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="assessment-status" className="block tf-caption mb-1.5">
+                          Status
+                        </label>
+                        <FilterSelect
+                          id="assessment-status"
+                          value={assessmentListSearch.draftFilters.status}
+                          onChange={(v) => assessmentListSearch.setDraftFilter('status', v)}
+                          options={[{ value: 'all', label: 'All statuses' }, ...TOTAL_JOBS_STATUS_OPTIONS]}
+                          className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="assessment-creator" className="block tf-caption mb-1.5">
+                          Created by
+                        </label>
+                        <FilterSelect
+                          id="assessment-creator"
+                          value={assessmentListSearch.draftFilters.createdBy}
+                          onChange={(v) => assessmentListSearch.setDraftFilter('createdBy', v)}
+                          options={[
+                            { value: 'all', label: 'Anyone' },
+                            ...assessmentCreators.map((name) => ({ value: String(name), label: String(name) })),
+                          ]}
+                          className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
+                          Created from
+                        </label>
+                        <DateField
+                          id="assessment-created-from"
+                          value={assessmentListSearch.draftFilters.createdFrom}
+                          max={assessmentListSearch.draftFilters.createdTo || undefined}
+                          onChange={(v) => assessmentListSearch.setDraftFilter('createdFrom', v)}
+                          className="min-w-0"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
+                          Created to
+                        </label>
+                        <DateField
+                          id="assessment-created-to"
+                          value={assessmentListSearch.draftFilters.createdTo}
+                          min={assessmentListSearch.draftFilters.createdFrom || undefined}
+                          onChange={(v) => assessmentListSearch.setDraftFilter('createdTo', v)}
+                          className="min-w-0"
+                        />
+                      </div>
+                    </div>
+                    <FilterChipsPanelLine chips={assessmentListChips} />
+                  </>
+                }
+                filtersPopoverFooter={
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={assessmentListSearch.draftFilters.type === 'all' && assessmentListSearch.draftFilters.status === 'all' && assessmentListSearch.draftFilters.createdBy === 'all' && !assessmentListSearch.draftFilters.createdFrom && !assessmentListSearch.draftFilters.createdTo}
+                      onClick={() => {
+                        assessmentListSearch.setDraftFilter('type', 'all');
+                        assessmentListSearch.setDraftFilter('status', 'all');
+                        assessmentListSearch.setDraftFilter('createdBy', 'all');
+                        assessmentListSearch.setDraftFilter('createdFrom', '');
+                        assessmentListSearch.setDraftFilter('createdTo', '');
+                      }}
+                    >
+                      Clear all
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        assessmentListSearch.applyFilters();
+                        setShowAssessmentFilters(false);
+                      }}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                }
                 activeFilterCount={assessmentFilterCount}
                 filtersApplied={assessmentFiltersActive}
                 onClearFilters={clearAssessmentFilters}
@@ -7380,77 +7594,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 /* The page-wide List / Card switch, pinned far right. */
                 trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
               />
-
-              {showAssessmentFilters && (
-                /* The shared panel — see `ListFilterPanel`. This tab is where
-                   its shell came from, so the markup below is unchanged; what
-                   moved out is the wrapper, the grid and the footer rule, so
-                   the assessment tabs can open the same object rather than a
-                   copy of it. */
-                <ListFilterPanel
-                  chips={assessmentListChips}
-                >
-                    <div>
-                      <label htmlFor="assessment-type" className="block tf-caption mb-1.5">
-                        Type
-                      </label>
-                      <FilterSelect
-                        id="assessment-type"
-                        value={filterType}
-                        onChange={(v) => assessmentListSearch.setFilter('type', v as typeof filterType)}
-                        options={[
-                          { value: 'all', label: 'All types' },
-                          { value: 'Technical', label: 'Technical' },
-                          { value: 'Behavioral', label: 'Behavioral' },
-                          { value: 'Aptitude', label: 'Aptitude' },
-                        ]}
-                        className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="assessment-creator" className="block tf-caption mb-1.5">
-                        Created by
-                      </label>
-                      <FilterSelect
-                        id="assessment-creator"
-                        value={filterCreatedBy}
-                        onChange={(v) => assessmentListSearch.setFilter('createdBy', v)}
-                        options={[
-                          { value: 'all', label: 'Anyone' },
-                          ...assessmentCreators.map((name) => ({ value: String(name), label: String(name) })),
-                        ]}
-                        className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
-                        Created from
-                      </label>
-                      <DateField
-                        id="assessment-created-from"
-                        value={filterCreatedFrom}
-                        max={filterCreatedTo || undefined}
-                        onChange={(v) => assessmentListSearch.setFilter('createdFrom', v)}
-                        className="min-w-0"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
-                        Created to
-                      </label>
-                      <DateField
-                        id="assessment-created-to"
-                        value={filterCreatedTo}
-                        min={filterCreatedFrom || undefined}
-                        onChange={(v) => assessmentListSearch.setFilter('createdTo', v)}
-                        className="min-w-0"
-                      />
-                    </div>
-                </ListFilterPanel>
-              )}
 
               {assessmentListNarrowed && !isLoading && (
                 <p className="mt-3 tf-body-secondary">
@@ -7881,8 +8024,103 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         searchDebounceMs={0}
                         onSearchChange={completedCandidatesSearch.setQuery}
                         searchPlaceholder="Search by candidate, email, CID, job or job ID..."
-                        onToggleFilters={() => setShowCompletedCandidateFilters(!showCompletedCandidateFilters)}
+                        /* More Filters opens a popup beside the button (a
+                           bottom sheet on phones). Its controls edit the
+                           hook's draft: Apply commits it, closing without
+                           Apply drops it. */
                         filtersOpen={showCompletedCandidateFilters}
+                        onFiltersOpenChange={(open) => {
+                          if (!open) completedCandidatesSearch.discardDraft();
+                          setShowCompletedCandidateFilters(open);
+                        }}
+                        filtersPopover={
+                          <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                              <SearchableSelect
+                                label="Job"
+                                value={completedCandidatesSearch.draftFilters.job}
+                                onChange={(value) => completedCandidatesSearch.setDraftFilter('job', value)}
+                                options={resultJobOptions}
+                                placeholder="All jobs"
+                                searchPlaceholder="Search job..."
+                                allLabel="All jobs"
+                                emptyMessage="No jobs match"
+                              />
+
+                              <div>
+                                <label htmlFor="result-outcome" className="block tf-caption mb-1.5">
+                                  Outcome
+                                </label>
+                                <FilterSelect
+                                  id="result-outcome"
+                                  value={completedCandidatesSearch.draftFilters.outcome}
+                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('outcome', v as typeof filterResultOutcome)}
+                                  options={[
+                                    { value: 'all', label: 'All outcomes' },
+                                    { value: 'pass', label: 'Passed' },
+                                    { value: 'fail', label: 'Failed' },
+                                  ]}
+                                  className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
+                                  Completed from
+                                </label>
+                                <DateField
+                                  id="result-completed-from"
+                                  value={completedCandidatesSearch.draftFilters.completedFrom}
+                                  max={completedCandidatesSearch.draftFilters.completedTo || undefined}
+                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedFrom', v)}
+                                  className="min-w-0"
+                                />
+                              </div>
+
+                              <div>
+                                <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
+                                  Completed to
+                                </label>
+                                <DateField
+                                  id="result-completed-to"
+                                  value={completedCandidatesSearch.draftFilters.completedTo}
+                                  min={completedCandidatesSearch.draftFilters.completedFrom || undefined}
+                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedTo', v)}
+                                  className="min-w-0"
+                                />
+                              </div>
+                            </div>
+                            <FilterChipsPanelLine chips={completedCandidateChips} />
+                          </>
+                        }
+                        filtersPopoverFooter={
+                          <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={completedCandidatesSearch.draftFilters.job === '' && completedCandidatesSearch.draftFilters.outcome === 'all' && !completedCandidatesSearch.draftFilters.completedFrom && !completedCandidatesSearch.draftFilters.completedTo}
+                              onClick={() => {
+                                completedCandidatesSearch.setDraftFilter('job', '');
+                                completedCandidatesSearch.setDraftFilter('outcome', 'all');
+                                completedCandidatesSearch.setDraftFilter('completedFrom', '');
+                                completedCandidatesSearch.setDraftFilter('completedTo', '');
+                              }}
+                            >
+                              Clear all
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                completedCandidatesSearch.applyFilters();
+                                setShowCompletedCandidateFilters(false);
+                              }}
+                            >
+                              Apply
+                            </Button>
+                          </div>
+                        }
                         activeFilterCount={completedCandidatesSearch.activeFilterCount}
                         filtersApplied={completedCandidatesSearch.filtersApplied}
                         onClearFilters={completedCandidatesSearch.reset}
@@ -7983,67 +8221,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         )}
                       </ListToolbar>
 
-                      {showCompletedCandidateFilters && (
-                        /* Controls commit as they change; the panel has no
-                           footer — Reset beside More Filters clears it. */
-                        <ListFilterPanel
-                          chips={completedCandidateChips}
-                        >
-                          <SearchableSelect
-                            label="Job"
-                            value={filterResultJob}
-                            onChange={(value) => completedCandidatesSearch.setFilter('job', value)}
-                            options={resultJobOptions}
-                            placeholder="All jobs"
-                            searchPlaceholder="Search job..."
-                            allLabel="All jobs"
-                            emptyMessage="No jobs match"
-                          />
-
-                          <div>
-                            <label htmlFor="result-outcome" className="block tf-caption mb-1.5">
-                              Outcome
-                            </label>
-                            <FilterSelect
-                              id="result-outcome"
-                              value={filterResultOutcome}
-                              onChange={(v) => completedCandidatesSearch.setFilter('outcome', v as typeof filterResultOutcome)}
-                              options={[
-                                { value: 'all', label: 'All outcomes' },
-                                { value: 'pass', label: 'Passed' },
-                                { value: 'fail', label: 'Failed' },
-                              ]}
-                              className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
-                              Completed from
-                            </label>
-                            <DateField
-                              id="result-completed-from"
-                              value={filterResultFrom}
-                              max={filterResultTo || undefined}
-                              onChange={(v) => completedCandidatesSearch.setFilter('completedFrom', v)}
-                              className="min-w-0"
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
-                              Completed to
-                            </label>
-                            <DateField
-                              id="result-completed-to"
-                              value={filterResultTo}
-                              min={filterResultFrom || undefined}
-                              onChange={(v) => completedCandidatesSearch.setFilter('completedTo', v)}
-                              className="min-w-0"
-                            />
-                          </div>
-                        </ListFilterPanel>
-                      )}
                     </ListToolbarPortal>
                   {isLoadingCompletedCandidates && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
@@ -8931,8 +9108,84 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           setInviteStatusPage(1);
                         }}
                         searchPlaceholder="Search by candidate, email, CID, job or assessment..."
-                        onToggleFilters={() => setShowInviteStatusFilters(!showInviteStatusFilters)}
+                        /* More Filters opens a popup beside the button (a
+                           bottom sheet on phones). Its controls edit a draft
+                           copied in on open: Apply writes it back, closing
+                           without Apply drops it. */
                         filtersOpen={showInviteStatusFilters}
+                        onFiltersOpenChange={(open) => {
+                          if (open) setInviteStatusDraft(inviteStatusFilters);
+                          setShowInviteStatusFilters(open);
+                        }}
+                        filtersPopover={
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                            <div>
+                              <label htmlFor="invite-status-filter" className="block tf-caption mb-1.5">
+                                Status
+                              </label>
+                              {/* One option per status tab, in tab order and
+                                  on the same keys, so a pick here can never
+                                  return rows the tabs cannot explain. */}
+                              <FilterSelect
+                                id="invite-status-filter"
+                                value={inviteStatusDraft.status}
+                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, status: v }))}
+                                options={INVITATION_STATUS_TAB_OPTIONS}
+                                className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                              />
+                            </div>
+
+                            <div>
+                              <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
+                                Invited from
+                              </label>
+                              <DateField
+                                id="invite-sent-from"
+                                value={inviteStatusDraft.dateFrom}
+                                max={inviteStatusDraft.dateTo || undefined}
+                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateFrom: v }))}
+                                className="min-w-0"
+                              />
+                            </div>
+
+                            <div>
+                              <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
+                                Invited to
+                              </label>
+                              <DateField
+                                id="invite-sent-to"
+                                value={inviteStatusDraft.dateTo}
+                                min={inviteStatusDraft.dateFrom || undefined}
+                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateTo: v }))}
+                                className="min-w-0"
+                              />
+                            </div>
+                          </div>
+                        }
+                        filtersPopoverFooter={
+                          <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
+                              onClick={() => setInviteStatusDraft((d) => ({ ...d, status: 'all', dateFrom: '', dateTo: '' }))}
+                            >
+                              Clear all
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                setInviteStatusFilters((f) => ({ ...f, status: inviteStatusDraft.status, dateFrom: inviteStatusDraft.dateFrom, dateTo: inviteStatusDraft.dateTo }));
+                                setInviteStatusPage(1);
+                                setShowInviteStatusFilters(false);
+                              }}
+                            >
+                              Apply
+                            </Button>
+                          </div>
+                        }
                         activeFilterCount={inviteStatusFilterCount}
                         filtersApplied={inviteStatusFilterCount > 0}
                         onClearFilters={clearInviteStatusFilters}
@@ -9025,64 +9278,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         </ListBulkActions>
                       </ListToolbar>
 
-                      {showInviteStatusFilters && (
-                        /* Commit-as-you-change, no footer — Reset beside
-                           More Filters clears it. */
-                        <ListFilterPanel
-                          chips={inviteStatusChips}
-                        >
-                          <div>
-                            <label htmlFor="invite-status-filter" className="block tf-caption mb-1.5">
-                              Status
-                            </label>
-                            {/* One option per status tab, in tab order and
-                                on the same keys, so a pick here can never
-                                return rows the tabs cannot explain. */}
-                            <FilterSelect
-                              id="invite-status-filter"
-                              value={inviteStatusFilters.status}
-                              onChange={(v) => {
-                                setInviteStatusFilters({ ...inviteStatusFilters, status: v });
-                                setInviteStatusPage(1);
-                              }}
-                              options={INVITATION_STATUS_TAB_OPTIONS}
-                              className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
-                              Invited from
-                            </label>
-                            <DateField
-                              id="invite-sent-from"
-                              value={inviteStatusFilters.dateFrom}
-                              max={inviteStatusFilters.dateTo || undefined}
-                              onChange={(v) => {
-                                setInviteStatusFilters({ ...inviteStatusFilters, dateFrom: v });
-                                setInviteStatusPage(1);
-                              }}
-                              className="min-w-0"
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
-                              Invited to
-                            </label>
-                            <DateField
-                              id="invite-sent-to"
-                              value={inviteStatusFilters.dateTo}
-                              min={inviteStatusFilters.dateFrom || undefined}
-                              onChange={(v) => {
-                                setInviteStatusFilters({ ...inviteStatusFilters, dateTo: v });
-                                setInviteStatusPage(1);
-                              }}
-                              className="min-w-0"
-                            />
-                          </div>
-                        </ListFilterPanel>
-                      )}
                     </ListToolbarPortal>
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
@@ -10639,6 +10834,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           <TrackInvitesModal
             isOpen
             onClose={closeTrackInvitesModal}
+            restoreView={trackingRestoreView}
             jdId={trackingJob?.jdId ?? target.jd_id}
             jdTitle={trackingJob?.jobTitle ?? (target.jd_title || target.job?.title || stripVersionFromTitle(target.title || ''))}
             jdShortId={trackingJob?.jobId ?? target.jd_short_id}
@@ -10652,7 +10848,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             onInviteMore={inviteBlockedReason ? undefined : () => {
               // Remember where we came from so closing the invite popup returns here.
               const returnTo = { assessment: target, job: trackingJob };
+              const reopen = { assessment: selectedAssessmentForTracking, job: !!trackingJob };
               closeTrackInvitesModal();
+              /* Invite More can leave the page (its Add units → Usage &
+                 Quotas): coming back by the breadcrumb reopens this popup as
+                 it was, like the way back from a result. Closing the popup
+                 itself (✕) forgets it. */
+              try { sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify(reopen)); } catch { /* ignore */ }
               void openAssessmentInvite(target, returnTo);
             }}
             inviteMoreDeniedReason={inviteBlockedReason || undefined}

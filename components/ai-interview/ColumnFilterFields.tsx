@@ -5,6 +5,7 @@ import type { SearchableSelectOption } from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
 // Aliased: this module exports its own FilterSelect field wrapper.
 import Dropdown from '@/components/ui/filter-select';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 
 /**
  * The fields the Invitation Status and Candidate Results filter panels are
@@ -120,7 +121,7 @@ export function versionFilterOptions<T>(rows: T[], version: (row: T) => number |
     const v = version(row);
     if (typeof v === 'number') seen.add(v);
   });
-  return [...seen].sort((a, b) => a - b).map((v) => ({ value: String(v), label: `V${v}` }));
+  return [...seen].filter(isAllowedVersion).sort((a, b) => a - b).map((v) => ({ value: String(v), label: `V${v}` }));
 }
 
 export const INVITE_SOURCE_FILTER_OPTIONS = [

@@ -20,9 +20,11 @@ import { toast } from 'sonner';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { truncateJobTitle } from '@/lib/utils/jobOpeningDisplay';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 // Utility function to format date to IST (Asia/Kolkata timezone)
@@ -158,6 +160,13 @@ interface BulkScoringProgressModalProps {
   onBack?: () => void;
   /** Where Back goes, for its tooltip / label. */
   backLabel?: string;
+  /** Saves the status pill, search, Source, More Filters, rows per page and
+   *  page under this key (sessionStorage) while the popup is open. */
+  viewStateKey?: string;
+  /** Put that saved view back when the popup opens. The host passes it only
+   *  when reopening after a result opened from inside the popup; any other
+   *  open starts fresh. */
+  restoreViewState?: boolean;
 }
 
 /** Backend match_status ('exact_match', 'Partial Match', …) → the popup's verdict. */
@@ -198,6 +207,8 @@ export default function BulkScoringProgressModal({
   headerJobVersion,
   onBack,
   backLabel = 'Back',
+  viewStateKey,
+  restoreViewState = false,
 }: BulkScoringProgressModalProps) {
   const { user } = useAuth();
 
@@ -329,7 +340,18 @@ export default function BulkScoringProgressModal({
   const [jobVersionFilter, setJobVersionFilter] = useState<string>('all');
   const [scoredFrom, setScoredFrom] = useState<string>('');
   const [scoredTo, setScoredTo] = useState<string>('');
+  const [matchStatusFilter, setMatchStatusFilter] = useState<string>('all');
+  const [resumeVersionFilter, setResumeVersionFilter] = useState<string>('all');
+  // Job ID is a case-insensitive "contains"; both only offered with the Job ID / Job Title columns.
+  const [jobCodeFilter, setJobCodeFilter] = useState<string>('');
+  const [jobTitleFilter, setJobTitleFilter] = useState<string>('all');
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  /* The More Filters popup edits this copy; Apply writes it back, closing
+     without Apply leaves the list as it was. Refilled on every open. */
+  const EMPTY_MORE_FILTERS = { scoredBy: 'all', jobVersion: 'all', scoredFrom: '', scoredTo: '', matchStatus: 'all', resumeVersion: 'all', jobCode: '', jobTitle: 'all' };
+  const [moreDraft, setMoreDraft] = useState(EMPTY_MORE_FILTERS);
+  const moreDraftActive = moreDraft.scoredBy !== 'all' || moreDraft.jobVersion !== 'all' || moreDraft.scoredFrom !== '' || moreDraft.scoredTo !== ''
+    || moreDraft.matchStatus !== 'all' || moreDraft.resumeVersion !== 'all' || moreDraft.jobCode.trim() !== '' || moreDraft.jobTitle !== 'all';
   /* Paging over the filtered rows. A run can be hundreds of resumes long, and
      the modal is a fixed-height box - one page at a time reads better than one
      long inner scroll. */
@@ -349,6 +371,41 @@ export default function BulkScoringProgressModal({
   const [completedTimes, setCompletedTimes] = useState<number[]>([]);
 
   const hasInternalDBAccess = user?.permissions?.canAccessInternalDB || user?.permissions?.canViewInternalDB || false;
+
+  /* Back from a result opened in this popup: the host reopens it with
+     `restoreViewState` and the view comes back as left. Page last. The
+     'selected' pill is not kept — the ticks behind it are not. */
+  const viewStorageKey = `bulk-scoring-progress:${viewStateKey ?? ''}`;
+  useListStatePersistence(
+    viewStorageKey,
+    viewStateKey ? {
+      searchQuery, statusFilter, sourceFilter, scoredByFilter, jobVersionFilter, scoredFrom, scoredTo,
+      matchStatusFilter, resumeVersionFilter, jobCodeFilter, jobTitleFilter, rowsPerPage, page,
+    } : {},
+    (s) => {
+      if (!viewStateKey || !restoreViewState) return;
+      if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
+      if (typeof s.statusFilter === 'string' && s.statusFilter !== 'selected') setStatusFilter(s.statusFilter);
+      if (typeof s.sourceFilter === 'string') setSourceFilter(s.sourceFilter);
+      if (typeof s.scoredByFilter === 'string') setScoredByFilter(s.scoredByFilter);
+      if (typeof s.jobVersionFilter === 'string') setJobVersionFilter(s.jobVersionFilter);
+      if (typeof s.scoredFrom === 'string') setScoredFrom(s.scoredFrom);
+      if (typeof s.scoredTo === 'string') setScoredTo(s.scoredTo);
+      if (typeof s.matchStatusFilter === 'string') setMatchStatusFilter(s.matchStatusFilter);
+      if (typeof s.resumeVersionFilter === 'string') setResumeVersionFilter(s.resumeVersionFilter);
+      if (typeof s.jobCodeFilter === 'string') setJobCodeFilter(s.jobCodeFilter);
+      if (typeof s.jobTitleFilter === 'string') setJobTitleFilter(s.jobTitleFilter);
+      if (typeof s.rowsPerPage === 'number' && s.rowsPerPage > 0) setRowsPerPage(s.rowsPerPage);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
+  // A fresh open drops the last popup's saved view, so a later return
+  // restores only what was set in this one.
+  useEffect(() => {
+    if (!viewStateKey || restoreViewState) return;
+    try { sessionStorage.removeItem(`listState:${viewStorageKey}`); } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A parent that controls minimise via the `minimized` prop must be able to
   // un-minimise us. Without this reset the internal flag latches on the first
@@ -530,12 +587,25 @@ export default function BulkScoringProgressModal({
   ).sort((a, b) => a.localeCompare(b));
   const jobVersionOptions = Array.from(
     new Set(progressData.map(item => item.jobVersion).filter((v): v is number => v !== undefined))
-  ).sort((a, b) => b - a);
+  ).filter(isAllowedVersion).sort((a, b) => b - a);
+  const matchStatusOptions = (['Exact Match', 'Partial Match', 'No Match'] as const)
+    .filter(status => progressData.some(item => item.matchResult === status));
+  // The version the Resume Version column prints (v1 when absent).
+  const resumeVersionOptions = Array.from(
+    new Set(progressData.map(item => item.resumeVersion ?? 1))
+  ).sort((a, b) => a - b);
+  const jobTitleOptions = Array.from(
+    new Set(progressData.map(item => item.jobTitle).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
   const activeExtraFilterCount =
     (scoredByFilter !== 'all' ? 1 : 0) +
     (jobVersionFilter !== 'all' ? 1 : 0) +
     (scoredFrom !== '' ? 1 : 0) +
-    (scoredTo !== '' ? 1 : 0);
+    (scoredTo !== '' ? 1 : 0) +
+    (matchStatusFilter !== 'all' ? 1 : 0) +
+    (resumeVersionFilter !== 'all' ? 1 : 0) +
+    (jobCodeFilter.trim() !== '' ? 1 : 0) +
+    (jobTitleFilter !== 'all' ? 1 : 0);
   const extraFiltersApplied = activeExtraFilterCount > 0;
   const anyFiltersApplied =
     searchQuery !== '' || statusFilter !== 'all' || sourceFilter !== 'all' || extraFiltersApplied;
@@ -557,6 +627,10 @@ export default function BulkScoringProgressModal({
     jobVersionFilter !== 'all' && { key: 'jobVersion', label: 'Job Version', value: `v${jobVersionFilter}`, onRemove: () => setJobVersionFilter('all') },
     scoredFrom !== '' && { key: 'scoredFrom', label: 'Scored From', value: formatChipDate(scoredFrom), onRemove: () => setScoredFrom('') },
     scoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatChipDate(scoredTo), onRemove: () => setScoredTo('') },
+    matchStatusFilter !== 'all' && { key: 'matchStatus', label: 'Match Status', value: matchStatusFilter, onRemove: () => setMatchStatusFilter('all') },
+    resumeVersionFilter !== 'all' && { key: 'resumeVersion', label: 'Resume Version', value: `v${resumeVersionFilter}`, onRemove: () => setResumeVersionFilter('all') },
+    jobCodeFilter.trim() !== '' && { key: 'jobCode', label: 'Job ID', value: jobCodeFilter.trim(), onRemove: () => setJobCodeFilter('') },
+    jobTitleFilter !== 'all' && { key: 'jobTitle', label: 'Job Title', value: jobTitleFilter, onRemove: () => setJobTitleFilter('all') },
   ].filter(Boolean) as FilterChip[];
   const clearAllFilters = () => {
     setSearchQuery('');
@@ -566,6 +640,10 @@ export default function BulkScoringProgressModal({
     setJobVersionFilter('all');
     setScoredFrom('');
     setScoredTo('');
+    setMatchStatusFilter('all');
+    setResumeVersionFilter('all');
+    setJobCodeFilter('');
+    setJobTitleFilter('all');
   };
 
   const filteredData = progressData.filter(item => {
@@ -606,8 +684,16 @@ export default function BulkScoringProgressModal({
         (fromTime === null || scoredAt >= fromTime) &&
         (toTime === null || scoredAt <= toTime));
 
+    const matchesMatchStatus = matchStatusFilter === 'all' || item.matchResult === matchStatusFilter;
+    const matchesResumeVersion = resumeVersionFilter === 'all' || String(item.resumeVersion ?? 1) === resumeVersionFilter;
+    // The code the Job ID column prints; separate from the host's `filterByJobId` above.
+    const jobCodeQuery = jobCodeFilter.trim().toLowerCase();
+    const matchesJobCode = jobCodeQuery === '' || (item.jobCode || '').toLowerCase().includes(jobCodeQuery);
+    const matchesJobTitle = jobTitleFilter === 'all' || item.jobTitle === jobTitleFilter;
+
     return matchesSearch && matchesStatus && matchesSource && matchesJobId &&
-      matchesScoredBy && matchesJobVersion && matchesScoredDate;
+      matchesScoredBy && matchesJobVersion && matchesScoredDate &&
+      matchesMatchStatus && matchesResumeVersion && matchesJobCode && matchesJobTitle;
   });
 
   /* The candidate's resume, opened in a NEW tab: this popup holds live
@@ -1205,7 +1291,143 @@ export default function BulkScoringProgressModal({
                 ariaLabel="Filter by source"
               />
             }
-            onToggleFilters={() => setShowMoreFilters(v => !v)}
+            /* More Filters opens a popup beside the button (a bottom sheet on
+               phones). Its controls edit `moreDraft`: Apply commits it,
+               closing without Apply drops it. Each select appears only when
+               the rows carry that field. */
+            onFiltersOpenChange={(open) => {
+              if (open) setMoreDraft({ scoredBy: scoredByFilter, jobVersion: jobVersionFilter, scoredFrom, scoredTo, matchStatus: matchStatusFilter, resumeVersion: resumeVersionFilter, jobCode: jobCodeFilter, jobTitle: jobTitleFilter });
+              setShowMoreFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {/* Job ID / Job Title — only with their columns (rows spanning several jobs). */}
+                  {showJobIdTitleColumns && (
+                    <div>
+                      <label htmlFor="bulk-scoring-filter-job-id" className="block tf-label mb-1.5">Job ID</label>
+                      <input
+                        id="bulk-scoring-filter-job-id"
+                        type="text"
+                        value={moreDraft.jobCode}
+                        onChange={(e) => setMoreDraft(d => ({ ...d, jobCode: e.target.value }))}
+                        placeholder="Search Job ID..."
+                        className="tf-input"
+                      />
+                    </div>
+                  )}
+                  {showJobIdTitleColumns && jobTitleOptions.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Title</label>
+                      <SearchableSelect
+                        value={moreDraft.jobTitle === 'all' ? '' : moreDraft.jobTitle}
+                        onChange={(v) => setMoreDraft(d => ({ ...d, jobTitle: v || 'all' }))}
+                        options={jobTitleOptions.map(title => ({ value: title, label: title }))}
+                        allLabel="All Job Titles"
+                        placeholder="All Job Titles"
+                        searchPlaceholder="Search job title..."
+                        ariaLabel="Filter by job title"
+                      />
+                    </div>
+                  )}
+                  {matchStatusOptions.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Match Status</label>
+                      <SearchableSelect
+                        value={moreDraft.matchStatus === 'all' ? '' : moreDraft.matchStatus}
+                        onChange={(v) => setMoreDraft(d => ({ ...d, matchStatus: v || 'all' }))}
+                        options={matchStatusOptions.map(status => ({ value: status, label: status }))}
+                        allLabel="All Statuses"
+                        placeholder="All Statuses"
+                        searchPlaceholder="Search match status..."
+                        ariaLabel="Filter by match status"
+                      />
+                    </div>
+                  )}
+                  {scoredByOptions.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Scored By</label>
+                      <SearchableSelect
+                        value={moreDraft.scoredBy === 'all' ? '' : moreDraft.scoredBy}
+                        onChange={(v) => setMoreDraft(d => ({ ...d, scoredBy: v || 'all' }))}
+                        options={scoredByOptions.map(name => ({ value: name, label: name }))}
+                        allLabel="All Scorers"
+                        placeholder="All Scorers"
+                        searchPlaceholder="Search scorer..."
+                        ariaLabel="Filter by scored by"
+                      />
+                    </div>
+                  )}
+                  {jobVersionOptions.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Version</label>
+                      <SearchableSelect
+                        value={moreDraft.jobVersion === 'all' ? '' : moreDraft.jobVersion}
+                        onChange={(v) => setMoreDraft(d => ({ ...d, jobVersion: v || 'all' }))}
+                        options={jobVersionOptions.map(version => ({ value: String(version), label: `v${version}` }))}
+                        allLabel="All Versions"
+                        placeholder="All Versions"
+                        searchPlaceholder="Search version..."
+                        ariaLabel="Filter by job version"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block tf-label mb-1.5">Resume Version</label>
+                    <SearchableSelect
+                      value={moreDraft.resumeVersion === 'all' ? '' : moreDraft.resumeVersion}
+                      onChange={(v) => setMoreDraft(d => ({ ...d, resumeVersion: v || 'all' }))}
+                      options={resumeVersionOptions.map(version => ({ value: String(version), label: `v${version}` }))}
+                      allLabel="All Versions"
+                      placeholder="All Versions"
+                      searchPlaceholder="Search version..."
+                      ariaLabel="Filter by resume version"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored From</label>
+                    <DateField value={moreDraft.scoredFrom} max={moreDraft.scoredTo || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredFrom: v }))} />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored To</label>
+                    <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
+                  </div>
+                </div>
+                {/* Active filter tags as the popup's last line — phones / tablets only. */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!moreDraftActive}
+                  onClick={() => setMoreDraft(EMPTY_MORE_FILTERS)}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setScoredByFilter(moreDraft.scoredBy);
+                    setJobVersionFilter(moreDraft.jobVersion);
+                    setScoredFrom(moreDraft.scoredFrom);
+                    setScoredTo(moreDraft.scoredTo);
+                    setMatchStatusFilter(moreDraft.matchStatus);
+                    setResumeVersionFilter(moreDraft.resumeVersion);
+                    setJobCodeFilter(moreDraft.jobCode);
+                    setJobTitleFilter(moreDraft.jobTitle);
+                    setPage(1);
+                    setShowMoreFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             filterChips={activeFilterChips}
             filtersOpen={showMoreFilters}
             activeFilterCount={activeExtraFilterCount}
@@ -1232,53 +1454,6 @@ export default function BulkScoringProgressModal({
             ) : undefined}
           />
 
-          {/* More Filters — the Job Openings panel: label above each control,
-              SearchableSelect / DateField, four to a row on desktop. Each select
-              appears only when the rows carry that field. */}
-          {showMoreFilters && (
-            <div className="mb-3 pt-3 border-t border-brand-blue/10">
-              <div className="tf-grid-4 [&>div]:min-w-0">
-                {scoredByOptions.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Scored By</label>
-                    <SearchableSelect
-                      value={scoredByFilter === 'all' ? '' : scoredByFilter}
-                      onChange={(v) => { setScoredByFilter(v || 'all'); setPage(1); }}
-                      options={scoredByOptions.map(name => ({ value: name, label: name }))}
-                      allLabel="All Scorers"
-                      placeholder="All Scorers"
-                      searchPlaceholder="Search scorer..."
-                      ariaLabel="Filter by scored by"
-                    />
-                  </div>
-                )}
-                {jobVersionOptions.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Job Version</label>
-                    <SearchableSelect
-                      value={jobVersionFilter === 'all' ? '' : jobVersionFilter}
-                      onChange={(v) => { setJobVersionFilter(v || 'all'); setPage(1); }}
-                      options={jobVersionOptions.map(version => ({ value: String(version), label: `v${version}` }))}
-                      allLabel="All Versions"
-                      placeholder="All Versions"
-                      searchPlaceholder="Search version..."
-                      ariaLabel="Filter by job version"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block tf-label mb-1.5">Scored From</label>
-                  <DateField value={scoredFrom} max={scoredTo || undefined} onChange={(v) => { setScoredFrom(v); setPage(1); }} />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Scored To</label>
-                  <DateField value={scoredTo} min={scoredFrom || undefined} onChange={(v) => { setScoredTo(v); setPage(1); }} />
-                </div>
-              </div>
-              {/* Active filter tags as the panel's last line — phones / tablets only. */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          )}
         </div>
 
         {/* Failure summary — failed resumes grouped by reason, so a run with

@@ -15,6 +15,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import { useAuth } from '@/components/providers/AuthProvider';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
@@ -155,6 +156,28 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
   });
   const searchTerm = search.appliedQuery;
   const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
+
+  // Keep the category, search, dates and page across sub-tab switches and
+  // navigation. The search/filter setters reset the page through `onChange`,
+  // so the saved page is set after them and wins.
+  const restoredQueryRef = useRef<string | null>(null);
+  useListStatePersistence(
+    'ai-interview-audit-trail',
+    { categoryFilter, query: search.query, dateFrom: filterDateFrom, dateTo: filterDateTo, page },
+    (s) => {
+      if (s.categoryFilter === 'all' || s.categoryFilter === 'config_lifecycle' || s.categoryFilter === 'candidate_activity') setCategoryFilter(s.categoryFilter);
+      if (typeof s.query === 'string' && s.query) {
+        // Its debounced value lands after the page is restored; the search
+        // effect below fetches for it once.
+        restoredQueryRef.current = s.query;
+        search.setQuery(s.query);
+      }
+      const dateFrom = typeof s.dateFrom === 'string' ? s.dateFrom : '';
+      const dateTo = typeof s.dateTo === 'string' ? s.dateTo : '';
+      if (dateFrom || dateTo) search.setFilters({ dateFrom, dateTo });
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
   const [selectedActivity, setSelectedActivity] = useState<string | null>(null);
 
   // Row selection — the same CheckSquare / Square column every other AI
@@ -232,7 +255,10 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
   // `searchTerm` is the hook's debounced value, so this refetches once per pause
   // instead of per keystroke; the hook's page reset covers the page > 1 case.
   useEffect(() => {
-    if (page === 1) loadAuditTrail();
+    // A restored search on a restored page > 1: fetch once when it settles.
+    const restoredSearchSettled = restoredQueryRef.current !== null && searchTerm === restoredQueryRef.current;
+    if (restoredSearchSettled) restoredQueryRef.current = null;
+    if (page === 1 || restoredSearchSettled) loadAuditTrail();
   }, [searchTerm, filterDateFrom, filterDateTo]);
 
   // Export the selected rows, or the whole loaded page when nothing is selected.
@@ -335,25 +361,29 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
       // The hook debounces into `appliedQuery`, so keystrokes pass through.
       searchDebounceMs={0}
       searchPlaceholder="Search by config, candidate, or user..."
-      onToggleFilters={() => setShowFilters(!showFilters)}
+      // More Filters opens a popup (a bottom sheet on phones). Its dates edit
+      // a draft: Apply commits it, closing without Apply drops it.
+      onFiltersOpenChange={(open) => {
+        if (!open) search.discardDraft();
+        setShowFilters(open);
+      }}
       filtersOpen={showFilters}
       activeFilterCount={search.activeFilterCount}
       filtersApplied={search.filtersApplied}
       onClearFilters={search.reset}
       /* Active filter tags: hover popup on More Filters (lg+). */
       filterChips={activeFilterChips}
-      className="mb-0"
-      filterPanel={
-      <div>
-        <div className="tf-grid-4">
+      filtersPopover={
+      <>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
           <div>
             <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
             <DateField
               id="audit-date-from"
               aria-label="Date From"
-              value={search.filters.dateFrom}
-              max={search.filters.dateTo || undefined}
-              onChange={(v) => search.setFilter('dateFrom', v)}
+              value={search.draftFilters.dateFrom}
+              max={search.draftFilters.dateTo || undefined}
+              onChange={(v) => search.setDraftFilter('dateFrom', v)}
             />
           </div>
           <div>
@@ -361,15 +391,41 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
             <DateField
               id="audit-date-to"
               aria-label="Date To"
-              value={search.filters.dateTo}
-              min={search.filters.dateFrom || undefined}
-              onChange={(v) => search.setFilter('dateTo', v)}
+              value={search.draftFilters.dateTo}
+              min={search.draftFilters.dateFrom || undefined}
+              onChange={(v) => search.setDraftFilter('dateTo', v)}
             />
           </div>
         </div>
 
-        {/* Active filter tags — the panel's last line (phones / tablets). */}
+        {/* Active filter tags — the popup's last line (phones / tablets). */}
         <FilterChipsPanelLine chips={activeFilterChips} />
+      </>
+      }
+      filtersPopoverFooter={
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!search.draftFilters.dateFrom && !search.draftFilters.dateTo}
+          onClick={() => {
+            search.setDraftFilter('dateFrom', '');
+            search.setDraftFilter('dateTo', '');
+          }}
+        >
+          Clear all
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            search.applyFilters();
+            setShowFilters(false);
+          }}
+        >
+          Apply
+        </Button>
       </div>
       }
     >

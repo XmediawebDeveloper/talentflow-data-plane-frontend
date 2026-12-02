@@ -42,7 +42,7 @@ const readStored = <T extends string>(key: string, allowed: readonly T[], fallba
 };
 const store = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* private mode */ } };
 
-/** One area's tickets (keyed by area, so filters start fresh on each). */
+/** One area's tickets (keyed by area; each area restores its own saved filters, search and page — see useDesk). */
 function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: ViewMode; userId?: string; openTicketId: string | null }) {
   const desk = useDesk(scope, userId, view);
   const [creating, setCreating] = useState(false);

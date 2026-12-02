@@ -30,8 +30,10 @@ import { TRACKER_DIALOG_PANEL_CLASS } from '@/lib/constants/trackerDialog';
 import TabEmptyState from '@/components/ui/tab-empty-state';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
 import { useTrackerPoll } from '@/lib/hooks/useTrackerPoll';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 import { isValidCandidateName, NAME_FORMAT_ERROR } from '@/lib/utils/name';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { JobLockBadge, JobLockBanner, JobVersionsLockBanner, splitJobVersions } from '@/components/jobs/JobLockNotice';
 import { jdService, type JDLineageVersion } from '@/lib/services/jdService';
@@ -180,6 +182,10 @@ interface AIInterviewTrackInvitesModalProps {
    *  are merged newest first, each saying its own versions, and the cards add
    *  up across them. `configId` is then any one of them. */
   scope?: { configId: string; jobVersion: number; interviewVersion: number }[];
+  /** The popup reopened by the host after the user left from inside it (View
+   *  Result) and came back: the saved status, search, filters and page come
+   *  back. Off, the popup opens fresh as before. */
+  restoreView?: boolean;
 }
 
 const PAGE_SIZE = 10;
@@ -236,6 +242,7 @@ export default function AIInterviewTrackInvitesModal({
   paginationBelowTable = !embedded,
   guided = !embedded,
   scope,
+  restoreView = false,
 }: AIInterviewTrackInvitesModalProps) {
   // Export uses the module's export permission (`ai_interview:export`), greyed when missing.
   const { isTenantAdmin, hasPermissionCode } = useAuth();
@@ -356,6 +363,31 @@ export default function AIInterviewTrackInvitesModal({
   const [versionFilter, setVersionFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [resultFilter, setResultFilter] = useState('');
+  /* Embedded (the interview's Invites tab): page, page size, search, status,
+     dates and the extra filters come back as left after View Result / Back or
+     a tab switch, kept per interview. The popup saves the same, but puts it
+     back only when the host reopens it on the way back from a result
+     (`restoreView`); a fresh open drops the old one. A host-given
+     `initialSearch` wins over the saved view. */
+  const viewStorageKey = embedded ? `ai-interview-invites:${configId}` : `ai-interview-invites-popup:${configId}`;
+  const listStateRestored = useListStatePersistence(
+    viewStorageKey,
+    { page, pageSize, filters, jobVersionFilter, versionFilter, sourceFilter, resultFilter },
+    (s) => {
+      if (!embedded && !restoreView) {
+        try { sessionStorage.removeItem(`listState:${viewStorageKey}`); } catch { /* ignore */ }
+        return;
+      }
+      if (initialSearch) return;
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_INVITE_FILTERS, ...s.filters });
+      if (typeof s.jobVersionFilter === 'string') setJobVersionFilter(s.jobVersionFilter);
+      if (typeof s.versionFilter === 'string') setVersionFilter(s.versionFilter);
+      if (typeof s.sourceFilter === 'string') setSourceFilter(s.sourceFilter);
+      if (typeof s.resultFilter === 'string') setResultFilter(s.resultFilter);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
   const fetchAllForClientFilters = !!(sourceFilter || resultFilter);
   const [totalPages, setTotalPages] = useState(1);
   const [filteredTotal, setFilteredTotal] = useState(0);
@@ -803,9 +835,10 @@ export default function AIInterviewTrackInvitesModal({
   };
 
   useEffect(() => {
-    if (!isOpen || !configId) return;
+    // Waits for the saved view, so it loads once with it rather than the defaults first.
+    if (!isOpen || !configId || !listStateRestored) return;
     loadInvitations();
-  }, [isOpen, configId, loadInvitations]);
+  }, [isOpen, configId, loadInvitations, listStateRestored]);
   // Same silent refresh the assessment tracker uses — candidates move through
   // an interview while the recruiter watches this list.
   useTrackerPoll(isOpen && !!configId, () => loadInvitations(true));
@@ -1017,6 +1050,10 @@ export default function AIInterviewTrackInvitesModal({
         )}
 
         <InviteFilterBar
+          // Its search box copies `filters.search` once, on mount: remount it
+          // when the saved view lands so the restored search shows (and isn't
+          // debounced back to empty).
+          key={listStateRestored ? 'restored' : 'initial'}
           moreFilters={guided}
           compact={look}
           beforeSearch={look && !initialLoading && invitations.length > 0 && !(jdDisabled || configArchived) ? (
@@ -1056,15 +1093,15 @@ export default function AIInterviewTrackInvitesModal({
             ...(hideVersionDetails ? [] : [...(hideJobVersionFilter ? [] : [{
               key: 'job-version', ariaLabel: 'Job Version', anyLabel: 'All Job Versions', value: jobVersionFilter,
               options: jobScope
-                ? [...new Set(jobScope.map((entry) => entry.jobVersion))].sort((a, b) => a - b).map((v) => ({ value: String(v), label: `Job V${v}` }))
-                : jobVersion != null ? [{ value: String(jobVersion), label: `Job V${jobVersion}` }] : [],
+                ? [...new Set(jobScope.map((entry) => entry.jobVersion))].sort((a, b) => a - b).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `Job V${v}` }))
+                : jobVersion != null && isAllowedVersion(jobVersion) ? [{ value: String(jobVersion), label: `Job V${jobVersion}` }] : [],
               onChange: (value: string) => { setJobVersionFilter(value); setPage(1); },
             }]),
             {
               key: 'interview-version', ariaLabel: 'Interview Version', anyLabel: 'All Interview Versions', value: versionFilter,
               options: jobScope
-                ? [...new Set(jobScope.map((entry) => entry.interviewVersion))].sort((a, b) => a - b).map((v) => ({ value: String(v), label: `Interview V${v}` }))
-                : interviewVersion != null ? [{ value: String(interviewVersion), label: `Interview V${interviewVersion}` }] : [],
+                ? [...new Set(jobScope.map((entry) => entry.interviewVersion))].sort((a, b) => a - b).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `Interview V${v}` }))
+                : interviewVersion != null && isAllowedVersion(interviewVersion) ? [{ value: String(interviewVersion), label: `Interview V${interviewVersion}` }] : [],
               onChange: (value: string) => { setVersionFilter(value); setPage(1); },
             }]),
             {

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -602,7 +603,7 @@ export function buildInvitationRowActions(inv: any, opts: {
       disabled: locked,
       iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
       title: locked ? lockedMessage : recommended
-        ? 'A problem on our side stopped this candidate. Re-share recommended.'
+        ? `A problem in the ${PRODUCT_NAME} application stopped this candidate. Re-share recommended.`
         : 'Give this candidate a new invitation with new questions',
       ...noInviteProps,
     });

@@ -25,6 +25,8 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import ExtractedDataSummary from '@/components/jobs/ExtractedDataSummary';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
+import SearchableSelect from '@/components/ui/searchable-select';
+import { DateField } from '@/components/ui/date-field';
 import { SortByControl } from '@/components/ui/select-all-menu';
 import ListPagination from '@/components/ListPagination';
 import TabEmptyState from '@/components/ui/tab-empty-state';
@@ -84,10 +86,12 @@ import { formatSalaryRange } from '@/lib/utils/salary';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { usePlanFeature, usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useScoringProgress, toMatchResult } from '@/contexts/ScoringProgressContext';
-import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { formatIST, formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { exportData, type ExportColumn } from '@/lib/utils/exportUtils';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -99,6 +103,7 @@ import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { formatCandidateFirstName } from '@/lib/utils/candidateNameDisplay';
 import { toOneDecimalScore } from '@/lib/utils/score';
+import { readInviteUnitsHandoff } from '@/lib/utils/inviteUnitsHandoff';
 import NameAvatar from '@/components/ui/name-avatar';
 import { AssessmentIllustration, InterviewIllustration, ScoredResumesIllustration, TalentMatchIllustration } from '@/components/jobs/JobResultsIllustrations';
 import { RESUME_DELETED_ROW_MESSAGE, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_BADGE_CLASS } from '@/lib/permissions/resumeDelete';
@@ -109,6 +114,10 @@ import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
+/** Session key set when a result is opened from inside a Track Invites popup:
+ *  which popup (and job) to reopen when that result is closed — or when the
+ *  page reloads on it. Cleared when this page unmounts. */
+const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:job-details';
 const formatISTDateTime = formatIST;
 type ScoredResumesMatchFilter = 'all' | 'Exact Match' | 'Partial Match' | 'No Match';
 
@@ -962,6 +971,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   };
 
   const [showTrackInvitesModal, setShowTrackInvitesModal] = useState(false);
+  /* True when a Track Invites popup was reopened on the way back from a result
+     opened inside it: it then restores its saved view. */
+  const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   // AI Interview invite tracking — opens in place on this page, against the
   // job's live config.
   const [trackAIInterviewConfig, setTrackAIInterviewConfig] = useState<AIInterviewResponse | null>(null);
@@ -1552,6 +1564,35 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       setResolvingTrackInvitesConfig(false);
     }
   };
+
+  /* Back from a result opened inside a Track Invites popup: reopen that popup
+     with the view it was left in. */
+  const reopenTrackerAfterResult = () => {
+    let saved: { jobId?: string; kind?: string } | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TRACK_INVITES_REOPEN_KEY) || 'null');
+      sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY);
+    } catch { /* ignore */ }
+    if (!saved || saved.jobId !== job.id) return;
+    setTrackerRestoreView(true);
+    if (saved.kind === 'assessment') setShowTrackInvitesModal(true);
+    else if (saved.kind === 'interview') void handleTrackAIInterviewInvites();
+  };
+  const rememberTrackerForResult = (kind: 'assessment' | 'interview') => {
+    try { sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ jobId: job.id, kind })); } catch { /* ignore */ }
+  };
+  /* A reload on the result reopens the popup; leaving the page forgets it —
+     except for Invite More's Add units trip (Usage & Quotas), which saves its
+     handoff first: coming back by the breadcrumb reopens the popup as it was. */
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reopenTrackerAfterResult();
+    return () => {
+      if (readInviteUnitsHandoff()) return;
+      try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Trigger a Quick Action automatically when a caller deep-links into the
   // JD page with ?action=... (e.g. the job-openings three-dot menu).
@@ -2628,12 +2669,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       <CandidateResultsView
         interview={viewingAIInterviewCandidate}
         tabInUrl={false}
-        onBack={() => setViewingAIInterviewCandidate(null)}
+        onBack={() => { setViewingAIInterviewCandidate(null); reopenTrackerAfterResult(); }}
         breadcrumbItems={[
           { label: 'Dashboard', href: '/dashboard' },
           { label: 'Jobs', href: '/recruitment/job-openings' },
           // Returns to the results table rather than reloading the route.
-          { label: job.title || 'Job Details', onClick: () => setViewingAIInterviewCandidate(null) },
+          { label: job.title || 'Job Details', onClick: () => { setViewingAIInterviewCandidate(null); reopenTrackerAfterResult(); } },
           { label: viewingAIInterviewCandidate.candidate_name || 'Candidate Results' },
         ]}
         currentIndex={_aiIdx >= 0 ? _aiIdx : undefined}
@@ -2774,11 +2815,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
           <CandidateResultDetails
-            onBack={() => setViewingAssessmentResult(null)}
+            onBack={() => { setViewingAssessmentResult(null); reopenTrackerAfterResult(); }}
             breadcrumbItems={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'Jobs', href: '/recruitment/job-openings' },
-              { label: job.title || 'Job Details', onClick: () => setViewingAssessmentResult(null) },
+              { label: job.title || 'Job Details', onClick: () => { setViewingAssessmentResult(null); reopenTrackerAfterResult(); } },
               { label: viewingAssessmentResult.candidateName || 'Candidate Details' },
             ]}
             assessmentId={aId}
@@ -4410,6 +4451,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               formatCandidateName={formatCandidateFirstName}
               jobTitle={job.title}
               jobId={job.id}
+              /* Opening a candidate unmounts the table (and so does a tab
+                 switch); its search / filters / sort / page come back as left. */
+              persistKey={`job-scored-resumes:${job.id}`}
               jobCode={job.job_id}
               jobVersion={job.versionNumber}
               availableUnits={15}
@@ -4659,6 +4703,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       {activeTab === 'ai-talent-match' && (
         <AIMatchTabContent
           toolbarPortal={tabToolbarSlot}
+          persistKey={`job-ai-match:${job.id}`}
           candidates={aiMatchCandidates.filter((c) => !c.resumeDeleted)}
           deletedCandidates={aiMatchCandidates.filter((c) => c.resumeDeleted)}
           scoredResumes={scoredResumes}
@@ -5099,7 +5144,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              so the new invitations are listed at once. */
           key={`track-assessment-${trackerRefreshSignal}`}
           isOpen={showTrackInvitesModal}
-          onClose={() => setShowTrackInvitesModal(false)}
+          onClose={() => {
+            setShowTrackInvitesModal(false);
+            setTrackerRestoreView(false);
+            try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+          }}
+          restoreView={trackerRestoreView}
           jdId={job.id}
           jdTitle={job.title}
           jdShortId={job.job_id}
@@ -5111,6 +5161,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              shows its version cards. A send reloads the tracker. */
           inviteMoreDeniedReason="You do not have permission to invite candidates to an assessment"
           onInviteMore={canInviteToAssessment && permissions.canCreateAssessments && canInviteJdAssessment ? () => {
+            // Its Add units leaves the page: the way back reopens this tracker.
+            rememberTrackerForResult('assessment');
             setInviteDialog({
               kind: 'assessment',
               candidates: [],
@@ -5122,6 +5174,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           // inline detail view the Assessment Result tab opens, rather than
           // routing out to /assessments/{id}/results/details.
           onViewResult={(invitation) => {
+            rememberTrackerForResult('assessment');
             setShowTrackInvitesModal(false);
             setViewingAssessmentResult({
               id: invitation.attempt_id,
@@ -5138,7 +5191,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       {trackAIInterviewConfig?.id && (
         <AIInterviewTrackInvitesModal
           isOpen={!!trackAIInterviewConfig}
-          onClose={() => setTrackAIInterviewConfig(null)}
+          onClose={() => {
+            setTrackAIInterviewConfig(null);
+            setTrackerRestoreView(false);
+            try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+          }}
+          restoreView={trackerRestoreView}
           configId={trackAIInterviewConfig.id}
           jdDisabled={jobInactive}
           configArchived={isInterviewConfigArchived(trackAIInterviewConfig.status)}
@@ -5152,6 +5210,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           // Completed rows offer View Result — swap the popup for the same
           // inline candidate result view the AI Interview Result tab opens.
           onViewResult={(inv) => {
+            rememberTrackerForResult('interview');
             setTrackAIInterviewConfig(null);
             handleAIInterviewCandidateClick(inv.id);
           }}
@@ -5162,6 +5221,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           inviteMoreDeniedReason="You do not have permission to invite candidates to an AI interview"
           onInviteMore={canInviteToAIInterview && canInviteJdAIInterview ? () => {
             const trackedId = trackAIInterviewConfig.id;
+            // Its Add units leaves the page: the way back reopens this tracker.
+            rememberTrackerForResult('interview');
             setInviteDialog({
               kind: 'interview',
               candidates: [],
@@ -5295,6 +5356,7 @@ function ScoreSelectedInfo({ message }: { message: string }) {
 
 function AIMatchTabContent({
   toolbarPortal,
+  persistKey,
   candidates,
   deletedCandidates = [],
   scoredResumes,
@@ -5317,6 +5379,9 @@ function AIMatchTabContent({
      inside the tab-navigation card) instead of rendering inline above the
      table. Keeps all toolbar state local to this component. */
   toolbarPortal?: HTMLElement | null;
+  /* sessionStorage key (per job) for the search / filters / sort / page, so
+     opening a candidate or switching tabs and coming back keeps them. */
+  persistKey: string;
   candidates: MatchedCandidate[];
   /* Results whose resume the account owner deleted (2026-11-19): name + email
      only. Shown as greyed rows after every real row (the last page), like
@@ -5373,6 +5438,11 @@ function AIMatchTabContent({
   const [filterLocation, setFilterLocation] = useState('');
   const [filterExperienceMin, setFilterExperienceMin] = useState<number | ''>('');
   const [filterExperienceMax, setFilterExperienceMax] = useState<number | ''>('');
+  const [filterResumeVersion, setFilterResumeVersion] = useState('');
+  const [filterScored, setFilterScored] = useState('');
+  const [filterUploadedBy, setFilterUploadedBy] = useState('');
+  const [filterUploadedFrom, setFilterUploadedFrom] = useState('');
+  const [filterUploadedTo, setFilterUploadedTo] = useState('');
   const [sortBy, setSortBy] = useState<'rank' | 'name' | 'score' | 'experience'>('rank');
   /* Direction toggle mirroring the Job Openings master's Sort control — same
      'desc' default, applied uniformly to whichever field `sortBy` selects. */
@@ -5383,21 +5453,64 @@ function AIMatchTabContent({
   // Phones (<768px): list only - the toggle is hidden and grid is never used there
   const isMobile = useIsMobile();
   const effectiveDisplayMode: ListDisplayMode = isMobile ? 'list' : displayMode;
+  const listStateRestored = useListStatePersistence(
+    persistKey,
+    {
+      searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax,
+      filterResumeVersion, filterScored, filterUploadedBy, filterUploadedFrom, filterUploadedTo,
+      sortBy, sortOrder, currentPage, itemsPerPage, displayMode,
+    },
+    (s) => {
+      if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
+      if (typeof s.filterThreshold === 'number') setFilterThreshold(s.filterThreshold);
+      if (typeof s.filterPhone === 'string') setFilterPhone(s.filterPhone);
+      if (typeof s.filterLocation === 'string') setFilterLocation(s.filterLocation);
+      if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin);
+      if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax);
+      if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
+      if (typeof s.filterScored === 'string') setFilterScored(s.filterScored);
+      if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
+      if (typeof s.filterUploadedFrom === 'string') setFilterUploadedFrom(s.filterUploadedFrom);
+      if (typeof s.filterUploadedTo === 'string') setFilterUploadedTo(s.filterUploadedTo);
+      if (s.sortBy === 'rank' || s.sortBy === 'name' || s.sortBy === 'score' || s.sortBy === 'experience') setSortBy(s.sortBy);
+      if (s.sortOrder === 'asc' || s.sortOrder === 'desc') setSortOrder(s.sortOrder);
+      if (s.displayMode === 'list' || s.displayMode === 'grid') setDisplayMode(s.displayMode);
+      if (typeof s.itemsPerPage === 'number' && s.itemsPerPage > 0) setItemsPerPage(s.itemsPerPage);
+      // Page last, after everything that would otherwise send it back to 1.
+      if (typeof s.currentPage === 'number' && s.currentPage > 0) setCurrentPage(s.currentPage);
+    },
+  );
   /* The secondary filters (phone / location / experience range) collapse behind
      a "More Filters" toggle so this tab's toolbar reads as one row like the Job
      Openings master and the sibling tabs, rather than an always-expanded second
      row. */
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  /* The More Filters popup edits this copy (taken when it opens); Apply writes
+     it back, closing without Apply leaves the list as it was. */
+  const EMPTY_MORE_DRAFT = { phone: '', location: '', expMin: '' as number | '', expMax: '' as number | '', resumeVersion: '', scored: '', uploadedBy: '', uploadedFrom: '', uploadedTo: '' };
+  const [moreDraft, setMoreDraft] = useState<typeof EMPTY_MORE_DRAFT>(EMPTY_MORE_DRAFT);
+  const moreDraftActive = moreDraft.phone !== '' || moreDraft.location !== '' || moreDraft.expMin !== '' || moreDraft.expMax !== '' ||
+    moreDraft.resumeVersion !== '' || moreDraft.scored !== '' || moreDraft.uploadedBy !== '' || moreDraft.uploadedFrom !== '' || moreDraft.uploadedTo !== '';
   const aiMatchActiveFilterCount =
     (filterPhone.trim() !== '' ? 1 : 0) +
     (filterLocation.trim() !== '' ? 1 : 0) +
     (filterExperienceMin !== '' ? 1 : 0) +
-    (filterExperienceMax !== '' ? 1 : 0);
+    (filterExperienceMax !== '' ? 1 : 0) +
+    (filterResumeVersion !== '' ? 1 : 0) +
+    (filterScored !== '' ? 1 : 0) +
+    (filterUploadedBy !== '' ? 1 : 0) +
+    (filterUploadedFrom !== '' ? 1 : 0) +
+    (filterUploadedTo !== '' ? 1 : 0);
   const clearAiMatchFilters = () => {
     setFilterPhone('');
     setFilterLocation('');
     setFilterExperienceMin('');
     setFilterExperienceMax('');
+    setFilterResumeVersion('');
+    setFilterScored('');
+    setFilterUploadedBy('');
+    setFilterUploadedFrom('');
+    setFilterUploadedTo('');
   };
   // One tag per filter the More Filters badge counts, so the two always agree.
   const aiMatchFilterChips: FilterChip[] = [
@@ -5405,6 +5518,11 @@ function AIMatchTabContent({
     filterLocation.trim() !== '' && { key: 'location', label: 'Location', value: filterLocation.trim(), onRemove: () => setFilterLocation('') },
     filterExperienceMin !== '' && { key: 'expMin', label: 'Experience (min)', value: `${filterExperienceMin} yrs`, onRemove: () => setFilterExperienceMin('') },
     filterExperienceMax !== '' && { key: 'expMax', label: 'Experience (max)', value: `${filterExperienceMax} yrs`, onRemove: () => setFilterExperienceMax('') },
+    filterResumeVersion !== '' && { key: 'resumeVersion', label: 'Resume Version', value: `v${filterResumeVersion}`, onRemove: () => setFilterResumeVersion('') },
+    filterScored !== '' && { key: 'scored', label: 'Scored Status', value: filterScored === 'scored' ? 'Scored' : 'Not Scored', onRemove: () => setFilterScored('') },
+    filterUploadedBy !== '' && { key: 'uploadedBy', label: 'Uploaded By', value: filterUploadedBy, onRemove: () => setFilterUploadedBy('') },
+    filterUploadedFrom !== '' && { key: 'uploadedFrom', label: 'Uploaded From', value: formatISTDate(`${filterUploadedFrom}T00:00:00`), onRemove: () => setFilterUploadedFrom('') },
+    filterUploadedTo !== '' && { key: 'uploadedTo', label: 'Uploaded To', value: formatISTDate(`${filterUploadedTo}T00:00:00`), onRemove: () => setFilterUploadedTo('') },
   ].filter(Boolean) as FilterChip[];
 
   // Attachments column → Version History popup. Same fetch-and-fallback
@@ -5459,7 +5577,14 @@ function AIMatchTabContent({
     }
   };
 
-  const scoredResumeIds = new Set(scoredResumes.map((r: any) => r.resume_id).filter(Boolean));
+  const scoredResumeIds = useMemo(() => new Set(scoredResumes.map((r: any) => r.resume_id).filter(Boolean)), [scoredResumes]);
+  // More Filters options — the distinct values in this job's match results.
+  const uploadedByOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.uploadedByName || c.uploadedBy || '').filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b))
+    .map(name => ({ value: name, label: name })), [candidates]);
+  const resumeVersionOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.resumeVersion ?? 1)))
+    .sort((a, b) => a - b)
+    .map(n => ({ value: String(n), label: `v${n}` })), [candidates]);
 
   const filteredCandidates = useMemo(() => {
     const filtered = candidates.filter(candidate => {
@@ -5479,7 +5604,16 @@ function AIMatchTabContent({
       const candidateExp = candidate.experience ? parseFloat(candidate.experience) : 0;
       const matchesExpMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
       const matchesExpMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
-      return matchesThreshold && matchesSearch && matchesPhone && matchesLocation && matchesExpMin && matchesExpMax;
+      const matchesResumeVersion = filterResumeVersion === '' || String(candidate.resumeVersion ?? 1) === filterResumeVersion;
+      const isScored = !!candidate.resumeId && scoredResumeIds.has(candidate.resumeId);
+      const matchesScored = filterScored === '' || (filterScored === 'scored' ? isScored : !isScored);
+      const matchesUploadedBy = filterUploadedBy === '' || (candidate.uploadedByName || candidate.uploadedBy || '') === filterUploadedBy;
+      // The IST day the Uploaded Date column shows.
+      const uploadedDay = candidate.uploadDate ? toISODateIST(candidate.uploadDate) : '';
+      const matchesUploadedFrom = filterUploadedFrom === '' || (!!uploadedDay && uploadedDay >= filterUploadedFrom);
+      const matchesUploadedTo = filterUploadedTo === '' || (!!uploadedDay && uploadedDay <= filterUploadedTo);
+      return matchesThreshold && matchesSearch && matchesPhone && matchesLocation && matchesExpMin && matchesExpMax &&
+        matchesResumeVersion && matchesScored && matchesUploadedBy && matchesUploadedFrom && matchesUploadedTo;
     });
 
     const sorted = [...filtered];
@@ -5494,13 +5628,16 @@ function AIMatchTabContent({
     const dir = sortOrder === 'asc' ? 1 : -1;
     sorted.sort((a, b) => dir * ascCompare[sortBy](a, b));
     return sorted;
-  }, [candidates, searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, sortBy, sortOrder]);
+  }, [candidates, searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, filterResumeVersion, filterScored, scoredResumeIds, filterUploadedBy, filterUploadedFrom, filterUploadedTo, sortBy, sortOrder]);
 
   // Reset to page 1 whenever the filtered/sorted set changes shape, so a
-  // narrowing filter never leaves the view stranded on a now-empty page.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, sortBy, sortOrder]);
+  // narrowing filter never leaves the view stranded on a now-empty page —
+  // but not when the saved state is restored on return (the page survives).
+  useResetPageOnChange(
+    [searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, filterResumeVersion, filterScored, filterUploadedBy, filterUploadedFrom, filterUploadedTo, sortBy, sortOrder],
+    () => setCurrentPage(1),
+    listStateRestored,
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredCandidates.length / itemsPerPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -5736,7 +5873,15 @@ function AIMatchTabContent({
           fitToContainer
           /* The built-in More Filters (and Reset) at the 36px band via
              `compactButtons` — the same buttons the sibling result tabs use. */
-          onToggleFilters={() => setShowMoreFilters((open) => !open)}
+          /* More Filters opens a popup beside the button (a bottom sheet on
+             phones); its fields edit `moreDraft` until Apply. */
+          onFiltersOpenChange={(open) => {
+            if (open) setMoreDraft({
+              phone: filterPhone, location: filterLocation, expMin: filterExperienceMin, expMax: filterExperienceMax,
+              resumeVersion: filterResumeVersion, scored: filterScored, uploadedBy: filterUploadedBy, uploadedFrom: filterUploadedFrom, uploadedTo: filterUploadedTo,
+            });
+            setShowMoreFilters(open);
+          }}
           // Active filter tags: a popup on hovering More Filters (laptop / desktop).
           filterChips={aiMatchFilterChips}
           compactButtons
@@ -5818,17 +5963,15 @@ function AIMatchTabContent({
           /* No in-toolbar count label — the tab navigation's own badge already
              shows the candidate count, so a "18 candidates" pill here only
              duplicated it (and the siblings don't carry one). */
-          filterPanel={
-            /* pb-4 keeps the inputs off the card's bottom border (they were 1px
-               from it); gap-3 sm:gap-4 matches the master's field spacing. */
-            <div className="pb-4">
-            <div className="tf-grid-4 [&>div]:min-w-0">
+          filtersPopover={
+            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
               <div>
                 <label className="block tf-label mb-1.5">Phone</label>
                 <input
                   type="text"
-                  value={filterPhone}
-                  onChange={(e) => setFilterPhone(e.target.value)}
+                  value={moreDraft.phone}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, phone: e.target.value }))}
                   placeholder="Filter by phone..."
                   className="tf-input"
                 />
@@ -5837,8 +5980,8 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Location</label>
                 <input
                   type="text"
-                  value={filterLocation}
-                  onChange={(e) => setFilterLocation(e.target.value)}
+                  value={moreDraft.location}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, location: e.target.value }))}
                   placeholder="Filter by location..."
                   className="tf-input"
                 />
@@ -5847,8 +5990,8 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Experience (min)</label>
                 <input
                   type="number"
-                  value={filterExperienceMin}
-                  onChange={(e) => setFilterExperienceMin(e.target.value === '' ? '' : Number(e.target.value))}
+                  value={moreDraft.expMin}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, expMin: e.target.value === '' ? '' : Number(e.target.value) }))}
                   placeholder="Min exp"
                   className="tf-input"
                 />
@@ -5857,15 +6000,110 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Experience (max)</label>
                 <input
                   type="number"
-                  value={filterExperienceMax}
-                  onChange={(e) => setFilterExperienceMax(e.target.value === '' ? '' : Number(e.target.value))}
+                  value={moreDraft.expMax}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, expMax: e.target.value === '' ? '' : Number(e.target.value) }))}
                   placeholder="Max exp"
                   className="tf-input"
                 />
               </div>
+              <div>
+                <label className="block tf-label mb-1.5">Resume Version</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.resumeVersion}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, resumeVersion: val }))}
+                  options={resumeVersionOptions}
+                  allLabel="All Versions"
+                  placeholder="All Versions"
+                  searchPlaceholder="Search version..."
+                  ariaLabel="Resume Version"
+                />
+              </div>
+              <div>
+                <label className="block tf-label mb-1.5">Scored Status</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.scored}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, scored: val }))}
+                  options={[
+                    { value: 'scored', label: 'Scored' },
+                    { value: 'not_scored', label: 'Not Scored' },
+                  ]}
+                  allLabel="All Statuses"
+                  placeholder="All Statuses"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Scored Status"
+                />
+              </div>
+              <div>
+                <label className="block tf-label mb-1.5">Uploaded By</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.uploadedBy}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
+                  options={uploadedByOptions}
+                  allLabel="All Uploaders"
+                  placeholder="All Uploaders"
+                  searchPlaceholder="Search uploader..."
+                  ariaLabel="Uploaded By"
+                />
+              </div>
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label htmlFor="ai-match-uploaded-from" className="block tf-label mb-1.5">Uploaded From</label>
+                  <DateField
+                    id="ai-match-uploaded-from"
+                    aria-label="Uploaded from"
+                    value={moreDraft.uploadedFrom}
+                    max={moreDraft.uploadedTo || undefined}
+                    onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedFrom: v }))}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="ai-match-uploaded-to" className="block tf-label mb-1.5">Uploaded To</label>
+                  <DateField
+                    id="ai-match-uploaded-to"
+                    aria-label="Uploaded to"
+                    value={moreDraft.uploadedTo}
+                    min={moreDraft.uploadedFrom || undefined}
+                    onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedTo: v }))}
+                  />
+                </div>
+              </div>
             </div>
-            {/* Active filter tags as the panel's last line — phones / tablets only. */}
+            {/* Active filter tags as the popup's last line — phones / tablets only. */}
             <FilterChipsPanelLine chips={aiMatchFilterChips} />
+            </>
+          }
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!moreDraftActive}
+                onClick={() => setMoreDraft(EMPTY_MORE_DRAFT)}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setFilterPhone(moreDraft.phone);
+                  setFilterLocation(moreDraft.location);
+                  setFilterExperienceMin(moreDraft.expMin);
+                  setFilterExperienceMax(moreDraft.expMax);
+                  setFilterResumeVersion(moreDraft.resumeVersion);
+                  setFilterScored(moreDraft.scored);
+                  setFilterUploadedBy(moreDraft.uploadedBy);
+                  setFilterUploadedFrom(moreDraft.uploadedFrom);
+                  setFilterUploadedTo(moreDraft.uploadedTo);
+                  setShowMoreFilters(false);
+                }}
+              >
+                Apply
+              </Button>
             </div>
           }
           />

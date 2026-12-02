@@ -20,6 +20,7 @@ import ListCountBadge from '@/components/ui/list-count-badge';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
@@ -177,6 +178,28 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const searchTerm = search.appliedQuery;
   const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
 
+  // Keep the category, search, dates and page across Settings sub-tab switches
+  // and navigation. The search/filter setters reset the page through
+  // `onChange`, so the saved page is set after them and wins.
+  const restoredQueryRef = useRef<string | null>(null);
+  useListStatePersistence(
+    'assessment-audit-trail',
+    { categoryFilter, query: search.query, dateFrom: filterDateFrom, dateTo: filterDateTo, page },
+    (s) => {
+      if (s.categoryFilter === 'all' || s.categoryFilter === 'assessment_lifecycle' || s.categoryFilter === 'candidate_activity') setCategoryFilter(s.categoryFilter);
+      if (typeof s.query === 'string' && s.query) {
+        // Its debounced value lands after the page is restored; the search
+        // effect below fetches for it once.
+        restoredQueryRef.current = s.query;
+        search.setQuery(s.query);
+      }
+      const dateFrom = typeof s.dateFrom === 'string' ? s.dateFrom : '';
+      const dateTo = typeof s.dateTo === 'string' ? s.dateTo : '';
+      if (dateFrom || dateTo) search.setFilters({ dateFrom, dateTo });
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
+
   const [selectedActivity, setSelectedActivity] = useState<string | null>(null);
 
   // Row selection — the AI Interviews Activity Logs tab's: ticked rows are
@@ -265,7 +288,10 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   // rather than per keystroke — the hand-rolled timer this replaced did the
   // same job, and the hook's page reset covers the page > 1 case.
   useEffect(() => {
-    if (page === 1) loadAuditTrail();
+    // A restored search on a restored page > 1: fetch once when it settles.
+    const restoredSearchSettled = restoredQueryRef.current !== null && searchTerm === restoredQueryRef.current;
+    if (restoredSearchSettled) restoredQueryRef.current = null;
+    if (page === 1 || restoredSearchSettled) loadAuditTrail();
   }, [searchTerm, filterDateFrom, filterDateTo]);
 
   const [isExporting, setIsExporting] = useState(false);
@@ -589,8 +615,71 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
             // The hook debounces into `appliedQuery`, so keystrokes pass through.
             searchDebounceMs={0}
             searchPlaceholder="Search by assessment, candidate, or user..."
-            onToggleFilters={() => setShowFilters(!showFilters)}
+            /* More Filters opens a popup beside the button (a bottom sheet on
+               phones). Its controls edit the hook's draft: Apply commits it,
+               closing without Apply drops it. */
             filtersOpen={showFilters}
+            onFiltersOpenChange={(open) => {
+              if (!open) search.discardDraft();
+              setShowFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <div>
+                    <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
+                    <DateField
+                      id="audit-date-from"
+                      aria-label="Date From"
+                      value={search.draftFilters.dateFrom}
+                      max={search.draftFilters.dateTo || undefined}
+                      onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                      className="min-w-0 h-9"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
+                    <DateField
+                      id="audit-date-to"
+                      aria-label="Date To"
+                      value={search.draftFilters.dateTo}
+                      min={search.draftFilters.dateFrom || undefined}
+                      onChange={(v) => search.setDraftFilter('dateTo', v)}
+                      className="min-w-0 h-9"
+                    />
+                  </div>
+                </div>
+
+                {/* Active filter tags — the popup's last line (phones / tablets). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!search.draftFilters.dateFrom && !search.draftFilters.dateTo}
+                  onClick={() => {
+                    search.setDraftFilter('dateFrom', '');
+                    search.setDraftFilter('dateTo', '');
+                  }}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    search.applyFilters();
+                    setShowFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             activeFilterCount={search.activeFilterCount}
             filtersApplied={search.filtersApplied}
             onClearFilters={search.reset}
@@ -609,37 +698,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                 total={stats.total_lifecycle_events + stats.total_candidate_events}
                 noun="event"
               />
-            }
-            filterPanel={
-            <div>
-              <div className="tf-grid-4">
-                <div>
-                  <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
-                  <DateField
-                    id="audit-date-from"
-                    aria-label="Date From"
-                    value={search.filters.dateFrom}
-                    max={search.filters.dateTo || undefined}
-                    onChange={(v) => search.setFilter('dateFrom', v)}
-                    className="min-w-0 h-9"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
-                  <DateField
-                    id="audit-date-to"
-                    aria-label="Date To"
-                    value={search.filters.dateTo}
-                    min={search.filters.dateFrom || undefined}
-                    onChange={(v) => search.setFilter('dateTo', v)}
-                    className="min-w-0 h-9"
-                  />
-                </div>
-              </div>
-
-              {/* Active filter tags — the panel's last line (phones / tablets). */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
             }
             trailing={onDisplayModeChange ? <ListViewToggle value={displayMode} onChange={onDisplayModeChange} /> : undefined}
           />

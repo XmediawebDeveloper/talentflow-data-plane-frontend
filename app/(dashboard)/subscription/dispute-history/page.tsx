@@ -13,6 +13,7 @@ import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
@@ -139,7 +140,7 @@ export default function DisputeHistoryPage() {
   // Persist/restore list view state + scroll position across navigation.
   // Re-detect the scroll container when the two-step view flips.
   const rootRef = useScrollRestoration<HTMLElement>('sub-dispute-history', !loading, [pageView]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'sub-dispute-history',
     { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
     (s) => {
@@ -158,9 +159,7 @@ export default function DisputeHistoryPage() {
   }, []);
 
   // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, startDate, endDate]);
+  useResetPageOnChange([searchQuery, statusFilter, startDate, endDate], () => setCurrentPage(1), listStateRestored);
 
   const fetchDisputeData = async () => {
     setLoading(true);

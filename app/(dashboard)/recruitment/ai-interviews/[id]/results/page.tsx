@@ -99,6 +99,13 @@ function AIInterviewResultsSkeleton() {
 function AIInterviewResultsContent() {
   const params = useParams();
   const router = useRouter();
+
+  /* Landing here (the result page's own Back) means the recruiter left the
+     Track Invites popup's flow: drop its reopen marker so the popup does not
+     pop open on some later visit to AI Interviews. */
+  useEffect(() => {
+    try { sessionStorage.removeItem('reopenTrackInvites:ai-interviews'); } catch { /* ignore */ }
+  }, []);
   const searchParams = useSearchParams();
   const configId = params.id as string;
   // Set when opened from a JD's Job Details page ("AI Interview → Result"), so

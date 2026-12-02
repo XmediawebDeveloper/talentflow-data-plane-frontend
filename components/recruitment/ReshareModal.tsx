@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CircleCheck, Info, Loader2, RefreshCw } from 'lucide-react';
 import AppModal from '@/components/ui/app-modal';
+import { PRODUCT_NAME } from '@/lib/constants/brand';
 
 export interface ResharePreview {
   candidate_name?: string | null;
@@ -27,21 +28,21 @@ export interface ReshareModalProps {
   onCancel: () => void;
 }
 
-/** Small row label: a failure on our side hit this candidate. */
+/** Small row label: a failure in the application (not the candidate) hit this candidate. */
 export function SystemIssueBadge({ inv }: { inv: { system_issue_at?: string | null } | null | undefined }) {
   if (!inv?.system_issue_at) return null;
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800"
-      title="A problem on our side stopped this candidate. Re-share is recommended."
+      title={`A problem in the ${PRODUCT_NAME} application stopped this candidate. Re-share is recommended.`}
     >
-      Problem on our side · Re-share recommended
+      {PRODUCT_NAME} application issue · Re-share recommended
     </span>
   );
 }
 
 const REASONS = [
-  'A problem on our side stopped the candidate',
+  `A problem in the ${PRODUCT_NAME} application stopped the candidate`,
   'The candidate had a technical problem',
   'Retake requested by the recruiter',
   'Other',
@@ -149,12 +150,12 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
             {preview.system_issue ? (
               <div className="flex items-start gap-2 rounded-lg bg-green-50 p-3 text-green-800">
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                <span><strong>Problem on our side found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>.</span>
+                <span><strong>Problem in the {PRODUCT_NAME} application found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>.</span>
               </div>
             ) : (
               <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-blue-800">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>No problem on our side was found. The new attempt <strong>uses 1 unit</strong> when the candidate starts it.</span>
+                <span>No problem in the {PRODUCT_NAME} application was found. The new attempt <strong>uses 1 unit</strong> when the candidate starts it.</span>
               </div>
             )}
 

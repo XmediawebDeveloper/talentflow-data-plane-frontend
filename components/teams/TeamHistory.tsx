@@ -207,14 +207,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
   // Entries per filter, for the chip badges (null = not loaded).
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
 
-  // Remember the filter, page and page size for the session, like the other tabs.
-  useListStatePersistence('team-history', { filter, page, pageSize, view }, (saved) => {
-    if (typeof saved.filter === 'string' && (FILTERS as readonly string[]).includes(saved.filter)) setFilter(saved.filter);
-    if (saved.view === 'timeline' || saved.view === 'table') setView(saved.view);
-    if (typeof saved.page === 'number' && saved.page >= 1) setPage(Math.floor(saved.page));
-    if (typeof saved.pageSize === 'number' && PAGE_SIZES.includes(saved.pageSize)) setPageSize(saved.pageSize);
-  });
-
   // ── Latest-activity batch: team / person / date filters, search, summary ──
   const [batch, setBatch] = useState<TeamHistoryEntry[] | null>(null);
   const [batchTotal, setBatchTotal] = useState(0);
@@ -231,6 +223,20 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [showExport, setShowExport] = useState(false);
+
+  // Remember the filters, search, page and page size for the session, like the other tabs.
+  useListStatePersistence('team-history', { filter, page, pageSize, view, search, teamFilter, actorFilter, dateFrom, dateTo }, (saved) => {
+    if (typeof saved.filter === 'string' && (FILTERS as readonly string[]).includes(saved.filter)) setFilter(saved.filter);
+    if (saved.view === 'timeline' || saved.view === 'table') setView(saved.view);
+    if (typeof saved.page === 'number' && saved.page >= 1) setPage(Math.floor(saved.page));
+    if (typeof saved.pageSize === 'number' && PAGE_SIZES.includes(saved.pageSize)) setPageSize(saved.pageSize);
+    if (typeof saved.search === 'string') setSearch(saved.search);
+    // A team passed in by the caller (initialTeamId) wins over the saved one.
+    if (!initialTeamId && typeof saved.teamFilter === 'string') setTeamFilter(saved.teamFilter);
+    if (typeof saved.actorFilter === 'string') setActorFilter(saved.actorFilter);
+    if (typeof saved.dateFrom === 'string') setDateFrom(saved.dateFrom);
+    if (typeof saved.dateTo === 'string') setDateTo(saved.dateTo);
+  });
   const advancedOn = !!(search.trim() || teamFilter || actorFilter || dateFrom || dateTo);
   const clearAdvanced = () => {
     setSearch(''); setTeamFilter(''); setActorFilter(''); setDateFrom(''); setDateTo(''); setPage(1);

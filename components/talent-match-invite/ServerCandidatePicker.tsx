@@ -282,6 +282,9 @@ export type PickerSelection =
 
 export const EMPTY_SELECTION: PickerSelection = { mode: 'ids', picked: {} };
 
+/** The list as the recruiter left it: tab, typed search, filters. */
+export interface PickerListState { source: InviteCandidateSourceTab; search: string; filters: InviteCandidateFilters }
+
 /** How many candidates the selection names. */
 export const selectionCount = (s: PickerSelection): number =>
   s.mode === 'ids' ? Object.keys(s.picked).length : Math.max(0, s.total - Object.keys(s.excluded).length);
@@ -377,6 +380,8 @@ export default function ServerCandidatePicker({
   revealRef,
   noUnitsNoun = null,
   noUnitsAction,
+  initialList,
+  listStateRef,
 }: {
   /** The list tab to open on (the Resume Database's side the popup was
    *  opened from); omitted: AI Talent Match. */
@@ -418,8 +423,12 @@ export default function ServerCandidatePicker({
   noUnitsNoun?: string | null;
   /** Beside that reason: Add units (or who to ask). */
   noUnitsAction?: ReactNode;
+  /** Back from the Add units round trip: open the list as it was left. */
+  initialList?: PickerListState;
+  /** Kept filled with the list's current state, for that round trip to save. */
+  listStateRef?: { current: PickerListState | null };
 }) {
-  const [source, setSource] = useState<InviteCandidateSourceTab>(initialSource ?? 'talent-match');
+  const [source, setSource] = useState<InviteCandidateSourceTab>(initialList?.source ?? initialSource ?? 'talent-match');
   /* The database tabs follow the resume list's own permissions (the share
      step's rule): locked tabs stay visible, greyed, with the reason. */
   const { user, tenant, isTenantAdmin, hasPermissionCode, permissionsVerified } = useAuth();
@@ -451,8 +460,11 @@ export default function ServerCandidatePicker({
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const flatFolders = useMemo(() => flattenTree(folders ?? []), [folders]);
   const archivedFolderId = flatFolders.find(isArchivedFolder)?.id ?? null;
-  const [searchInput, setSearchInput] = useState('');
-  const [filters, setFilters] = useState<InviteCandidateFilters>({ sort: 'best' });
+  const [searchInput, setSearchInput] = useState(initialList?.search ?? '');
+  const [filters, setFilters] = useState<InviteCandidateFilters>(initialList?.filters ?? { sort: 'best' });
+  useEffect(() => {
+    if (listStateRef) listStateRef.current = { source, search: searchInput, filters };
+  });
   const [rows, setRows] = useState<ServerInviteCandidate[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<InviteCandidateSourceTab, number> | null>(null);
@@ -1143,7 +1155,7 @@ export default function ServerCandidatePicker({
   /* Resume Database: one tab for both lists — its count and picks are the
      two together; it opens on the side last used (My Resumes first). */
   const dbOpen = DB_SOURCES.filter((d) => tabAccess[d]);
-  const [lastDb, setLastDb] = useState<'my-resumes' | 'internal-db'>(initialSource === 'internal-db' ? 'internal-db' : 'my-resumes');
+  const [lastDb, setLastDb] = useState<'my-resumes' | 'internal-db'>((initialList?.source ?? initialSource) === 'internal-db' ? 'internal-db' : 'my-resumes');
   const dbSum = (n: (d: InviteCandidateSourceTab) => number | null) => {
     const parts = dbOpen.map(n);
     return parts.some((x) => x === null) ? null : parts.reduce<number>((a, b) => a + (b ?? 0), 0);
