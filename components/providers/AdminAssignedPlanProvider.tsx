@@ -105,6 +105,28 @@ export function AdminAssignedPlanProvider({ children }: { children: React.ReactN
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [fetchPending]);
 
+  // Pushed by the Control Plane (websocket admin_plan_assigned) right after an admin
+  // assigns a plan, so the banner shows without waiting for the 5-minute poll.
+  // A new assignment also un-dismisses the reminder.
+  useEffect(() => {
+    const onAssigned = () => {
+      setReminderDismissed(false);
+      try { sessionStorage.removeItem(DISMISS_KEY); } catch {}
+      // Small delay: the CP commit is done, but give its read path a moment.
+      setTimeout(() => { fetchPending(); }, 1500);
+    };
+    window.addEventListener('admin-plan-assigned', onAssigned);
+    return () => window.removeEventListener('admin-plan-assigned', onAssigned);
+  }, [fetchPending]);
+
+  // The Control Plane activated a plan (e.g. the assigned plan was paid offline):
+  // refetch so the "pay for your assigned plan" banner clears without a reload.
+  useEffect(() => {
+    const onPlanUpdated = () => { setTimeout(() => { fetchPending(); }, 1500); };
+    window.addEventListener('plan-updated', onPlanUpdated);
+    return () => window.removeEventListener('plan-updated', onPlanUpdated);
+  }, [fetchPending]);
+
   // Re-fetch as soon as connectivity returns — covers the fetches that were
   // skipped or failed transiently while the browser was offline.
   useEffect(() => {
