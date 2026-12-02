@@ -1,4 +1,4 @@
-import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield, RefreshCw } from 'lucide-react';
+import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield, RefreshCw, RefreshCw } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -56,7 +56,7 @@ import { tabPill } from '@/components/ui/filter-pills';
 import { DateField } from '@/components/ui/date-field';
 <<<<<<< HEAD
 import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
-import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory } from '@/components/AssessmentInviteActions';
+import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 =======
 import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
