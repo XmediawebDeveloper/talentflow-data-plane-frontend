@@ -764,7 +764,7 @@ export async function exportEvalReportPDF(
     if (details.resultUrl) {
       const ly = y + 4.5 + noticeLines.length * 3.6 + 0.6;
       doc.setFont('helvetica', 'bold'); txt(indigo);
-      doc.textWithLink('View the full interview in TalentFlow (recording, transcript, violations)', M + 4, ly, { url: details.resultUrl });
+      doc.textWithLink('View the full interview in Talent72 (recording, transcript, violations)', M + 4, ly, { url: details.resultUrl });
     }
     y += boxH + 4;
   }

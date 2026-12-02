@@ -606,7 +606,7 @@ function CompletePaymentContent() {
           <div className="min-w-0 sm:pr-16">
             <p className="text-[0.9375rem] font-semibold text-green-700 dark:text-emerald-300">Account Created — Payment Pending</p>
             <p className="mt-1 text-sm text-green-800 dark:text-emerald-200/80">
-              Your account has been set up. Complete payment below to activate your plan and start using TalentFlow.
+              Your account has been set up. Complete payment below to activate your plan and start using Talent72.
             </p>
           </div>
           <ShieldCheck aria-hidden="true" className="max-sm:hidden absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300/70 dark:text-emerald-400/30" />

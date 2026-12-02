@@ -976,11 +976,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       )}
 
       {/* Brand logo — shown in the header so the dashboard route (where the sidebar is hidden) still has a brand mark. */}
-      <Link href="/dashboard" aria-label="TalentFlow home" className="flex items-center mr-1 2xs:mr-2 sm:mr-4 lg:mr-6 shrink-0">
+      <Link href="/dashboard" aria-label="Talent72 home" className="flex items-center mr-1 2xs:mr-2 sm:mr-4 lg:mr-6 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={brandLogo.src}
-          alt="TalentFlow"
+          alt="Talent72"
           width={brandLogo.width}
           height={brandLogo.height}
           // Smaller below 360px so the icon row (with search) fits at 320.

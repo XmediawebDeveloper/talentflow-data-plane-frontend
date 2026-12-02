@@ -118,7 +118,7 @@ function AccessBlockedError({
     switch (errorCode) {
       case 'ACCOUNT_SUSPENDED':
         return (
-          <button onClick={() => window.location.href = 'mailto:support@talentflow.com'} className={primaryClass}>
+          <button onClick={() => window.location.href = 'mailto:support@talent72.ai'} className={primaryClass}>
             Contact Support
           </button>
         );
@@ -137,7 +137,7 @@ function AccessBlockedError({
       case 'UNAUTHORIZED':
       case 'USER_NOT_AUTHORIZED':
         return (
-          <button onClick={() => window.location.href = 'mailto:support@talentflow.com'} className={accentClass}>
+          <button onClick={() => window.location.href = 'mailto:support@talent72.ai'} className={accentClass}>
             Contact Admin
           </button>
         );

@@ -1,5 +1,5 @@
 /**
- * Animation utility classes and helpers for TalentFlow
+ * Animation utility classes and helpers for Talent72
  */
 
 export const animations = {

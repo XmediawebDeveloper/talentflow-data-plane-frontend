@@ -219,10 +219,10 @@ export interface Resume {
   file_type?: string;
   /**
    * Resume origin. The backend uses snake_case codes (manual_upload, bulk_upload,
-   * api_import, ai_match); legacy UI/mock data still uses 'Manual' | 'TalentFlow'.
+   * api_import, ai_match); legacy UI/mock data still uses 'Manual' | 'Talent72'.
    * Both are accepted here so the shared `Resume` type covers transitional code.
    */
-  source: 'manual_upload' | 'bulk_upload' | 'api_import' | 'ai_match' | 'Manual' | 'TalentFlow';
+  source: 'manual_upload' | 'bulk_upload' | 'api_import' | 'ai_match' | 'Manual' | 'Talent72';
   version?: number;
   version_count?: number;  // Total versions for this candidate
   versions?: ResumeVersion[];   // Inline version history (populated by detail endpoints)

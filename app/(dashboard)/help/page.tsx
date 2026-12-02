@@ -212,7 +212,7 @@ type Article = {
 const helpArticles: Record<string, Article> = {
   'getting-started': {
     id: 'getting-started',
-    title: 'Getting Started with TalentFlow',
+    title: 'Getting Started with Talent72',
     subtitle: 'Find your way around and set up your hiring workflow',
     category: 'basics',
     readTime: '5 min',
@@ -220,9 +220,9 @@ const helpArticles: Record<string, Article> = {
     keywords: 'dashboard quick access navigation menu profile header units chat notifications bell first steps',
     content: (
       <>
-        <Section title="Welcome to TalentFlow" icon={Zap}>
+        <Section title="Welcome to Talent72" icon={Zap}>
           <P>
-            TalentFlow is an AI-powered recruitment platform: create job descriptions, build a resume database,
+            Talent72 is an AI-powered recruitment platform: create job descriptions, build a resume database,
             score and match candidates with AI, then evaluate them with AI Assessments and AI Interviews.
           </P>
         </Section>
@@ -269,7 +269,7 @@ const helpArticles: Record<string, Article> = {
         <Section title="Need more help?" last>
           <P className="mb-0">
             Raise a ticket from <Link href="/support-tickets" className="text-brand-blue hover:underline">Support Tickets</Link> or
-            email <a href="mailto:support@talentflow.com" className="text-brand-blue hover:underline">support@talentflow.com</a>.
+            email <a href="mailto:support@talent72.ai" className="text-brand-blue hover:underline">support@talent72.ai</a>.
           </P>
         </Section>
       </>
@@ -651,7 +651,7 @@ const helpArticles: Record<string, Article> = {
       <>
         <Section title="Overview">
           <P>
-            In an AI Interview, <strong>Bina</strong> — TalentFlow’s AI interviewer — talks with the candidate, asks
+            In an AI Interview, <strong>Bina</strong> — Talent72’s AI interviewer — talks with the candidate, asks
             questions based on the job’s skills and adapts follow-ups to their answers. The candidate answers by speaking.
           </P>
           <NavPath items={['Dashboard', 'AI Interviews']} href="/recruitment/ai-interviews" />
@@ -848,10 +848,10 @@ const helpArticles: Record<string, Article> = {
       <>
         <Section title="Getting help">
           <CardGrid items={[
-            ['Support Tickets', <>Contact the TalentFlow team: “Submit New Ticket”, choose a category and priority, and follow it through Open → In Progress → Resolved. <Link href="/support-tickets" className="text-brand-blue hover:underline">Open</Link></>],
+            ['Support Tickets', <>Contact the Talent72 team: “Submit New Ticket”, choose a category and priority, and follow it through Open → In Progress → Resolved. <Link href="/support-tickets" className="text-brand-blue hover:underline">Open</Link></>],
             ['Help Desk', <>Ask your own administrator for access or help inside your organisation. <Link href="/help-desk" className="text-brand-blue hover:underline">Open</Link></>],
           ]} />
-          <Tip type="tip">Mark a ticket Urgent only when you or your team cannot use TalentFlow at all.</Tip>
+          <Tip type="tip">Mark a ticket Urgent only when you or your team cannot use Talent72 at all.</Tip>
         </Section>
 
         <Section title="Securing your account">
@@ -1062,7 +1062,7 @@ export default function HelpCenterPage() {
           >
             <Lightbulb className="w-6 h-6 sm:w-8 sm:h-8 mb-2 sm:mb-3 text-brand-blue" />
             <div className="tf-section-title sm:text-lg">Quick Start Guide</div>
-            <div className="tf-body-muted mt-0.5 sm:mt-1">New to TalentFlow? Start here</div>
+            <div className="tf-body-muted mt-0.5 sm:mt-1">New to Talent72? Start here</div>
           </button>
           <button
             onClick={() => router.push('/support-tickets')}
@@ -1133,7 +1133,7 @@ export default function HelpCenterPage() {
           <h2 className="tf-section-title mb-6">Still need help?</h2>
           <div className="tf-grid-2">
             <a
-              href="mailto:support@talentflow.com"
+              href="mailto:support@talent72.ai"
               className="flex items-center gap-4 p-5 bg-brand-blue/[0.04] dark:bg-brand-blue/10 ring-1 ring-brand-blue/10 dark:ring-brand-blue/20 rounded-xl hover:bg-brand-blue/[0.08] dark:hover:bg-brand-blue/15 transition-colors"
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -1141,7 +1141,7 @@ export default function HelpCenterPage() {
               </div>
               <div className="min-w-0">
                 <div className="font-semibold text-gray-900 dark:text-slate-50">Email Support</div>
-                <div className="text-gray-500 dark:text-slate-400 truncate">support@talentflow.com</div>
+                <div className="text-gray-500 dark:text-slate-400 truncate">support@talent72.ai</div>
               </div>
             </a>
             <button

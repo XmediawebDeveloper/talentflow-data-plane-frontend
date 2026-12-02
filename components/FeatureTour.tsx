@@ -12,7 +12,7 @@ interface TourStep {
 
 const tourSteps: TourStep[] = [
   {
-    title: 'Welcome to TalentFlow! 🎉',
+    title: 'Welcome to Talent72! 🎉',
     description: 'Your AI-powered recruitment platform. Let\'s take a quick tour of the key features to get you started.',
   },
   {

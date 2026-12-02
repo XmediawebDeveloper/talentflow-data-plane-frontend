@@ -223,7 +223,7 @@ export default function SearchFilterBarCompact({
     { value: 'Referral', label: 'Referral' },
     { value: 'Career Site', label: 'Career Site' },
     { value: 'Employee Database', label: 'Employee Database' },
-    { value: 'TalentFlow AI', label: 'TalentFlow AI' },
+    { value: 'Talent72 AI', label: 'Talent72 AI' },
     { value: 'Other', label: 'Other' }
   ];
 

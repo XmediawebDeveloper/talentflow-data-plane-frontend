@@ -360,11 +360,11 @@ export default function Login({ onBackToPublic }: LoginProps) {
     setError('');
   };
 
-  const workspaceName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'TalentFlow';
+  const workspaceName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'Talent72';
   const brandLogo = (
     <Image
       src="/logos/talent_flow_logo.png"
-      alt="BION TalentFlow"
+      alt="Talent72"
       width={314}
       height={70}
       className="tf-auth-logo"
@@ -382,7 +382,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
             back here, so the logo is not a "Back to home" link there. */}
         <AuthBrandPanel
           onBackToPublic={subdomain ? undefined : onBackToPublic}
-          label="TalentFlow sign in overview"
+          label="Talent72 sign in overview"
           eyebrow="AI-Powered Recruitment."
           headline={<>
             Smarter Hiring.{' '}<br />
@@ -651,7 +651,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
             </div>
           )}
 
-          <div className="tf-auth-legal">© 2026 TalentFlow. All rights reserved.</div>
+          <div className="tf-auth-legal">© 2026 Talent72. All rights reserved.</div>
         </div>
       </div>
 

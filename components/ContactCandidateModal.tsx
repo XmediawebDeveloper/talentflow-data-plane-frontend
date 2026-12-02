@@ -25,7 +25,7 @@ export default function ContactCandidateModal({
   const [contactMethod, setContactMethod] = useState<'email' | 'phone' | 'schedule'>('email');
   const [emailSubject, setEmailSubject] = useState(`Interview Opportunity: ${jobTitle}`);
   const [emailBody, setEmailBody] = useState(
-    `Dear ${candidateName},\n\nWe were impressed with your profile and would like to discuss the ${jobTitle} position with you.\n\nYour skills and experience align well with what we're looking for, and we believe you could be a great fit for our team.\n\nWould you be available for a preliminary discussion this week?\n\nBest regards,\nTalentFlow Recruitment Team`
+    `Dear ${candidateName},\n\nWe were impressed with your profile and would like to discuss the ${jobTitle} position with you.\n\nYour skills and experience align well with what we're looking for, and we believe you could be a great fit for our team.\n\nWould you be available for a preliminary discussion this week?\n\nBest regards,\nTalent72 Recruitment Team`
   );
   const [scheduleDate, setScheduleDate] = useState('');
   const [scheduleTime, setScheduleTime] = useState('');
@@ -38,15 +38,15 @@ export default function ContactCandidateModal({
   const emailTemplates = {
     interview: {
       subject: `Interview Invitation: ${jobTitle} Position`,
-      body: `Dear ${candidateName},\n\nThank you for your interest in the ${jobTitle} position at our company.\n\nWe have reviewed your application and would like to invite you for an interview to discuss this opportunity further.\n\nPlease let us know your availability for the coming week.\n\nWe look forward to speaking with you.\n\nBest regards,\nTalentFlow Recruitment Team`
+      body: `Dear ${candidateName},\n\nThank you for your interest in the ${jobTitle} position at our company.\n\nWe have reviewed your application and would like to invite you for an interview to discuss this opportunity further.\n\nPlease let us know your availability for the coming week.\n\nWe look forward to speaking with you.\n\nBest regards,\nTalent72 Recruitment Team`
     },
     screening: {
       subject: `Screening Call: ${jobTitle} Position`,
-      body: `Dear ${candidateName},\n\nThank you for applying to the ${jobTitle} position.\n\nWe would like to schedule a brief 15-20 minute screening call to learn more about your background and discuss the role in detail.\n\nCould you please share your availability for this week?\n\nLooking forward to connecting.\n\nBest regards,\nTalentFlow Recruitment Team`
+      body: `Dear ${candidateName},\n\nThank you for applying to the ${jobTitle} position.\n\nWe would like to schedule a brief 15-20 minute screening call to learn more about your background and discuss the role in detail.\n\nCould you please share your availability for this week?\n\nLooking forward to connecting.\n\nBest regards,\nTalent72 Recruitment Team`
     },
     rejection: {
       subject: `Update on Your Application: ${jobTitle}`,
-      body: `Dear ${candidateName},\n\nThank you for your interest in the ${jobTitle} position and for taking the time to apply.\n\nAfter careful consideration, we have decided to move forward with other candidates whose qualifications more closely match our current needs.\n\nWe appreciate your interest in our company and encourage you to apply for future opportunities that match your skills and experience.\n\nBest regards,\nTalentFlow Recruitment Team`
+      body: `Dear ${candidateName},\n\nThank you for your interest in the ${jobTitle} position and for taking the time to apply.\n\nAfter careful consideration, we have decided to move forward with other candidates whose qualifications more closely match our current needs.\n\nWe appreciate your interest in our company and encourage you to apply for future opportunities that match your skills and experience.\n\nBest regards,\nTalent72 Recruitment Team`
     },
     custom: {
       subject: `Interview Opportunity: ${jobTitle}`,

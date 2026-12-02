@@ -215,7 +215,7 @@ export default function DashboardLayout({
   const [accountSuspended, setAccountSuspended] = useState<boolean>(false);
   const [suspensionReason, setSuspensionReason] = useState<string | undefined>(undefined);
   const [suspendedAt, setSuspendedAt] = useState<string | undefined>(undefined);
-  const [supportEmail, setSupportEmail] = useState<string>('support@talentflow.com');
+  const [supportEmail, setSupportEmail] = useState<string>('support@talent72.ai');
 
   // Mobile menu state — retained because Header still reads the prop, but no longer toggled.
   const [isMobileMenuOpen] = useState(false);

@@ -642,8 +642,8 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
       <footer className="w-full py-5 text-center bg-white border-t border-gray-200">
         <p className="tf-body-muted">
           Need help?{' '}
-          <a href="mailto:support@talentflow.com" className="font-medium text-gray-700 hover:text-brand-blue hover:underline break-all">
-            Contact support@talentflow.com
+          <a href="mailto:support@talent72.ai" className="font-medium text-gray-700 hover:text-brand-blue hover:underline break-all">
+            Contact support@talent72.ai
           </a>
         </p>
       </footer>

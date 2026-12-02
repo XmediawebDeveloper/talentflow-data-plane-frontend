@@ -333,7 +333,7 @@ export default function ResumeTextPreviewModal({
         // matching the extracted-text preview it sits beside.
         breakPages: false,
       });
-      // Word links must open in a new tab, not replace TalentFlow.
+      // Word links must open in a new tab, not replace Talent72.
       openLinksInNewTab(docxContainerRef.current);
     } catch {
       if (!docxContainerRef.current) return;
@@ -484,7 +484,7 @@ export default function ResumeTextPreviewModal({
                 ) : (
                   /* pdf.js render — every link in the PDF opens in a new tab,
                      so clicking a candidate's LinkedIn/GitHub never navigates
-                     away from TalentFlow. */
+                     away from Talent72. */
                   <div className="w-full h-full overflow-y-auto">
                     <PdfDocumentViewer
                       key={effectiveDocumentUrl}

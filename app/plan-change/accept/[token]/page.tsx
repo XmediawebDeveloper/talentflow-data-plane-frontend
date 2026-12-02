@@ -110,7 +110,7 @@ export default function PlanChangeAcceptPage() {
         </div>
 
         <div className="mt-4 text-center">
-          <p className="tf-meta">TalentFlow &mdash; Plan Change Acceptance</p>
+          <p className="tf-meta">Talent72 &mdash; Plan Change Acceptance</p>
         </div>
       </div>
     </div>

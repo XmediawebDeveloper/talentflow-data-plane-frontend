@@ -346,8 +346,8 @@ export function ConsentModal({ assessmentInfo, onAccept, onDecline }: ConsentMod
       <footer className="w-full py-5 text-center bg-white border-t border-gray-200">
         <p className={T_HELP}>
           Having trouble? Contact us at{' '}
-          <a href="mailto:support@talentflow.com" className="text-brand-blue hover:underline font-medium break-all">
-            support@talentflow.com
+          <a href="mailto:support@talent72.ai" className="text-brand-blue hover:underline font-medium break-all">
+            support@talent72.ai
           </a>
         </p>
       </footer>

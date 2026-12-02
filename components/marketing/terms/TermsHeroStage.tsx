@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 
 const CYCLE_S = "7s";
 
-const CLAUSES = ["Use TalentFlow lawfully", "Keep your account secure", "Respect TalentFlow's IP"];
+const CLAUSES = ["Use Talent72 lawfully", "Keep your account secure", "Respect Talent72's IP"];
 
 // The signature, drawn left to right; the pen follows these points.
 const SIGNATURE =
