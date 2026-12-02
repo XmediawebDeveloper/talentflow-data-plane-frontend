@@ -109,9 +109,13 @@ export function AdminAssignedPlanProvider({ children }: { children: React.ReactN
   // assigns a plan, so the banner shows without waiting for the 5-minute poll.
   // A new assignment also un-dismisses the reminder.
   useEffect(() => {
-    const onAssigned = () => {
-      setReminderDismissed(false);
-      try { sessionStorage.removeItem(DISMISS_KEY); } catch {}
+    const onAssigned = (e: Event) => {
+      // canceled: the admin withdrew the plan; refetch (finds nothing) so the banner goes.
+      const canceled = Boolean((e as CustomEvent)?.detail?.canceled);
+      if (!canceled) {
+        setReminderDismissed(false);
+        try { sessionStorage.removeItem(DISMISS_KEY); } catch {}
+      }
       // Small delay: the CP commit is done, but give its read path a moment.
       setTimeout(() => { fetchPending(); }, 1500);
     };

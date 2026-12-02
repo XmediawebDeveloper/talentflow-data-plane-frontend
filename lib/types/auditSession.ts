@@ -100,6 +100,8 @@ export const MODULE_TYPE_LABELS: Record<string, string> = {
   TEAM_MANAGEMENT:   'Team Management',
   REPORTS_EXPORT:    'Reports & Export',
   MASTER_DATA:       'Master Data',
+  SUPPORT:           'Support',
+  CHAT_MANAGEMENT:   'Team Chat',
   GENERAL:           'General',
 };
 
