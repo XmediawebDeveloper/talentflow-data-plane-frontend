@@ -20,6 +20,7 @@ import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { TrackerCheckbox, TrackerTimeline, TrackerScorePill } from '@/components/ui/tracker-look';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
 import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
@@ -950,7 +951,7 @@ export default function AIInterviewInviteTable({
         Icon: RefreshCw,
         run: () => onReshare(inv),
         title: recommended
-          ? 'A problem on our side stopped this candidate. Re-share recommended.'
+          ? `A problem in the ${PRODUCT_NAME} application stopped this candidate. Re-share recommended.`
           : 'Give this candidate a new invitation and a new interview',
         iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
         ...lockedProps,
