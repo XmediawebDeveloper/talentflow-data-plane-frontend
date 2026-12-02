@@ -15,7 +15,7 @@ const WS_CLOSE_ACCOUNT_INACTIVE = 4403;
 const WS_CLOSE_SESSION_ENDED = 4401;
 
 interface WebSocketMessage {
-  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'activity_changed' | 'support_ticket_updated';
+  type: 'new_notification' | 'notification_count' | 'connected' | 'pong' | 'permissions_updated' | 'plan_change_pending' | 'company_profile_updated' | 'access_restricted' | 'plan_updated' | 'admin_plan_assigned' | 'activity_changed' | 'support_ticket_updated';
   data?: any;
 }
 
@@ -238,6 +238,11 @@ export function useNotificationWebSocket({
               case 'plan_change_pending':
                 console.log('[WebSocket] Plan change pending - dispatching event');
                 window.dispatchEvent(new CustomEvent('plan-change-pending', { detail: message.data }));
+                break;
+
+              case 'admin_plan_assigned':
+                // Control Plane admin assigned a plan to pay for: show the payment banner now.
+                window.dispatchEvent(new CustomEvent('admin-plan-assigned', { detail: message.data }));
                 break;
 
               case 'plan_updated':
