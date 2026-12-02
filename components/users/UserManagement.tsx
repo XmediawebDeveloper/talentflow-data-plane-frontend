@@ -1131,7 +1131,7 @@ export default function UserManagement() {
     const userName = user.name || user.email || 'User';
     const who = { description: [user.email, user.user_display_id || user.id].filter(Boolean).join(' · ') };
 
-    // Deactivating signs the person out of TalentFlow — ask first. Activating stays one click.
+    // Deactivating signs the person out of Talent72 — ask first. Activating stays one click.
     if (user.is_active && !await dialog.confirm({
       title: 'Deactivate User',
       message: `Deactivate ${userName}? They will be signed out and can't sign in until you activate them again.`,

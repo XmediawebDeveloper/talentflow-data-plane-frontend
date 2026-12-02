@@ -177,7 +177,7 @@ export default function FeaturesPage() {
         eyebrow="Job Descriptions"
         icon={FileText}
         title="A complete JD in minutes, not hours."
-        lead="Tell AI about the role, or paste your existing JD. TalentFlow organises it all."
+        lead="Tell AI about the role, or paste your existing JD. Talent72 organises it all."
         points={[
           { title: "AI-written or manual.", body: "Generate a full JD with AI, or write and paste your own." },
           {

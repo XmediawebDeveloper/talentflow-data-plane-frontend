@@ -15,6 +15,7 @@ import { GlobalDialogProvider } from "@/components/providers/GlobalDialogProvide
 import TableScrollbars from "@/components/TableScrollbars";
 import TableRowCap from "@/components/TableRowCap";
 import DropdownViewportGuard from "@/components/DropdownViewportGuard";
+import { PRODUCT_NAME } from "@/lib/constants/brand";
 
 // import localFont from "next/font/local";
 
@@ -32,7 +33,7 @@ const inter = Inter({
   preload: false,
 })
 export const metadata: Metadata = {
-  title: "TalentFlow - Recruitment Dashboard",
+  title: `${PRODUCT_NAME} - Recruitment Dashboard`,
   description: "AI-powered recruitment and talent management platform",
   icons: {
     icon: "/logos/favicon.png",

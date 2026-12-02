@@ -188,7 +188,7 @@ export default function InvoiceDetailView({
             {/* Logo | title, number, status */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logos/talent_flow_logo.png" alt="BION TalentFlow" className="h-8 w-auto self-start object-contain" />
+              <img src="/logos/talent_flow_logo.png" alt="Talent72" className="h-8 w-auto self-start object-contain" />
               <div className="sm:text-right">
                 <p className="text-xl font-extrabold uppercase tracking-[0.02em] text-brand-blue">Tax Invoice</p>
                 <p className="mt-0.5 break-all text-sm font-semibold text-gray-900 dark:text-slate-50"># {invoice.invoice_number}</p>

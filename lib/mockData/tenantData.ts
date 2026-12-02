@@ -42,7 +42,7 @@ export const mockUsers: User[] = [
   },
   {
     id: 'user-002',
-    email: 'demo@talentflow.com',
+    email: 'demo@talent72.ai',
     name: 'John Recruiter',
     role: 'recruiter',
     tenantId: 'tenant-001',
@@ -60,7 +60,7 @@ export const mockUsers: User[] = [
   },
   {
     id: 'user-003',
-    email: 'viewer@talentflow.com',
+    email: 'viewer@talent72.ai',
     name: 'Emma Viewer',
     role: 'viewer',
     tenantId: 'tenant-001',

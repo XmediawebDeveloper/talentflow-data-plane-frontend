@@ -264,7 +264,7 @@ export default function ResetPassword() {
             <h2 style={{ fontSize: '28px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)', marginBottom: '8px' }}>Password Set!</h2>
             <p style={{ color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)', fontSize: '16px' }}>Taking you to your dashboard...</p>
           </div>
-          <div style={copyrightStyle}>© 2026 TalentFlow. All rights reserved.</div>
+          <div style={copyrightStyle}>© 2026 Talent72. All rights reserved.</div>
         </div>
       </div>
     );
@@ -284,7 +284,7 @@ export default function ResetPassword() {
               <Briefcase style={{ width: 28, height: 28, color: 'var(--raw-ffffff)' }} />
             </div>
             <div>
-              <div style={{ fontSize: '32px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>TalentFlow</div>
+              <div style={{ fontSize: '32px', fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>Talent72</div>
               <div style={{ fontSize: '14px', color: 'var(--raw-2563eb)' }}>Recruitment Platform</div>
             </div>
           </div>
@@ -336,7 +336,7 @@ export default function ResetPassword() {
                 <Briefcase style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
               </div>
               <div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>TalentFlow</div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: isDark ? 'var(--raw-f9fafb)' : 'var(--raw-111827)' }}>Talent72</div>
                 <div style={{ fontSize: 12, color: 'var(--raw-2563eb)' }}>Recruitment Platform</div>
               </div>
             </div>
@@ -454,7 +454,7 @@ export default function ResetPassword() {
           </div>
 
           <div style={copyrightStyle}>
-            © 2026 TalentFlow. All rights reserved.
+            © 2026 Talent72. All rights reserved.
           </div>
         </div>
       </div>

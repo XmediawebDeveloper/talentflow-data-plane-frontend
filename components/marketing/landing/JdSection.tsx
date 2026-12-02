@@ -58,7 +58,7 @@ const DETAILS = [
 function ExtractionPreview() {
   return (
     <figure className="rounded-[20px] border border-slate-900/[0.08] bg-mkt-surface p-4 shadow-[0_30px_60px_-36px_rgba(15,60,153,0.35)] dark:border-white/10 sm:p-6">
-      <figcaption className="sr-only">Sample of the details TalentFlow captures from a job description</figcaption>
+      <figcaption className="sr-only">Sample of the details Talent72 captures from a job description</figcaption>
       <div className="flex items-center justify-between gap-3">
         <span className="rounded-full bg-mkt-cyan/10 px-2 py-0.5 text-[11px] font-semibold text-mkt-cyan-ink">Sample</span>
         <span className="text-xs text-slate-500 dark:text-slate-400">Version 3 · Published</span>
@@ -138,7 +138,7 @@ export function JdSection() {
           </div>
           <RevealGroup>
             <p data-reveal className={`${LEAD} lg:mt-0 lg:mb-3 lg:border-l lg:pl-8 ${RULE}`}>
-              Tell AI about the role, or paste your existing JD. TalentFlow organises it all.
+              Tell AI about the role, or paste your existing JD. Talent72 organises it all.
             </p>
           </RevealGroup>
         </div>

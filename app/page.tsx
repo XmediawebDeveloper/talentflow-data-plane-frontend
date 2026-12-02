@@ -3,9 +3,9 @@ import { Header } from "@/components/marketing/Header";
 import { Footer } from "@/components/marketing/Footer";
 import { LandingPageContent } from "@/components/marketing/LandingPageContent";
 
-const TITLE = "TalentFlow | AI Hiring Platform: JD Creation, Resume Scoring, AI Assessments & AI Interviews";
+const TITLE = "Talent72 | AI Hiring Platform: JD Creation, Resume Scoring, AI Assessments & AI Interviews";
 const DESCRIPTION =
-  "Hire faster with TalentFlow. AI writes job descriptions, ranks and scores resumes, runs proctored coding and skill tests, and conducts voice interviews, all in one platform.";
+  "Hire faster with Talent72. AI writes job descriptions, ranks and scores resumes, runs proctored coding and skill tests, and conducts voice interviews, all in one platform.";
 
 export const metadata: Metadata = {
   title: TITLE,

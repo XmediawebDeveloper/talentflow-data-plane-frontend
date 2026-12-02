@@ -142,7 +142,7 @@ export default function IntegrationsPage() {
                 Connected apps
               </div>
               <h1 className="tf-page-title">Integrations</h1>
-              <p className="mt-2 max-w-2xl tf-body-secondary">Connect TalentFlow with your favorite tools and services.</p>
+              <p className="mt-2 max-w-2xl tf-body-secondary">Connect Talent72 with your favorite tools and services.</p>
             </div>
           </div>
         </section>
@@ -244,7 +244,7 @@ export default function IntegrationsPage() {
         <div className="mt-6 sm:mt-8 tf-card-soft p-4 sm:p-6 text-center">
           <h3 className="tf-section-title mb-1.5">Need a different integration?</h3>
           <p className="tf-body-muted mb-4">
-            Let us know what tools you&apos;d like to connect with TalentFlow.
+            Let us know what tools you&apos;d like to connect with Talent72.
           </p>
           <Button variant="secondary">
             Request Integration

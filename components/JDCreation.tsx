@@ -106,7 +106,7 @@ const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLi
 // Detects SOURCE CODE pasted into a JD field.
 //
 // Deliberately narrow. Every pattern here must be something that CANNOT occur in
-// ordinary job-description prose in ANY industry. TalentFlow serves all industries,
+// ordinary job-description prose in ANY industry. Talent72 serves all industries,
 // and this guard sits on the very first screen (AI prompt + manual JD paste) where a
 // false positive hard-blocks the recruiter with no workaround - so it errs toward
 // letting text through. A stray line of code that slips past is cosmetic; a wrongly

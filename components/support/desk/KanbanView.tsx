@@ -194,7 +194,7 @@ function KanbanCard({ t, scope, busy, dragEnabled, items, onOpen }: {
       <div className="mt-2 flex flex-wrap gap-1"><WaitingTag t={t} /><UnassignedTag t={t} /><ForwardedTag t={t} /></div>
       <footer className="mt-2.5 flex items-center gap-2 border-t border-gray-100 pt-2 text-[11px] text-gray-500 dark:border-slate-800">
         {who && <NameAvatar name={who} size="xs" />}
-        <span className="truncate">{who ?? (scope === 'support' ? 'TalentFlow Support' : 'Not assigned')}</span>
+        <span className="truncate">{who ?? (scope === 'support' ? 'Talent72 Support' : 'Not assigned')}</span>
         {t.attachments.length > 0 && <span className="inline-flex items-center gap-0.5"><Paperclip className="h-3 w-3" />{t.attachments.length}</span>}
         <span className="ml-auto shrink-0">{timeAgo(t.updatedAt)}</span>
       </footer>

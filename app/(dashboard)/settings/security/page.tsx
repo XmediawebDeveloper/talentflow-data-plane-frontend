@@ -860,14 +860,14 @@ export default function SecurityPage() {
                   <div>
                     <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What it does</h4>
                     <p>
-                      If you don&apos;t use TalentFlow for the time you choose here, you are signed out automatically.
+                      If you don&apos;t use Talent72 for the time you choose here, you are signed out automatically.
                       This protects your account if you walk away from an unlocked or shared computer.
                     </p>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What counts as activity</h4>
                     <p>
-                      Moving the mouse, clicking, typing, scrolling or touching the screen in TalentFlow. Just leaving the page open
+                      Moving the mouse, clicking, typing, scrolling or touching the screen in Talent72. Just leaving the page open
                       does not count — an open tab you aren&apos;t using still times out.
                     </p>
                   </div>
@@ -965,15 +965,15 @@ export default function SecurityPage() {
                     <div>
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What it is</h4>
                       <p>
-                        Single sign-on lets your team sign in to TalentFlow with the work account your company already uses —
-                        for example Microsoft (Entra ID / Azure AD), Google Workspace or Okta — instead of a separate TalentFlow password.
+                        Single sign-on lets your team sign in to Talent72 with the work account your company already uses —
+                        for example Microsoft (Entra ID / Azure AD), Google Workspace or Okta — instead of a separate Talent72 password.
                       </p>
                     </div>
                     <div>
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">Why companies use it</h4>
                       <ul className="list-disc pl-5 space-y-1">
                         <li>One password to remember, managed by your IT team.</li>
-                        <li>Your company&apos;s own security rules (such as its sign-in checks) apply to TalentFlow too.</li>
+                        <li>Your company&apos;s own security rules (such as its sign-in checks) apply to Talent72 too.</li>
                         <li>When someone leaves and IT disables their work account, their access goes with it.</li>
                       </ul>
                     </div>
@@ -988,7 +988,7 @@ export default function SecurityPage() {
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">Setting it up</h4>
                       <p>
                         SSO is included in your plan, but it can&apos;t be switched on from this page. It is set up once for the whole
-                        organization: ask your TalentFlow administrator to contact TalentFlow support, with your IT team&apos;s details ready.
+                        organization: ask your Talent72 administrator to contact Talent72 support, with your IT team&apos;s details ready.
                       </p>
                     </div>
                     <div className="flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 p-2.5">

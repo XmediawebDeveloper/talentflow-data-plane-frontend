@@ -1,6 +1,6 @@
 /* Support desk (/support-tickets) — the data model, labels and the calls to
    the live API, per area:
-     support   My Support Tickets (tenant admin → TalentFlow support)  /support-tickets
+     support   My Support Tickets (tenant admin → Talent72 support)  /support-tickets
      team      Team Support Tickets (tenant admin manages)            /internal-tickets/admin/*
      requests  My Requests (a non-admin's tickets to their admin)     /internal-tickets
    Every area is mapped into one Ticket shape so the views stay the same. */
@@ -17,7 +17,7 @@ export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export interface Reply {
   id: string;
   author: string;
-  /** requester = who raised it; agent = TalentFlow support / the admin. */
+  /** requester = who raised it; agent = Talent72 support / the admin. */
   role: 'requester' | 'agent';
   message: string;
   at: string;
@@ -87,10 +87,10 @@ export const PRIORITY_GUIDANCE: Record<Priority, string> = {
   low: 'General question or minor issue; no impact on your work.',
   medium: 'Something is not working as expected, but you can continue working.',
   high: 'An important feature is blocked and it is affecting your work.',
-  urgent: 'Critical: you or your team cannot use TalentFlow at all.',
+  urgent: 'Critical: you or your team cannot use Talent72 at all.',
 };
 export const SUPPORT_CONTACT = [
-  { label: 'Email', value: 'support@talentflow.com', href: 'mailto:support@talentflow.com' },
+  { label: 'Email', value: 'support@talent72.ai', href: 'mailto:support@talent72.ai' },
   { label: 'Phone', value: '1-800-TALENT-1' },
   { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST' },
 ];
@@ -118,7 +118,7 @@ function fromSupport(t: any): Ticket {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const replies: Reply[] = (t.responses ?? []).map((r: any) => ({
     id: r.id,
-    author: r.from_type === 'support' ? r.agent_name || 'TalentFlow Support' : 'You',
+    author: r.from_type === 'support' ? r.agent_name || 'Talent72 Support' : 'You',
     role: r.from_type === 'support' ? 'agent' : 'requester',
     message: r.message ?? '',
     at: r.timestamp ?? r.created_at ?? t.updated_at,

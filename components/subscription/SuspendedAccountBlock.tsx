@@ -20,7 +20,7 @@ interface SuspendedAccountBlockProps {
 export default function SuspendedAccountBlock({
   suspensionReason = 'Your account has been suspended by the administrator.',
   suspendedAt,
-  contactEmail = 'support@talentflow.com'
+  contactEmail = 'support@talent72.ai'
 }: SuspendedAccountBlockProps) {
   const router = useRouter();
   const { logout } = useAuth();

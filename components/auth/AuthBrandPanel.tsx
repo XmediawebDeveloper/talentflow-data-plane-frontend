@@ -31,12 +31,12 @@ export default function AuthBrandPanel({
   headline,
   lede,
   onBackToPublic,
-  label = 'TalentFlow overview',
+  label = 'Talent72 overview',
 }: AuthBrandPanelProps) {
   const brandLogo = (
     <Image
       src="/logos/talent_flow_logo.png"
-      alt="BION TalentFlow"
+      alt="Talent72"
       width={314}
       height={70}
       className="tf-auth-logo"

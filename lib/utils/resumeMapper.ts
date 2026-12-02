@@ -21,7 +21,7 @@ export const convertApiResume = (r: any, versionsData: any[] = []): Resume => ((
   education: r.education?.[0]?.degree || 'N/A',
   location: r.location || 'N/A',
   skills: r.skills || [],
-  source: (r.source === 'ai_match' ? 'TalentFlow' : 'Manual') as 'Manual' | 'TalentFlow',
+  source: (r.source === 'ai_match' ? 'Talent72' : 'Manual') as 'Manual' | 'Talent72',
   folderId: r.folder_id || '',
   uploadDate: r.created_at,
   attachments: r.version_count || versionsData.length || 1,

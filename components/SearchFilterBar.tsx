@@ -468,7 +468,7 @@ export default function SearchFilterBar({
                 Resume Source
               </label>
               <div className="space-y-2">
-                {['Manual', 'TalentFlow'].map(source => (
+                {['Manual', 'Talent72'].map(source => (
                   <label key={source} className="flex items-center gap-2 hover:bg-gray-50 p-2 rounded cursor-pointer">
                     <input
                       type="radio"

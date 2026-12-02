@@ -7,7 +7,7 @@ import { ArrowLink } from "../Cta";
 import { RevealGroup, RevealHeading } from "../motion";
 import { CARD, ICON_TILE, RULE } from "./shared";
 
-/** v2 §13 — Why TalentFlow, and who it's for. Doubles as the #about anchor. */
+/** v2 §13 — Why Talent72, and who it's for. Doubles as the #about anchor. */
 const CARDS = [
   { icon: Clock, title: "Save time", text: "Cut screening from days to hours." },
   { icon: Award, title: "Hire better", text: "Scores with reasons, not gut feeling." },
@@ -27,7 +27,7 @@ export function WhySection() {
   return (
     <section id="about" aria-labelledby="why-heading" className={SECTION}>
       <div className={SHELL}>
-        <RevealHeading id="why-heading" text="Why TalentFlow" className={H2} />
+        <RevealHeading id="why-heading" text="Why Talent72" className={H2} />
         <RevealGroup>
           <p data-reveal className={LEAD}>
             Hundreds of resumes. Top picks in seconds.
@@ -64,7 +64,7 @@ export function WhySection() {
         </div>
 
         <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3 sm:mt-10">
-          <ArrowLink href="/about">More about TalentFlow</ArrowLink>
+          <ArrowLink href="/about">More about Talent72</ArrowLink>
           <ArrowLink href="/contact">Contact us</ArrowLink>
         </div>
       </div>

@@ -102,7 +102,7 @@ export default function PlanChangeSuspendedBlock() {
   };
 
   const handleContactSupport = () => {
-    window.location.href = 'mailto:support@talentflow.com?subject=Plan Change - Account Paused - Support Request';
+    window.location.href = 'mailto:support@talent72.ai?subject=Plan Change - Account Paused - Support Request';
   };
 
   return (
@@ -198,10 +198,10 @@ export default function PlanChangeSuspendedBlock() {
               <p className="text-center tf-body-muted">
                 Need immediate assistance? Email us at{' '}
                 <a
-                  href="mailto:support@talentflow.com"
+                  href="mailto:support@talent72.ai"
                   className="text-blue-600 hover:text-blue-700 font-medium underline"
                 >
-                  support@talentflow.com
+                  support@talent72.ai
                 </a>
               </p>
             </div>

@@ -1659,7 +1659,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     : [];
 
   const planDescription = freeTrialAcknowledged
-    ? 'Try TalentFlow before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
+    ? 'Try Talent72 before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
     : selectedPlanDetails?.description?.trim() || '';
   const enabledFeatures = (selectedPlanDetails?.features || []).filter((f) => f.is_enabled).map((f) => f.feature_name);
   const currentStepLabel = stepItems[stepIndex]?.label ?? '';
@@ -1888,10 +1888,10 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
       <header className="tf-su-top">
         <div className="tf-su-top-inner max-sm:![gap:12px]">
-          <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="TalentFlow home">
-            <Image src="/logos/talent_flow_logo.png" alt="BION TalentFlow" width={157} height={35} priority />
+          <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="Talent72 home">
+            <Image src="/logos/talent_flow_logo.png" alt="Talent72" width={157} height={35} priority />
           </button>
-          <h1 className="tf-su-sr-only">Sign up for TalentFlow</h1>
+          <h1 className="tf-su-sr-only">Sign up for Talent72</h1>
           <a href="/pricing" className="tf-su-backlink max-sm:![font-size:13px]">
             <ArrowLeft style={{ width: 15, height: 15 }} />
             Back to pricing
@@ -2302,7 +2302,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         {orderSummary}
 
         {/* After the summary, so on stacked (phone/tablet) layouts it is the last line. */}
-        <div className="tf-auth-legal">© 2026 TalentFlow. All rights reserved.</div>
+        <div className="tf-auth-legal">© 2026 Talent72. All rights reserved.</div>
       </div>
     </div>
   );

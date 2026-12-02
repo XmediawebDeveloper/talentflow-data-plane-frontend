@@ -26,7 +26,7 @@ export function toExternalUrl(raw?: string | null): string | undefined {
 /**
  * Make every link inside `root` open in a new tab with a safe absolute href.
  * Used after docx-preview renders a Word resume: its <a> tags have no target,
- * so clicking a candidate's LinkedIn/GitHub would replace TalentFlow itself.
+ * so clicking a candidate's LinkedIn/GitHub would replace Talent72 itself.
  */
 export function openLinksInNewTab(root: HTMLElement | null | undefined): void {
   if (!root) return;

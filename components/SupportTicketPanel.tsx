@@ -327,7 +327,7 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                     ❓ FAQs
                   </a>
                   <a href="#" className="block text-sm text-gray-800 hover:text-gray-900">
-                    📧 Email Support: support@talentflow.com
+                    📧 Email Support: support@talent72.ai
                   </a>
                 </div>
               </div>

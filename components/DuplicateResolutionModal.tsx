@@ -95,7 +95,7 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
           renderFooters: true,
           renderFootnotes: true,
         });
-        // Word links must open in a new tab, not replace TalentFlow.
+        // Word links must open in a new tab, not replace Talent72.
         openLinksInNewTab(docxContainerRef.current);
       } catch (err) {
         console.error('DOCX render error:', err);

@@ -74,7 +74,7 @@ const PRIORITY_GUIDANCE: { label: string; text: string }[] = [
   { label: 'Low', text: 'General question or minor issue; no impact on your work.' },
   { label: 'Medium', text: 'Something is not working as expected, but you can continue working.' },
   { label: 'High', text: 'An important feature is blocked and it is affecting your work.' },
-  { label: 'Urgent', text: 'Critical: you or your team cannot use TalentFlow at all.' },
+  { label: 'Urgent', text: 'Critical: you or your team cannot use Talent72 at all.' },
 ];
 
 const DESCRIPTION_TEMPLATES: { label: string; text: string }[] = [
@@ -379,7 +379,7 @@ interface SupportCenterProps {
 }
 
 export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
-  // Active tab: 'external' for TalentFlow support, 'team' for internal team tickets,
+  // Active tab: 'external' for Talent72 support, 'team' for internal team tickets,
   // 'unit-disputes' for the shared Unit Disputes screen (also under Subscription).
   const [activeTab, setActiveTab] = useState<'external' | 'team' | 'unit-disputes'>('external');
   const [view, setView] = useState<'overview' | 'submit' | 'tickets' | 'detail' | 'knowledge-base'>('overview');
@@ -802,7 +802,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
         fresh.ticketNumber,
         (fresh.responses ?? [])
           .filter((r) => r.from === 'support' && Date.parse(r.timestamp) > since)
-          .map((r) => ({ name: r.agentName || 'TalentFlow Support', message: r.message })),
+          .map((r) => ({ name: r.agentName || 'Talent72 Support', message: r.message })),
       );
     }
   });
@@ -1405,7 +1405,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
           <div className="min-w-0">
             <h1 className="tf-page-title">Support Center</h1>
-            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the TalentFlow support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
+            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the Talent72 support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1765,7 +1765,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               <h3 className="mb-3 tf-section-title">Need Immediate Help?</h3>
               <div className="tf-grid-3 sm:divide-x sm:divide-gray-200 dark:sm:divide-slate-700">
                 {[
-                  { label: 'Email', value: 'support@talentflow.com', icon: Mail, href: 'mailto:support@talentflow.com' },
+                  { label: 'Email', value: 'support@talent72.ai', icon: Mail, href: 'mailto:support@talent72.ai' },
                   { label: 'Phone', value: '1-800-TALENT-1', icon: Phone, href: undefined },
                   { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST', icon: Clock, href: undefined },
                 ].map((c, i) => {

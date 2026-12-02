@@ -30,13 +30,13 @@ import { isValidEmailFormat } from "@/lib/utils/email";
 const TOPICS: Array<{ id: string; label: string; icon: LucideIcon; hint: string }> = [
   { id: "pricing", label: "Plans & pricing", icon: CreditCard, hint: "Tell us your team size and how many roles you hire for." },
   { id: "demo", label: "Book a demo", icon: Presentation, hint: "Which modules would you like to see? AI Interviews, Assessments, Scoring…" },
-  { id: "product", label: "Product question", icon: CircleHelp, hint: "What would you like to know about TalentFlow?" },
+  { id: "product", label: "Product question", icon: CircleHelp, hint: "What would you like to know about Talent72?" },
   { id: "support", label: "Support", icon: LifeBuoy, hint: "Describe the issue and the page you saw it on." },
 ];
 
 const EMAILS = [
-  { label: "Sales", address: "hello@talentflow.com" },
-  { label: "Support", address: "support@talentflow.com" },
+  { label: "Sales", address: "hello@talent72.ai" },
+  { label: "Support", address: "support@talent72.ai" },
 ];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
@@ -237,7 +237,7 @@ export default function ContactPage() {
     <MarketingPage>
       <PageHero
         lines={["Get in touch"]}
-        lead="Questions about TalentFlow, or want a plan sized to your team? Talk to Sales, or send us a message below."
+        lead="Questions about Talent72, or want a plan sized to your team? Talk to Sales, or send us a message below."
         aside={<ContactHeroStage />}
         actions={
           <>
@@ -281,7 +281,7 @@ export default function ContactPage() {
                     Thanks, {sentTo}. Your message is in.
                   </h2>
                   <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-slate-600 dark:text-slate-400 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                    Our team will get back to you by email. Meanwhile, you can see TalentFlow in action.
+                    Our team will get back to you by email. Meanwhile, you can see Talent72 in action.
                   </p>
                   <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:gap-3">
                     <Cta href="/demo" size="sm">Book a Demo</Cta>
