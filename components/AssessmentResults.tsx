@@ -38,6 +38,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
 import AssessmentResultsSkeleton from '@/components/AssessmentResultsSkeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
@@ -57,7 +58,7 @@ import { DateField } from '@/components/ui/date-field';
 import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory } from '@/components/AssessmentInviteActions';
 =======
-import { InviteSourceValue } from '@/components/AIInterviewInviteTable';
+import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 >>>>>>> 7ab5bc36 (re-share added in missing places)
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
