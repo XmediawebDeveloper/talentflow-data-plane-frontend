@@ -25,7 +25,7 @@ import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import NameAvatar from '@/components/ui/name-avatar';
 import SearchableSelect, { type SearchableSelectOption } from '@/components/ui/searchable-select';
-import { ToolbarResetButton } from '@/components/ui/list-toolbar';
+import { FiltersPopup, ToolbarResetButton } from '@/components/ui/list-toolbar';
 import { FilterChipsHover, FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
 import { aiInterviewService, isJdDisabled, jdActionLockReason, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, cleanAIConfigParams, type AIInterviewResponse, type AIConfigListQuery, type AIConfigFilterOptions } from '@/lib/services/aiInterviewService';
@@ -38,9 +38,11 @@ import JobStatusBadge, { jobLockBadgeFor, jobStatusBadgeKind, type JobStatusBadg
 import { useJobStatusRefresh } from '@/lib/hooks/useJobStatusRefresh';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { rememberAIInterviewPagerOrder, type AIInterviewPagerList } from '@/lib/utils/aiInterviewPagerList';
 import { resolveAIInterviewDraftResumeHref } from '@/lib/utils/aiInterviewDraftResume';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import UnpublishedChangesChip, { hasUnpublishedChanges } from './UnpublishedChangesChip';
@@ -422,6 +424,14 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   const appliedSearch = useDebounce(search, 300);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  /* More Filters is a popup (as on Assessments): its fields edit a draft that
+     Apply commits; closing without Apply drops it. */
+  const [draftFilters, setDraftFilters] = useState<Filters>(EMPTY_FILTERS);
+  const onFiltersOpenChange = (open: boolean) => {
+    if (open) setDraftFilters(filters);
+    setFiltersOpen(open);
+  };
+  const updateDraft = (patch: Partial<Filters>) => setDraftFilters((f) => ({ ...f, ...patch }));
 
   // null = no column sort: the default newest-first order, no header
   // highlighted. Clear Sort returns here.
@@ -441,6 +451,29 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
   const highlightHandledRef = useRef(false);
   const [flashedRowId, setFlashedRowId] = useState<string | null>(null);
+
+  /* Search, filters, sort, page and page size come back as left after opening
+     a row and returning (or switching tabs — each tab's table is its own
+     mount), kept per tab. A `?highlight=` deep-link (just published) skips the
+     restore so the new row is on screen. */
+  const listStateRestored = useListStatePersistence(
+    `ai-interviews-table:${fixedStatus ?? 'all'}`,
+    { search, filters, sortKey, sortDir, page, pageSize },
+    (s) => {
+      if (highlightId) return;
+      if (typeof s.search === 'string') setSearch(s.search);
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_FILTERS, ...s.filters });
+      if (s.sortKey === null || (typeof s.sortKey === 'string' && s.sortKey in COMPARATORS)) setSortKey(s.sortKey);
+      if (s.sortDir === 'asc' || s.sortDir === 'desc') setSortDir(s.sortDir);
+      if (typeof s.pageSize === 'number' && PAGE_SIZE_OPTIONS.includes(s.pageSize)) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
+  /* Fetch once with the restored state (a restored search lands in
+     `appliedSearch` a debounce later), not with the defaults first. */
+  const listReady = listStateRestored && search === appliedSearch;
+  const [listReadyOnce, setListReadyOnce] = useState(false);
+  if (listReady && !listReadyOnce) setListReadyOnce(true);
 
   /* ── Load ── ONE page from the server for the current search / filters /
      sort (usePagedList): GET /ai-interview/configs?page&page_size&sort_by&...
@@ -469,6 +502,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     name: TABLE_CACHE_NAME,
     query,
     fetchPage: fetchInterviewPage,
+    enabled: listReadyOnce || listReady,
   });
   const rows = useMemo(() => paged.items.map(toInterviewRow), [paged.items]);
   useEffect(() => {
@@ -476,7 +510,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paged.items]);
   const total = paged.total;
-  const isLoading = paged.loading;
+  const isLoading = paged.loading || !(listReadyOnce || listReady);
   const error = paged.error ? (paged.error instanceof Error ? paged.error.message : 'Failed to load interviews') : null;
   const refreshList = paged.refresh;
 
@@ -518,11 +552,11 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     hint: String(job.count),
   })), [filterOptions]);
   const jobVersionOptions: SearchableSelectOption[] = useMemo(
-    () => (filterOptions?.job_versions ?? []).map((v) => ({ value: String(v), label: `V${v}` })),
+    () => (filterOptions?.job_versions ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })),
     [filterOptions],
   );
   const interviewVersionOptions: SearchableSelectOption[] = useMemo(
-    () => (filterOptions?.interview_versions ?? []).map((v) => ({ value: String(v), label: `V${v}` })),
+    () => (filterOptions?.interview_versions ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })),
     [filterOptions],
   );
 
@@ -1099,32 +1133,135 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
           </div>
           {afterSearch}
 
-          {/* Active filter tags: hover popup on More Filters (lg+). */}
-          <FilterChipsHover chips={chips}>
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((o) => !o)}
-            aria-expanded={filtersOpen}
-            data-tb-filters=""
-            aria-label="More Filters"
-            className={`h-9 px-3 inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium border transition-colors flex-shrink-0 ${
-              activeFilterCount > 0
-                ? 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/25'
-                : filtersOpen
-                  ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/30'
-                  : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-brand-blue/40 hover:text-brand-blue'
-            }`}
+          {/* More Filters: a popup beside the button (a bottom sheet on phones);
+              hovering it shows the active filter tags (lg+). */}
+          <FiltersPopup
+            open={filtersOpen}
+            onOpenChange={onFiltersOpenChange}
+            wrapTrigger={(trigger) => <FilterChipsHover chips={chips} suppress={filtersOpen}>{trigger}</FilterChipsHover>}
+            trigger={
+              <button
+                type="button"
+                // The popup's trigger opens it (and sets aria-expanded).
+                data-tb-filters=""
+                aria-label="More Filters"
+                className={`h-9 px-3 inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium border transition-colors flex-shrink-0 ${
+                  activeFilterCount > 0
+                    ? 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/25'
+                    : filtersOpen
+                      ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/30'
+                      : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-brand-blue/40 hover:text-brand-blue'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span className="hidden sm:inline">More Filters</span>
+                <span className="sm:hidden">Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="ml-0.5 min-w-[1.25rem] h-5 px-1 inline-flex items-center justify-center rounded-full bg-white/25 text-xs font-semibold">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            }
+            footer={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!hasAnyFilter(draftFilters)}
+                  onClick={() => setDraftFilters(EMPTY_FILTERS)}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    updateFilters(draftFilters);
+                    setFiltersOpen(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
           >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden sm:inline">More Filters</span>
-            <span className="sm:hidden">Filters</span>
-            {activeFilterCount > 0 && (
-              <span className="ml-0.5 min-w-[1.25rem] h-5 px-1 inline-flex items-center justify-center rounded-full bg-white/25 text-xs font-semibold">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
-          </FilterChipsHover>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>*]:min-w-0">
+              <SearchableSelect
+                label="Job"
+                value={draftFilters.job}
+                onChange={(v) => updateDraft({ job: v })}
+                options={jobOptions}
+                placeholder="All jobs"
+                searchPlaceholder="Search job or ID..."
+                allLabel="All jobs"
+                emptyMessage="No jobs match"
+              />
+              <SearchableSelect
+                label="Job Version"
+                value={draftFilters.jobVersion}
+                onChange={(v) => updateDraft({ jobVersion: v })}
+                options={jobVersionOptions}
+                placeholder="All versions"
+                searchPlaceholder="Search version..."
+                allLabel="All versions"
+                emptyMessage="No versions match"
+              />
+              <SearchableSelect
+                label="Interview Version"
+                value={draftFilters.interviewVersion}
+                onChange={(v) => updateDraft({ interviewVersion: v })}
+                options={interviewVersionOptions}
+                placeholder="All versions"
+                searchPlaceholder="Search version..."
+                allLabel="All versions"
+                emptyMessage="No versions match"
+              />
+              {/* Redundant once the whole table is locked to one status. */}
+              {!fixedStatus && (
+                <SearchableSelect
+                  label="Status"
+                  value={draftFilters.status}
+                  onChange={(v) => updateDraft({ status: v })}
+                  options={STATUS_OPTIONS}
+                  placeholder="All statuses"
+                  searchPlaceholder="Search status..."
+                  allLabel="All statuses"
+                  emptyMessage="No statuses match"
+                />
+              )}
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="all-interviews-created-from"
+                  className="block tf-caption mb-1.5"
+                >
+                  Created On
+                </label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <DateField
+                    id="all-interviews-created-from"
+                    aria-label="Created from"
+                    value={draftFilters.createdFrom}
+                    max={draftFilters.createdTo || undefined}
+                    onChange={(v) => updateDraft({ createdFrom: v })}
+                    className="sm:flex-1 sm:min-w-0"
+                  />
+                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                  <DateField
+                    aria-label="Created to"
+                    value={draftFilters.createdTo}
+                    min={draftFilters.createdFrom || undefined}
+                    onChange={(v) => updateDraft({ createdTo: v })}
+                    className="sm:flex-1 sm:min-w-0"
+                  />
+                </div>
+              </div>
+            </div>
+            {/* Active filter tags — the popup's last line (phones / tablets). */}
+            <FilterChipsPanelLine chips={chips} />
+          </FiltersPopup>
           {/* Reset — immediately after More Filters, as on every list. */}
           {isNarrowed && <ToolbarResetButton onClick={clearAll} />}
           {/* Sort by lands here — see `useListSortSlot`. */}
@@ -1218,84 +1355,6 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
           )}
         </div>
 
-        {filtersOpen && (
-          <div className="mt-3 pt-3 border-t border-gray-100 dark:border-slate-700/60">
-            <div className="tf-grid-4">
-              <SearchableSelect
-                label="Job"
-                value={filters.job}
-                onChange={(v) => updateFilters({ job: v })}
-                options={jobOptions}
-                placeholder="All jobs"
-                searchPlaceholder="Search job or ID..."
-                allLabel="All jobs"
-                emptyMessage="No jobs match"
-              />
-              <SearchableSelect
-                label="Job Version"
-                value={filters.jobVersion}
-                onChange={(v) => updateFilters({ jobVersion: v })}
-                options={jobVersionOptions}
-                placeholder="All versions"
-                searchPlaceholder="Search version..."
-                allLabel="All versions"
-                emptyMessage="No versions match"
-              />
-              <SearchableSelect
-                label="Interview Version"
-                value={filters.interviewVersion}
-                onChange={(v) => updateFilters({ interviewVersion: v })}
-                options={interviewVersionOptions}
-                placeholder="All versions"
-                searchPlaceholder="Search version..."
-                allLabel="All versions"
-                emptyMessage="No versions match"
-              />
-              {/* Redundant once the whole table is locked to one status. */}
-              {!fixedStatus && (
-                <SearchableSelect
-                  label="Status"
-                  value={filters.status}
-                  onChange={(v) => updateFilters({ status: v })}
-                  options={STATUS_OPTIONS}
-                  placeholder="All statuses"
-                  searchPlaceholder="Search status..."
-                  allLabel="All statuses"
-                  emptyMessage="No statuses match"
-                />
-              )}
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="all-interviews-created-from"
-                  className="block tf-caption mb-1.5"
-                >
-                  Created On
-                </label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <DateField
-                    id="all-interviews-created-from"
-                    aria-label="Created from"
-                    value={filters.createdFrom}
-                    max={filters.createdTo || undefined}
-                    onChange={(v) => updateFilters({ createdFrom: v })}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
-                  <DateField
-                    aria-label="Created to"
-                    value={filters.createdTo}
-                    min={filters.createdFrom || undefined}
-                    onChange={(v) => updateFilters({ createdTo: v })}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                </div>
-              </div>
-            </div>
-            {/* Active filter tags — the panel's last line (phones / tablets). */}
-            <FilterChipsPanelLine chips={chips} />
-          </div>
-        )}
       </div>
     </>
   );

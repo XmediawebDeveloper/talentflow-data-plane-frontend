@@ -17,6 +17,7 @@ import JobOpeningSummary from '@/components/jobs/JobOpeningSummary';
 import ListPagination from '@/components/ListPagination';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { lineageKey, isSelectableVersion, mapJDToJob, jobSearchMatcher, sortJobs, buildAssessmentJobList, needsVersionPicker, newerVersionsNote, groupByLineage } from '@/lib/utils/jobOpeningDisplay';
 import type { Job } from '@/lib/types/types';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
@@ -110,6 +111,17 @@ export default function AIInterviewJDSelection() {
   const [jdSearch, setJdSearch] = useState('');
   const [jdPage, setJdPage] = useState(1);
   const [jdItemsPerPage, setJdItemsPerPage] = useState(10);
+  /* Search, page and page size come back as left after picking a job and
+     returning through the "Select Job" breadcrumb or browser Back. */
+  useListStatePersistence(
+    'ai-interview-jd-selection',
+    { jdSearch, jdPage, jdItemsPerPage },
+    (s) => {
+      if (typeof s.jdSearch === 'string') setJdSearch(s.jdSearch);
+      if (typeof s.jdItemsPerPage === 'number' && s.jdItemsPerPage > 0) setJdItemsPerPage(s.jdItemsPerPage);
+      if (typeof s.jdPage === 'number' && s.jdPage >= 1) setJdPage(s.jdPage);
+    },
+  );
   const [versionHistoryFor, setVersionHistoryFor] = useState<{ id: string; title: string } | null>(null);
   const [versionHistoryVersion, setVersionHistoryVersion] = useState<number | null>(null);
   const jdLineage = useJobVersionLineage();

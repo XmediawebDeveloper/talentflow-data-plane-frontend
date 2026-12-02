@@ -52,6 +52,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
    chrome rather than re-deriving it. */
 import { tabPill, SEGMENT_TOGGLE, segmentBtn } from '@/components/ui/filter-pills';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -1106,6 +1107,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const statVersions = (count: number) => (cardStats ? <StatVersions count={count} /> : <StatVersionsPlaceholder />);
 
   const activeFiltersCount = search.activeFilterCount;
+  // The More Filters popup's controls, read from the draft until Apply.
+  const draft = search.draftFilters;
+  const MORE_FILTER_KEYS = ['workMode', 'employmentType', 'experience', 'version', 'datePostedFrom', 'datePostedTo'] as const;
+  const popupDraftActive = MORE_FILTER_KEYS.some((key) => draft[key] !== (key.startsWith('datePosted') ? '' : 'all'));
   const filtersActive = search.filtersApplied;
 
   // Reset every filter AND the search box. Shared by the toolbar's Reset, the
@@ -1268,14 +1273,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     );
   };
 
-  // Reset to page 1 when filters change. Skipped on the mount pass: the
-  // restored filters and the restored page arrive together, and resetting here
-  // would throw away the page the user was on before opening a job.
-  const skipPageResetRef = useRef(true);
-  useEffect(() => {
-    if (skipPageResetRef.current) { skipPageResetRef.current = false; return; }
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder]);
+  // Reset to page 1 when filters change — but not when the saved filters are
+  // put back on return from a job (see the hook). Waits for a restored search
+  // to settle through the debounce, too.
+  useResetPageOnChange(
+    [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder],
+    () => setCurrentPage(1),
+    listStateRestored && search.query === searchQuery,
+  );
 
   // Keep the current page in range when the list shrinks (e.g. after deleting the
   // jobs on the last page), so the view never gets stuck on an empty page past
@@ -1482,7 +1487,123 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             // and use the full available width.
             controlsFollowSearch
             compactOnMobile
-            onToggleFilters={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            // More Filters opens a popup beside the button (a bottom sheet on
+            // phones). Its controls edit a draft: Apply commits it, closing
+            // without Apply drops it, so the list reloads once, not per pick.
+            onFiltersOpenChange={(open) => {
+              if (!open) search.discardDraft();
+              setShowAdvancedFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {/* Location and Industry now live inline with Search (see the
+                      toolbar's leadingActions above). Department was removed. */}
+                  {uniqueWorkModes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Work Mode</label>
+                      <SearchableSelect
+                        value={draft.workMode === 'all' ? '' : draft.workMode}
+                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
+                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
+                        allLabel="All Modes"
+                        placeholder="All Modes"
+                        searchPlaceholder="Search mode..."
+                        ariaLabel="Filter by work mode"
+                      />
+                    </div>
+                  )}
+                  {uniqueEmploymentTypes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Type</label>
+                      <SearchableSelect
+                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
+                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
+                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
+                        allLabel="All Types"
+                        placeholder="All Types"
+                        searchPlaceholder="Search type..."
+                        ariaLabel="Filter by job type"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block tf-label mb-1.5">Experience</label>
+                    <SearchableSelect
+                      value={draft.experience === 'all' ? '' : draft.experience}
+                      onChange={(v) => search.setDraftFilter('experience', v || 'all')}
+                      options={[
+                        { value: 'entry', label: 'Entry Level (0-2 years)' },
+                        { value: 'junior', label: 'Junior Level (2-4 years)' },
+                        { value: 'mid', label: 'Mid Level (5-7 years)' },
+                        { value: 'senior', label: 'Senior Level (8-10 years)' },
+                        { value: 'architect', label: 'Architect Level (10+ years)' },
+                        { value: 'management', label: 'Management Level (10+ years)' },
+                      ]}
+                      allLabel="All Levels"
+                      placeholder="All Levels"
+                      searchPlaceholder="Search level..."
+                      ariaLabel="Filter by experience level"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Version</label>
+                    <SearchableSelect
+                      value={draft.version === 'all' ? '' : draft.version}
+                      onChange={(v) => search.setDraftFilter('version', v || 'all')}
+                      options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `v${n}` }))}
+                      allLabel="All Versions"
+                      placeholder="All Versions"
+                      searchPlaceholder="Search version..."
+                      ariaLabel="Filter by job version"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Posted From</label>
+                    {/* No className override — uses DateField's shared chrome, the
+                        same as Search and the SearchableSelect filters. */}
+                    <DateField
+                      value={draft.datePostedFrom}
+                      onChange={(v) => search.setDraftFilter('datePostedFrom', v)}
+                      aria-label="Posted From"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Posted To</label>
+                    <DateField
+                      value={draft.datePostedTo}
+                      onChange={(v) => search.setDraftFilter('datePostedTo', v)}
+                      aria-label="Posted To"
+                    />
+                  </div>
+                </div>
+                {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!popupDraftActive}
+                  onClick={() => MORE_FILTER_KEYS.forEach((key) => search.setDraftFilter(key, key.startsWith('datePosted') ? '' : 'all'))}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    search.applyFilters();
+                    setShowAdvancedFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             // Active filter tags: a popup on hovering More Filters (laptop / desktop).
             filterChips={activeFilterChips}
             filtersOpen={showAdvancedFilters}
@@ -1524,102 +1645,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             )
             }
           />
-
-          {showAdvancedFilters && (
-            <div className="mb-3 pt-3 border-t border-brand-blue/10">
-              {/* All five filters on one row on desktop (grid-cols-5), falling
-                  back to a 2×2 grid on small screens and a single column on
-                  phones — so the row stays clean and never overflows.
-                  [&>div]:min-w-0 — grid items default to min-width:auto, so a long
-                  <select> option (e.g. a full "City, State, Country" location) would
-                  force its cell wider than the screen and overflow. min-w-0 lets the
-                  cells (and the w-full selects inside) shrink to the grid track. */}
-              <div className="tf-grid-4 [&>div]:min-w-0">
-                {/* Location and Industry now live inline with Search (see the
-                    toolbar's leadingActions above). Department was removed. */}
-                {uniqueWorkModes.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Work Mode</label>
-                    <SearchableSelect
-                      value={workModeFilter === 'all' ? '' : workModeFilter}
-                      onChange={(v) => search.setFilter('workMode', v || 'all')}
-                      options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
-                      allLabel="All Modes"
-                      placeholder="All Modes"
-                      searchPlaceholder="Search mode..."
-                      ariaLabel="Filter by work mode"
-                    />
-                  </div>
-                )}
-                {uniqueEmploymentTypes.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Job Type</label>
-                    <SearchableSelect
-                      value={employmentTypeFilter === 'all' ? '' : employmentTypeFilter}
-                      onChange={(v) => search.setFilter('employmentType', v || 'all')}
-                      options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
-                      allLabel="All Types"
-                      placeholder="All Types"
-                      searchPlaceholder="Search type..."
-                      ariaLabel="Filter by job type"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block tf-label mb-1.5">Experience</label>
-                  <SearchableSelect
-                    value={experienceFilter === 'all' ? '' : experienceFilter}
-                    onChange={(v) => search.setFilter('experience', v || 'all')}
-                    options={[
-                      { value: 'entry', label: 'Entry Level (0-2 years)' },
-                      { value: 'junior', label: 'Junior Level (2-4 years)' },
-                      { value: 'mid', label: 'Mid Level (5-7 years)' },
-                      { value: 'senior', label: 'Senior Level (8-10 years)' },
-                      { value: 'architect', label: 'Architect Level (10+ years)' },
-                      { value: 'management', label: 'Management Level (10+ years)' },
-                    ]}
-                    allLabel="All Levels"
-                    placeholder="All Levels"
-                    searchPlaceholder="Search level..."
-                    ariaLabel="Filter by experience level"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Version</label>
-                  <SearchableSelect
-                    value={versionFilter === 'all' ? '' : versionFilter}
-                    onChange={(v) => search.setFilter('version', v || 'all')}
-                    options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `v${n}` }))}
-                    allLabel="All Versions"
-                    placeholder="All Versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Filter by job version"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Posted From</label>
-                  {/* No className override — uses DateField's shared chrome, the
-                      same as Search and the SearchableSelect filters. */}
-                  <DateField
-                    value={datePostedFromFilter}
-                    onChange={(v) => search.setFilter('datePostedFrom', v)}
-                    aria-label="Posted From"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Posted To</label>
-                  <DateField
-                    value={datePostedToFilter}
-                    onChange={(v) => search.setFilter('datePostedTo', v)}
-                    aria-label="Posted To"
-                  />
-                </div>
-              </div>
-
-              {/* Active filter tags as the panel's last line — phones / tablets only. */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          )}
 
           {/* Single toolbar row: Select all + Status tabs + Creation method + Sort.
               The row itself always renders (so the status tabs stay reachable even

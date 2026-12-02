@@ -9,6 +9,7 @@ import ListPagination from '@/components/ListPagination';
 import FilterSelect from '@/components/ui/filter-select';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 
 // Structural subset of the billing-history invoice — only what the reports read.
 export interface ReportInvoice {
@@ -116,6 +117,16 @@ export default function BillingReports<T extends ReportInvoice>({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // Keep the report's grouping, filters, search and page across tab switches and navigation.
+  useListStatePersistence('sub-billing-reports', { groupBy, year, moduleFilter, statusFilter, search, page, pageSize }, (s) => {
+    if (s.groupBy === 'month' || s.groupBy === 'quarter') setGroupBy(s.groupBy);
+    if (typeof s.year === 'string') setYear(s.year);
+    if (typeof s.moduleFilter === 'string') setModuleFilter(s.moduleFilter);
+    if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
+    if (typeof s.search === 'string') setSearch(s.search);
+    if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+  });
 
   // Until the user picks one, show the most recent year that has invoices.
   const activeYear = year || (years.length ? String(years[0]) : "");

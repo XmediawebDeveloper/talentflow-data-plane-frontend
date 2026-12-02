@@ -103,8 +103,9 @@ export default function LegalCompliancePage() {
   const rootRef = useScrollRestoration<HTMLElement>('settings-legal', !loading);
   useListStatePersistence(
     'settings-legal',
-    { currentPage, itemsPerPage },
+    { currentPage, itemsPerPage, filter },
     (s) => {
+      if (FILTERS.some((f) => f.key === s.filter)) setFilter(s.filter as 'all' | DocumentType);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
     },

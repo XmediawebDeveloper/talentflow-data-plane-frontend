@@ -14,13 +14,15 @@ import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggl
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { SortByControl, PhoneSortMenu } from '@/components/ui/select-all-menu';
-import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
+import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
 import FilterSelect from '@/components/ui/filter-select';
 
 /* FilterSelect trigger classes matching the filter bar's other controls:
    the job tab's 36px field, or the standalone bar's compact field. */
 const RESULTS_JOB_TAB_TRIGGER_CLASS = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 px-3 sm:px-3 rounded-lg sm:rounded-lg text-black dark:text-slate-50 hover:border-brand-blue/40';
 const RESULTS_FILTER_TRIGGER_CLASS = 'w-full sm:w-full px-3 sm:px-3 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg text-black';
+/* The levels the Proctoring Risk column prints (getProctoringRisk), highest first. */
+const PROCTORING_RISK_LEVELS = ['High', 'Medium', 'Low', 'None'];
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import TimelineStamps from '@/components/ui/timeline-stamps';
@@ -58,6 +60,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
 import type { AIInterviewResponse, AIInterviewInvitationListResponse } from '@/lib/services/aiInterviewService';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ColumnCustomizationModal from '@/components/ColumnCustomizationModal';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
@@ -473,13 +476,13 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   // so `appliedQuery` matters twice over: it keeps one request per pause rather
   // than per keystroke, and it is what the request is built from.
   const search = useListSearch({
-    initialFilters: { status: DEFAULT_RESULT_STATUS, scoreMin: '', scoreMax: '', dateFrom: '', dateTo: '', jobVersion: '', interviewVersion: '', inviteSource: '', result: '' },
+    initialFilters: { status: DEFAULT_RESULT_STATUS, scoreMin: '', scoreMax: '', dateFrom: '', dateTo: '', jobVersion: '', interviewVersion: '', inviteSource: '', result: '', proctoringRisk: '' },
     onChange: () => setCurrentPage(1),
     // Score min/max is one logical range filter, and so is the date range.
     // Job Version has no control in Job Details (toolbarPortal), so a
     // restored value is neither counted nor applied there.
     countFilters: (f) =>
-      [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource,
+      [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource, f.proctoringRisk,
         !!toolbarPortal && f.status !== DEFAULT_RESULT_STATUS].filter(Boolean).length,
   });
 
@@ -497,7 +500,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   }, []);
   useListStatePersistence(
     scoped ? `ai-interview-results:job:${configId}` : `ai-interview-results:${configId}`,
-    { currentPage, query: search.query, filters: search.filters, displayMode },
+    { currentPage, query: search.query, filters: search.filters, displayMode, sortField, sortDirection },
     (s) => {
       if (typeof s.query === 'string' && s.query) search.setQuery(s.query);
       if (s.filters && typeof s.filters === 'object') {
@@ -506,6 +509,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         search.setFilters(restored);
       }
       if ((s.displayMode === 'list' || s.displayMode === 'grid') && (portaled || !isPhoneWidth())) setDisplayMode(s.displayMode);
+      if (s.sortField === 'name' || s.sortField === 'score' || s.sortField === 'date') setSortField(s.sortField);
+      if (s.sortDirection === 'asc' || s.sortDirection === 'desc') setSortDirection(s.sortDirection);
       if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
     },
   );
@@ -519,6 +524,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     interviewVersion: interviewVersionFilter,
     inviteSource: sourceFilter,
     result: resultFilter,
+    proctoringRisk: proctoringRiskFilter,
   } = search.filters;
 
   /* Score, Score Range and Result all follow the AI Interview rule — the
@@ -531,7 +537,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      otherwise page this list itself (a specific status, no other filter). */
   const sortActive = !(sortField === 'date' && sortDirection === 'desc');
   /* A job-wide list merges several interviews' rows, so it is always paged here. */
-  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || scoreMin !== '' || scoreMax !== '' || statusFilter === 'all' || sortActive);
+  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || scoreMin !== '' || scoreMax !== '' || statusFilter === 'all' || sortActive);
   const matchesClientFilters = useCallback((s: AIInterviewResponse) => {
     if (statusFilter === 'all' && !RESULT_STATUSES.has(String(s.status))) return false;
     if (sourceFilter && (s as any).invite_source !== sourceFilter) return false;
@@ -539,8 +545,10 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     if (!matchesInviteResultFilter(s, score, resultFilter)) return false;
     if (scoreMin !== '' && (score == null || score < parseFloat(scoreMin))) return false;
     if (scoreMax !== '' && (score == null || score > parseFloat(scoreMax))) return false;
+    // Proctoring Risk: the column shows a level only for completed sessions.
+    if (proctoringRiskFilter && (s.status !== 'completed' || getProctoringRisk(s).level !== proctoringRiskFilter)) return false;
     return true;
-  }, [sourceFilter, resultFilter, scoreMin, scoreMax, statusFilter]);
+  }, [sourceFilter, resultFilter, scoreMin, scoreMax, statusFilter, proctoringRiskFilter]);
 
   /* The Sort by control, over the full fetched set. Name A→Z, Must-Have
      Skills % (displayInviteScore), or date (completed, else started, else
@@ -742,9 +750,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   /* The Job Version / Interview Version filter choices: every version in a
      job-wide list, else this interview's single one. */
   const versionChoices = (pick: (entry: ResultsJobScopeEntry) => number, own: number | undefined) =>
-    scoped
+    (scoped
       ? Array.from(new Set(jobScope!.map(pick))).sort((a, b) => a - b)
-      : own != null ? [own] : [];
+      : own != null ? [own] : []).filter(isAllowedVersion);
   const jobVersionChoices = versionChoices((entry) => entry.jobVersion, jobVersion);
   const interviewVersionChoices = versionChoices((entry) => entry.interviewVersion, interviewVersion);
 
@@ -1162,6 +1170,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   /* Embedded, the More Filters labels take the Scored Resumes panel's class;
      standalone keeps its own. */
   const filterLabelClass = portaled ? JOB_TAB_FILTER_LABEL_CLASS : 'block text-sm text-gray-700 dark:text-slate-300 mb-1.5 font-medium';
+  // The More Filters popup's fields (as shown in each layout), read from the
+  // draft until Apply.
+  const draft = search.draftFilters;
+  const popupFilterKeys = (portaled
+    ? ['status', 'scoreMin', 'scoreMax', !hideVersionDetails && 'interviewVersion', 'inviteSource', 'proctoringRisk']
+    : ['scoreMin', 'scoreMax', 'dateFrom', 'dateTo', !hideVersionDetails && !hideJobVersion && 'jobVersion', !hideVersionDetails && 'interviewVersion', 'inviteSource', 'proctoringRisk']
+  ).filter(Boolean) as (keyof typeof draft)[];
+  const popupDraftActive = popupFilterKeys.some((key) => draft[key] !== (key === 'status' ? DEFAULT_RESULT_STATUS : ''));
   const body = (
     <>
       {/* Header — hidden when embedded as a tab (the details page already
@@ -1273,6 +1289,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             value: INVITE_SOURCE_FILTER_OPTIONS.find((o) => o.value === cf.inviteSource)?.label ?? cf.inviteSource,
             onRemove: () => search.setFilter('inviteSource', ''),
           },
+          cf.proctoringRisk && { key: 'proctoringRisk', label: 'Proctoring Risk', value: cf.proctoringRisk, onRemove: () => search.setFilter('proctoringRisk', '') },
         ] as (FilterChip | false | '')[]).filter(Boolean) as FilterChip[];
         const toolbarBlock = (
         /* Standalone, phones (globals.css, `.tf-jobs-toolbar`): the Job Openings
@@ -1328,7 +1345,252 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           fitToContainer
           containerBreakpoint={portaled ? '5xl' : '4xl'}
           trailing={portaled ? <ListViewToggle value={displayMode} onChange={setDisplayMode} className="h-9 [&>button]:p-2 [&_svg]:w-4 [&_svg]:h-4" /> : undefined}
-          onToggleFilters={() => setShowFilters((v) => !v)}
+          /* More Filters opens a popup (a bottom sheet on phones). Its fields
+             edit a draft: Apply commits it, closing without Apply drops it.
+             Embedded in Job Details it keeps the AI Talent Match tab's labels
+             and 36px inputs; no completion dates. */
+          onFiltersOpenChange={(open) => {
+            if (!open) search.discardDraft();
+            setShowFilters(open);
+          }}
+          filtersPopover={
+            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+            {portaled ? (
+              <>
+              {/* Status — off the toolbar row, to make room for Invite there. */}
+              <div className={JOB_TAB_FILTER_FIELD_CLASS}>
+                <label className={filterLabelClass}>Status</label>
+                <FilterSelect
+                  value={draft.status}
+                  onChange={(v) => search.setDraftFilter('status', v)}
+                  ariaLabel="Status"
+                  className={RESULTS_JOB_TAB_TRIGGER_CLASS}
+                  options={RESULT_STATUS_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                />
+              </div>
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[240px]'}>
+                <label className={filterLabelClass}>Score Range (%)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Min"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMin}
+                    onChange={(e) => search.setDraftFilter('scoreMin', e.target.value)}
+                    className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
+                  />
+                  <span className="tf-body-muted">to</span>
+                  <input
+                    type="number"
+                    placeholder="Max"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMax}
+                    onChange={(e) => search.setDraftFilter('scoreMax', e.target.value)}
+                    className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
+                  />
+                </div>
+              </div>
+              {!portaled && (
+                <div className="flex-[1.4] min-w-0 basis-full sm:basis-[320px]">
+                  <label className={filterLabelClass}>Completion Date</label>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <DateField
+                      aria-label="Completion date from"
+                      value={draft.dateFrom}
+                      onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                      className="sm:flex-1 sm:min-w-0"
+                    />
+                    <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                    <DateField
+                      aria-label="Completion date to"
+                      value={draft.dateTo}
+                      onChange={(v) => search.setDraftFilter('dateTo', v)}
+                      className="sm:flex-1 sm:min-w-0"
+                    />
+                  </div>
+                </div>
+              )}
+              {!hideVersionDetails && (
+              <>
+              {!hideJobVersion && !portaled && (
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Job Version</label>
+                <FilterSelect
+                  value={draft.jobVersion}
+                  onChange={(v) => search.setDraftFilter('jobVersion', v)}
+                  ariaLabel="Job Version"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All job versions' }, ...jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
+                />
+              </div>
+              )}
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Interview Version</label>
+                <FilterSelect
+                  value={draft.interviewVersion}
+                  onChange={(v) => search.setDraftFilter('interviewVersion', v)}
+                  ariaLabel="Interview Version"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All interview versions' }, ...interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
+                />
+              </div>
+              </>
+              )}
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Source</label>
+                <FilterSelect
+                  value={draft.inviteSource}
+                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
+                  ariaLabel="Source"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[
+                    { value: '', label: 'All sources' },
+                    ...INVITE_SOURCE_FILTER_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
+                  ]}
+                />
+              </div>
+              <div className={JOB_TAB_FILTER_FIELD_CLASS}>
+                <label className={filterLabelClass}>Proctoring Risk</label>
+                <FilterSelect
+                  value={draft.proctoringRisk}
+                  onChange={(v) => search.setDraftFilter('proctoringRisk', v)}
+                  ariaLabel="Proctoring Risk"
+                  className={RESULTS_JOB_TAB_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All risk levels' }, ...PROCTORING_RISK_LEVELS.map((level) => ({ value: level, label: level }))]}
+                />
+              </div>
+              </>
+            ) : (
+              <>
+              <div>
+                <label className={filterLabelClass}>Score Range (%)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Min"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMin}
+                    onChange={(e) => search.setDraftFilter('scoreMin', e.target.value)}
+                    aria-label="Minimum score"
+                    className={SCORE_INPUT_CLASS}
+                  />
+                  <span className="tf-body-muted">to</span>
+                  <input
+                    type="number"
+                    placeholder="Max"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMax}
+                    onChange={(e) => search.setDraftFilter('scoreMax', e.target.value)}
+                    aria-label="Maximum score"
+                    className={SCORE_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={filterLabelClass}>Completed From</label>
+                <DateField
+                  aria-label="Completed From"
+                  value={draft.dateFrom}
+                  max={draft.dateTo || undefined}
+                  onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Completed To</label>
+                <DateField
+                  aria-label="Completed To"
+                  value={draft.dateTo}
+                  min={draft.dateFrom || undefined}
+                  onChange={(v) => search.setDraftFilter('dateTo', v)}
+                />
+              </div>
+              {!hideVersionDetails && !hideJobVersion && !portaled && (
+                <div>
+                  <label className={filterLabelClass}>Job Version</label>
+                  <SearchableSelect
+                    value={draft.jobVersion}
+                    onChange={(v) => search.setDraftFilter('jobVersion', v)}
+                    options={jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
+                    allLabel="All job versions"
+                    placeholder="All job versions"
+                    searchPlaceholder="Search version..."
+                    ariaLabel="Job Version"
+                  />
+                </div>
+              )}
+              {!hideVersionDetails && (
+                <div>
+                  <label className={filterLabelClass}>Interview Version</label>
+                  <SearchableSelect
+                    value={draft.interviewVersion}
+                    onChange={(v) => search.setDraftFilter('interviewVersion', v)}
+                    options={interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
+                    allLabel="All interview versions"
+                    placeholder="All interview versions"
+                    searchPlaceholder="Search version..."
+                    ariaLabel="Interview Version"
+                  />
+                </div>
+              )}
+              <div>
+                <label className={filterLabelClass}>Source</label>
+                <SearchableSelect
+                  value={draft.inviteSource}
+                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
+                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+                  allLabel="All sources"
+                  placeholder="All sources"
+                  searchPlaceholder="Search source..."
+                  ariaLabel="Source"
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Proctoring Risk</label>
+                <SearchableSelect
+                  value={draft.proctoringRisk}
+                  onChange={(v) => search.setDraftFilter('proctoringRisk', v)}
+                  options={PROCTORING_RISK_LEVELS.map((level) => ({ value: level, label: level }))}
+                  allLabel="All risk levels"
+                  placeholder="All risk levels"
+                  searchPlaceholder="Search risk level..."
+                  ariaLabel="Proctoring Risk"
+                />
+              </div>
+              </>
+            )}
+            </div>
+            {/* Active filter tags — the popup's last line (phones / tablets). */}
+            <FilterChipsPanelLine chips={activeFilterChips} />
+            </>
+          }
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!popupDraftActive}
+                onClick={() => popupFilterKeys.forEach((key) => search.setDraftFilter(key, key === 'status' ? DEFAULT_RESULT_STATUS : ''))}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  search.applyFilters();
+                  setShowFilters(false);
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          }
           filtersOpen={showFilters}
           activeFilterCount={search.activeFilterCount}
           filtersApplied={search.filtersApplied}
@@ -1530,211 +1792,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           onConfirm={runBulkAction}
           isLoading={isBulkWorking}
         />
-
-        {/* Expanded filters — each field filters the list the moment it
-            changes (no Done step); Reset in the toolbar clears them all. */}
-        {showFilters && portaled && (
-          /* pb-4 when embedded — the reference panel's bottom inset, off the
-             tab card's border. Embedded it is the AI Talent Match tab's panel
-             (JOB_TAB_FILTER_*): its 1 / 2 / 4-column grid, labels and 36px
-             inputs; no completion dates. */
-          <div className={`mt-4 sm:mt-5 pt-4 sm:pt-5 border-t border-brand-blue/10${portaled ? ' pb-4' : ''}`}>
-          <div className={portaled ? JOB_TAB_FILTER_GRID_CLASS : 'flex flex-wrap gap-x-6 gap-y-4'}>
-            {/* Status — off the toolbar row, to make room for Invite there. */}
-            <div className={JOB_TAB_FILTER_FIELD_CLASS}>
-              <label className={filterLabelClass}>Status</label>
-              <FilterSelect
-                value={statusFilter}
-                onChange={(v) => search.setFilter('status', v)}
-                ariaLabel="Status"
-                className={RESULTS_JOB_TAB_TRIGGER_CLASS}
-                options={RESULT_STATUS_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
-              />
-            </div>
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[240px]'}>
-              <label className={filterLabelClass}>Score Range (%)</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  placeholder="Min"
-                  min={0}
-                  max={100}
-                  value={search.filters.scoreMin}
-                  onChange={(e) => search.setFilter('scoreMin', e.target.value)}
-                  className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
-                />
-                <span className="tf-body-muted">to</span>
-                <input
-                  type="number"
-                  placeholder="Max"
-                  min={0}
-                  max={100}
-                  value={search.filters.scoreMax}
-                  onChange={(e) => search.setFilter('scoreMax', e.target.value)}
-                  className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
-                />
-              </div>
-            </div>
-            {!portaled && (
-              <div className="flex-[1.4] min-w-0 basis-full sm:basis-[320px]">
-                <label className={filterLabelClass}>Completion Date</label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <DateField
-                    aria-label="Completion date from"
-                    value={search.filters.dateFrom}
-                    onChange={(v) => search.setFilter('dateFrom', v)}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
-                  <DateField
-                    aria-label="Completion date to"
-                    value={search.filters.dateTo}
-                    onChange={(v) => search.setFilter('dateTo', v)}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                </div>
-              </div>
-            )}
-            {!hideVersionDetails && (
-            <>
-            {!hideJobVersion && !portaled && (
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Job Version</label>
-              <FilterSelect
-                value={search.filters.jobVersion}
-                onChange={(v) => search.setFilter('jobVersion', v)}
-                ariaLabel="Job Version"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[{ value: '', label: 'All job versions' }, ...jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
-              />
-            </div>
-            )}
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Interview Version</label>
-              <FilterSelect
-                value={search.filters.interviewVersion}
-                onChange={(v) => search.setFilter('interviewVersion', v)}
-                ariaLabel="Interview Version"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[{ value: '', label: 'All interview versions' }, ...interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
-              />
-            </div>
-            </>
-            )}
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Source</label>
-              <FilterSelect
-                value={search.filters.inviteSource}
-                onChange={(v) => search.setFilter('inviteSource', v)}
-                ariaLabel="Source"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[
-                  { value: '', label: 'All sources' },
-                  ...INVITE_SOURCE_FILTER_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Active filter tags — the panel's last line (phones / tablets). */}
-          <FilterChipsPanelLine chips={activeFilterChips} />
-          </div>
-        )}
-        {/* Standalone: the Job Openings (JD) page's panel — a divider and a
-            1 / 2 / 4-column grid of its searchable selects and date fields,
-            between the two rows. Each field applies as it changes; the
-            toolbar's Reset clears them all. */}
-        {showFilters && !portaled && (
-          <div className="tf-jobs-filter-panel mt-3 pt-3 border-t border-brand-blue/10">
-            <div className="tf-grid-4 [&>div]:min-w-0">
-              <div>
-                <label className={filterLabelClass}>Score Range (%)</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    placeholder="Min"
-                    min={0}
-                    max={100}
-                    value={search.filters.scoreMin}
-                    onChange={(e) => search.setFilter('scoreMin', e.target.value)}
-                    aria-label="Minimum score"
-                    className={SCORE_INPUT_CLASS}
-                  />
-                  <span className="tf-body-muted">to</span>
-                  <input
-                    type="number"
-                    placeholder="Max"
-                    min={0}
-                    max={100}
-                    value={search.filters.scoreMax}
-                    onChange={(e) => search.setFilter('scoreMax', e.target.value)}
-                    aria-label="Maximum score"
-                    className={SCORE_INPUT_CLASS}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className={filterLabelClass}>Completed From</label>
-                <DateField
-                  aria-label="Completed From"
-                  value={search.filters.dateFrom}
-                  max={search.filters.dateTo || undefined}
-                  onChange={(v) => search.setFilter('dateFrom', v)}
-                />
-              </div>
-              <div>
-                <label className={filterLabelClass}>Completed To</label>
-                <DateField
-                  aria-label="Completed To"
-                  value={search.filters.dateTo}
-                  min={search.filters.dateFrom || undefined}
-                  onChange={(v) => search.setFilter('dateTo', v)}
-                />
-              </div>
-              {!hideVersionDetails && !hideJobVersion && !portaled && (
-                <div>
-                  <label className={filterLabelClass}>Job Version</label>
-                  <SearchableSelect
-                    value={search.filters.jobVersion}
-                    onChange={(v) => search.setFilter('jobVersion', v)}
-                    options={jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
-                    allLabel="All job versions"
-                    placeholder="All job versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Job Version"
-                  />
-                </div>
-              )}
-              {!hideVersionDetails && (
-                <div>
-                  <label className={filterLabelClass}>Interview Version</label>
-                  <SearchableSelect
-                    value={search.filters.interviewVersion}
-                    onChange={(v) => search.setFilter('interviewVersion', v)}
-                    options={interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
-                    allLabel="All interview versions"
-                    placeholder="All interview versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Interview Version"
-                  />
-                </div>
-              )}
-              <div>
-                <label className={filterLabelClass}>Source</label>
-                <SearchableSelect
-                  value={search.filters.inviteSource}
-                  onChange={(v) => search.setFilter('inviteSource', v)}
-                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
-                  allLabel="All sources"
-                  placeholder="All sources"
-                  searchPlaceholder="Search source..."
-                  ariaLabel="Source"
-                />
-              </div>
-            </div>
-            <FilterChipsPanelLine chips={activeFilterChips} />
-          </div>
-        )}
 
         {/* Standalone row 2 — the Job Openings page's: Select All, the bulk
             Actions once a row is ticked, the status pills, then Sort by and

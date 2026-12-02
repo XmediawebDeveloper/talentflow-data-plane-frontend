@@ -1088,6 +1088,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       selectedFolder,
       filters,
       sortBy,
+      versionFilter,
       currentPage,
       itemsPerPage,
       viewMode,
@@ -1101,6 +1102,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         search.setFilters(s.filters as typeof filters);
       }
       if (typeof s.sortBy === 'string') setSortBy(s.sortBy);
+      if (s.versionFilter === 'all' || s.versionFilter === 'with-versions' || s.versionFilter === 'single') setVersionFilter(s.versionFilter);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
       if (s.viewMode === 'list' || s.viewMode === 'card') setViewMode(s.viewMode);

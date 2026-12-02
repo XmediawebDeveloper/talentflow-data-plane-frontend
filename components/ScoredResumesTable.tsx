@@ -20,6 +20,8 @@ import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggl
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import { isAssessmentRevoked, getLocallyRevokedAssessmentIds, parseAssessmentTitle } from '@/lib/utils/assessmentUtils';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -38,6 +40,7 @@ import FilterSelect from '@/components/ui/filter-select';
 import { ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import SearchableSelect from '@/components/ui/searchable-select';
+import { DateField } from '@/components/ui/date-field';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useIsMobile } from '@/components/ui/use-mobile';
 import { usePlanFeatures } from '@/lib/hooks/usePlanFeature';
@@ -49,6 +52,7 @@ const ARCHIVED_RESUME_MESSAGE = 'This resume is archived — unarchive it first 
 import { formatIST, formatISTDate, formatISTTime, parseIST } from '@/lib/utils/dateUtils';
 import { splitPhoneNumbers } from '@/lib/utils/phoneUtils';
 import { downloadScorecardsZipWithToast } from '@/lib/utils/scorecardDownload';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import {
   DropdownMenu,
@@ -398,6 +402,14 @@ interface ScoredResumesTableProps {
    * below.
    */
   initialScoredDate?: string;
+  /**
+   * When set, the search, filters, sort, page, page size and view are kept in
+   * sessionStorage under `listState:<persistKey>` and put back when the table
+   * remounts — so a host that unmounts it to drill into a candidate gets the
+   * list back exactly as left. Include an entity id when per-entity (e.g. the
+   * job id). Unset: nothing is restored (the original behaviour).
+   */
+  persistKey?: string;
   onViewCandidate?: (resume: ScoredResume) => void;
   selectedResumes?: string[];
   onSelectResume?: (resumeId: string) => void;
@@ -760,6 +772,7 @@ export default function ScoredResumesTable({
   initialMatchStatus = 'all',
   hideMatchStatusFilter = false,
   initialScoredDate = '',
+  persistKey,
   onViewCandidate: onViewCandidateProp,
   selectedResumes: externalSelectedResumes = [],
   onSelectResume,
@@ -1019,8 +1032,8 @@ Best regards`);
   const [sortBy, setSortBy] = useState<SortKey>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
-  // Search + filters in the shared hook. This panel commits as you pick rather
-  // than staging, so it uses `setFilter` and leaves the draft pair alone.
+  // Search + filters in the shared hook. The inline controls commit as you
+  // pick (`setFilter`); the More Filters popup stages in the draft until Apply.
   const search = useListSearch({
     initialFilters: {
       matchStatus: initialMatchStatus,
@@ -1039,6 +1052,9 @@ Best regards`);
       jdId: 'all',
       jobTitle: 'all',
       jobVersion: 'all',
+      // CID: case-insensitive "contains"; Resume Version: 'all' is off.
+      cid: '',
+      resumeVersion: 'all',
     },
     // Score min/max is one logical "Score range" filter, so it counts once.
     countFilters: (f) =>
@@ -1053,6 +1069,8 @@ Best regards`);
         f.jdId !== 'all',
         f.jobTitle !== 'all',
         f.jobVersion !== 'all',
+        Boolean(f.cid.trim()),
+        f.resumeVersion !== 'all',
       ].filter(Boolean).length,
   });
   const searchTerm = search.appliedQuery;
@@ -1066,7 +1084,34 @@ Best regards`);
     jdId: filterJdId,
     jobTitle: filterJobTitle,
     jobVersion: filterJobVersion,
+    cid: filterCid,
+    resumeVersion: filterResumeVersion,
   } = search.filters;
+  // The More Filters popup's fields, read from the draft until Apply. Scored By
+  // (recruiter) is in the popup only when embedded; standalone it sits inline.
+  const draft = search.draftFilters;
+  const popupDraftActive =
+    (embedded && draft.recruiter !== 'all')
+    || (!hideMatchStatusFilter && draft.matchStatus !== 'all')
+    || draft.scoreMin > 0 || draft.scoreMax < 10
+    || Boolean(draft.dateFrom) || Boolean(draft.dateTo)
+    || Boolean(draft.cid.trim()) || draft.resumeVersion !== 'all'
+    || (!embedded && (draft.jdId !== 'all' || draft.jobTitle !== 'all' || draft.jobVersion !== 'all'));
+  const clearPopupDraft = () => {
+    if (embedded) search.setDraftFilter('recruiter', 'all');
+    if (!hideMatchStatusFilter) search.setDraftFilter('matchStatus', 'all' as typeof draft.matchStatus);
+    search.setDraftFilter('scoreMin', 0);
+    search.setDraftFilter('scoreMax', 10);
+    search.setDraftFilter('dateFrom', '' as typeof draft.dateFrom);
+    search.setDraftFilter('dateTo', '' as typeof draft.dateTo);
+    search.setDraftFilter('cid', '');
+    search.setDraftFilter('resumeVersion', 'all');
+    if (!embedded) {
+      search.setDraftFilter('jdId', 'all');
+      search.setDraftFilter('jobTitle', 'all');
+      search.setDraftFilter('jobVersion', 'all');
+    }
+  };
 
   // Active filter tags — one per filter `countFilters` counts (Score range is
   // one tag, as it counts once), so the More Filters badge and the tags always
@@ -1089,9 +1134,10 @@ Best regards`);
     Boolean(filterDateTo) && { key: 'dateTo', label: 'Scored To', value: formatChipDate(String(filterDateTo)), onRemove: () => search.setFilter('dateTo', '' as typeof filterDateTo) },
     filterRecruiter !== 'all' && { key: 'recruiter', label: embedded ? 'Scored By' : 'Recruiter', value: String(filterRecruiter), onRemove: () => search.setFilter('recruiter', 'all') },
     filterJdId !== 'all' && { key: 'jdId', label: 'Job ID', value: String(filterJdId), onRemove: () => search.setFilter('jdId', 'all') },
-    // No control sets this one, but it counts, so it gets a tag.
     filterJobTitle !== 'all' && { key: 'jobTitle', label: 'Job Title', value: String(filterJobTitle), onRemove: () => search.setFilter('jobTitle', 'all') },
     filterJobVersion !== 'all' && { key: 'jobVersion', label: 'Job Version', value: `v${filterJobVersion}`, onRemove: () => search.setFilter('jobVersion', 'all') },
+    Boolean(filterCid.trim()) && { key: 'cid', label: 'CID', value: filterCid.trim(), onRemove: () => search.setFilter('cid', '') },
+    filterResumeVersion !== 'all' && { key: 'resumeVersion', label: 'Resume Version', value: `v${filterResumeVersion}`, onRemove: () => search.setFilter('resumeVersion', 'all') },
   ].filter(Boolean) as FilterChip[];
 
   // The parent can preselect a match status (e.g. "Strong" from a stat card).
@@ -1107,6 +1153,39 @@ Best regards`);
     search.setFilter('dateTo', initialScoredDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialScoredDate]);
+
+  // Keep the list as left across a host's drill-in (only with `persistKey`).
+  // Declared after the two preselect effects above so, on a return, the
+  // restored filters land after their mount-time setFilter calls. The host's
+  // preselects are saved alongside: if the host now passes a different day /
+  // match status (a fresh open from elsewhere), its value still wins.
+  const listStateRestored = useListStatePersistence(
+    persistKey ?? 'scored-resumes-table:unkeyed',
+    {
+      query: search.query, filters: search.filters, sortBy, sortOrder,
+      currentPage, itemsPerPage, displayMode: internalDisplayMode,
+      hostScoredDate: initialScoredDate, hostMatchStatus: initialMatchStatus,
+    },
+    (s) => {
+      if (!persistKey) return;
+      if (typeof s.query === 'string') search.setQuery(s.query);
+      if (s.filters && typeof s.filters === 'object') {
+        const next = { ...search.filters, ...s.filters };
+        if (s.hostScoredDate !== initialScoredDate) {
+          next.dateFrom = initialScoredDate;
+          next.dateTo = initialScoredDate;
+        }
+        if (s.hostMatchStatus !== initialMatchStatus) next.matchStatus = initialMatchStatus;
+        search.setFilters(next);
+      }
+      if (s.sortBy && [...GROUPED_SORT_OPTIONS, ...FLAT_SORT_OPTIONS].some((o) => o.value === s.sortBy)) setSortBy(s.sortBy);
+      if (s.sortOrder === 'asc' || s.sortOrder === 'desc') setSortOrder(s.sortOrder);
+      if (s.displayMode === 'list' || s.displayMode === 'grid') setInternalDisplayMode(s.displayMode);
+      if (typeof s.itemsPerPage === 'number' && s.itemsPerPage > 0) setItemsPerPage(s.itemsPerPage);
+      // Page last, after everything that would otherwise send it back to 1.
+      if (typeof s.currentPage === 'number' && s.currentPage > 0) setCurrentPage(s.currentPage);
+    },
+  );
 
   /* Customize Columns (UI/UX guidelines §7). Hidden ids are kept per browser,
      separately for the cross-job list and the single-job tables, since their
@@ -1225,8 +1304,14 @@ Best regards`);
       filterJobVersion === 'all' ||
       (resume.jobVersion !== undefined && resume.jobVersion !== null && String(resume.jobVersion) === filterJobVersion);
 
+    const cidQuery = filterCid.trim().toLowerCase();
+    const matchesCid = !cidQuery || (resume.candidateCid || '').toLowerCase().includes(cidQuery);
+    // The version the Resume Version column prints (v1 when absent).
+    const matchesResumeVersion =
+      filterResumeVersion === 'all' || String(resume.version || resume.resumeVersion || 1) === filterResumeVersion;
+
     return matchesSearch && matchesStatus && matchesScore && matchesDate && matchesRecruiter
-      && matchesJdId && matchesJobTitle && matchesJobVersion;
+      && matchesJdId && matchesJobTitle && matchesJobVersion && matchesCid && matchesResumeVersion;
   });
 
   // "View by Candidate" — a cross-job list spans every job, so the same
@@ -1515,11 +1600,13 @@ Best regards`);
   // `.map()` on every render, hand down a new array reference each time even
   // when the underlying data hasn't changed, which would otherwise snap the
   // page back to 1 while the same list is just sitting there being
-  // re-rendered).
-  useEffect(() => {
-    setCurrentPage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, filterMatchStatus, filterScoreMin, filterScoreMax, filterDateFrom, filterDateTo, filterRecruiter, filterJdId, filterJobTitle, filterJobVersion, jobId, isGrouped, sortBy, sortOrder]);
+  // re-rendered). Not when `persistKey` restores the saved state on return —
+  // the restored page survives (useResetPageOnChange).
+  useResetPageOnChange(
+    [searchTerm, filterMatchStatus, filterScoreMin, filterScoreMax, filterDateFrom, filterDateTo, filterRecruiter, filterJdId, filterJobTitle, filterJobVersion, filterCid, filterResumeVersion, jobId, isGrouped, sortBy, sortOrder],
+    () => setCurrentPage(1),
+    listStateRestored && search.query === searchTerm,
+  );
 
   // Grouped mode paginates candidate CLUSTERS (one page = N people, however
   // many scoring rows each carries); ungrouped mode paginates rows directly.
@@ -1569,8 +1656,17 @@ Best regards`);
       resumes
         .map(r => r.jobVersion)
         .filter((v): v is number => v !== undefined && v !== null)
+        .filter(isAllowedVersion)
         .map(String),
     ),
+  ).sort((a, b) => Number(a) - Number(b));
+
+  // Job Title / Resume Version options, the same way: from these rows, sorted.
+  const uniqueJobTitles = Array.from(
+    new Set(resumes.map(r => (r.jobTitle || '').trim()).filter(Boolean)),
+  ).sort((a, b) => a.localeCompare(b));
+  const uniqueResumeVersions = Array.from(
+    new Set(resumes.map(r => String(r.version || r.resumeVersion || 1))),
   ).sort((a, b) => Number(a) - Number(b));
 
   /* Select all / Deselect all over what's ON SCREEN (filters applied).
@@ -2729,7 +2825,233 @@ Best regards`);
                 ? <div className="max-sm:hidden">{standaloneSelectAll}</div>
                 : undefined
           }
-          onToggleFilters={() => setShowFilters(!showFilters)}
+          // More Filters opens a popup beside the button (a bottom sheet on
+          // phones). Its controls edit a draft: Apply commits it, closing
+          // without Apply drops it.
+          onFiltersOpenChange={(open) => {
+            if (!open) search.discardDraft();
+            setShowFilters(open);
+          }}
+          filtersPopover={
+            <>
+            {/* Ordered who → how it scored → which job. The popup is ~26rem
+                wide, so 1 / 2 columns; `[&>div]:max-w-none` cancels the
+                FILTER_FIELD_* `sm:max-w-*` caps (meant for a flex row) so each
+                field fills its cell. The constants themselves are shared. */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0 [&>div]:max-w-none">
+              {/* 0. Scored By (Job Details) — who scored the row, from each
+                  row's scoredBy (the API's scored_by / scored_by_name); the
+                  same `recruiter` filter the standalone toolbar's select sets. */}
+              {embedded && (
+                <div className={JOB_TAB_FILTER_FIELD_CLASS}>
+                  <label className={JOB_TAB_FILTER_LABEL_CLASS}>Scored By</label>
+                  <SearchableSelect
+                    value={draft.recruiter === 'all' ? '' : draft.recruiter}
+                    onChange={(v) => search.setDraftFilter('recruiter', v || 'all')}
+                    options={uniqueRecruiters.map((recruiter) => ({ value: String(recruiter), label: String(recruiter) }))}
+                    allLabel="All Scorers"
+                    placeholder="All Scorers"
+                    searchPlaceholder="Search scored by..."
+                    ariaLabel="Filter by scored by"
+                    /* The neighbouring Match Status / Job Version selects' text
+                       (JOB_TAB_FILTER_CONTROL_CLASS), not this control's
+                       muted gray-500 "nothing picked" text. */
+                    triggerClassName="text-black dark:text-slate-50"
+                  />
+                </div>
+              )}
+
+              {/* CID — free text, matched case-insensitively as "contains". */}
+              <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_CLASS}>
+                <label htmlFor="scored-resumes-filter-cid" className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>CID</label>
+                <input
+                  id="scored-resumes-filter-cid"
+                  type="text"
+                  value={draft.cid}
+                  onChange={(e) => search.setDraftFilter('cid', e.target.value)}
+                  placeholder="Search CID..."
+                  className={`${embedded ? JOB_TAB_FILTER_CONTROL_CLASS : FILTER_CONTROL_CLASS} placeholder:text-gray-500`}
+                />
+              </div>
+
+              {/* 1. Match Status — dropped when the list is already one
+                  verdict; see `hideMatchStatusFilter`. The only conditional
+                  field in this panel, and it turns on a host's explicit
+                  statement about its own rows rather than on the data. */}
+              {!hideMatchStatusFilter && (
+                <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_CLASS}>
+                  <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Match Status</label>
+                  <FilterSelect
+                    value={draft.matchStatus}
+                    onChange={(v) => search.setDraftFilter('matchStatus', v as typeof filterMatchStatus)}
+                    ariaLabel="Match Status"
+                    className={embedded ? JOB_TAB_FILTER_SELECT_TRIGGER_CLASS : FILTER_SELECT_TRIGGER_CLASS}
+                    options={[
+                      { value: 'all', label: 'All Statuses' },
+                      { value: 'Exact Match', label: 'Exact Match' },
+                      { value: 'Partial Match', label: 'Partial Match' },
+                      { value: 'No Match', label: 'No Match' },
+                    ]}
+                  />
+                </div>
+              )}
+
+              {/* 2. Score Range — two inputs sharing ONE field, so the pair
+                  reads as a single filter rather than two. Widened to take up
+                  the first row's leftover space; see FILTER_FIELD_WIDE_CLASS. */}
+              <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_WIDE_CLASS}>
+                <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Score Range (0.0 – 10.0)</label>
+                {/* The 0.0–10.0 scale the Score column prints, not the 0–100
+                    percentage underneath it. */}
+                <div className="flex gap-2">
+                  <ScoreBoundInput
+                    value={draft.scoreMin}
+                    onChange={(v) => search.setDraftFilter('scoreMin', v)}
+                    placeholder="0.0"
+                    ariaLabel="Minimum score"
+                    /* min-w-0 so a flex child can shrink below its intrinsic
+                       width — a number input's default is wider than half of
+                       this field, and without it the pair overflows. */
+                    className={`${embedded ? JOB_TAB_FILTER_CONTROL_CLASS : FILTER_CONTROL_CLASS} min-w-0`}
+                  />
+                  <ScoreBoundInput
+                    value={draft.scoreMax}
+                    onChange={(v) => search.setDraftFilter('scoreMax', v)}
+                    placeholder="10.0"
+                    ariaLabel="Maximum score"
+                    className={`${embedded ? JOB_TAB_FILTER_CONTROL_CLASS : FILTER_CONTROL_CLASS} min-w-0`}
+                  />
+                </div>
+              </div>
+
+              {/* Scored date range — the same dateFrom / dateTo the host's
+                  `initialScoredDate` preselects, so the pair shows that day. */}
+              <div className="sm:col-span-2">
+                <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Scored Date</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <DateField
+                    value={draft.dateFrom}
+                    max={draft.dateTo || undefined}
+                    onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                    placeholder="From"
+                    aria-label="Scored from"
+                  />
+                  <DateField
+                    value={draft.dateTo}
+                    min={draft.dateFrom || undefined}
+                    onChange={(v) => search.setDraftFilter('dateTo', v)}
+                    placeholder="To"
+                    aria-label="Scored to"
+                  />
+                </div>
+              </div>
+
+              {/* Resume Version — the version the column prints. */}
+              <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_CLASS}>
+                <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Resume Version</label>
+                <FilterSelect
+                  value={draft.resumeVersion}
+                  onChange={(v) => search.setDraftFilter('resumeVersion', v)}
+                  ariaLabel="Resume Version"
+                  className={embedded ? JOB_TAB_FILTER_SELECT_TRIGGER_CLASS : FILTER_SELECT_TRIGGER_CLASS}
+                  options={[
+                    { value: 'all', label: 'All Versions' },
+                    ...uniqueResumeVersions.map(version => ({ value: version, label: `v${version}` })),
+                  ]}
+                />
+              </div>
+
+              {/* 3-4. JD ID / Job Version — render on the same line as the
+                  fields above them now that Date From/To are gone, instead of
+                  being forced to a second row.
+
+                  Both render unconditionally, like every other field in this
+                  panel. They were gated on having more than one value to pick
+                  between, which meant Job Version vanished on any list whose
+                  rows happened to share a version (Exact Match with four rows,
+                  say) — a filter that comes and goes with the data is one users
+                  cannot learn, and it left a hole in the row beside a Job Title
+                  that did render. `Scored By` has always shown even with a
+                  single recruiter; these now match it.
+                  Job ID is standalone only: Job Details lists one job. */}
+              {!embedded && (
+                <div className={FILTER_FIELD_CLASS}>
+                  <label className={FILTER_LABEL_CLASS}>Job ID</label>
+                  <SearchableSelect
+                    value={draft.jdId === 'all' ? '' : draft.jdId}
+                    onChange={(v) => search.setDraftFilter('jdId', v || 'all')}
+                    options={uniqueJdIds.map((code) => ({ value: code, label: code }))}
+                    allLabel="All Job IDs"
+                    placeholder="All Job IDs"
+                    searchPlaceholder="Search Job ID..."
+                    ariaLabel="Filter by Job ID"
+                  />
+                </div>
+              )}
+
+              {/* Job Title — standalone only, like Job ID. */}
+              {!embedded && (
+                <div className={FILTER_FIELD_CLASS}>
+                  <label className={FILTER_LABEL_CLASS}>Job Title</label>
+                  <SearchableSelect
+                    value={draft.jobTitle === 'all' ? '' : draft.jobTitle}
+                    onChange={(v) => search.setDraftFilter('jobTitle', v || 'all')}
+                    options={uniqueJobTitles.map((title) => ({ value: title, label: title }))}
+                    allLabel="All Job Titles"
+                    placeholder="All Job Titles"
+                    searchPlaceholder="Search job title..."
+                    ariaLabel="Filter by Job Title"
+                  />
+                </div>
+              )}
+
+              {/* Job Version is standalone only too: Job Details is one job
+                  version's page. */}
+              {!embedded && (
+                <div className={FILTER_FIELD_CLASS}>
+                  <label className={FILTER_LABEL_CLASS}>Job Version</label>
+                  <FilterSelect
+                    value={draft.jobVersion}
+                    onChange={(v) => search.setDraftFilter('jobVersion', v)}
+                    ariaLabel="Job Version"
+                    className={FILTER_SELECT_TRIGGER_CLASS}
+                    options={[
+                      { value: 'all', label: 'All Versions' },
+                      ...uniqueJobVersions.map(version => ({ value: version, label: `v${version}` })),
+                    ]}
+                  />
+                </div>
+              )}
+
+            </div>
+
+            {/* Active filter tags as the popup's last line — phones / tablets only. */}
+            <FilterChipsPanelLine chips={activeFilterChips} />
+            </>
+          }
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!popupDraftActive}
+                onClick={clearPopupDraft}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  search.applyFilters();
+                  setShowFilters(false);
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          }
           // Active filter tags: a popup on hovering More Filters (laptop / desktop).
           filterChips={activeFilterChips}
           filtersOpen={showFilters}
@@ -2829,159 +3151,6 @@ Best regards`);
           <StickyBulkBar className="tf-tb-bulk mb-3 flex flex-wrap items-center gap-2 [&>button]:h-9 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200">
             {selectionActions}
           </StickyBulkBar>
-        )}
-
-        {showFilters && (
-          /* mt-3 is the gap under the toolbar. The wrapper's space-y-3 can't
-             give it: in Tailwind v4 space-y is a margin-BOTTOM on the toolbar
-             row, which that row's own mb-0 overrides.
-             Embedded in Job Details this drops the tinted/bordered card for
-             the AI Talent Match reference's plain top-divider, so the panel
-             reads as part of the same tab card the toolbar sits in. */
-          <div className={embedded ? 'mt-4 sm:mt-5 pt-4 sm:pt-5 pb-4 border-t border-brand-blue/10' : 'tf-jobs-filter-panel mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3 sm:p-4'}>
-            {/* Flex-wrap, not the stretching 2/3-column grid this used to be:
-                a grid cell is a third of the panel wide and every control in it
-                stretched to fill that, so a "v2" dropdown was as wide as a job
-                title. Each field now takes one fixed width and they pack from
-                the left, wrapping when they run out of room. */}
-            {/* Ordered who → when → how it scored → which job.
-
-                Fields FLEX rather than sitting at one fixed width: the panel is
-                a different width in every host and at every viewport, and fixed
-                fields leave ragged trailing space at most of them. Each field's
-                `basis` is the width it wants — that is what decides how many
-                fit on a row — and `grow` shares out whatever the row has left,
-                so a row is always filled edge to edge. `max-w` keeps a short
-                final row from stretching two fields across the whole panel.
-
-                Standalone now lays those fields on the same 1 / 2 / 4-column
-                grid as the embedded panel; `[&>div]:max-w-none` cancels the
-                FILTER_FIELD_* `sm:max-w-*` caps (meant for the flex row) so each
-                field fills its cell. The constants themselves are shared. */}
-            <div className={embedded ? JOB_TAB_FILTER_GRID_CLASS : 'tf-grid-4 [&>div]:min-w-0 [&>div]:max-w-none'}>
-              {/* 0. Scored By (Job Details) — who scored the row, from each
-                  row's scoredBy (the API's scored_by / scored_by_name); the
-                  same `recruiter` filter the standalone toolbar's select sets. */}
-              {embedded && (
-                <div className={JOB_TAB_FILTER_FIELD_CLASS}>
-                  <label className={JOB_TAB_FILTER_LABEL_CLASS}>Scored By</label>
-                  <SearchableSelect
-                    value={filterRecruiter === 'all' ? '' : filterRecruiter}
-                    onChange={(v) => search.setFilter('recruiter', v || 'all')}
-                    options={uniqueRecruiters.map((recruiter) => ({ value: String(recruiter), label: String(recruiter) }))}
-                    allLabel="All Scorers"
-                    placeholder="All Scorers"
-                    searchPlaceholder="Search scored by..."
-                    ariaLabel="Filter by scored by"
-                    /* The neighbouring Match Status / Job Version selects' text
-                       (JOB_TAB_FILTER_CONTROL_CLASS), not this control's
-                       muted gray-500 "nothing picked" text. */
-                    triggerClassName="text-black dark:text-slate-50"
-                  />
-                </div>
-              )}
-
-              {/* 1. Match Status — dropped when the list is already one
-                  verdict; see `hideMatchStatusFilter`. The only conditional
-                  field in this panel, and it turns on a host's explicit
-                  statement about its own rows rather than on the data. */}
-              {!hideMatchStatusFilter && (
-                <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_CLASS}>
-                  <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Match Status</label>
-                  <FilterSelect
-                    value={filterMatchStatus}
-                    onChange={(v) => search.setFilter('matchStatus', v as typeof filterMatchStatus)}
-                    ariaLabel="Match Status"
-                    className={embedded ? JOB_TAB_FILTER_SELECT_TRIGGER_CLASS : FILTER_SELECT_TRIGGER_CLASS}
-                    options={[
-                      { value: 'all', label: 'All Statuses' },
-                      { value: 'Exact Match', label: 'Exact Match' },
-                      { value: 'Partial Match', label: 'Partial Match' },
-                      { value: 'No Match', label: 'No Match' },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {/* 2. Score Range — two inputs sharing ONE field, so the pair
-                  reads as a single filter rather than two. Widened to take up
-                  the first row's leftover space; see FILTER_FIELD_WIDE_CLASS. */}
-              <div className={embedded ? JOB_TAB_FILTER_FIELD_CLASS : FILTER_FIELD_WIDE_CLASS}>
-                <label className={embedded ? JOB_TAB_FILTER_LABEL_CLASS : FILTER_LABEL_CLASS}>Score Range (0.0 – 10.0)</label>
-                {/* The 0.0–10.0 scale the Score column prints, not the 0–100
-                    percentage underneath it. */}
-                <div className="flex gap-2">
-                  <ScoreBoundInput
-                    value={filterScoreMin}
-                    onChange={(v) => search.setFilter('scoreMin', v)}
-                    placeholder="0.0"
-                    ariaLabel="Minimum score"
-                    /* min-w-0 so a flex child can shrink below its intrinsic
-                       width — a number input's default is wider than half of
-                       this field, and without it the pair overflows. */
-                    className={`${embedded ? JOB_TAB_FILTER_CONTROL_CLASS : FILTER_CONTROL_CLASS} min-w-0`}
-                  />
-                  <ScoreBoundInput
-                    value={filterScoreMax}
-                    onChange={(v) => search.setFilter('scoreMax', v)}
-                    placeholder="10.0"
-                    ariaLabel="Maximum score"
-                    className={`${embedded ? JOB_TAB_FILTER_CONTROL_CLASS : FILTER_CONTROL_CLASS} min-w-0`}
-                  />
-                </div>
-              </div>
-
-              {/* 3-4. JD ID / Job Version — render on the same line as the
-                  fields above them now that Date From/To are gone, instead of
-                  being forced to a second row.
-
-                  Both render unconditionally, like every other field in this
-                  panel. They were gated on having more than one value to pick
-                  between, which meant Job Version vanished on any list whose
-                  rows happened to share a version (Exact Match with four rows,
-                  say) — a filter that comes and goes with the data is one users
-                  cannot learn, and it left a hole in the row beside a Job Title
-                  that did render. `Scored By` has always shown even with a
-                  single recruiter; these now match it.
-                  Job ID is standalone only: Job Details lists one job. */}
-              {!embedded && (
-                <div className={FILTER_FIELD_CLASS}>
-                  <label className={FILTER_LABEL_CLASS}>Job ID</label>
-                  <SearchableSelect
-                    value={filterJdId === 'all' ? '' : filterJdId}
-                    onChange={(v) => search.setFilter('jdId', v || 'all')}
-                    options={uniqueJdIds.map((code) => ({ value: code, label: code }))}
-                    allLabel="All Job IDs"
-                    placeholder="All Job IDs"
-                    searchPlaceholder="Search Job ID..."
-                    ariaLabel="Filter by Job ID"
-                  />
-                </div>
-              )}
-
-              {/* Job Version is standalone only too: Job Details is one job
-                  version's page. */}
-              {!embedded && (
-                <div className={FILTER_FIELD_CLASS}>
-                  <label className={FILTER_LABEL_CLASS}>Job Version</label>
-                  <FilterSelect
-                    value={filterJobVersion}
-                    onChange={(v) => search.setFilter('jobVersion', v)}
-                    ariaLabel="Job Version"
-                    className={FILTER_SELECT_TRIGGER_CLASS}
-                    options={[
-                      { value: 'all', label: 'All Versions' },
-                      ...uniqueJobVersions.map(version => ({ value: version, label: `v${version}` })),
-                    ]}
-                  />
-                </div>
-              )}
-
-            </div>
-
-            {/* Active filter tags as the panel's last line — phones / tablets only. */}
-            <FilterChipsPanelLine chips={activeFilterChips} />
-          </div>
         )}
 
         {/* Row 2: the host's verdict pills and View by toggle. Select All now

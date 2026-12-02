@@ -83,7 +83,6 @@ import ListPagination from '@/components/ListPagination';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } from '@/components/ai-interview/ResultRowActions';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListCountBadge from '@/components/ui/list-count-badge';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
@@ -273,6 +272,10 @@ const INVITATION_STATUS_TAB_OPTIONS: InviteStatusOption[] = [
   { value: 'failed', label: 'Failed' },
 ];
 const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
+/** Session key set when a result is opened from inside the Track Invites
+ *  popup: the interview (and job scope) to reopen it on when this page mounts
+ *  again. A normal close clears it. */
+const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:ai-interviews';
 const CONFIG_FETCH_PAGE_SIZE = 100;
 
 /** A 'YYYY-MM-DD' filter date as a filter tag shows it: 01 Nov 2026. */
@@ -418,6 +421,13 @@ export default function AIInterview() {
   };
   const [customDateFrom, setCustomDateFrom] = useState<string>(''); // YYYY-MM-DD
   const [customDateTo, setCustomDateTo] = useState<string>('');     // YYYY-MM-DD
+  /* The More Filters popup edits a copy, taken when it opens: Apply writes it
+     back, closing without Apply drops it. */
+  const aiFilterValues = { modeFilter, creatorFilter, dateFilter, statusFilter, customDateFrom, customDateTo };
+  const [aiFilterDraftState, setAIFilterDraft] = useState<typeof aiFilterValues | null>(null);
+  const aiFilterDraft = aiFilterDraftState ?? aiFilterValues;
+  const updateAIFilterDraft = (patch: Partial<typeof aiFilterValues>) =>
+    setAIFilterDraft((prev) => ({ ...(prev ?? aiFilterValues), ...patch }));
   /* What this page last finished loading. A return visit paints it straight
      away (like the Assessments page) and refreshes quietly; only a first visit
      with nothing remembered shows the full-page skeleton. */
@@ -448,6 +458,9 @@ export default function AIInterview() {
   const { open: openInvite } = useInviteDialog();
 
   const [viewInvitationsConfig, setViewInvitationsConfig] = useState<AIInterviewResponse | null>(null);
+  /* True when the tracker was reopened on the way back from a result opened
+     inside it (`TRACK_INVITES_REOPEN_KEY`): it then restores its saved view. */
+  const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   const [invitations, setInvitations] = useState<AIInterviewResponse[]>([]);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
   const [isRefreshingInvites, setIsRefreshingInvites] = useState(false);
@@ -595,6 +608,18 @@ export default function AIInterview() {
   /* The tab's filter panel (behind More Filters in the toolbar above the
      pills), its row selection, and the bulk revoke that acts on it. */
   const [showInviteStatusFilters, setShowInviteStatusFilters] = useState(false);
+  /* Its More Filters popup edits a copy (column filters + status + Invited
+     dates), taken when it opens: Apply writes it back, closing drops it. */
+  const inviteStatusFilterValues = {
+    ...inviteStatusColumnFilters,
+    status: inviteStatusFilters.status,
+    dateFrom: inviteStatusFilters.dateFrom,
+    dateTo: inviteStatusFilters.dateTo,
+  };
+  const [inviteStatusDraftState, setInviteStatusDraft] = useState<typeof inviteStatusFilterValues | null>(null);
+  const inviteStatusDraft = inviteStatusDraftState ?? inviteStatusFilterValues;
+  const updateInviteStatusDraft = (patch: Partial<typeof inviteStatusFilterValues>) =>
+    setInviteStatusDraft((prev) => ({ ...(prev ?? inviteStatusFilterValues), ...patch }));
   const [selectedStatusInviteIds, setSelectedStatusInviteIds] = useState<Set<string>>(new Set());
   const [statusBulkRevokeOpen, setStatusBulkRevokeOpen] = useState(false);
   const [statusBulkResendOpen, setStatusBulkResendOpen] = useState(false);
@@ -1233,7 +1258,9 @@ export default function AIInterview() {
       // chooseVersion: open on step 1 (Select AI interview version), not this version.
       versionId: chooseVersion ? undefined : config?.id,
       onSent: () => inviteSentRefreshRef.current(),
-      onClose: returnToTracker && config ? () => setViewInvitationsConfig(config) : undefined,
+      /* Back from the tracker's Invite More: the tracker comes back with the
+         filters, search and page it was left on (its saved view). */
+      onClose: returnToTracker && config ? () => { setTrackerRestoreView(true); setViewInvitationsConfig(config); } : undefined,
     });
   }, [openInvite]);
 
@@ -1653,6 +1680,7 @@ export default function AIInterview() {
     jobScope: TrackerScopeEntry[] | null = null,
   ) => {
     setTrackerShowVersions(showVersionDetails);
+    setTrackerRestoreView(false);
     /* Set on every open (null for one interview). Not cleared on close: the
        Send Invite round trip reopens this same tracker directly and must keep it. */
     setTrackerJobScope(jobScope && jobScope.length > 0 ? jobScope : null);
@@ -1682,6 +1710,20 @@ export default function AIInterview() {
     setInvitationPage(1);
     setOpenMenuId(null);
   };
+
+  /* Back from a result opened inside the tracker: reopen it on the same
+     interview (or the whole job), with the view it was left in. */
+  useEffect(() => {
+    let saved: { config?: AIInterviewResponse; showVersions?: boolean; scope?: TrackerScopeEntry[] | null } | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TRACK_INVITES_REOPEN_KEY) || 'null');
+      sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY);
+    } catch { /* ignore */ }
+    if (!saved?.config?.id) return;
+    void handleViewInvitations(saved.config, !!saved.showVersions, saved.scope ?? null);
+    setTrackerRestoreView(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* View Details from Invitation Status / Track Invites: the candidate result
      ROUTE, same as the Candidate Results tab, so a refresh (or a shared link)
@@ -3531,7 +3573,12 @@ export default function AIInterview() {
               searchDebounceMs={0}
               onSearchChange={setSearchQuery}
               searchPlaceholder={isPhone ? 'Search jobs' : 'Search by job title, ID or skill...'}
-              onToggleFilters={() => setShowAIFilters((open) => !open)}
+              // More Filters opens a popup (a bottom sheet on phones) that
+              // edits a draft: Apply commits it, closing without Apply drops it.
+              onFiltersOpenChange={(open) => {
+                setAIFilterDraft(open ? aiFilterValues : null);
+                setShowAIFilters(open);
+              }}
               filtersOpen={showAIFilters}
               activeFilterCount={aiFilterCount}
               filtersApplied={aiFiltersActive}
@@ -3539,21 +3586,18 @@ export default function AIInterview() {
               /* Active filter tags: hover popup on More Filters (lg+). */
               filterChips={aiFilterChips}
               trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
-            />
-            {showAIFilters && (
-                /* No footer: every control commits as it changes, so the
-                   panel needs no Done. Four controls = the panel's one
-                   4-column row from lg; the custom date range, when picked,
-                   takes the row below. */
-                <ListFilterPanel chips={aiFilterChips}>
+              filtersPopover={
+                /* The custom date range, when picked, takes the row below. */
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                     <div>
                       <label htmlFor="ai-interview-mode" className="block tf-caption mb-1.5">
                         Mode
                       </label>
                       <Dropdown
                         id="ai-interview-mode"
-                        value={modeFilter}
-                        onChange={(v) => setModeFilter(v as typeof modeFilter)}
+                        value={aiFilterDraft.modeFilter}
+                        onChange={(v) => updateAIFilterDraft({ modeFilter: v as typeof modeFilter })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'All modes' },
@@ -3568,8 +3612,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-creator"
-                        value={creatorFilter}
-                        onChange={(v) => setCreatorFilter(v)}
+                        value={aiFilterDraft.creatorFilter}
+                        onChange={(v) => updateAIFilterDraft({ creatorFilter: v })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'Anyone' },
@@ -3583,8 +3627,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-date"
-                        value={dateFilter}
-                        onChange={(v) => setDateFilter(v as DateFilterKey)}
+                        value={aiFilterDraft.dateFilter}
+                        onChange={(v) => updateAIFilterDraft({ dateFilter: v as DateFilterKey })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'Any date' },
@@ -3602,8 +3646,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-status"
-                        value={statusFilter}
-                        onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+                        value={aiFilterDraft.statusFilter}
+                        onChange={(v) => updateAIFilterDraft({ statusFilter: v as typeof statusFilter })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'All statuses' },
@@ -3613,7 +3657,7 @@ export default function AIInterview() {
                         ]}
                       />
                     </div>
-                    {dateFilter === 'custom' && (
+                    {aiFilterDraft.dateFilter === 'custom' && (
                       <>
                         <div>
                           <label htmlFor="ai-interview-created-from" className="block tf-caption mb-1.5">
@@ -3621,9 +3665,9 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-from"
-                            value={customDateFrom}
-                            max={customDateTo || undefined}
-                            onChange={setCustomDateFrom}
+                            value={aiFilterDraft.customDateFrom}
+                            max={aiFilterDraft.customDateTo || undefined}
+                            onChange={(v) => updateAIFilterDraft({ customDateFrom: v })}
                           />
                         </div>
                         <div>
@@ -3632,15 +3676,49 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-to"
-                            value={customDateTo}
-                            min={customDateFrom || undefined}
-                            onChange={setCustomDateTo}
+                            value={aiFilterDraft.customDateTo}
+                            min={aiFilterDraft.customDateFrom || undefined}
+                            onChange={(v) => updateAIFilterDraft({ customDateTo: v })}
                           />
                         </div>
                       </>
                     )}
-                </ListFilterPanel>
-            )}
+                  </div>
+                  {/* Active filter tags — the popup's last line (phones / tablets). */}
+                  <FilterChipsPanelLine chips={aiFilterChips} />
+                </>
+              }
+              filtersPopoverFooter={
+                <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={aiFilterDraft.modeFilter === 'all' && aiFilterDraft.creatorFilter === 'all' && aiFilterDraft.dateFilter === 'all' && aiFilterDraft.statusFilter === 'all' && !aiFilterDraft.customDateFrom && !aiFilterDraft.customDateTo}
+                    onClick={() => updateAIFilterDraft({ modeFilter: 'all', creatorFilter: 'all', dateFilter: 'all', statusFilter: 'all', customDateFrom: '', customDateTo: '' })}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      // The page-reset effect sends the list back to page 1.
+                      setModeFilter(aiFilterDraft.modeFilter);
+                      setCreatorFilter(aiFilterDraft.creatorFilter);
+                      setDateFilter(aiFilterDraft.dateFilter);
+                      setStatusFilter(aiFilterDraft.statusFilter);
+                      setCustomDateFrom(aiFilterDraft.customDateFrom);
+                      setCustomDateTo(aiFilterDraft.customDateTo);
+                      setAIFilterDraft(null);
+                      setShowAIFilters(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              }
+            />
           </>,
           toolbarSlotEl,
         )}
@@ -4837,7 +4915,12 @@ export default function AIInterview() {
                       searchValue={inviteStatusFilters.search}
                       onSearchChange={(value) => updateInviteStatusFilters({ search: value })}
                       searchPlaceholder="Search by candidate name, email, or job..."
-                      onToggleFilters={() => setShowInviteStatusFilters((open) => !open)}
+                      // More Filters opens a popup (a bottom sheet on phones) that
+                      // edits a draft: Apply commits it, closing without Apply drops it.
+                      onFiltersOpenChange={(open) => {
+                        setInviteStatusDraft(open ? inviteStatusFilterValues : null);
+                        setShowInviteStatusFilters(open);
+                      }}
                       filtersOpen={showInviteStatusFilters}
                       activeFilterCount={inviteStatusFilterCount}
                       filtersApplied={inviteStatusFilterCount > 0}
@@ -4848,7 +4931,6 @@ export default function AIInterview() {
                       }}
                       /* Active filter tags: hover popup on More Filters (lg+). */
                       filterChips={inviteStatusFilterChips}
-                      className="mb-0"
                       afterFiltersActions={statusBulkActions}
                       trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
                       /* Shown only while rows are ticked ("N selected"): the
@@ -4861,16 +4943,16 @@ export default function AIInterview() {
                           selected={selectedStatusRows.length}
                         />
                       ) : undefined}
-                      filterPanel={
+                      filtersPopover={
                         /* One filter per column with a fixed set of values —
                            candidate and CID are what the search box is for,
                            and Timeline is covered by the Invited date range. */
-                        <div className="rounded-xl border border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-800/30 p-3 sm:p-4">
-                          <div className="tf-grid-4">
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                             <SearchableSelect
                               label="Job"
-                              value={inviteStatusColumnFilters.job}
-                              onChange={(v) => updateColumnFilter('job', v)}
+                              value={inviteStatusDraft.job}
+                              onChange={(v) => updateInviteStatusDraft({ job: v })}
                               options={jobOptions}
                               placeholder="All jobs"
                               searchPlaceholder="Search job ID or title..."
@@ -4878,16 +4960,16 @@ export default function AIInterview() {
                               emptyMessage="No jobs match"
                             />
                             <FilterSelect id="ai-invite-job-version" label="Job Version" anyLabel="All versions"
-                              value={inviteStatusColumnFilters.jobVersion} onChange={(v) => updateColumnFilter('jobVersion', v)}
+                              value={inviteStatusDraft.jobVersion} onChange={(v) => updateInviteStatusDraft({ jobVersion: v })}
                               options={jobVersionOptions} />
                             <FilterSelect id="ai-invite-interview-version" label="Interview Version" anyLabel="All versions"
-                              value={inviteStatusColumnFilters.interviewVersion} onChange={(v) => updateColumnFilter('interviewVersion', v)}
+                              value={inviteStatusDraft.interviewVersion} onChange={(v) => updateInviteStatusDraft({ interviewVersion: v })}
                               options={interviewVersionOptions} />
                             <FilterSelect id="ai-invite-source" label="Invite Source" anyLabel="All sources"
-                              value={inviteStatusColumnFilters.inviteSource} onChange={(v) => updateColumnFilter('inviteSource', v)}
+                              value={inviteStatusDraft.inviteSource} onChange={(v) => updateInviteStatusDraft({ inviteSource: v })}
                               options={INVITE_SOURCE_FILTER_OPTIONS} />
                             <FilterSelect id="ai-invite-result" label="Result" anyLabel="Any result"
-                              value={inviteStatusColumnFilters.result} onChange={(v) => updateColumnFilter('result', v)}
+                              value={inviteStatusDraft.result} onChange={(v) => updateInviteStatusDraft({ result: v })}
                               options={RESULT_FILTER_OPTIONS} />
                             <div>
                               <label htmlFor="ai-invite-status-filter" className="block tf-caption mb-1.5">
@@ -4895,8 +4977,8 @@ export default function AIInterview() {
                               </label>
                               <Dropdown
                                 id="ai-invite-status-filter"
-                                value={inviteStatusFilters.status}
-                                onChange={(v) => updateInviteStatusFilters({ status: v })}
+                                value={inviteStatusDraft.status}
+                                onChange={(v) => updateInviteStatusDraft({ status: v })}
                                 className={AI_FILTER_FIELD_CLASS}
                                 options={INVITATION_STATUS_TAB_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
                               />
@@ -4907,9 +4989,9 @@ export default function AIInterview() {
                               </label>
                               <DateField
                                 id="ai-invite-sent-from"
-                                value={inviteStatusFilters.dateFrom}
-                                max={inviteStatusFilters.dateTo || undefined}
-                                onChange={(v) => updateInviteStatusFilters({ dateFrom: v })}
+                                value={inviteStatusDraft.dateFrom}
+                                max={inviteStatusDraft.dateTo || undefined}
+                                onChange={(v) => updateInviteStatusDraft({ dateFrom: v })}
                               />
                             </div>
                             <div>
@@ -4918,14 +5000,41 @@ export default function AIInterview() {
                               </label>
                               <DateField
                                 id="ai-invite-sent-to"
-                                value={inviteStatusFilters.dateTo}
-                                min={inviteStatusFilters.dateFrom || undefined}
-                                onChange={(v) => updateInviteStatusFilters({ dateTo: v })}
+                                value={inviteStatusDraft.dateTo}
+                                min={inviteStatusDraft.dateFrom || undefined}
+                                onChange={(v) => updateInviteStatusDraft({ dateTo: v })}
                               />
                             </div>
                           </div>
-                          {/* Active filter tags — the panel's last line (phones / tablets). */}
+                          {/* Active filter tags — the popup's last line (phones / tablets). */}
                           <FilterChipsPanelLine chips={inviteStatusFilterChips} />
+                        </>
+                      }
+                      filtersPopoverFooter={
+                        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={!inviteStatusDraft.job && !inviteStatusDraft.jobVersion && !inviteStatusDraft.interviewVersion && !inviteStatusDraft.inviteSource && !inviteStatusDraft.result && inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
+                            onClick={() => updateInviteStatusDraft({ ...EMPTY_INVITE_COLUMN_FILTERS, status: 'all', dateFrom: '', dateTo: '' })}
+                          >
+                            Clear all
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              const { status, dateFrom, dateTo, ...columnFilters } = inviteStatusDraft;
+                              setInviteStatusFilters({ ...inviteStatusFilters, status, dateFrom, dateTo });
+                              setInviteStatusColumnFilters(columnFilters);
+                              setInviteStatusPage(1);
+                              setInviteStatusDraft(null);
+                              setShowInviteStatusFilters(false);
+                            }}
+                          >
+                            Apply
+                          </Button>
                         </div>
                       }
                     />
@@ -5469,7 +5578,12 @@ export default function AIInterview() {
         return (
           <AIInterviewTrackInvitesModal
             isOpen
-            onClose={() => setViewInvitationsConfig(null)}
+            onClose={() => {
+              setViewInvitationsConfig(null);
+              setTrackerRestoreView(false);
+              try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+            }}
+            restoreView={trackerRestoreView}
             configId={config.id}
             jdTitle={config.jd_title || config.position || ''}
             jdShortId={config.jd_short_id}
@@ -5487,10 +5601,23 @@ export default function AIInterview() {
             jdDisabled={!!jdLockReason}
             configArchived={configArchived}
             refreshSignal={refreshSignal}
-            onViewResult={(inv, rows) => openCandidateResultRoute(inv, rows)}
+            onViewResult={(inv, rows) => {
+              // Coming back to this page reopens the tracker on the same interview / job.
+              try {
+                sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ config, showVersions: trackerShowVersions, scope: trackerJobScope }));
+              } catch { /* ignore */ }
+              openCandidateResultRoute(inv, rows);
+            }}
             onChanged={() => refreshAfterInviteAction()}
             onInviteMore={inviteBlockedReason ? undefined : () => {
+              /* Invite More can leave the page (its Add units → Usage &
+                 Quotas): coming back by the breadcrumb reopens this tracker as
+                 it was, like the way back from a result. Its ✕ forgets it. */
+              try {
+                sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ config, showVersions: trackerShowVersions, scope: trackerJobScope }));
+              } catch { /* ignore */ }
               setViewInvitationsConfig(null);
+              setTrackerRestoreView(false);
               // From a whole job's tracker (Configured Jobs' Track): start on step 1.
               openInterviewInvite(config, true, !!trackerJobScope);
             }}

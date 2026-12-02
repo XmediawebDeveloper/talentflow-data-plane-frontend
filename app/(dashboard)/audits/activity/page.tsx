@@ -166,18 +166,20 @@ export default function ActivityLogsPage() {
     return next;
   });
 
-  // Persist the tab + page/page size and the scroll position so returning to this
+  // Persist the tab, search, action filter, page/page size and the scroll position so returning to this
   // page (browser back / remount) lands the user where they left off. The
   // active tab swaps between the embedded Audit Trail and the Activity timeline,
   // which changes the page height drastically — re-detect the scroller on it.
   const rootRef = useScrollRestoration<HTMLElement>('audits-activity', !loading, [activeTab]);
   useListStatePersistence(
     'audits-activity',
-    { activeTab, page, pageSize },
+    { activeTab, page, pageSize, search, actionFilter },
     (s) => {
       if (s.activeTab === 'activity' || s.activeTab === 'audit') setActiveTab(s.activeTab);
       if (typeof s.page === 'number') setPage(s.page);
       if (typeof s.pageSize === 'number') setPageSize(s.pageSize);
+      if (typeof s.search === 'string') setSearch(s.search);
+      if (ACTION_FILTERS.some((a) => a.id === s.actionFilter)) setActionFilter(s.actionFilter as ActionFilter);
     },
   );
 

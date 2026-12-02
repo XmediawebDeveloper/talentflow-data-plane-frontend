@@ -49,6 +49,7 @@ import teamService, { AllTeamsUsageSummary, TeamMembersUsageSummary } from '@/li
 import dashboardService, { SubscriptionUnits } from '@/lib/services/dashboardService';
 import { featurePermissionService, UserLimitsResponse } from '@/lib/services/featurePermissionService';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
@@ -1567,13 +1568,13 @@ export default function UsageHistory() {
 
   // Persist scroll + view state so returning to Usage History lands the user
   // where they left off. Re-detect the scroll container when the active tab
-  // flips (each tab renders a differently-sized table). Per-tab page numbers are
-  // intentionally not persisted — they auto-reset whenever the tab/filters/dates
-  // change, which restore itself triggers.
+  // flips (each tab renders a differently-sized table). Per-tab page numbers and
+  // the page size are persisted too; the page resets below use
+  // useResetPageOnChange, so the restore itself doesn't wipe them.
   const rootRef = useScrollRestoration('org-usage-history', !isLoadingPools, [activeTab]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'org-usage-history',
-    { activeTab, startDateInput, endDateInput, quickPeriod, filterStatus },
+    { activeTab, startDateInput, endDateInput, quickPeriod, filterStatus, featurePage, userPage, teamPage, refundsPage, pageSize },
     (s) => {
       if (s.activeTab === 'feature' || s.activeTab === 'user' || s.activeTab === 'team' || s.activeTab === 'refunds') {
         setActiveTab(s.activeTab as TabId);
@@ -1582,6 +1583,11 @@ export default function UsageHistory() {
       if (typeof s.endDateInput === 'string') setEndDateInput(s.endDateInput);
       if (typeof s.quickPeriod === 'string') setQuickPeriod(s.quickPeriod);
       if (typeof s.filterStatus === 'string') setFilterStatus(s.filterStatus);
+      if (typeof s.featurePage === 'number' && s.featurePage >= 1) setFeaturePage(s.featurePage);
+      if (typeof s.userPage === 'number' && s.userPage >= 1) setUserPage(s.userPage);
+      if (typeof s.teamPage === 'number' && s.teamPage >= 1) setTeamPage(s.teamPage);
+      if (typeof s.refundsPage === 'number' && s.refundsPage >= 1) setRefundsPage(s.refundsPage);
+      if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
     },
   );
 
@@ -1728,12 +1734,13 @@ export default function UsageHistory() {
     loadPoolData({ reuseRecent: true });
   }, [loadPoolData]);
 
-  // Reset pages when filters/tab/dates change (no API call here)
-  useEffect(() => {
+  // Reset pages when filters/dates change (no API call here). Each tab keeps its
+  // own page across a tab switch, and the saved pages survive the restore (see the hook).
+  useResetPageOnChange([filterUnitType, filterStatus, dateStart, dateEnd, pageSize], () => {
     setFeaturePage(1);
     setUserPage(1);
     setTeamPage(1);
-  }, [activeTab, filterUnitType, filterStatus, dateStart, dateEnd, pageSize]);
+  }, listStateRestored);
 
   // Single consumption load effect — loadConsumption encodes all filter+date deps via useCallback
   useEffect(() => {
@@ -1759,9 +1766,7 @@ export default function UsageHistory() {
     if (activeTab === 'team') loadTeams();
   }, [loadTeams, activeTab]);
 
-  useEffect(() => {
-    setRefundsPage(1);
-  }, [activeTab, filterUnitType, dateStart, dateEnd, pageSize]);
+  useResetPageOnChange([filterUnitType, dateStart, dateEnd, pageSize], () => setRefundsPage(1), listStateRestored);
 
   useEffect(() => {
     if (activeTab === 'refunds') loadAdjustments(refundsPage);

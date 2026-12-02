@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useDetailAutoRefresh, isOlder, announceNewReplies } from '@/lib/hooks/useDetailAutoRefresh';
 import { deskApi, statusLabel, type Priority, type Scope, type Status, type Stats, type Ticket } from './model';
 
@@ -25,6 +26,21 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
   const [filters, setFiltersState] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // Each area remembers its own filters, search, page and page size for the
+  // session, so switching areas or leaving the page and coming back keeps them.
+  const listRestored = useListStatePersistence(`support-desk:${scope}`, { filters, page, pageSize }, (s) => {
+    const f = s.filters as Partial<Filters> | undefined;
+    if (f && typeof f === 'object') {
+      const next = { ...NO_FILTERS };
+      for (const k of Object.keys(NO_FILTERS) as (keyof Filters)[]) {
+        const v = f[k];
+        if (typeof v === 'string') next[k] = v;
+      }
+      setFiltersState(next);
+    }
+    if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+  });
   const [rows, setRows] = useState<Ticket[]>([]);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
@@ -70,11 +86,12 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
   }, [svc]);
 
   useEffect(() => {
-    if (!enabled) return;
+    // Wait for the saved filters / page so the first fetch uses them.
+    if (!enabled || !listRestored) return;
     // Fetching on change is the point of this effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadList();
-  }, [enabled, loadList]);
+  }, [enabled, listRestored, loadList]);
   useEffect(() => {
     if (!enabled) return;
     // Fetching on change is the point of this effect (state is set after the await).

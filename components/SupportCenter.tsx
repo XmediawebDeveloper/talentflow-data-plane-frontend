@@ -39,6 +39,7 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import FilterSelect from '@/components/ui/filter-select';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
@@ -623,7 +624,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   // 'detail'/'submit' are excluded from restore since they depend on a selected
   // ticket / in-progress form that don't survive the remount.
   const rootRef = useScrollRestoration('support-tickets', !loading);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'support-tickets',
     { activeTab, view, searchQuery, filterStatus, filterPriority, myCategoryFilter,
       teamSearchQuery, teamFilterStatus, teamFilterPriority, internalFilterAssignment,
@@ -1352,13 +1353,17 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const paginatedTickets = tickets;
 
   // Back to page 1 when a tab's own filters change.
-  useEffect(() => {
-    setMyCurrentPage(1);
-  }, [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab]);
+  useResetPageOnChange(
+    [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab],
+    () => setMyCurrentPage(1),
+    listStateRestored && searchQuery.trim() === debouncedSearch,
+  );
 
-  useEffect(() => {
-    setTeamCurrentPage(1);
-  }, [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort]);
+  useResetPageOnChange(
+    [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort],
+    () => setTeamCurrentPage(1),
+    listStateRestored && teamSearchQuery.trim() === debouncedTeamSearch,
+  );
 
 
   /* Card counts come only from the stats endpoints. They used to fall back to
