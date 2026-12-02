@@ -307,6 +307,13 @@ interface ResumeTableProps {
   /** Reports the ids of the rows on the current page, so a toolbar
    *  "Select all on this page" can act on exactly what is shown. */
   onPageItemsChange?: (ids: string[]) => void;
+  /** Page / page size to start on (a list kept across a round trip). Defaults
+   *  to page 1 and the style's default size. */
+  initialPage?: number;
+  initialItemsPerPage?: number;
+  /** Reports the page and page size whenever either changes (and on mount),
+   *  so a caller can save them. */
+  onPaginationChange?: (page: number, itemsPerPage: number) => void;
 }
 
 const highlightText = (text: string, query: string): React.ReactNode => {
@@ -377,6 +384,9 @@ export default function ResumeTable({
   tableFrom = 'lg',
   hideHeaderSelectAll = false,
   onPageItemsChange,
+  initialPage,
+  initialItemsPerPage,
+  onPaginationChange,
 }: ResumeTableProps) {
   const router = useRouter();
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
@@ -591,7 +601,14 @@ export default function ResumeTable({
     totalItems,
     startIndex,
     endIndex,
-  } = usePagination({ items: orderedResumes, initialItemsPerPage: paginationStyle === 'list' ? 20 : 25 });
+  } = usePagination({
+    items: orderedResumes,
+    initialItemsPerPage: initialItemsPerPage ?? (paginationStyle === 'list' ? 20 : 25),
+    initialPage,
+  });
+  // A restored start page is held until rows exist, so an empty first render
+  // (rows still loading) does not clamp it back to page 1.
+  const holdInitialPageRef = useRef((initialPage ?? 1) > 1);
 
   /* Keep the current page inside the row set. `usePagination` holds the page
      number on its own and never re-clamps it when `items` shrinks, so
@@ -600,11 +617,18 @@ export default function ResumeTable({
      table with no way back except the pager. No effect when the parent
      paginates server-side. */
   useEffect(() => {
+    if (holdInitialPageRef.current && totalPages === 0) return;
+    holdInitialPageRef.current = false;
     if (!disablePagination && currentPage > 1 && currentPage > totalPages) {
       goToPage(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disablePagination, currentPage, totalPages]);
+
+  useEffect(() => {
+    onPaginationChange?.(currentPage, itemsPerPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, itemsPerPage]);
 
   // When pagination is disabled (server-side pagination), render all passed items
   const paginatedItems = disablePagination ? orderedResumes : paginatedItemsFromHook;

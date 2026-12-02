@@ -13,7 +13,7 @@
    A cross-job candidate list needs a backend list API that does not exist
    yet, so it is not shown. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle, CheckCircle2, ClipboardList, FileText, Layers, Loader2, Minus, RotateCcw, Search, Square, Video, XCircle,
@@ -79,6 +79,18 @@ const stateOf = (r: ActivityRow) => (r.running ? 'running' : r.look ? 'look' : '
 
 type Pill = 'all' | 'running' | 'done' | 'look' | 'cancelled';
 
+/** The list as it was left — the host keeps it while a job's own popup
+ *  replaces this one, so "Back to Overall Activity" comes back to it. */
+export interface ActivitiesOverviewView {
+  kind: ActivityKind;
+  pill: Pill;
+  q: string;
+  page: number;
+  perPage: number;
+  showOlder: boolean;
+  showCleared: boolean;
+}
+
 export default function ActivitiesOverviewModal({
   open,
   kind,
@@ -95,6 +107,8 @@ export default function ActivitiesOverviewModal({
   loading = false,
   loadingOlder = false,
   onLoadOlder,
+  view,
+  onViewChange,
 }: {
   open: boolean;
   kind: ActivityKind;
@@ -123,18 +137,29 @@ export default function ActivitiesOverviewModal({
   loadingOlder?: boolean;
   /** Fetch the sends older than yesterday. */
   onLoadOlder?: () => void;
+  /** The list as last left (pill, search, page …), to open on again. */
+  view?: ActivitiesOverviewView | null;
+  onViewChange?: (view: ActivitiesOverviewView) => void;
 }) {
   const router = useRouter();
-  const [pill, setPill] = useState<Pill>('all');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
+  // The saved filters belong to one module; the layout choices to all.
+  const saved = view?.kind === kind ? view : null;
+  const [pill, setPill] = useState<Pill>(saved?.pill ?? 'all');
+  const [q, setQ] = useState(saved?.q ?? '');
+  const [page, setPage] = useState(saved?.page ?? 1);
+  const [perPage, setPerPage] = useState(view?.perPage ?? 10);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirmRetry, setConfirmRetry] = useState<ActivityRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   // History window: Today + Yesterday first; cleared sends shown (marked).
-  const [showOlder, setShowOlder] = useState(false);
-  const [showCleared, setShowCleared] = useState(true);
+  const [showOlder, setShowOlder] = useState(view?.showOlder ?? false);
+  const [showCleared, setShowCleared] = useState(view?.showCleared ?? true);
+  // Reported only while open: a closed mount shows the fallback module, which
+  // must not overwrite what was left.
+  useEffect(() => {
+    if (open) onViewChange?.({ kind, pill, q, page, perPage, showOlder, showCleared });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, kind, pill, q, page, perPage, showOlder, showCleared]);
 
   const m = ACTIVITY_MODULE[kind];
   const quota = useModuleQuota(m.unit);

@@ -25,6 +25,7 @@ import AssessmentResults from '@/components/AssessmentResults';
 import JDOverviewSections from '@/components/jobs/JDOverviewSections';
 import JDIdentityHeader from '@/components/jobs/JDIdentityHeader';
 import { currentResultReturnTo, isResultRestoreArrival, rememberResultReturn, resultReturnQuery } from '@/lib/utils/resultReturnContext';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import AssessmentInfoPanel from '@/components/assessments/AssessmentInfoPanel';
 import api from '@/lib/services/api';
 import ResendLinkModal from '@/components/recruitment/ResendLinkModal';
@@ -970,6 +971,8 @@ export default function AssessmentDetailsView({
   const [activityCache, setActivityCache] = useState<{ assessmentId: string; events: any[] } | null>(null);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityPage, setActivityPage] = useState(1);
+  /* The record `activityPage` belongs to — see the activity load. */
+  const activityPageForRef = useRef(assessment?.id);
   const activityRows =
     activityCache && activityCache.assessmentId === assessment?.id ? activityCache.events : null;
   const recentActivity = activityRows ?? [];
@@ -1016,6 +1019,19 @@ export default function AssessmentDetailsView({
   const [inviteTotalPages, setInviteTotalPages] = useState(1);
   const [invitePage, setInvitePage] = useState(1);
   const [inviteFilters, setInviteFilters] = useState<InviteFilterState>(EMPTY_INVITE_FILTERS);
+  /* The Invitations tab's filters and page and the Recent Activity tab's
+     page survive opening a candidate's result and coming back (the return
+     lands on `tab=…&results_restore=1`). Keyed per assessment. The rows load
+     waits for the restore so the first read asks for the restored page. */
+  const detailsListStateRestored = useListStatePersistence(
+    `assessment-details:${assessment?.id ?? ''}`,
+    { inviteFilters, invitePage, activityPage },
+    (s) => {
+      if (s.inviteFilters && typeof s.inviteFilters === 'object') setInviteFilters({ ...EMPTY_INVITE_FILTERS, ...s.inviteFilters });
+      if (typeof s.invitePage === 'number' && s.invitePage >= 1) setInvitePage(s.invitePage);
+      if (typeof s.activityPage === 'number' && s.activityPage >= 1) setActivityPage(s.activityPage);
+    },
+  );
   const [inviteLoading, setInviteLoading] = useState(false);
   // False until the first rows read settles, so the table shows its skeleton, not "No invitations", on the tab's first frame.
   const [inviteSettled, setInviteSettled] = useState(false);
@@ -1138,12 +1154,12 @@ export default function AssessmentDetailsView({
   };
 
   useEffect(() => {
-    if (!assessment?.id || activeTab !== 'invitations') return;
+    if (!assessment?.id || activeTab !== 'invitations' || !detailsListStateRestored) return;
     /* The fetch flips its own loading flag before its first await, which is
        the shape every loader on this screen and in the tracking popup has. */
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadInviteRows(assessment.id, invitePage, inviteFilters);
-  }, [assessment?.id, activeTab, invitePage, inviteFilters]);
+  }, [assessment?.id, activeTab, invitePage, inviteFilters, detailsListStateRestored]);
 
   useEffect(() => {
     if (!assessment?.id || activeTab !== 'invitations') return;
@@ -1427,7 +1443,12 @@ export default function AssessmentDetailsView({
         }
         events.sort((a, b) => new Date(b._eventAt).getTime() - new Date(a._eventAt).getTime());
         setActivityCache({ assessmentId: requestedFor, events });
-        setActivityPage(1);
+        /* Back to page 1 only for a different record (a version switch) — not
+           on the first load, which would throw a restored page away. */
+        if (activityPageForRef.current !== requestedFor) {
+          activityPageForRef.current = requestedFor;
+          setActivityPage(1);
+        }
       } catch (error) {
         console.error('Failed to fetch activity:', error);
       } finally {
@@ -3081,10 +3102,9 @@ export default function AssessmentDetailsView({
             }
             canDownloadPDF={canDownloadResultPDF}
             canBatchDownload={canBatchDownloadResults}
-            /* Opening or revisiting the tab lands on Total Candidates with its
-               list showing. Back from a candidate's result instead restores the
-               view the recruiter left, as the scopes above do. */
-            openOnTotalCandidates={!isResultRestoreArrival(searchParams)}
+            /* No `openOnTotalCandidates`: revisiting the tab, like Back from a
+               candidate's result, keeps the status, search, filters and page
+               the recruiter left (the list's own saved state). */
           />
         )}
 
@@ -3124,7 +3144,9 @@ export default function AssessmentDetailsView({
               </div>
             ) : (() => {
               const totalPages = Math.max(1, Math.ceil(activityFeed.length / ACTIVITY_PAGE_SIZE));
-              const startIdx = (activityPage - 1) * ACTIVITY_PAGE_SIZE;
+              // Clamped: a restored page can outrun a feed that has since shrunk.
+              const shownActivityPage = Math.min(activityPage, totalPages);
+              const startIdx = (shownActivityPage - 1) * ACTIVITY_PAGE_SIZE;
               const pageItems = activityFeed.slice(startIdx, startIdx + ACTIVITY_PAGE_SIZE);
               // Open a completed candidate's result details. Stores the ordered
               // list of completed candidates (with a resolvable attempt_id) so
@@ -3271,7 +3293,7 @@ export default function AssessmentDetailsView({
                         Showing {startIdx + 1}–{Math.min(startIdx + ACTIVITY_PAGE_SIZE, activityFeed.length)} of {activityFeed.length}
                       </span>
                       <InlinePageNav
-                        page={activityPage}
+                        page={shownActivityPage}
                         totalPages={totalPages}
                         onPageChange={setActivityPage}
                       />

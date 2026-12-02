@@ -52,7 +52,6 @@ import FilterSelect from '@/components/ui/filter-select';
 import SearchableSelect from '@/components/ui/searchable-select';
 import FilterChips from '@/components/ui/filter-chips';
 import ListToolbar from '@/components/ui/list-toolbar';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -350,7 +349,7 @@ export default function AuditTrailPage() {
   const openListView = () => setPageView('list');
 
   const [searchQuery, setSearchQuery] = useState('');
-  // More Filters panel (the dropdowns and dates) — closed by default.
+  // More Filters popup (the dropdowns and dates) — closed by default.
   const [showFilters, setShowFilters] = useState(false);
   const [actionFilter, setActionFilter] = useState('');
   const [entityFilter, setEntityFilter] = useState('');
@@ -365,6 +364,13 @@ export default function AuditTrailPage() {
   const [refundFilter, setRefundFilter] = useState<'' | RefundFlag>('');
   // user_id selected from the Active Users popup; sent to the API as user_id.
   const [userFilter, setUserFilter] = useState('');
+  /* What the More Filters popup edits: copied from the filters when it opens,
+     written back on Apply, dropped when it closes without Apply. */
+  const [filtersDraft, setFiltersDraft] = useState({
+    action: '', entity: '', user: '', dateRange: '30', customFrom: '', customTo: '',
+    origin: '' as '' | ErrorOrigin, errorCode: '', refund: '' as '' | RefundFlag,
+  });
+  const setDraft = (patch: Partial<typeof filtersDraft>) => setFiltersDraft((d) => ({ ...d, ...patch }));
   // Which stats card popup is open (Active Users / Action Types / Entity Types).
   const [statsPopup, setStatsPopup] = useState<'users' | 'actions' | 'entities' | null>(null);
   const statsPopupRef = useRef<HTMLDivElement>(null);
@@ -1378,7 +1384,7 @@ export default function AuditTrailPage() {
           </div>
 
           {/* Filters — search + More Filters (the dropdowns and dates sit in the
-              panel, so the row stays short); active filters show as tags below. */}
+              popup, so the row stays short); active filters show as tags below. */}
           <div className="px-3 sm:px-4 md:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50">
             <ListToolbar
               className="mb-0"
@@ -1386,20 +1392,29 @@ export default function AuditTrailPage() {
               onSearchChange={setSearchQuery}
               searchDebounceMs={0}
               searchPlaceholder="Search this page by user, action, or IP..."
-              onToggleFilters={() => setShowFilters((v) => !v)}
+              // More Filters opens a popup beside the button (a bottom sheet on
+              // phones). Its controls edit a draft: Apply commits it, closing
+              // without Apply drops it.
+              onFiltersOpenChange={(open) => {
+                if (open) {
+                  setFiltersDraft({
+                    action: actionFilter, entity: entityFilter, user: userFilter, dateRange, customFrom, customTo,
+                    origin: errorOriginFilter, errorCode: errorCodeFilter, refund: refundFilter,
+                  });
+                }
+                setShowFilters(open);
+              }}
               filtersOpen={showFilters}
               activeFilterCount={panelFilterCount}
               filtersApplied={filterChips.length > 0}
               onClearFilters={clearAllFilters}
               filterChips={filterChips.map((c) => ({ key: c.key, label: c.name, value: c.value, onRemove: c.clear }))}
-              filterPanel={
-                <ListFilterPanel
-                  footer={<Button variant="secondary" size="sm" onClick={() => setShowFilters(false)}>Done</Button>}
-                >
+              filtersPopover={
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                   <SearchableSelect
                     ariaLabel="Filter by action"
-                    value={actionFilter}
-                    onChange={(v) => { setActionFilter(v); setPage(1); }}
+                    value={filtersDraft.action}
+                    onChange={(v) => setDraft({ action: v })}
                     options={availableActions}
                     placeholder="All Actions"
                     allLabel="All Actions"
@@ -1411,8 +1426,8 @@ export default function AuditTrailPage() {
                   />
                   <SearchableSelect
                     ariaLabel="Filter by entity"
-                    value={entityFilter}
-                    onChange={(v) => { setEntityFilter(v); setPage(1); }}
+                    value={filtersDraft.entity}
+                    onChange={(v) => setDraft({ entity: v })}
                     options={availableEntities}
                     placeholder="All Entities"
                     allLabel="All Entities"
@@ -1422,18 +1437,39 @@ export default function AuditTrailPage() {
                     triggerClassName={SEARCHABLE_TRIGGER_CLASS}
                     menuClassName={SEARCHABLE_MENU_CLASS}
                   />
+                  <SearchableSelect
+                    ariaLabel="Filter by user"
+                    value={filtersDraft.user}
+                    onChange={(v) => setDraft({ user: v })}
+                    options={[
+                      // The period's top active users — the Active Users popup's list
+                      // (unfaceted, so picking one user doesn't hide the others).
+                      ...(cardStats?.top_active_users ?? stats?.top_active_users ?? [])
+                        .map((u) => ({ value: u.user_id, label: u.user_name, hint: `${u.action_count} actions` })),
+                      // Keep a selected user selectable even if not in that list
+                      ...(filtersDraft.user && !(cardStats?.top_active_users ?? stats?.top_active_users ?? []).some((u) => u.user_id === filtersDraft.user)
+                        ? [{ value: filtersDraft.user, label: (filtersDraft.user === userFilter && filterChips.find((c) => c.key === 'user')?.value) || 'Selected user' }] : []),
+                    ]}
+                    placeholder="All Users"
+                    allLabel="All Users"
+                    searchPlaceholder="Search users..."
+                    emptyMessage="No matching users"
+                    className={SEARCHABLE_FILTER_CLASS}
+                    triggerClassName={SEARCHABLE_TRIGGER_CLASS}
+                    menuClassName={SEARCHABLE_MENU_CLASS}
+                  />
                   <FilterSelect
                     ariaLabel="Date range"
                     icon={Calendar}
-                    value={dateRange}
+                    value={filtersDraft.dateRange}
                     onChange={(v) => {
                       // Custom starts from the last 30 days, so it's usable straight away.
-                      if (v === 'custom' && !customRangeReady) {
-                        setCustomFrom(daysAgoLocal(30));
-                        setCustomTo(localDay(new Date()));
+                      const draftRangeReady = !!filtersDraft.customFrom && !!filtersDraft.customTo && filtersDraft.customFrom <= filtersDraft.customTo;
+                      if (v === 'custom' && !draftRangeReady) {
+                        setDraft({ dateRange: v, customFrom: daysAgoLocal(30), customTo: localDay(new Date()) });
+                      } else {
+                        setDraft({ dateRange: v });
                       }
-                      setDateRange(v);
-                      setPage(1);
                     }}
                     options={[
                       { value: '7', label: '7 days' },
@@ -1446,8 +1482,8 @@ export default function AuditTrailPage() {
                   <FilterSelect
                     ariaLabel="Filter by error origin"
                     icon={Shield}
-                    value={errorOriginFilter}
-                    onChange={(v) => { setErrorOriginFilter(v as '' | ErrorOrigin); setPage(1); }}
+                    value={filtersDraft.origin}
+                    onChange={(v) => setDraft({ origin: v as '' | ErrorOrigin })}
                     options={[
                       { value: '', label: 'All Origins' },
                       { value: 'TENANT', label: 'Tenant' },
@@ -1457,16 +1493,16 @@ export default function AuditTrailPage() {
                   />
                   <SearchableSelect
                     ariaLabel="Filter by error code"
-                    value={errorCodeFilter}
-                    onChange={(v) => { setErrorCodeFilter(v); setPage(1); }}
+                    value={filtersDraft.errorCode}
+                    onChange={(v) => setDraft({ errorCode: v })}
                     options={[
                       // Codes that occur in this period (with the other filters applied)
                       ...Object.entries(stats?.actions_by_error_code ?? cardStats?.actions_by_error_code ?? {})
                         .sort(([a], [b]) => errorCodeLabel(a).localeCompare(errorCodeLabel(b)))
                         .map(([code, count]) => ({ value: code, label: errorCodeLabel(code), hint: `${count} records` })),
                       // Keep a restored/selected code selectable even if it is not in this period
-                      ...(errorCodeFilter && !(stats?.actions_by_error_code ?? {})[errorCodeFilter]
-                        ? [{ value: errorCodeFilter, label: errorCodeLabel(errorCodeFilter) }] : []),
+                      ...(filtersDraft.errorCode && !(stats?.actions_by_error_code ?? {})[filtersDraft.errorCode]
+                        ? [{ value: filtersDraft.errorCode, label: errorCodeLabel(filtersDraft.errorCode) }] : []),
                     ]}
                     placeholder="All Error Codes"
                     allLabel="All Error Codes"
@@ -1479,35 +1515,68 @@ export default function AuditTrailPage() {
                   <FilterSelect
                     ariaLabel="Filter by refund flag"
                     icon={RotateCcw}
-                    value={refundFilter}
-                    onChange={(v) => { setRefundFilter(v as '' | RefundFlag); setPage(1); }}
+                    value={filtersDraft.refund}
+                    onChange={(v) => setDraft({ refund: v as '' | RefundFlag })}
                     options={[
                       { value: '', label: 'All Refund Flags' },
                       { value: 'YES', label: 'Refunded' },
                       { value: 'NO', label: 'Not refunded' },
                     ]}
                   />
-                  {isCustomRange && (
+                  {filtersDraft.dateRange === 'custom' && (
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:col-span-2">
                     <DateField
                       aria-label="From date"
-                      value={customFrom}
-                      max={customTo || localDay(new Date())}
-                      onChange={(v) => { setCustomFrom(v); setPage(1); }}
+                      value={filtersDraft.customFrom}
+                      max={filtersDraft.customTo || localDay(new Date())}
+                      onChange={(v) => setDraft({ customFrom: v })}
                       className="w-full sm:w-[160px]"
                     />
                     <span className="text-xs font-medium text-gray-500 dark:text-slate-500">to</span>
                     <DateField
                       aria-label="To date"
-                      value={customTo}
-                      min={customFrom}
+                      value={filtersDraft.customTo}
+                      min={filtersDraft.customFrom}
                       max={localDay(new Date())}
-                      onChange={(v) => { setCustomTo(v); setPage(1); }}
+                      onChange={(v) => setDraft({ customTo: v })}
                       className="w-full sm:w-[160px]"
                     />
                   </div>
                   )}
-                </ListFilterPanel>
+                </div>
+              }
+              filtersPopoverFooter={
+                <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                  {/* Like the toolbar's Reset, this keeps the date range — it always has a value. */}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!(filtersDraft.action || filtersDraft.entity || filtersDraft.user || filtersDraft.origin || filtersDraft.errorCode || filtersDraft.refund)}
+                    onClick={() => setDraft({ action: '', entity: '', user: '', origin: '', errorCode: '', refund: '' })}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setActionFilter(filtersDraft.action);
+                      setEntityFilter(filtersDraft.entity);
+                      setUserFilter(filtersDraft.user);
+                      setDateRange(filtersDraft.dateRange);
+                      setCustomFrom(filtersDraft.customFrom);
+                      setCustomTo(filtersDraft.customTo);
+                      setErrorOriginFilter(filtersDraft.origin);
+                      setErrorCodeFilter(filtersDraft.errorCode);
+                      setRefundFilter(filtersDraft.refund);
+                      setPage(1);
+                      setShowFilters(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
               }
             />
             {/* Shared filter tags. Clear all kept: it is this toolbar's reset too. */}

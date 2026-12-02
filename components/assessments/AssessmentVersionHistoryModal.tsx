@@ -11,6 +11,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { assessmentService, type AssessmentResponse } from '@/lib/services/assessmentService';
 import { loadJobAssessmentHierarchy } from '@/lib/utils/jobAssessmentHierarchy';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
@@ -339,7 +340,7 @@ export default function AssessmentVersionHistoryModal({
                   ariaLabel="Version"
                   options={[
                     { value: '', label: 'All Versions' },
-                    ...versions.map((c) => ({
+                    ...versions.filter((c) => isAllowedVersion(c.version ?? 1)).map((c) => ({
                       value: String(c.id),
                       label: `${labelOf(c)}${multiJobVersions ? ` · Job V${jobVersionOf(c)}` : ''} (${pillFor(c.status).label})`,
                     })),
@@ -615,7 +616,7 @@ export default function AssessmentVersionHistoryModal({
                       ariaLabel="Version"
                       options={[
                         { value: ALL_VERSIONS, label: 'All Versions' },
-                        ...versions.map((c) => ({ value: String(c.id), label: `${labelOf(c)} (${pillFor(c.status).label})` })),
+                        ...versions.filter((c) => isAllowedVersion(c.version ?? 1)).map((c) => ({ value: String(c.id), label: `${labelOf(c)} (${pillFor(c.status).label})` })),
                       ]}
                       className="w-auto sm:w-auto py-1.5 sm:py-1.5 pl-2 sm:pl-2 pr-2 sm:pr-2 gap-1 rounded-lg sm:rounded-lg text-xs text-gray-900 dark:text-slate-100"
                     />

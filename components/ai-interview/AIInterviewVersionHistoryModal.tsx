@@ -11,6 +11,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { aiInterviewService, type AIInterviewResponse } from '@/lib/services/aiInterviewService';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { interviewVersionOrdinal } from '@/lib/utils/aiInterviewVersion';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { displayInviteScore, inviteResult, resolveInviteStatus } from '@/components/AIInterviewInviteTable';
 import { ROUND_LABELS, ROUND_SHORT_LABELS } from './AIInterviewPicker';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -304,7 +305,7 @@ export default function AIInterviewVersionHistoryModal({
                   className={fieldClass}
                   options={[
                     { value: '', label: 'All Versions' },
-                    ...versions.map((c) => ({ value: c.id, label: `${labelOf(c)}${multiJobVersions ? ` · Job V${c.jd_version ?? 1}` : ''} (${pillFor(c.status).label})` })),
+                    ...versions.filter((c) => isAllowedVersion(interviewVersionOrdinal(c, allConfigs))).map((c) => ({ value: c.id, label: `${labelOf(c)}${multiJobVersions ? ` · Job V${c.jd_version ?? 1}` : ''} (${pillFor(c.status).label})` })),
                   ]}
                 />
               </label>
@@ -558,7 +559,7 @@ export default function AIInterviewVersionHistoryModal({
                       className="w-auto sm:w-auto text-xs px-2 sm:px-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg text-gray-900 dark:text-slate-100"
                       options={[
                         { value: ALL_VERSIONS, label: 'All Versions' },
-                        ...versions.map((c) => ({ value: c.id, label: `${labelOf(c)} (${pillFor(c.status).label})` })),
+                        ...versions.filter((c) => isAllowedVersion(interviewVersionOrdinal(c, allConfigs))).map((c) => ({ value: c.id, label: `${labelOf(c)} (${pillFor(c.status).label})` })),
                       ]}
                     />
                   </div>

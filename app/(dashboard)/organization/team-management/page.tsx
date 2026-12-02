@@ -36,6 +36,7 @@ import {
 } from '@/components/teams';
 import TeamHistory from '@/components/teams/TeamHistory';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { toISODateIST } from '@/lib/utils/dateUtils';
 import { PageHeader } from '@/components/ui/page-header';
@@ -200,6 +201,8 @@ export default function TeamManagementPage() {
   // Members + Unassigned views: their own team filter and pagination.
   const [memberTeamFilter, setMemberTeamFilter] = useState('');
   const [peoplePageSize, setPeoplePageSize] = useState(PEOPLE_PAGE_SIZES[0]);
+  // Members / Unassigned page, remembered with the key it was picked under (see peopleKey below).
+  const [peoplePager, setPeoplePager] = useState({ key: '', page: 1 });
   const [showExportModal, setShowExportModal] = useState(false);
   // Team clicked in Analytics — Team Usage opens with it expanded.
   const [usageFocusTeamId, setUsageFocusTeamId] = useState<string | null>(null);
@@ -234,12 +237,12 @@ export default function TeamManagementPage() {
   // left off. Re-detect the scroll container when the tab or two-step view flips
   // (height changes drastically between the cards overview and the list).
   const rootRef = useScrollRestoration<HTMLDivElement>('org-team-management', !isLoading, [pageView, activeTab]);
-  // currentPage is intentionally not persisted: the existing
-  // `setCurrentPage(1)` effect on [searchQuery, filterTeamLead] resets it on
-  // mount, so a restored page would be immediately clobbered.
-  useListStatePersistence(
+  const memberSort = useTableSort<'name' | 'team' | 'role' | 'lead'>({ descFirst: ['lead'] });
+  // currentPage and the people pager are persisted too; the page reset on
+  // filter change uses useResetPageOnChange, so the restore doesn't clobber them.
+  const listStateRestored = useListStatePersistence(
     'org-team-management',
-    { activeTab, pageView, listView, searchQuery, filterTeamLead, attentionFilter, memberTeamFilter, sortBy, sortDir, displayMode, itemsPerPage, peoplePageSize },
+    { activeTab, pageView, listView, searchQuery, filterTeamLead, attentionFilter, memberTeamFilter, sortBy, sortDir, displayMode, itemsPerPage, peoplePageSize, currentPage, peoplePager, memberSortKey: memberSort.sortKey, memberSortDir: memberSort.sortDir },
     (s) => {
       if (s.activeTab === 'teams' || s.activeTab === 'usage' || s.activeTab === 'analytics' || s.activeTab === 'history') {
         setActiveTab(s.activeTab as typeof activeTab);
@@ -260,6 +263,13 @@ export default function TeamManagementPage() {
       }
       if (s.displayMode === 'grid' || s.displayMode === 'list') setDisplayMode(s.displayMode);
       if (typeof s.itemsPerPage === 'number' && TEAM_PAGE_SIZES.includes(s.itemsPerPage)) setItemsPerPage(s.itemsPerPage);
+      if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
+      // Members column sort; restored with the pager, whose key includes it, so the page survives.
+      if (s.memberSortKey === null || s.memberSortKey === 'name' || s.memberSortKey === 'team' || s.memberSortKey === 'role' || s.memberSortKey === 'lead') {
+        memberSort.setSort?.(s.memberSortKey, s.memberSortDir === 'desc' ? 'desc' : 'asc');
+      }
+      const pager = s.peoplePager as { key?: unknown; page?: unknown } | undefined;
+      if (pager && typeof pager.key === 'string' && typeof pager.page === 'number' && pager.page >= 1) setPeoplePager({ key: pager.key, page: pager.page });
     },
   );
 
@@ -425,7 +435,6 @@ export default function TeamManagementPage() {
     );
   }, [teams, searchQuery, memberTeamFilter]);
 
-  const memberSort = useTableSort<'name' | 'team' | 'role' | 'lead'>({ descFirst: ['lead'] });
   const sortedMembers = useMemo(
     () =>
       sortRows(flattenedMembers, memberSort.sortKey, memberSort.sortDir, {
@@ -457,7 +466,6 @@ export default function TeamManagementPage() {
   // The page is remembered with the view/search/filter/sort it was picked under;
   // change any of those and it falls back to page 1. Clamped to the last page.
   const peopleKey = `${listView}|${searchQuery}|${memberTeamFilter}|${memberSort.sortKey}|${memberSort.sortDir}`;
-  const [peoplePager, setPeoplePager] = useState({ key: '', page: 1 });
   const peoplePage = Math.min(peoplePager.key === peopleKey ? peoplePager.page : 1, lastPeoplePage);
   const setPeoplePage = (page: number) => setPeoplePager({ key: peopleKey, page });
   const pageSlice = <T,>(rows: T[]) => rows.slice((peoplePage - 1) * peoplePageSize, peoplePage * peoplePageSize);
@@ -480,9 +488,8 @@ export default function TeamManagementPage() {
   );
 
   // Switching between the Teams / Members / Unassigned views starts on page 1 too.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterTeamLead, attentionFilter, sortBy, listView]);
+  // Not when the saved ones are put back on return (see the hook).
+  useResetPageOnChange([searchQuery, filterTeamLead, attentionFilter, sortBy, listView], () => setCurrentPage(1), listStateRestored);
 
   // Two teams with the same name are indistinguishable in every picker and
   // report, so names must be unique (case-insensitive).

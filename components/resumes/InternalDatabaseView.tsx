@@ -335,13 +335,14 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   const rootRef = useScrollRestoration<HTMLElement>('resume-database', !paged.loading);
   useListStatePersistence(
     'resume-database',
-    { searchQuery, appliedSearchQuery, filters, sortBy, currentPage },
+    { searchQuery, appliedSearchQuery, filters, sortBy, currentPage, versionFilter },
     (s) => {
       if (typeof s.searchQuery === 'string') search.setQuery(s.searchQuery);
       if (s.filters && typeof s.filters === 'object') {
         search.setFilters(s.filters as Record<string, unknown>);
       }
       if (typeof s.sortBy === 'string') setSortBy(s.sortBy);
+      if (s.versionFilter === 'all' || s.versionFilter === 'with-versions' || s.versionFilter === 'single') setVersionFilter(s.versionFilter);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
     },
   );

@@ -39,6 +39,7 @@ import { aiInterviewService } from '@/lib/services/aiInterviewService';
 import type { AIInterviewResponse, AICandidateResultRow, AICandidateResultsFilters, AICandidateResultsFilterOptions, AICandidateResultsQuery, AICandidateResultsStats } from '@/lib/services/aiInterviewService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { formatIST } from '@/lib/utils/dateUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import {
@@ -74,6 +75,10 @@ const EMPTY_CANDIDATE_FILTERS = {
   completedTo: '',
 };
 type CandidateFilters = typeof EMPTY_CANDIDATE_FILTERS;
+
+/* The two statuses this tab lists (the endpoint's `status`: completed |
+   terminated), labelled as the Status column shows them. */
+const STATUS_FILTER_OPTIONS = ['completed', 'terminated'].map((status) => ({ value: status, label: getStatusLabel(status) }));
 
 const RISK_FILTER_OPTIONS = ['High', 'Medium', 'Low', 'None'].map((level) => ({ value: level, label: level }));
 
@@ -197,8 +202,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const setDisplayMode = (hostOwnsView && onDisplayModeChange) || setLocalDisplayMode;
 
   // Search state lives in the shared hook: typed vs applied query, plus a
-  // reset. No status filter — the fetch itself is scoped to Completed only
-  // (on the server), so there is nothing left to filter by. `onChange`
+  // reset. The fetch itself is scoped to Completed / Terminated (on the
+  // server); the Status filter picks one of the two. `onChange`
   // returns to page 1 — narrowing from page 3 would otherwise strand the
   // user on a page that no longer exists.
   const [showFilters, setShowFilters] = useState(false);
@@ -297,8 +302,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     .slice()
     .sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true }))
     .map(({ value, title }) => ({ value, label: title ? `${value} · ${title}` : value })), [filterOptions]);
-  const jobVersionOptions = useMemo(() => (filterOptions?.job_versions || []).map((v) => ({ value: String(v), label: `V${v}` })), [filterOptions]);
-  const interviewVersionOptions = useMemo(() => (filterOptions?.interview_versions || []).map((v) => ({ value: String(v), label: `V${v}` })), [filterOptions]);
+  const jobVersionOptions = useMemo(() => (filterOptions?.job_versions || []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })), [filterOptions]);
+  const interviewVersionOptions = useMemo(() => (filterOptions?.interview_versions || []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })), [filterOptions]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -558,7 +563,6 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     f.jobVersion && { key: 'jobVersion', label: 'Job Version', value: `V${f.jobVersion}`, onRemove: () => search.setFilter('jobVersion', '') },
     f.interviewVersion && { key: 'interviewVersion', label: 'Interview Version', value: `V${f.interviewVersion}`, onRemove: () => search.setFilter('interviewVersion', '') },
     f.inviteSource && { key: 'inviteSource', label: 'Invite Source', value: optionLabel(INVITE_SOURCE_FILTER_OPTIONS, f.inviteSource), onRemove: () => search.setFilter('inviteSource', '') },
-    // No control on this tab sets Status, but a restored view can — and it counts.
     f.status && { key: 'status', label: 'Status', value: getStatusLabel(f.status), onRemove: () => search.setFilter('status', '') },
     f.risk && { key: 'risk', label: 'Proctoring Risk', value: optionLabel(RISK_FILTER_OPTIONS, f.risk), onRemove: () => search.setFilter('risk', '') },
     (f.completedFrom || f.completedTo) && {
@@ -569,6 +573,11 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
       onRemove: () => search.setFilters({ ...f, completedFrom: '', completedTo: '' }),
     },
   ] as (FilterChip | false | '')[]).filter(Boolean) as FilterChip[];
+
+  // The More Filters popup's fields, read from the draft until Apply.
+  const draft = search.draftFilters;
+  const POPUP_FILTER_KEYS = ['job', 'jobVersion', 'interviewVersion', 'inviteSource', 'status', 'risk', 'completedFrom', 'completedTo'] as const;
+  const popupDraftActive = POPUP_FILTER_KEYS.some((key) => !!draft[key]);
 
   const toolbar = (
     <>
@@ -584,11 +593,16 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         /* In the AI Interviews page's toolbar slot (which adds its own gap) the
            row drops ListToolbar's mb-3, as the other tabs' toolbars do — else
            this tab's toolbar is 12px taller and the tab row jumps on switching.
-           The open filter panel keeps its own top margin. */
-        className={toolbarSlot ? '[&_.tf-tb-row]:mb-0' : undefined}
+           (No filter panel any more, so the class lands on the row itself.) */
+        className={toolbarSlot ? 'mb-0' : undefined}
         // Many controls beside the search — lay out by the toolbar's own width.
         fitToContainer
-        onToggleFilters={() => setShowFilters((open) => !open)}
+        // More Filters opens a popup (a bottom sheet on phones). Its picks edit
+        // a draft: Apply commits it, closing without Apply drops it.
+        onFiltersOpenChange={(open) => {
+          if (!open) search.discardDraft();
+          setShowFilters(open);
+        }}
         filtersOpen={showFilters}
         activeFilterCount={search.activeFilterCount}
         filtersApplied={search.filtersApplied}
@@ -611,16 +625,16 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
           />
           </div>
         }
-        filterPanel={
+        filtersPopover={
           /* One filter per column that has a fixed set of values; name,
-             email and CID are what the search box is for. Picks commit as
-             they change; Reset beside More Filters clears them. */
-          <div className="rounded-xl border border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-800/30 p-3 sm:p-4">
-            <div className="tf-grid-4">
+             email and CID are what the search box is for. Picks commit on
+             Apply; Reset beside More Filters clears them. */
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
               <SearchableSelect
                 label="Job"
-                value={search.filters.job}
-                onChange={(v) => search.setFilter('job', v)}
+                value={draft.job}
+                onChange={(v) => search.setDraftFilter('job', v)}
                 options={jobOptions}
                 placeholder="All jobs"
                 searchPlaceholder="Search job ID or title..."
@@ -628,24 +642,53 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                 emptyMessage="No jobs match"
               />
               <FilterSelect id="cr-job-version" label="Job Version" anyLabel="All versions"
-                value={search.filters.jobVersion} onChange={(v) => search.setFilter('jobVersion', v)}
+                value={draft.jobVersion} onChange={(v) => search.setDraftFilter('jobVersion', v)}
                 options={jobVersionOptions} />
               <FilterSelect id="cr-interview-version" label="Interview Version" anyLabel="All versions"
-                value={search.filters.interviewVersion} onChange={(v) => search.setFilter('interviewVersion', v)}
+                value={draft.interviewVersion} onChange={(v) => search.setDraftFilter('interviewVersion', v)}
                 options={interviewVersionOptions} />
               <FilterSelect id="cr-invite-source" label="Invite Source" anyLabel="All sources"
-                value={search.filters.inviteSource} onChange={(v) => search.setFilter('inviteSource', v)}
+                value={draft.inviteSource} onChange={(v) => search.setDraftFilter('inviteSource', v)}
                 options={INVITE_SOURCE_FILTER_OPTIONS} />
+              <FilterSelect id="cr-status" label="Status" anyLabel="All statuses"
+                value={draft.status} onChange={(v) => search.setDraftFilter('status', v)}
+                options={STATUS_FILTER_OPTIONS} />
               <FilterSelect id="cr-risk" label="Proctoring Risk" anyLabel="Any risk"
-                value={search.filters.risk} onChange={(v) => search.setFilter('risk', v)}
+                value={draft.risk} onChange={(v) => search.setDraftFilter('risk', v)}
                 options={RISK_FILTER_OPTIONS} />
-              <FilterDateRange idPrefix="cr-completed" label="Completed On"
-                from={search.filters.completedFrom} to={search.filters.completedTo}
-                onFromChange={(v) => search.setFilter('completedFrom', v)}
-                onToChange={(v) => search.setFilter('completedTo', v)} />
+              {/* Two date fields — the full popup width from sm. */}
+              <div className="sm:col-span-2">
+                <FilterDateRange idPrefix="cr-completed" label="Completed On"
+                  from={draft.completedFrom} to={draft.completedTo}
+                  onFromChange={(v) => search.setDraftFilter('completedFrom', v)}
+                  onToChange={(v) => search.setDraftFilter('completedTo', v)} />
+              </div>
             </div>
-            {/* Active filter tags — the panel's last line (phones / tablets). */}
+            {/* Active filter tags — the popup's last line (phones / tablets). */}
             <FilterChipsPanelLine chips={activeFilterChips} />
+          </>
+        }
+        filtersPopoverFooter={
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!popupDraftActive}
+              onClick={() => POPUP_FILTER_KEYS.forEach((key) => search.setDraftFilter(key, ''))}
+            >
+              Clear all
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                search.applyFilters();
+                setShowFilters(false);
+              }}
+            >
+              Apply
+            </Button>
           </div>
         }
       >

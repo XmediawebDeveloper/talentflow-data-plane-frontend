@@ -11,6 +11,7 @@ import { assessmentInviteSource, InviteSourceValue } from '@/components/AIInterv
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTrackerPoll } from '@/lib/hooks/useTrackerPoll';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import api from '@/lib/services/api';
 import { formatIST } from '@/lib/utils/dateUtils';
 import InviteFilterBar, {
@@ -50,6 +51,7 @@ import {
 } from '@/components/AssessmentInviteActions';
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import InviteStatusChip, { type InviteStatusKind } from '@/components/ui/invite-status-chip';
 import { StatusLegend, UpdatedAgo } from '@/components/ui/guided-tracker';
 import ListPagination from '@/components/ListPagination';
@@ -112,6 +114,10 @@ interface TrackInvitesModalProps {
    *  its job versions (each with `jd_version` set to the version it belongs
    *  to). Left out, the popup reads every assessment of `jdId` itself. */
   assessments?: any[];
+  /** Reopened by the host after the user left from inside it (View Result)
+   *  and came back: the saved status, search, filters and page come back.
+   *  Off, the popup opens fresh as before. */
+  restoreView?: boolean;
 }
 
 
@@ -163,7 +169,7 @@ const cardBucketOf = (inv: any): CardBucket => {
   return 'invited';
 };
 
-export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdShortId, jobVersion, onViewResult, onInviteMore, inviteMoreDeniedReason, jdDisabled: jdDisabledProp = false, onChanged, initialSearch, pageSize: initialPageSize = INVITES_PAGE_SIZE, paginationBelowTable = true, guided = true, assessments: scopedAssessments }: TrackInvitesModalProps) {
+export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdShortId, jobVersion, onViewResult, onInviteMore, inviteMoreDeniedReason, jdDisabled: jdDisabledProp = false, onChanged, initialSearch, pageSize: initialPageSize = INVITES_PAGE_SIZE, paginationBelowTable = true, guided = true, assessments: scopedAssessments, restoreView = false }: TrackInvitesModalProps) {
   // Resend / Edit / Revoke need Assessments "Invite" (2026-11-10).
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
   const canInviteRows = isOwnerForInvites || hasCodeForInvites('assessments:invite');
@@ -232,6 +238,32 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const [page, setPage] = useState(1);
   // Rows a page: the host's size to start, then the pager's 5 / 10 / 20 / 40 / 100.
   const [pageSize, setPageSize] = useState(initialPageSize);
+  /* The view is saved per job as it changes, and put back only when the host
+     reopens the popup on the way back from a result (`restoreView`); a fresh
+     open drops the old one. Page last, after the filters. Remounts the filter
+     bar (its search box reads `filters.search` once). */
+  const viewStorageKey = `track-invites:${jdId}`;
+  const viewRestored = useListStatePersistence(
+    viewStorageKey,
+    { filters, jdVersionFilter, assessmentVersionFilter, sourceFilter, resultFilter, pageSize, page },
+    (s) => {
+      if (!restoreView || initialSearch) {
+        try { sessionStorage.removeItem(`listState:${viewStorageKey}`); } catch { /* ignore */ }
+        return;
+      }
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_INVITE_FILTERS, ...s.filters });
+      if (typeof s.jdVersionFilter === 'string') {
+        // The first load must not re-seed it to the opened version.
+        jdFilterSeeded.current = true;
+        setJdVersionFilter(s.jdVersionFilter);
+      }
+      if (typeof s.assessmentVersionFilter === 'string') setAssessmentVersionFilter(s.assessmentVersionFilter);
+      if (typeof s.sourceFilter === 'string') setSourceFilter(s.sourceFilter);
+      if (typeof s.resultFilter === 'string') setResultFilter(s.resultFilter);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
   const [resendingId, setResendingId] = useState<string | null>(null);
   /* The row's Resend asks first — the shared resend popup — like the
      Assessments page's own Track Invites popup. */
@@ -879,6 +911,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         )}
 
         <InviteFilterBar
+          key={viewRestored ? 'restored' : 'initial'}
           filters={filters}
           onChange={(nextFilters) => {
             setFilters(nextFilters);
@@ -911,13 +944,13 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
           extraSelects={[
             {
               key: 'jd-version', ariaLabel: 'Job Version', anyLabel: 'All Job Versions', value: jdVersionFilter,
-              options: jdVersions.map((v: any) => ({ value: String(v), label: `JD V${v}` })),
+              options: jdVersions.filter(isAllowedVersion).map((v: any) => ({ value: String(v), label: `JD V${v}` })),
               // The assessment versions narrow to the JD version's: a pick from another one is dropped.
               onChange: (value) => { setJdVersionFilter(value); setAssessmentVersionFilter(''); setPage(1); },
             },
             {
               key: 'assessment-version', ariaLabel: 'Assessment Version', anyLabel: 'All Assessment Versions', value: assessmentVersionFilter,
-              options: assessmentVersions.map((v: any) => ({ value: String(v), label: `Assessment V${v}` })),
+              options: assessmentVersions.filter(isAllowedVersion).map((v: any) => ({ value: String(v), label: `Assessment V${v}` })),
               onChange: (value) => { setAssessmentVersionFilter(value); setPage(1); },
             },
             {

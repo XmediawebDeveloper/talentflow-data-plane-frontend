@@ -125,6 +125,12 @@ export interface SelectSourceUnitsPayload {
   target: { id: string; title: string; version: number | null };
   selectedIds: string[];
   tab: 'my-resumes' | 'internal-db';
+  /** The list as it was left: its search and (My Resumes) folder. */
+  searchTerm?: string;
+  folder?: string;
+  /** …and the table's page and page size. */
+  page?: number;
+  pageSize?: number;
 }
 
 export default function SelectSourceModal({
@@ -242,8 +248,12 @@ export default function SelectSourceModal({
   const [showScoreReview, setShowScoreReview] = useState(!!unitsBack);
   // The review's own picks, once, when it reopens from the round trip.
   const [reviewRestore, setReviewRestore] = useState(unitsReturn?.restore);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedFolder, setSelectedFolder] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState(unitsBack?.searchTerm ?? '');
+  const [selectedFolder, setSelectedFolder] = useState<string>(unitsBack?.folder ?? 'all');
+  // The table's page (reported by ResumeTable) for the round trip. The saved
+  // one seeds only the first table mount; a later reload starts on page 1 as before.
+  const [tablePage, setTablePage] = useState({ page: unitsBack?.page ?? 1, pageSize: unitsBack?.pageSize });
+  const [tableStart, setTableStart] = useState(unitsBack?.page ? tablePage : undefined);
   /* Ticks made inside Archived Resumes — kept apart from `selectedResumes`
      (the scoring set): archived resumes can't be scored, only unarchived.
      Same permission the other pickers use for Unarchive. */
@@ -1750,6 +1760,12 @@ export default function SelectSourceModal({
                   /* Tablets get the desktop table, not the phone cards. */
                   tableFrom="md"
                   onPageItemsChange={setPageResumeIds}
+                  initialPage={tableStart?.page}
+                  initialItemsPerPage={tableStart?.pageSize}
+                  onPaginationChange={(page, pageSize) => {
+                    setTablePage({ page, pageSize });
+                    setTableStart(undefined);
+                  }}
                   /* Clicking a row picks the applicant, as this list has
                      always done — the page uses this hook to navigate, but
                      navigating away from a half-made selection is not what
@@ -2026,6 +2042,10 @@ export default function SelectSourceModal({
               target: scoringTarget,
               selectedIds: selectedResumes,
               tab: activeTab,
+              searchTerm,
+              folder: selectedFolder,
+              page: tablePage.page,
+              pageSize: tablePage.pageSize,
             } satisfies SelectSourceUnitsPayload,
           }}
           restore={reviewRestore}

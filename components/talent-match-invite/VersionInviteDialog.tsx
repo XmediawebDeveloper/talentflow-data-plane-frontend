@@ -12,7 +12,7 @@ import api from '@/lib/services/api';
 
 import VersionList, { STATUS_PILL, VersionListSkeleton, VersionTitle, VersionUsage } from './VersionList';
 import { Skeleton } from '@/components/ui/skeleton';
-import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerSelection } from './ServerCandidatePicker';
+import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerListState, type PickerSelection } from './ServerCandidatePicker';
 import ExtraCandidatesInput, { MAX_EXTRA_CANDIDATES, type EmailCheck, type ExistingCandidateMatch, type ExtraCounts, type ExtraMode, type PickedPerson } from './ExtraCandidatesInput';
 import InviteQuotaBar, { isUnlimitedQuota } from './InviteQuotaBar';
 import InviteReviewStep, { type LeftOut, type ReviewCounts } from './InviteReviewStep';
@@ -862,6 +862,8 @@ export default function VersionInviteDialog({
   ];
   /* Manual's View: the pick shown in its own tab. */
   const revealPick = useRef<((r: PickReveal) => void) | null>(null);
+  /* The candidate list's tab / search / filters, saved by Add units. */
+  const pickerList = useRef<PickerListState | null>(null);
   const viewPicked = (p: PickedPerson) => {
     if (!p.resumeId || !p.sourceKey) return;
     revealPick.current?.({ source: p.sourceKey as InviteCandidateSourceTab, resumeId: p.resumeId, email: p.email });
@@ -896,6 +898,7 @@ export default function VersionInviteDialog({
         selection: serverSelection,
         extras,
         addTab,
+        ...(pickerList.current ? { list: pickerList.current } : {}),
         ...(messageTouched.current ? { message, expiryDays } : {}),
       },
       noun: unitsNoun,
@@ -1676,6 +1679,8 @@ export default function VersionInviteDialog({
                   room={unitsRoom}
                   addedEmails={addedEmails}
                   revealRef={revealPick}
+                  initialList={restore?.list}
+                  listStateRef={pickerList}
                   noUnitsNoun={noUnits ? label.singular : null}
                   noUnitsAction={addUnitsAction}
                   addPanel={(

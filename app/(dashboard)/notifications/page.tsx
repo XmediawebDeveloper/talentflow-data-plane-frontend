@@ -54,13 +54,17 @@ export default function NotificationsPage() {
   }, []);
 
   // Persist scroll + filter state so returning to this page restores it exactly.
+  // How far Load More got is kept too: the first load after the restore pages
+  // up to that many again (20 at a time, like Load More).
+  const restoreLoadedRef = useRef(0);
   const rootRef = useScrollRestoration<HTMLElement>('notifications', !loading);
   useListStatePersistence(
     'notifications',
-    { filter, categoryFilter },
+    { filter, categoryFilter, loadedCount: notifications.length },
     (s) => {
       if (s.filter === 'all' || s.filter === 'unread') setFilter(s.filter);
       if (typeof s.categoryFilter === 'string') setCategoryFilter(s.categoryFilter);
+      if (typeof s.loadedCount === 'number' && s.loadedCount > 20) restoreLoadedRef.current = s.loadedCount;
     },
   );
 
@@ -91,14 +95,24 @@ export default function NotificationsPage() {
       );
       if (isStale()) return;
 
+      let more = response.has_more;
       if (reset) {
-        setNotifications(response.notifications);
+        // Back from elsewhere: load as far as the user had got with Load More.
+        let items = response.notifications;
+        while (more && items.length < restoreLoadedRef.current) {
+          const next = await notificationService.getNotifications(20, items.length, filter === 'unread', categoryFilter, { throwOnError: true });
+          if (isStale()) return;
+          items = [...items, ...next.notifications];
+          more = next.has_more;
+        }
+        restoreLoadedRef.current = 0;
+        setNotifications(items);
       } else {
         setNotifications(prev => [...prev, ...response.notifications]);
       }
       setUnreadCount(response.unread_count);
       if (filter === 'all') setTotal(response.total);
-      setHasMore(response.has_more);
+      setHasMore(more);
     } catch (error) {
       console.error('Error fetching notifications:', error);
       if (!isStale()) {
