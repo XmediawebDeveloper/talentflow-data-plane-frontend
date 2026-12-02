@@ -41,7 +41,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Eye, Loader2,
   Users, CheckCircle, Clock, Mail, XCircle, AlertTriangle,
   Ban, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, Download,
-  Play, MoreVertical, X, Shield,
+  Play, MoreVertical, X, Shield, RefreshCw,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -64,7 +64,7 @@ import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { INVITE_SOURCE_FILTER_OPTIONS, RESULT_FILTER_OPTIONS } from './ColumnFilterFields';
-import { InviteSourceValue, inviteSourceLabel, isRevocableInvite, isExpiredForActions, displayInviteScore, inviteResult, matchesInviteResultFilter, ResultBadge, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory } from '@/components/AIInterviewInviteTable';
+import { InviteSourceValue, inviteSourceLabel, isRevocableInvite, isExpiredForActions, displayInviteScore, inviteResult, matchesInviteResultFilter, ResultBadge, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory, canReshareInvite, ReshareSessionDialog } from '@/components/AIInterviewInviteTable';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import ResendLinkModal from '@/components/recruitment/ResendLinkModal';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
@@ -339,6 +339,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const canFileDispute = useCanFileDispute();
   const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExport = isTenantAdmin || hasPermissionCode('ai_interview:export');
+  /* ⋮ › Re-share — a new invitation and a brand-new interview for a candidate who already started or finished. */
+  const canInviteRows = isTenantAdmin || hasPermissionCode('ai_interview:invite');
+  const [reshareTarget, setReshareTarget] = useState<AIInterviewResponse | null>(null);
   const EXPORT_DENIED = 'You do not have permission to export AI interviews';
   const [sessions, setSessions] = useState<AIInterviewResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1131,6 +1134,17 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
+        {canReshareInvite(session) && (
+          <DropdownMenuItem
+            className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+            aria-disabled={!canInviteRows}
+            title={!canInviteRows ? "You can view invitations, but your role can't re-share them" : 'Give this candidate a new invitation and a new interview'}
+            onClick={(e) => !canInviteRows ? e.preventDefault() : setReshareTarget(session)}
+          >
+            <RefreshCw className="w-4 h-4 text-menu-icon-share" />
+            <span>Re-share</span>
+          </DropdownMenuItem>
+        )}
         {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2483,6 +2497,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         />
       )}
       {resumePreview.modal}
+      <ReshareSessionDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        onDone={() => loadSessions()}
+      />
       <FileDisputeModal
         open={!!disputeTarget}
         target={disputeTarget}

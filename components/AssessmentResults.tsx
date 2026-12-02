@@ -1,4 +1,4 @@
-import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield } from 'lucide-react';
+import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield, RefreshCw } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -53,7 +53,7 @@ import FilterSelect from '@/components/ui/filter-select';
 import { tabPill } from '@/components/ui/filter-pills';
 import { DateField } from '@/components/ui/date-field';
 import { InviteSourceValue } from '@/components/AIInterviewInviteTable';
-import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory } from '@/components/AssessmentInviteActions';
+import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import { toOneDecimalScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { stripVersionFromTitle } from '@/lib/utils/assessmentUtils';
@@ -293,6 +293,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const canFileDispute = useCanFileDispute();
   const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExportAssessments = isTenantAdmin || hasPermissionCode('assessments:export');
+  /* ⋮ › Re-share — a new invitation and new questions for a candidate who already started or finished. */
+  const canInviteRows = isTenantAdmin || hasPermissionCode('assessments:invite');
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const EXPORT_DENIED_REASON = 'You do not have permission to export assessments';
   const openExportModal = () => { if (canExportAssessments) setShowExportModal(true); };
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -1650,6 +1653,22 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
+          {UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
+            <DropdownMenuItem
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canInviteRows}
+              title={!canInviteRows ? "You can view invitations, but your role can't re-share them" : 'Give this candidate a new invitation with new questions'}
+              onClick={(e) => !canInviteRows ? e.preventDefault() : setReshareTarget({
+                id: candidate.invitation_id,
+                candidate_name: candidate.name,
+                candidate_email: candidate.email,
+                _assessment_id: candidate.assessmentId,
+              })}
+            >
+              <RefreshCw className="w-4 h-4 text-menu-icon-share" />
+              <span className={MENU_ITEM_SCALE_CLASS}>Re-share</span>
+            </DropdownMenuItem>
+          )}
           {UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -3467,6 +3486,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           onClose={() => setShowExportModal(false)}
         />
       )}
+      <ReshareInvitationDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        getAssessmentId={(inv) => inv._assessment_id}
+        onDone={() => setRefreshTick((t) => t + 1)}
+      />
       <FileDisputeModal
         open={!!disputeTarget}
         target={disputeTarget}
