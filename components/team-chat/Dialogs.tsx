@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Archive, ArchiveRestore, Check, Clock, Copy, Download, FolderOpen, Forward, Mail, MessageSquareText, Pencil, Pin, Search, Shield, ShieldOff, UserMinus, UserPlus, Users, UsersRound } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Clock, Copy, Download, FolderOpen, Forward, ImageOff, Mail, MessageSquareText, Pencil, Pin, Search, Shield, ShieldOff, UserMinus, UserPlus, Users, UsersRound } from 'lucide-react';
 import AppModal from '@/components/ui/app-modal';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ const searchBox = (value: string, onChange: (v: string) => void, placeholder: st
   <div className="relative">
     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
     <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-      className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:border-slate-700 dark:bg-slate-900" />
+      className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
   </div>
 );
 const sectionTitle = (t: string) => <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t}</p>;
@@ -122,37 +122,50 @@ export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreat
   /** Live chat: the API keeps no team icon. */
   showIcon?: boolean;
   nameTaken: (name: string) => boolean;
-  onCreate: (input: { name: string; description: string; memberIds: string[]; icon: TeamIcon }) => void;
+  /** Resolves true when created (the page closes the dialog), 'name-taken' for a 409, false on any other failure — the dialog then stays open with its input. */
+  onCreate: (input: { name: string; description: string; memberIds: string[]; icon: TeamIcon }) => Promise<boolean | 'name-taken'>;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [serverTaken, setServerTaken] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [icon, setIcon] = useState<TeamIcon>('users');
   const trimmed = name.trim();
-  const taken = !!trimmed && nameTaken(trimmed);
+  const taken = !!trimmed && (nameTaken(trimmed) || serverTaken === trimmed.toLowerCase());
   const tooShort = trimmed.length > 0 && trimmed.length < 2;
   const list = people.filter(p => p.id !== me.id && matches(p, q));
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await onCreate({ name: trimmed, description, memberIds: [...pick], icon });
+      if (r === 'name-taken') setServerTaken(trimmed.toLowerCase());
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />}
+    <AppModal mobileSheet open={open} onCancel={() => { if (!busy) onClose(); }} tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />}
       title="Create team" subtitle="Give it any name — e.g. People Integra, Hire Team, Billing Team. You will be its admin."
-      actions={[{ label: pick.size ? `Create with ${pick.size + 1} members` : 'Create team', disabled: !trimmed || taken || tooShort, onClick: () => onCreate({ name: trimmed, description, memberIds: [...pick], icon }) }]}>
+      actions={[{ label: pick.size ? `Create with ${pick.size + 1} members` : 'Create team', disabled: !trimmed || taken || tooShort || busy, loading: busy, onClick: () => void create() }]}>
       <div className="space-y-4">
         <label className="block">
-          <span className="mb-1 block text-sm font-medium text-gray-800">Team name</span>
+          <span className="mb-1 block text-sm font-medium text-gray-800 dark:text-slate-200">Team name</span>
           <input autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="e.g. People Integra"
-            className={`h-9 w-full rounded-lg border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 ${taken ? 'border-destructive focus-visible:ring-destructive/30' : 'border-gray-200 focus-visible:ring-brand-blue/30'}`} />
+            className={`h-9 w-full rounded-lg border px-3 text-sm dark:bg-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${taken ? 'border-destructive focus-visible:ring-destructive/30' : 'border-gray-200 focus-visible:ring-brand-blue/30'}`} />
           {taken && <span className="mt-1 block text-xs text-destructive">A team called “{trimmed}” already exists.</span>}
           {tooShort && <span className="mt-1 block text-xs text-destructive">Use at least 2 characters.</span>}
         </label>
         {showIcon && <IconPicker value={icon} onChange={setIcon} />}
         <label className="block">
-          <span className="mb-1 block text-sm font-medium text-gray-800">Description <span className="font-normal text-gray-500">(optional)</span></span>
+          <span className="mb-1 block text-sm font-medium text-gray-800 dark:text-slate-200">Description <span className="font-normal text-gray-500">(optional)</span></span>
           <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} maxLength={200} placeholder="What is this team for?"
-            className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30" />
+            className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30" />
         </label>
         <div className="space-y-2">
-          <span className="block text-sm font-medium text-gray-800">Members <span className="font-normal text-gray-500">({pick.size} selected · you are added automatically)</span></span>
+          <span className="block text-sm font-medium text-gray-800 dark:text-slate-200">Members <span className="font-normal text-gray-500">({pick.size} selected · you are added automatically)</span></span>
           {searchBox(q, setQ, 'Search users by name, email or role')}
           <ul className="max-h-56 space-y-0.5 overflow-y-auto">
             {list.length === 0 && <li className="py-4 text-center tf-meta">No users match your search.</li>}
@@ -180,8 +193,11 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
   hideArchive?: boolean;
   onMembers: () => void; onPinned: () => void; onFiles: () => void; onArchive: (v: boolean) => void;
   nameTaken: (name: string) => boolean;
-  onSave: (input: { name: string; description: string; icon: TeamIcon }) => void;
+  /** Resolves true when saved, 'name-taken' for a 409, false on any other failure (the editor stays open with its input). */
+  onSave: (input: { name: string; description: string; icon: TeamIcon }) => Promise<boolean | 'name-taken'>;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [serverTaken, setServerTaken] = useState<string | null>(null);
   const admin = isTeamAdmin(me, c);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(c.name ?? '');
@@ -190,16 +206,27 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
   const pinned = c.messages.filter(m => m.pinned && !m.deleted).length;
   const files = c.messages.flatMap(m => (m.deleted ? [] : m.attachments ?? [])).length;
   const trimmed = name.trim();
-  const taken = editing && !!trimmed && nameTaken(trimmed);
+  const taken = editing && !!trimmed && (nameTaken(trimmed) || serverTaken === trimmed.toLowerCase());
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await onSave({ name: trimmed, description, icon });
+      if (r === true) setEditing(false);
+      else if (r === 'name-taken') setServerTaken(trimmed.toLowerCase());
+    } finally {
+      setBusy(false);
+    }
+  };
   const creator = c.createdBy ? personById(c.createdBy) : null;
   const stat = (label: string, value: number, onClick: () => void, Icon: typeof Users) => (
-    <button type="button" onClick={onClick} className="flex flex-1 flex-col items-center gap-1 rounded-lg border border-gray-200 px-2 py-3 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]">
-      <Icon className="h-4 w-4 text-brand-blue" /><span className="text-base font-semibold tabular-nums text-gray-900">{value}</span><span className="text-[11px] text-gray-500">{label}</span>
+    <button type="button" onClick={onClick} className="flex flex-1 flex-col items-center gap-1 rounded-lg border border-gray-200 px-2 py-3 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03] dark:border-slate-700">
+      <Icon className="h-4 w-4 text-brand-blue" /><span className="text-base font-semibold tabular-nums text-gray-900 dark:text-slate-100">{value}</span><span className="text-[11px] text-gray-500">{label}</span>
     </button>
   );
   const actions = editing
     ? [{ label: 'Cancel', variant: 'secondary' as const, onClick: () => { setEditing(false); setName(c.name ?? ''); setDescription(c.description ?? ''); setIcon(c.icon ?? 'users'); } },
-       { label: 'Save', disabled: trimmed.length < 2 || taken, onClick: () => { onSave({ name: trimmed, description, icon }); setEditing(false); } }]
+       { label: 'Save', disabled: trimmed.length < 2 || taken || busy, loading: busy, onClick: () => void save() }]
     : admin
       ? [{ label: 'Edit', variant: 'secondary' as const, icon: <Pencil className="h-4 w-4" />, onClick: () => setEditing(true) },
          ...(hideArchive ? [] : [{ label: c.archived ? 'Restore team' : 'Archive team', variant: 'secondary' as const, icon: c.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />, onClick: () => onArchive(!c.archived) }])]
@@ -210,16 +237,16 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
         {editing ? (
           <>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-800">Team name</span>
+              <span className="mb-1 block text-sm font-medium text-gray-800 dark:text-slate-200">Team name</span>
               <input autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={60}
-                className={`h-9 w-full rounded-lg border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 ${taken ? 'border-destructive focus-visible:ring-destructive/30' : 'border-gray-200 focus-visible:ring-brand-blue/30'}`} />
+                className={`h-9 w-full rounded-lg border px-3 text-sm dark:bg-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${taken ? 'border-destructive focus-visible:ring-destructive/30' : 'border-gray-200 focus-visible:ring-brand-blue/30'}`} />
               {taken && <span className="mt-1 block text-xs text-destructive">A team called “{trimmed}” already exists.</span>}
             </label>
             {showIcon && <IconPicker value={icon} onChange={setIcon} />}
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-800">Description</span>
+              <span className="mb-1 block text-sm font-medium text-gray-800 dark:text-slate-200">Description</span>
               <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} maxLength={200}
-                className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30" />
+                className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30" />
             </label>
           </>
         ) : (
@@ -227,11 +254,11 @@ export function TeamDetailsDialog({ c, me, open, onClose, onMembers, onPinned, o
             <div className="flex items-start gap-3">
               <TeamTile archived={c.archived} icon={c.icon} />
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900"><span className="truncate">{c.name}</span>{c.archived && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">Archived</span>}</p>
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900 dark:text-slate-100"><span className="truncate">{c.name}</span>{c.archived && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">Archived</span>}</p>
                 <p className="mt-0.5 text-xs text-gray-500">{creator ? `Created by ${creator.id === me.id ? 'you' : creator.name}` : 'Team'} · {listTime(c.createdAt)}</p>
               </div>
             </div>
-            <div>{sectionTitle('About')}<p className="text-sm text-gray-700">{c.description || 'No description yet.'}</p></div>
+            <div>{sectionTitle('About')}<p className="text-sm text-gray-700 dark:text-slate-300">{c.description || 'No description yet.'}</p></div>
           </>
         )}
         <div className="flex gap-2">
@@ -304,14 +331,20 @@ export function ProfileDialog({ c, me, open, onClose, onFiles }: { c: Conversati
 }
 
 export function ForwardDialog({ open, onClose, message, conversations, me, onForward }: {
-  open: boolean; onClose: () => void; message: Message | null; conversations: Conversation[]; me: Person; onForward: (ids: string[]) => void;
+  /** onForward resolves true when it went through (the page closes the dialog); false keeps the dialog and the picked targets. */
+  open: boolean; onClose: () => void; message: Message | null; conversations: Conversation[]; me: Person; onForward: (ids: string[]) => Promise<boolean>;
 }) {
+  const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<Set<string>>(new Set());
   const list = conversations.filter(c => !c.archived && titleOf(c, me.id).toLowerCase().includes(q.toLowerCase()));
   return (
-    <AppModal mobileSheet open={open} onCancel={onClose} tone="plain" size="md" density="compact" icon={<Forward className="h-4 w-4" />} title="Forward message"
-      actions={[{ label: pick.size ? `Forward to ${pick.size}` : 'Forward', disabled: !pick.size, onClick: () => { onForward([...pick]); setPick(new Set()); } }]}>
+    <AppModal mobileSheet open={open} onCancel={() => { if (!busy) onClose(); }} tone="plain" size="md" density="compact" icon={<Forward className="h-4 w-4" />} title="Forward message"
+      actions={[{ label: pick.size ? `Forward to ${pick.size}` : 'Forward', disabled: !pick.size || busy, loading: busy, onClick: async () => {
+        if (busy) return;
+        setBusy(true);
+        try { if (await onForward([...pick])) setPick(new Set()); } finally { setBusy(false); }
+      } }]}>
       <div className="space-y-3">
         {message && <div className="rounded-lg border-l-2 border-brand-blue bg-brand-blue/5 px-3 py-2 text-sm text-gray-700"><span className="line-clamp-3">{message.text || message.attachments?.map(a => a.name).join(', ')}</span></div>}
         {searchBox(q, setQ, 'Search teams and people')}
@@ -357,18 +390,31 @@ export function NewDirectDialog({ open, onClose, me, people, onStart, subtitle =
   );
 }
 
-export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
+/** Shown in the Pinned / Files popups while only part of the history is loaded. */
+function PartialNote({ what, loading, onLoadOlder }: { what: string; loading?: boolean; onLoadOlder?: () => void }) {
+  return (
+    <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+      <span>Only the messages loaded so far are searched — older {what} may not be listed.</span>
+      {onLoadOlder && <button type="button" onClick={onLoadOlder} disabled={loading} className="font-medium underline disabled:opacity-50">{loading ? 'Loading…' : 'Load older messages'}</button>}
+    </p>
+  );
+}
+
+export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin, partial, loadingOlder, onLoadOlder }: {
   c: Conversation; me: Person; open: boolean; onClose: () => void; onJump: (id: string) => void; onUnpin: (id: string) => void;
+  /** Older history exists on the server that isn't loaded. */
+  partial?: boolean; loadingOlder?: boolean; onLoadOlder?: () => void;
 }) {
   const pinned = c.messages.filter(m => m.pinned && !m.deleted);
   return (
     <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<Pin className="h-4 w-4" />} title="Pinned messages" subtitle={titleOf(c, me.id)}>
+      {partial && <PartialNote what="pinned messages" loading={loadingOlder} onLoadOlder={onLoadOlder} />}
       {pinned.length === 0 ? (
         <div className="py-8 text-center"><Pin className="mx-auto h-6 w-6 text-gray-300" /><p className="mt-2 text-sm text-gray-600">No pinned messages yet</p><p className="tf-meta">Open a message’s ⋯ menu and choose Pin.</p></div>
       ) : (
         <ul className="space-y-2">
           {pinned.map(m => (
-            <li key={m.id} className="rounded-lg border border-gray-200 p-3">
+            <li key={m.id} className="rounded-lg border border-gray-200 p-3 dark:border-slate-700">
               <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-medium text-gray-900">{m.authorId === me.id ? 'You' : personById(m.authorId).name}</span><span className="text-gray-500">{listTime(m.at)}</span>
                 <span className="ml-auto flex gap-1">
@@ -376,7 +422,7 @@ export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
                   <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={() => onUnpin(m.id)}>Unpin</Button>
                 </span>
               </div>
-              <p className="text-sm text-gray-700">{m.text || m.attachments?.map(a => a.name).join(', ')}</p>
+              <p className="text-sm text-gray-700 dark:text-slate-300">{m.text || m.attachments?.map(a => a.name).join(', ')}</p>
             </li>
           ))}
         </ul>
@@ -385,19 +431,34 @@ export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin }: {
   );
 }
 
-export function FilesDialog({ c, me, open, onClose, onOpenFile }: { c: Conversation; me: Person; open: boolean; onClose: () => void; onOpenFile: (a: Attachment) => void }) {
+function FileThumb({ a }: { a: Attachment }) {
+  const [broken, setBroken] = useState(false);
+  if (a.url && !broken) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={a.url} alt={a.name} onError={() => setBroken(true)} className="h-20 w-full object-cover" />;
+  }
+  return broken
+    ? <span className="flex h-20 flex-col items-center justify-center gap-0.5 bg-gray-100 text-[11px] text-gray-500 dark:bg-slate-800"><ImageOff className="h-4 w-4" />Image unavailable</span>
+    : <span className={`block h-20 bg-gradient-to-br ${a.tint ?? 'from-sky-200 to-indigo-200'}`} />;
+}
+
+export function FilesDialog({ c, me, open, onClose, onOpenFile, partial, loadingOlder, onLoadOlder }: {
+  c: Conversation; me: Person; open: boolean; onClose: () => void; onOpenFile: (a: Attachment) => void;
+  /** Older history exists on the server that isn't loaded. */
+  partial?: boolean; loadingOlder?: boolean; onLoadOlder?: () => void;
+}) {
   const files = c.messages.flatMap(m => (m.deleted ? [] : (m.attachments ?? []).map(a => ({ a, m }))));
   const images = files.filter(f => f.a.kind === 'image');
   const docs = files.filter(f => f.a.kind !== 'image');
   return (
     <AppModal mobileSheet open={open} onCancel={onClose} cancelLabel="Close" tone="plain" size="md" density="compact" icon={<FolderOpen className="h-4 w-4" />} title="Shared files" subtitle={`${titleOf(c, me.id)} · ${files.length} files`}>
+      {partial && <PartialNote what="files" loading={loadingOlder} onLoadOlder={onLoadOlder} />}
       {files.length === 0 ? <p className="py-8 text-center tf-meta">No files shared yet.</p> : (
         <div className="space-y-4">
           {images.length > 0 && (<div>{sectionTitle(`Images · ${images.length}`)}
             <div className="grid grid-cols-3 gap-2">{images.map(({ a }) => (
               <button key={a.id} type="button" onClick={() => onOpenFile(a)} className="overflow-hidden rounded-lg border border-gray-200" title={a.name}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {a.url ? <img src={a.url} alt={a.name} className="h-20 w-full object-cover" /> : <span className={`block h-20 bg-gradient-to-br ${a.tint ?? 'from-sky-200 to-indigo-200'}`} />}
+                <FileThumb a={a} />
               </button>
             ))}</div></div>)}
           {docs.length > 0 && (<div>{sectionTitle(`Documents · ${docs.length}`)}

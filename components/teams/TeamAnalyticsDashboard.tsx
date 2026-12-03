@@ -369,7 +369,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
   const fetchTrend = useCallback(async (seq: number, from: string, to: string) => {
     setTrend({ status: 'loading', rows: [], partial: null });
     try {
-      const res = await unitPoolService.getConsumptionHistory({ start_date: from, end_date: to, status: 'SUCCESS', limit: TREND_LIMIT });
+      const res = await unitPoolService.getConsumptionHistory({ start_date: from, end_date: to, status: 'SUCCESS', limit: TREND_LIMIT, source: 'audit' });
       if (seq !== fetchSeq.current) return; // range changed meanwhile
       const items: ConsumptionLogEntry[] = Array.isArray(res) ? res : res.items ?? [];
       const total = Array.isArray(res) ? items.length : res.total ?? items.length;

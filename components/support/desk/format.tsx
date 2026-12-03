@@ -20,6 +20,14 @@ export function plainText(text: string): string {
     .replace(/^\s*(-|\d+\.)\s+/gm, '');
 }
 
+/* A link whose label is itself a web address must not hide where it really
+   goes ("[paypal.com](https://evil.example)"): when the hosts differ, show the
+   real host next to the label. */
+const hostOf = (value: string): string => {
+  try { return new URL(/^[a-z]+:\/\//i.test(value) ? value : `https://${value}`).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return ''; }
+};
+const looksLikeUrl = (label: string) => /^(https?:\/\/|www\.)\S+$|^[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(label.trim());
+
 function renderInline(text: string, keyPrefix: string, plain: RenderText = asIs): ReactNode[] {
   const nodes: ReactNode[] = [];
   const pattern = /(\*\*[^*]+\*\*|(?<![A-Za-z0-9])_[^_\s][^_]*_(?![A-Za-z0-9])|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
@@ -36,8 +44,10 @@ function renderInline(text: string, keyPrefix: string, plain: RenderText = asIs)
       nodes.push(<em key={key}>{plain(token.slice(1, -1), `${key}-e`)}</em>);
     } else {
       const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(token);
+      const realHost = link ? hostOf(link[2]) : '';
+      const spoofed = !!link && looksLikeUrl(link[1]) && hostOf(link[1]) !== realHost;
       nodes.push(link
-        ? <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">{link[1]}</a>
+        ? <a key={key} href={link[2]} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">{link[1]}{spoofed && <span className="ml-1 text-[0.85em] font-normal no-underline opacity-80"> → {realHost}</span>}</a>
         : token);
     }
     last = match.index + token.length;
@@ -55,15 +65,15 @@ export function FormattedMessage({ text, renderText }: { text: string; renderTex
     if (/^\s*-\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*-\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*-\s+/, ''));
-      blocks.push(<ul key={`b${i}`} className="ml-5 list-disc space-y-0.5">{items.map((it, j) => <li key={j}>{renderInline(it, `u${i}-${j}`, renderText)}</li>)}</ul>);
+      blocks.push(<ul dir="auto" key={`b${i}`} className="ml-5 list-disc space-y-0.5">{items.map((it, j) => <li key={j}>{renderInline(it, `u${i}-${j}`, renderText)}</li>)}</ul>);
     } else if (/^\s*\d+\.\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*\d+\.\s+/, ''));
-      blocks.push(<ol key={`b${i}`} className="ml-5 list-decimal space-y-0.5">{items.map((it, j) => <li key={j}>{renderInline(it, `o${i}-${j}`, renderText)}</li>)}</ol>);
+      blocks.push(<ol dir="auto" key={`b${i}`} className="ml-5 list-decimal space-y-0.5">{items.map((it, j) => <li key={j}>{renderInline(it, `o${i}-${j}`, renderText)}</li>)}</ol>);
     } else {
       blocks.push(line.trim() === ''
         ? <div key={`b${i}`} className="h-2" />
-        : <p key={`b${i}`} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{renderInline(line, `p${i}`, renderText)}</p>);
+        : <p dir="auto" key={`b${i}`} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{renderInline(line, `p${i}`, renderText)}</p>);
       i++;
     }
   }

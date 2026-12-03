@@ -15,7 +15,7 @@ import brandLogo from '@/assets/brand/talent-flow-logo-header.webp';
 import { useQuota } from '@/contexts/QuotaContext';
 import notificationService, { Notification } from '@/lib/services/notificationService';
 import { usePathname, useRouter } from 'next/navigation';
-import chatService from '@/lib/services/chatService';
+import chatService, { MUTED_STORAGE_KEY, getMutedChannelIds } from '@/lib/services/chatService';
 import HeaderChatMenu from '@/components/HeaderChatMenu';
 import { BellAnimatedIcon, ThemeAnimatedIcon } from '@/components/icons/HeaderAnimatedIcons';
 import { useNotificationWebSocket } from '@/hooks/useNotificationWebSocket';
@@ -338,12 +338,18 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       // First read of the page load: the app-shell /bootstrap carries it.
       const first = chatFromBootstrapRef.current;
       chatFromBootstrapRef.current = false;
-      const boot = first ? await takeBootstrapPart<{ total_unread?: number }>('chat_unread_count') : { hit: false as const };
+      // The bootstrap total includes muted conversations — with any muted, count from the list instead.
+      const boot = first && getMutedChannelIds().size === 0
+        ? await takeBootstrapPart<{ total_unread?: number }>('chat_unread_count')
+        : { hit: false as const };
       if (boot.hit && typeof boot.data?.total_unread === 'number') {
         setChatUnread(boot.data.total_unread);
         return;
       }
-      setChatUnread(await chatService.getUnreadCount());
+      const total = await chatService.getUnreadCount();
+      setChatUnread(total);
+      // Other tabs of this browser follow without their own request.
+      try { new BroadcastChannel('tf-chat-unread').postMessage({ total }); } catch { /* unsupported */ }
     } catch (error) {
       console.error('Error fetching chat unread count:', error);
     }
@@ -361,21 +367,38 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     const onVisible = () => {
       if (document.visibilityState === 'visible' && focusRefreshDue('chat-unread')) fetchChatUnread();
     };
+    // Another tab changed the count (read, sent, muted) — follow it.
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel('tf-chat-unread');
+      bc.onmessage = (e: MessageEvent) => {
+        const total = Number(e.data?.total);
+        if (Number.isFinite(total)) setChatUnread(Math.max(0, total));
+      };
+    } catch { /* unsupported */ }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MUTED_STORAGE_KEY) fetchChatUnread();
+    };
     window.addEventListener('chatUnreadChanged', onChatUnread);
+    window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.removeEventListener('chatUnreadChanged', onChatUnread);
+      window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
+      bc?.close();
     };
   }, [user?.id, fetchChatUnread]);
 
   const handleNewNotification = useCallback((notification: any) => {
-    console.log('[Header] New notification via WebSocket:', notification);
     // Chat messages aren't shown in the bell's popup — they go to the chat
-    // icon instead, plus a toast unless Team Chat is already on screen.
+    // icon instead, plus a toast unless Team Chat is already on screen (or the
+    // conversation is muted on this device).
     if (isChatNotification(notification)) {
       if (onTeamChatRef.current) return;
       fetchChatUnread();
+      const channelId = /[?&]channel=([^&#]+)/.exec(notification?.action_url || '')?.[1];
+      if (channelId && getMutedChannelIds().has(decodeURIComponent(channelId))) return;
       toast.info(notification.title || 'New message', {
         id: notification.id ? `chat-${notification.id}` : undefined,
         description: notification.message,
@@ -393,8 +416,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   // Handle count update from WebSocket - stable callback. The pushed count
   // includes chat rows, so recount instead of taking it as-is.
-  const handleCountUpdate = useCallback((count: number) => {
-    console.log('[Header] Count update via WebSocket:', count);
+  const handleCountUpdate = useCallback(() => {
     fetchNotificationCount();
   }, [fetchNotificationCount]);
 
@@ -947,7 +969,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     {
       id: 'chat',
       icon: MessageCircle,
-      title: 'Chat',
+      title: 'Team Chats',
       subtitle: 'Messages & channels',
       href: '/chat',
     },

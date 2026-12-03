@@ -61,14 +61,14 @@ export default function ConversationList({
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               <span className={`truncate text-sm ${unread && !muted ? 'font-semibold text-gray-900 dark:text-slate-50' : 'font-medium text-gray-800 dark:text-slate-200'}`}>{titleOf(c, me.id)}</span>
-              {muted && <BellOff className="h-3 w-3 shrink-0 text-gray-400" aria-label="Muted" />}
+              {muted && <BellOff className="h-3 w-3 shrink-0 text-gray-400" aria-label="Muted on this device" />}
               <span className="ml-auto shrink-0 text-[11px] tabular-nums text-gray-500">{last ? listTime(last.at) : ''}</span>
             </span>
             {c.kind === 'team' && <span className="mt-0.5 block truncate text-[11px] text-gray-500">{c.memberIds.length} members</span>}
             <span className="mt-1 flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-slate-400">{preview}</span>
               {unread > 0 && (
-                <span className={`min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 ${muted ? 'bg-gray-200 text-gray-600' : 'bg-brand-blue text-white'}`}>{unread}</span>
+                <span className={`min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 ${muted ? 'bg-gray-200 text-gray-600' : 'bg-brand-blue text-white'}`}>{unread > 99 ? '99+' : unread}</span>
               )}
             </span>
           </span>
@@ -82,7 +82,7 @@ export default function ConversationList({
       <div className="space-y-2.5 border-b border-gray-100 p-3 dark:border-slate-700/60">
         <div className="flex items-center gap-2">
           <h2 className="truncate text-base font-semibold text-gray-900 dark:text-slate-50">{title}</h2>
-          {unreadTotal > 0 && <span className="rounded-full bg-brand-blue px-1.5 text-[11px] font-semibold leading-5 text-white">{unreadTotal}</span>}
+          {unreadTotal > 0 && <span className="rounded-full bg-brand-blue px-1.5 text-[11px] font-semibold leading-5 text-white">{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
           {canNew && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -124,13 +124,13 @@ export default function ConversationList({
         ) : state === 'error' ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-destructive-subtle text-destructive"><WifiOff className="h-5 w-5" /></span>
-            <div><p className="text-sm font-semibold text-gray-900">Couldn’t load conversations</p><p className="tf-meta mt-0.5">Check your connection and try again.</p></div>
+            <div><p className="text-sm font-semibold text-gray-900 dark:text-slate-100">Couldn’t load conversations</p><p className="tf-meta mt-0.5">Check your connection and try again.</p></div>
             <Button size="sm" variant="secondary" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={onRetry}>Retry</Button>
           </div>
         ) : conversations.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue"><Inbox className="h-5 w-5" /></span>
-            <p className="text-sm font-semibold text-gray-900">{query ? `Nothing matches “${query}”` : 'No conversations here yet'}</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{query ? `Nothing matches “${query}”` : 'No conversations here yet'}</p>
             <p className="tf-meta">{query ? 'Try a team name, a person or a word from a message.' : 'Create a team, or message any active user from User Management.'}</p>
           </div>
         ) : (

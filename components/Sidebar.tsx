@@ -175,7 +175,7 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
         { id: 'user-management', label: 'User Management', icon: Users, adminOnly: true },
         { id: 'role-management', label: 'Roles & Permissions', icon: Shield, adminOnly: true },
         { id: 'team-management', label: 'Teams', icon: Users, permission: 'canViewTeams' },
-        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // ✅ Available to ALL users
+        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // Available to ALL users
       ]
     },
 
