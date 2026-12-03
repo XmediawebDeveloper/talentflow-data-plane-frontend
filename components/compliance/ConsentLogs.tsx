@@ -27,6 +27,7 @@ import { ListToolbarPortal } from '@/components/ui/list-toolbar-slot';
 import ListPagination from '@/components/ListPagination';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
+import { FilterField, FILTER_FIELD_CLASS } from '@/components/ai-interview/ColumnFilterFields';
 import consentService, { ConsentLog, ConsentAuditLog } from '@/lib/services/consentService';
 import { assessmentService } from '@/lib/services/assessmentService';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -96,11 +97,13 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   const [emailFilter, setEmailFilter] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  /* Column filters, matched on the server (contains, case-insensitive). */
+  const [colFilters, setColFilters] = useState({ jdId: '', jobRole: '', device: '', ip: '' });
 
   const [showFilters, setShowFilters] = useState(false);
   /* What the More Filters popup edits: copied from the filters when it opens,
      written back on Apply, dropped when it closes without Apply. */
-  const [filtersDraft, setFiltersDraft] = useState({ feature: defaultFeature, status: '', start: '', end: '' });
+  const [filtersDraft, setFiltersDraft] = useState({ feature: defaultFeature, status: '', start: '', end: '', jdId: '', jobRole: '', device: '', ip: '' });
 
   /* What the count badge reads as its "before narrowing" figure.
 
@@ -130,13 +133,14 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
      count comes back with them, since a restored narrowed list can't take it. */
   const listStateRestored = useListStatePersistence(
     `consent-logs:${defaultFeature || 'all'}:${compact ? 'compact' : 'full'}`,
-    { featureFilter, statusFilter, emailFilter, startDate, endDate, page, limit, baselineTotal },
+    { featureFilter, statusFilter, emailFilter, startDate, endDate, colFilters, page, limit, baselineTotal },
     (s) => {
       if (typeof s.featureFilter === 'string') setFeatureFilter(s.featureFilter);
       if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
       if (typeof s.emailFilter === 'string') setEmailFilter(s.emailFilter);
       if (typeof s.startDate === 'string') setStartDate(s.startDate);
       if (typeof s.endDate === 'string') setEndDate(s.endDate);
+      if (s.colFilters && typeof s.colFilters === 'object') setColFilters((p) => ({ ...p, ...s.colFilters }));
       if (typeof s.page === 'number' && s.page >= 0) setPage(s.page);
       if (typeof s.limit === 'number' && s.limit >= 1) setLimit(s.limit);
       if (typeof s.baselineTotal === 'number') setBaselineTotal(s.baselineTotal);
@@ -152,8 +156,9 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     // Wait for the saved filters/page so the first load uses them.
     if (!listStateRestored) return;
     loadLogs();
-  }, [listStateRestored, page, limit, featureFilter, statusFilter, emailFilter, startDate, endDate]);
+  }, [listStateRestored, page, limit, featureFilter, statusFilter, emailFilter, startDate, endDate, colFilters]);
 
+  const anyColFilter = Object.values(colFilters).some((v) => v.trim() !== '');
   const loadLogs = async () => {
     setIsLoading(true);
     try {
@@ -166,6 +171,10 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
       if (emailFilter) params.candidate_email = emailFilter;
       if (startDate) params.start_date = startDate;
       if (endDate) params.end_date = endDate;
+      if (colFilters.jdId.trim()) params.jd_short_id = colFilters.jdId.trim();
+      if (colFilters.jobRole.trim()) params.job_role = colFilters.jobRole.trim();
+      if (colFilters.device.trim()) params.device = colFilters.device.trim();
+      if (colFilters.ip.trim()) params.ip_address = colFilters.ip.trim();
 
       const result = await consentService.getConsentLogs(params);
       setLogs(result.items);
@@ -173,7 +182,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
       /* Only an unnarrowed load can set the baseline — see `baselineTotal`.
          `featureFilter` is excluded from that test for the same reason
          `hasNarrowingFilters` excludes it: the host page pins it. */
-      if (featureFilter === defaultFeature && !statusFilter && !emailFilter.trim() && !startDate && !endDate) {
+      if (featureFilter === defaultFeature && !statusFilter && !emailFilter.trim() && !startDate && !endDate && !anyColFilter) {
         setBaselineTotal(result.total);
       }
     } catch (error: any) {
@@ -212,6 +221,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     setEmailFilter('');
     setStartDate('');
     setEndDate('');
+    setColFilters({ jdId: '', jobRole: '', device: '', ip: '' });
     setPage(0);
   };
 
@@ -225,7 +235,8 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     statusFilter !== '' ||
     emailFilter.trim() !== '' ||
     startDate !== '' ||
-    endDate !== '';
+    endDate !== '' ||
+    anyColFilter;
 
   /* Active filter tags — one per filter the More Filters badge counts: Status,
      and the consent date range as ONE tag (it counts once). Each X clears only
@@ -260,6 +271,12 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
           : `Until ${formatChipDate(endDate)}`,
       onRemove: () => { setStartDate(''); setEndDate(''); setPage(0); },
     },
+    ...([['jdId', 'JD ID'], ['jobRole', 'Job Role'], ['device', 'Device'], ['ip', 'IP Address']] as const)
+      .filter(([k]) => !!colFilters[k].trim() && (showAssessmentColumns || (k !== 'jdId' && k !== 'jobRole')))
+      .map(([k, label]) => ({
+        key: k, label, value: colFilters[k],
+        onRemove: () => { setColFilters((p) => ({ ...p, [k]: '' })); setPage(0); },
+      })),
   ].filter(Boolean) as FilterChip[];
 
   if (isLoading && !hasLoadedOnce) {
@@ -384,7 +401,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
             // phones). Its controls edit a draft: Apply commits it, closing
             // without Apply drops it.
             onFiltersOpenChange={(open) => {
-              if (open) setFiltersDraft({ feature: featureFilter, status: statusFilter, start: startDate, end: endDate });
+              if (open) setFiltersDraft({ feature: featureFilter, status: statusFilter, start: startDate, end: endDate, ...colFilters });
               setShowFilters(open);
             }}
             filtersPopover={
@@ -449,6 +466,24 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                       onChange={(v) => setFiltersDraft((d) => ({ ...d, end: v }))}
                     />
                   </div>
+
+                  {([
+                    ['jdId', 'JD ID', 'e.g. JD-014', showAssessmentColumns],
+                    ['jobRole', 'Job Role', 'Job title', showAssessmentColumns],
+                    ['device', 'Device', 'Desktop, Chrome...', true],
+                    ['ip', 'IP Address', 'e.g. 203.0.113', true],
+                  ] as const).filter(([, , , show]) => show).map(([k, label, ph]) => (
+                    <FilterField key={k} id={`consent-${k}`} label={label}>
+                      <input
+                        id={`consent-${k}`}
+                        type="text"
+                        placeholder={ph}
+                        value={filtersDraft[k]}
+                        onChange={(e) => setFiltersDraft((d) => ({ ...d, [k]: e.target.value }))}
+                        className={FILTER_FIELD_CLASS}
+                      />
+                    </FilterField>
+                  ))}
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
                 <FilterChipsPanelLine chips={activeFilterChips} />
@@ -460,8 +495,8 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={filtersDraft.feature === defaultFeature && !filtersDraft.status && !filtersDraft.start && !filtersDraft.end}
-                  onClick={() => setFiltersDraft({ feature: defaultFeature, status: '', start: '', end: '' })}
+                  disabled={filtersDraft.feature === defaultFeature && !filtersDraft.status && !filtersDraft.start && !filtersDraft.end && !filtersDraft.jdId && !filtersDraft.jobRole && !filtersDraft.device && !filtersDraft.ip}
+                  onClick={() => setFiltersDraft({ feature: defaultFeature, status: '', start: '', end: '', jdId: '', jobRole: '', device: '', ip: '' })}
                 >
                   Clear all
                 </Button>
@@ -473,6 +508,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                     setStatusFilter(filtersDraft.status);
                     setStartDate(filtersDraft.start);
                     setEndDate(filtersDraft.end);
+                    setColFilters({ jdId: filtersDraft.jdId, jobRole: filtersDraft.jobRole, device: filtersDraft.device, ip: filtersDraft.ip });
                     setPage(0);
                     setShowFilters(false);
                   }}
@@ -482,8 +518,8 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
               </div>
             }
             filtersOpen={showFilters}
-            activeFilterCount={(featureFilter !== defaultFeature ? 1 : 0) + (statusFilter ? 1 : 0) + (startDate || endDate ? 1 : 0)}
-            filtersApplied={featureFilter !== defaultFeature || !!statusFilter || !!startDate || !!endDate}
+            activeFilterCount={(featureFilter !== defaultFeature ? 1 : 0) + (statusFilter ? 1 : 0) + (startDate || endDate ? 1 : 0) + Object.entries(colFilters).filter(([k, v]) => !!v.trim() && (showAssessmentColumns || (k !== 'jdId' && k !== 'jobRole'))).length}
+            filtersApplied={featureFilter !== defaultFeature || !!statusFilter || !!startDate || !!endDate || anyColFilter}
             onClearFilters={clearFilters}
             /* Active filter tags: hover popup on More Filters (lg+). */
             filterChips={activeFilterChips}

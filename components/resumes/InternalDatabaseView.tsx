@@ -64,6 +64,9 @@ interface SearchFilters {
   uploadDateRange?: { start?: string; end?: string };
   uploadedBy?: string;
   sourceType?: string;
+  cid?: string;
+  fileType?: string;
+  fileCountRange?: { min?: number; max?: number };
 }
 
 /** GET /resumes params for one page of the Shared Database. */
@@ -110,6 +113,10 @@ function buildInternalDbQuery(
   if (filters.uploadDateRange?.start) q.upload_date_from = filters.uploadDateRange.start;
   if (filters.uploadDateRange?.end) q.upload_date_to = filters.uploadDateRange.end;
   if (filters.sourceType) q.source_type = filters.sourceType;
+  if (filters.cid) q.cid = filters.cid;
+  if (filters.fileType) q.file_type = filters.fileType;
+  if (filters.fileCountRange?.min !== undefined) q.file_count_min = filters.fileCountRange.min;
+  if (filters.fileCountRange?.max !== undefined) q.file_count_max = filters.fileCountRange.max;
   return q;
 }
 

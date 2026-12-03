@@ -74,6 +74,7 @@ import {
   versionFilterOptions,
   INVITE_SOURCE_FILTER_OPTIONS,
   RESULT_FILTER_OPTIONS,
+  FilterNumberRange,
 } from '@/components/ai-interview/ColumnFilterFields';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { modeFromConfig } from '@/lib/constants/aiInterviewMode';
@@ -259,7 +260,27 @@ const EMPTY_INVITE_COLUMN_FILTERS = {
   interviewVersion: '',
   inviteSource: '',
   result: '',
+  scoreMin: '',
+  scoreMax: '',
 };
+
+/* Configured Jobs' count-column filters (min / max, '' = open). Sent to the
+   server, which totals interviews / invitations / completed per job. */
+const EMPTY_JOB_COUNT_FILTERS = {
+  jobVersionsMin: '', jobVersionsMax: '',
+  interviewsMin: '', interviewsMax: '',
+  invitationsMin: '', invitationsMax: '',
+  completedMin: '', completedMax: '',
+};
+const JOB_COUNT_FIELDS = [
+  { key: 'jobVersions', label: 'Job Versions' },
+  { key: 'interviews', label: 'Interviews' },
+  { key: 'invitations', label: 'Invitations Sent' },
+  { key: 'completed', label: 'Completed' },
+] as const;
+const countParam = (v: string) => (v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+/* A Score % — the server accepts 0-100. */
+const scoreParam = (v: string) => (countParam(v) === undefined ? undefined : Math.min(100, countParam(v)!));
 
 const INVITATION_STATUS_TAB_OPTIONS: InviteStatusOption[] = [
   { value: 'all', label: 'All Statuses' },
@@ -402,12 +423,19 @@ export default function AIInterview() {
   // either. Mirrors job-openings' clearAllFilters()/filtersActive pair.
   const aiFiltersActive =
     searchQuery !== '' || modeFilter !== 'all' || creatorFilter !== 'all' ||
-    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly;
+    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly || (activeTab === 'all' && Object.values(jobCountFilters).some(Boolean));
 
   const [showAIFilters, setShowAIFilters] = useState(false);
+  /* Count-column ranges apply to the Configured Jobs (Total Jobs) tab only —
+     the one list whose rows carry per-job totals the server can filter on. */
+  const [jobCountFilters, setJobCountFilters] = useState(EMPTY_JOB_COUNT_FILTERS);
+  const jobCountsApply = activeTab === 'all';
+  const jobCountRanges = JOB_COUNT_FIELDS.filter((f) => jobCountsApply
+    && (jobCountFilters[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS] !== ''
+      || jobCountFilters[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS] !== ''));
   const aiFilterCount =
     (modeFilter !== 'all' ? 1 : 0) + (creatorFilter !== 'all' ? 1 : 0) + (dateFilter !== 'all' ? 1 : 0) +
-    (statusFilter !== 'all' ? 1 : 0);
+    (statusFilter !== 'all' ? 1 : 0) + jobCountRanges.length;
 
   const clearAIInterviewFilters = () => {
     setSearchQuery('');
@@ -418,12 +446,13 @@ export default function AIInterview() {
     setInvitedOnly(false);
     setCustomDateFrom('');
     setCustomDateTo('');
+    setJobCountFilters(EMPTY_JOB_COUNT_FILTERS);
   };
   const [customDateFrom, setCustomDateFrom] = useState<string>(''); // YYYY-MM-DD
   const [customDateTo, setCustomDateTo] = useState<string>('');     // YYYY-MM-DD
   /* The More Filters popup edits a copy, taken when it opens: Apply writes it
      back, closing without Apply drops it. */
-  const aiFilterValues = { modeFilter, creatorFilter, dateFilter, statusFilter, customDateFrom, customDateTo };
+  const aiFilterValues = { modeFilter, creatorFilter, dateFilter, statusFilter, customDateFrom, customDateTo, ...jobCountFilters };
   const [aiFilterDraftState, setAIFilterDraft] = useState<typeof aiFilterValues | null>(null);
   const aiFilterDraft = aiFilterDraftState ?? aiFilterValues;
   const updateAIFilterDraft = (patch: Partial<typeof aiFilterValues>) =>
@@ -1207,6 +1236,8 @@ export default function AIInterview() {
     interview_version: inviteStatusColumnFilters.interviewVersion || undefined,
     invite_source: inviteStatusColumnFilters.inviteSource || undefined,
     result: inviteStatusColumnFilters.result || undefined,
+    score_min: scoreParam(inviteStatusColumnFilters.scoreMin),
+    score_max: scoreParam(inviteStatusColumnFilters.scoreMax),
     sort_dir: sortBy === 'oldest' ? 'asc' : undefined,
   });
   inviteStatusQueryRef.current = JSON.parse(inviteStatusQueryKey);
@@ -2266,6 +2297,14 @@ export default function AIInterview() {
     // The window's end is exclusive (start of the next day); the API's is inclusive.
     created_to: dateWindow ? dayKey(new Date(dateWindow.to.getTime() - 86_400_000)) : undefined,
     invited_only: invitedOnly || undefined,
+    job_versions_min: countParam(jobCountFilters.jobVersionsMin),
+    job_versions_max: countParam(jobCountFilters.jobVersionsMax),
+    interviews_min: countParam(jobCountFilters.interviewsMin),
+    interviews_max: countParam(jobCountFilters.interviewsMax),
+    invitations_min: countParam(jobCountFilters.invitationsMin),
+    invitations_max: countParam(jobCountFilters.invitationsMax),
+    completed_min: countParam(jobCountFilters.completedMin),
+    completed_max: countParam(jobCountFilters.completedMax),
   };
   const totalJobsQuery: AIConfigListQuery = {
     ...totalJobsFilters,
@@ -3044,6 +3083,15 @@ export default function AIInterview() {
       value: statusFilter === 'published' ? 'Active' : statusFilter === 'draft' ? 'Draft' : 'Archived',
       onRemove: () => setStatusFilter('all'),
     },
+    ...jobCountRanges.map((f) => {
+      const lo = jobCountFilters[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS];
+      const hi = jobCountFilters[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS];
+      return {
+        key: `count-${f.key}`, label: f.label,
+        value: lo && hi ? `${lo} – ${hi}` : lo ? `${lo} or more` : `up to ${hi}`,
+        onRemove: () => setJobCountFilters((prev) => ({ ...prev, [`${f.key}Min`]: '', [`${f.key}Max`]: '' })),
+      };
+    }),
   ] as (FilterChip | false)[]).filter(Boolean) as FilterChip[];
 
   /* Ticked rows a fresh link can be sent to — the Track Invites popup's bulk
@@ -3148,7 +3196,7 @@ export default function AIInterview() {
     // keep the restored page, and stop skipping.
     if (restoredListKeyRef.current !== null) { restoredListKeyRef.current = null; return; }
     setConfigListPage(1);
-  }, [activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo]);
+  }, [activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo, jobCountFilters]);
 
   /* The Processing list: keep the (restored) page as the rows load, and only
      pull it back if the list got shorter than it — it used to snap to 1 on
@@ -3683,6 +3731,14 @@ export default function AIInterview() {
                         </div>
                       </>
                     )}
+                    {/* Per-job count columns — Configured Jobs only (server-side). */}
+                    {activeTab === 'all' && JOB_COUNT_FIELDS.map((f) => (
+                      <FilterNumberRange key={f.key} idPrefix={`ai-job-${f.key}`} label={f.label}
+                        min={aiFilterDraft[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS]}
+                        max={aiFilterDraft[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS]}
+                        onMinChange={(v) => updateAIFilterDraft({ [`${f.key}Min`]: v })}
+                        onMaxChange={(v) => updateAIFilterDraft({ [`${f.key}Max`]: v })} />
+                    ))}
                   </div>
                   {/* Active filter tags — the popup's last line (phones / tablets). */}
                   <FilterChipsPanelLine chips={aiFilterChips} />
@@ -3694,8 +3750,8 @@ export default function AIInterview() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    disabled={aiFilterDraft.modeFilter === 'all' && aiFilterDraft.creatorFilter === 'all' && aiFilterDraft.dateFilter === 'all' && aiFilterDraft.statusFilter === 'all' && !aiFilterDraft.customDateFrom && !aiFilterDraft.customDateTo}
-                    onClick={() => updateAIFilterDraft({ modeFilter: 'all', creatorFilter: 'all', dateFilter: 'all', statusFilter: 'all', customDateFrom: '', customDateTo: '' })}
+                    disabled={aiFilterDraft.modeFilter === 'all' && aiFilterDraft.creatorFilter === 'all' && aiFilterDraft.dateFilter === 'all' && aiFilterDraft.statusFilter === 'all' && !aiFilterDraft.customDateFrom && !aiFilterDraft.customDateTo && !Object.keys(EMPTY_JOB_COUNT_FILTERS).some((k) => aiFilterDraft[k as keyof typeof EMPTY_JOB_COUNT_FILTERS])}
+                    onClick={() => updateAIFilterDraft({ modeFilter: 'all', creatorFilter: 'all', dateFilter: 'all', statusFilter: 'all', customDateFrom: '', customDateTo: '', ...EMPTY_JOB_COUNT_FILTERS })}
                   >
                     Clear all
                   </Button>
@@ -3710,6 +3766,8 @@ export default function AIInterview() {
                       setStatusFilter(aiFilterDraft.statusFilter);
                       setCustomDateFrom(aiFilterDraft.customDateFrom);
                       setCustomDateTo(aiFilterDraft.customDateTo);
+                      setJobCountFilters((Object.keys(EMPTY_JOB_COUNT_FILTERS) as (keyof typeof EMPTY_JOB_COUNT_FILTERS)[])
+                        .reduce((acc, k) => ({ ...acc, [k]: aiFilterDraft[k] }), EMPTY_JOB_COUNT_FILTERS));
                       setAIFilterDraft(null);
                       setShowAIFilters(false);
                     }}
@@ -4619,7 +4677,9 @@ export default function AIInterview() {
                 const totalPages = Math.max(1, Math.ceil(total / inviteStatusItemsPerPage));
                 const safePage = Math.min(Math.max(1, inviteStatusPage), totalPages);
                 const pageItems = inviteStatusRows;
-                const columnFilterCount = Object.values(inviteStatusColumnFilters).filter(Boolean).length;
+                const columnFilterCount = Object.entries(inviteStatusColumnFilters)
+                  .filter(([k, v]) => !!v && k !== 'scoreMin' && k !== 'scoreMax').length
+                  + (inviteStatusColumnFilters.scoreMin || inviteStatusColumnFilters.scoreMax ? 1 : 0);
                 const filtersActive = hasActiveInviteFilters(inviteStatusFilters) || columnFilterCount > 0;
 
                 /* Filter options over every invitation (server), so every
@@ -4876,6 +4936,12 @@ export default function AIInterview() {
                   colFilters.interviewVersion && { key: 'interviewVersion', label: 'Interview Version', value: optionLabel(interviewVersionOptions, colFilters.interviewVersion), onRemove: () => updateColumnFilter('interviewVersion', '') },
                   colFilters.inviteSource && { key: 'inviteSource', label: 'Invite Source', value: optionLabel(INVITE_SOURCE_FILTER_OPTIONS, colFilters.inviteSource), onRemove: () => updateColumnFilter('inviteSource', '') },
                   colFilters.result && { key: 'result', label: 'Result', value: optionLabel(RESULT_FILTER_OPTIONS, colFilters.result), onRemove: () => updateColumnFilter('result', '') },
+                  (colFilters.scoreMin || colFilters.scoreMax) && {
+                    key: 'score', label: 'Score',
+                    value: colFilters.scoreMin && colFilters.scoreMax ? `${colFilters.scoreMin}% – ${colFilters.scoreMax}%`
+                      : colFilters.scoreMin ? `from ${colFilters.scoreMin}%` : `up to ${colFilters.scoreMax}%`,
+                    onRemove: () => setInviteStatusColumnFilters((prev) => ({ ...prev, scoreMin: '', scoreMax: '' })),
+                  },
                   inviteStatusFilters.status !== 'all' && {
                     key: 'status', label: 'Status',
                     value: optionLabel(INVITATION_STATUS_TAB_OPTIONS, inviteStatusFilters.status),
@@ -4971,6 +5037,10 @@ export default function AIInterview() {
                             <FilterSelect id="ai-invite-result" label="Result" anyLabel="Any result"
                               value={inviteStatusDraft.result} onChange={(v) => updateInviteStatusDraft({ result: v })}
                               options={RESULT_FILTER_OPTIONS} />
+                            <FilterNumberRange idPrefix="ai-invite-score" label="Score (%)"
+                              min={inviteStatusDraft.scoreMin} max={inviteStatusDraft.scoreMax}
+                              onMinChange={(v) => updateInviteStatusDraft({ scoreMin: v })}
+                              onMaxChange={(v) => updateInviteStatusDraft({ scoreMax: v })} />
                             <div>
                               <label htmlFor="ai-invite-status-filter" className="block tf-caption mb-1.5">
                                 Status
@@ -5016,7 +5086,7 @@ export default function AIInterview() {
                             type="button"
                             variant="secondary"
                             size="sm"
-                            disabled={!inviteStatusDraft.job && !inviteStatusDraft.jobVersion && !inviteStatusDraft.interviewVersion && !inviteStatusDraft.inviteSource && !inviteStatusDraft.result && inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
+                            disabled={!inviteStatusDraft.job && !inviteStatusDraft.jobVersion && !inviteStatusDraft.interviewVersion && !inviteStatusDraft.inviteSource && !inviteStatusDraft.result && !inviteStatusDraft.scoreMin && !inviteStatusDraft.scoreMax && inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
                             onClick={() => updateInviteStatusDraft({ ...EMPTY_INVITE_COLUMN_FILTERS, status: 'all', dateFrom: '', dateTo: '' })}
                           >
                             Clear all

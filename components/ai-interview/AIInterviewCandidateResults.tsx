@@ -55,6 +55,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import {
   FilterSelect,
   FilterDateRange,
+  FilterNumberRange,
   INVITE_SOURCE_FILTER_OPTIONS,
   RESULT_FILTER_OPTIONS,
 } from './ColumnFilterFields';
@@ -73,6 +74,8 @@ const EMPTY_CANDIDATE_FILTERS = {
   risk: '',
   completedFrom: '',
   completedTo: '',
+  scoreMin: '',
+  scoreMax: '',
 };
 type CandidateFilters = typeof EMPTY_CANDIDATE_FILTERS;
 
@@ -215,7 +218,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
       // Result isn't counted — it's the toolbar dropdown, not a More Filters pick.
       (['job', 'jobVersion', 'interviewVersion', 'inviteSource', 'status', 'risk'] as const)
         .filter((key) => !!f[key]).length
-      + (f.completedFrom || f.completedTo ? 1 : 0),
+      + (f.completedFrom || f.completedTo ? 1 : 0)
+      + (f.scoreMin || f.scoreMax ? 1 : 0),
   });
 
   /* Opening a candidate or job and coming back (breadcrumb or browser Back)
@@ -258,6 +262,8 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     risk: (f.risk || undefined) as AICandidateResultsFilters['risk'],
     completed_from: f.completedFrom || undefined,
     completed_to: f.completedTo || undefined,
+    score_min: f.scoreMin !== '' ? Math.min(100, Number(f.scoreMin)) : undefined,
+    score_max: f.scoreMax !== '' ? Math.min(100, Number(f.scoreMax)) : undefined,
   };
   const sortBy: 'newest' | 'oldest' = sortOrder === 'oldest' ? 'oldest' : 'newest';
   const resultsQuery: AICandidateResultsQuery = { ...resultFilters, sort_by: sortBy, page: currentPage, page_size: pageSize };
@@ -572,11 +578,17 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         : f.completedFrom ? `from ${formatChipDate(f.completedFrom)}` : `until ${formatChipDate(f.completedTo)}`,
       onRemove: () => search.setFilters({ ...f, completedFrom: '', completedTo: '' }),
     },
+    (f.scoreMin || f.scoreMax) && {
+      key: 'score', label: 'Score',
+      value: f.scoreMin && f.scoreMax ? `${f.scoreMin}% – ${f.scoreMax}%`
+        : f.scoreMin ? `from ${f.scoreMin}%` : `up to ${f.scoreMax}%`,
+      onRemove: () => search.setFilters({ ...f, scoreMin: '', scoreMax: '' }),
+    },
   ] as (FilterChip | false | '')[]).filter(Boolean) as FilterChip[];
 
   // The More Filters popup's fields, read from the draft until Apply.
   const draft = search.draftFilters;
-  const POPUP_FILTER_KEYS = ['job', 'jobVersion', 'interviewVersion', 'inviteSource', 'status', 'risk', 'completedFrom', 'completedTo'] as const;
+  const POPUP_FILTER_KEYS = ['job', 'jobVersion', 'interviewVersion', 'inviteSource', 'status', 'risk', 'completedFrom', 'completedTo', 'scoreMin', 'scoreMax'] as const;
   const popupDraftActive = POPUP_FILTER_KEYS.some((key) => !!draft[key]);
 
   const toolbar = (
@@ -663,6 +675,10 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                   onFromChange={(v) => search.setDraftFilter('completedFrom', v)}
                   onToChange={(v) => search.setDraftFilter('completedTo', v)} />
               </div>
+              <FilterNumberRange idPrefix="cr-score" label="Score (%)"
+                min={draft.scoreMin} max={draft.scoreMax}
+                onMinChange={(v) => search.setDraftFilter('scoreMin', v)}
+                onMaxChange={(v) => search.setDraftFilter('scoreMax', v)} />
             </div>
             {/* Active filter tags — the popup's last line (phones / tablets). */}
             <FilterChipsPanelLine chips={activeFilterChips} />

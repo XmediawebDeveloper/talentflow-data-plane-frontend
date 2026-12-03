@@ -172,6 +172,18 @@ export interface AIMatchCandidateFilters {
   date_from?: string;
   date_to?: string;
   band?: AIMatchBand;
+  /** Scored for any job. */
+  scored?: 'scored' | 'not_scored';
+  cid?: string;
+  /** A matched job's JD-xxx code contains. */
+  job_code?: string;
+  skills?: string;
+  uploaded_by?: string;
+  uploaded_from?: string;
+  uploaded_to?: string;
+  resume_version?: number;
+  version_count_min?: number;
+  version_count_max?: number;
 }
 
 export interface AIMatchFacets {

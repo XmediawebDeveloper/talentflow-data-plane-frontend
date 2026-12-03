@@ -1,37 +1,56 @@
-import { useState } from 'react';
+'use client';
+
+/* Product tour — a spotlight walkthrough of the real screen. Opened only from
+   the profile menu ("Take a Tour"); it never starts on its own. Each step dims
+   the page and cuts a hole around a live element ([data-tour="<id>"]) with a
+   short card beside it. A step whose element is not on screen (the user's
+   role or plan hides that tool) is skipped, so nobody is shown something they
+   cannot use. */
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X, ChevronRight, ChevronLeft } from 'lucide-react';
-import { ModalA11y } from '@/components/ui/modal-a11y';
-import { IconButton } from '@/components/ui/icon-button';
 
 interface TourStep {
   title: string;
   description: string;
+  /** data-tour id of the element to highlight; none = centred welcome card. */
   target?: string;
-  image?: string;
 }
 
-const tourSteps: TourStep[] = [
-  {
-    title: 'Welcome to Talent72! 🎉',
-    description: 'Your AI-powered recruitment platform. Let\'s take a quick tour of the key features to get you started.',
-  },
-  {
-    title: 'Upload & Parse Resumes',
-    description: 'Upload resumes in bulk and our AI automatically extracts candidate information, skills, and experience.',
-  },
-  {
-    title: 'AI Talent Matching',
-    description: 'Use AI to automatically match candidates with job descriptions based on skills, experience, and requirements.',
-  },
-  {
-    title: 'Smart Assessments',
-    description: 'Create and send assessments to candidates. Track completion rates and scores in real-time.',
-  },
-  {
-    title: 'Keyboard Shortcuts ⌨️',
-    description: 'Press Cmd/Ctrl + / to view all keyboard shortcuts and boost your productivity.',
-  },
+const ALL_STEPS: TourStep[] = [
+  { title: 'Welcome to Talent72',
+    description: 'Your AI-powered recruitment platform. This 1-minute tour shows where everything lives. You can leave any time.' },
+  { target: 'dashboard-tools', title: 'Your workspace',
+    description: 'Every tool you can use is a tile here. Tools your role or plan does not include are greyed out.' },
+  { target: 'tile-job-openings', title: 'Jobs',
+    description: 'Create job descriptions, publish them, and manage applicants in one place.' },
+  { target: 'tile-resume-scoring', title: 'Resume Scoring',
+    description: 'Upload resumes in bulk and let AI score each one against a job, with a clear reason for every score.' },
+  { target: 'tile-ai-talent-match', title: 'AI Talent Match',
+    description: 'Let AI find the best-fit candidates for a job from your resume database.' },
+  { target: 'tile-assessments', title: 'AI Assessments',
+    description: 'Send assessments to candidates and track completion and scores in real time.' },
+  { target: 'tile-ai-interviews', title: 'AI Interviews',
+    description: 'Invite candidates to an AI-led video interview and review the results.' },
+  { target: 'notifications', title: 'Notifications',
+    description: 'Updates on your jobs, scoring runs and assessments show up here as they happen.' },
+  { target: 'shortcuts', title: 'Keyboard shortcuts',
+    description: 'Work faster with the keyboard. Press Cmd/Ctrl + / any time to see them all.' },
+  { target: 'profile', title: 'Your account',
+    description: 'Settings, billing, the User Guide and Support are in this menu. Come back to "Take a Tour" here whenever you like.' },
 ];
+
+const PAD = 8;
+const CARD_W = 340;
+const GAP = 14;
+
+const findTarget = (id?: string): HTMLElement | null => {
+  if (!id) return null;
+  const el = document.querySelector<HTMLElement>(`[data-tour="${id}"]`);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? el : null;
+};
 
 interface FeatureTourProps {
   isOpen: boolean;
@@ -39,107 +58,135 @@ interface FeatureTourProps {
 }
 
 export default function FeatureTour({ isOpen, onClose }: FeatureTourProps) {
-  const [currentStep, setCurrentStep] = useState(0);
+  const [steps, setSteps] = useState<TourStep[]>([]);
+  const [i, setI] = useState(0);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [vw, setVw] = useState(0);
+  const [vh, setVh] = useState(0);
+  const nextRef = useRef<HTMLButtonElement>(null);
 
-  const handleNext = () => {
-    if (currentStep < tourSteps.length - 1) {
-      setCurrentStep(currentStep + 1);
-    } else {
-      onClose();
-      setCurrentStep(0);
-    }
-  };
+  const close = useCallback(() => { onClose(); setI(0); setSteps([]); setRect(null); }, [onClose]);
 
-  const handlePrevious = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
+  // On open, wait a beat (the dashboard may still be loading after navigation),
+  // then keep only the steps whose element is really on screen.
+  useEffect(() => {
+    if (!isOpen) return;
+    let tries = 0;
+    const resolve = () => {
+      const list = ALL_STEPS.filter(s => !s.target || findTarget(s.target));
+      // Dashboard still loading → retry briefly before settling for what exists.
+      if (!findTarget('dashboard-tools') && tries++ < 8) { timer = window.setTimeout(resolve, 250); return; }
+      setSteps(list);
+      setI(0);
+    };
+    let timer = window.setTimeout(resolve, 250);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
-  const handleSkip = () => {
-    onClose();
-    setCurrentStep(0);
-  };
+  const step = steps[i];
 
-  if (!isOpen) {
-    return null;
+  // Scroll the target into view, then follow it (resize / scroll / layout shifts).
+  useLayoutEffect(() => {
+    if (!isOpen || !step) return;
+    const el = findTarget(step.target);
+    if (!el) { setRect(null); return; }
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const measure = () => {
+      setVw(window.innerWidth); setVh(window.innerHeight);
+      const live = findTarget(step.target);
+      setRect(live ? live.getBoundingClientRect() : null);
+    };
+    measure();
+    const t = window.setTimeout(measure, 350); // after smooth/scroll settles
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => { window.clearTimeout(t); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
+  }, [isOpen, step]);
+
+  useEffect(() => {
+    if (!isOpen || !step) return;
+    nextRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') setI(n => Math.min(n + 1, steps.length - 1));
+      else if (e.key === 'ArrowLeft') setI(n => Math.max(n - 1, 0));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, step, steps.length, close]);
+
+  if (!isOpen || !step) return null;
+
+  const last = i === steps.length - 1;
+  const mobile = vw > 0 && vw < 640;
+
+  // Card position: below the target if it fits, else above; clamped on screen.
+  let cardStyle: React.CSSProperties;
+  if (!rect || mobile) {
+    cardStyle = mobile
+      ? { left: 12, right: 12, bottom: 12 }
+      : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: CARD_W + 60 };
+  } else {
+    const below = rect.bottom + PAD + GAP + 220 <= vh;
+    const top = below ? rect.bottom + PAD + GAP : Math.max(12, rect.top - PAD - GAP - 220);
+    const left = Math.min(Math.max(12, rect.left + rect.width / 2 - CARD_W / 2), vw - CARD_W - 12);
+    cardStyle = { top, left, width: CARD_W };
   }
 
-  const step = tourSteps[currentStep];
-
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-in fade-in duration-200" />
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Product tour">
+      {/* Click-blocker so the page underneath cannot be used mid-tour. */}
+      <div className="absolute inset-0" onClick={close} aria-hidden />
+      {rect ? (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed rounded-xl ring-2 ring-white/90 transition-all duration-300 ease-out motion-reduce:transition-none"
+          style={{
+            top: rect.top - PAD, left: rect.left - PAD,
+            width: rect.width + PAD * 2, height: rect.height + PAD * 2,
+            boxShadow: '0 0 0 9999px rgba(8, 19, 46, 0.62)',
+          }}
+        />
+      ) : (
+        <div aria-hidden className="absolute inset-0 bg-[#08132e]/60 backdrop-blur-[2px]" />
+      )}
 
-      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
-        <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col pointer-events-auto animate-in zoom-in-95 duration-200">
-          <div className="bg-gradient-to-r from-gray-800 to-gray-800 px-6 py-5 flex items-center justify-between rounded-t-xl sm:rounded-t-2xl flex-shrink-0">
-            <div>
-              <h2 className="text-xl text-white font-semibold">{step.title}</h2>
-              <p className="text-sm text-gray-100 mt-1">
-                Step {currentStep + 1} of {tourSteps.length}
-              </p>
-            </div>
-            <IconButton bare label="Close"
-              onClick={handleSkip}
-              className="w-8 h-8 bg-white/20 hover:bg-white/30 rounded-lg flex items-center justify-center transition-colors">
-              <X className="w-5 h-5 text-white" />
-            </IconButton>
+      <div
+        className="fixed rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 animate-in fade-in zoom-in-95 duration-200"
+        style={cardStyle}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">{step.title}</h2>
+          <button onClick={close} aria-label="Close tour"
+            className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{step.description}</p>
+
+        <div className="mt-4 flex items-center justify-between">
+          <div className="flex items-center gap-1" aria-label={`Step ${i + 1} of ${steps.length}`}>
+            {steps.map((_, n) => (
+              <span key={n} className={`h-1.5 rounded-full transition-all ${n === i ? 'w-4 bg-brand-blue' : 'w-1.5 bg-slate-300 dark:bg-slate-600'}`} />
+            ))}
           </div>
-
-          <div className="p-8 overflow-y-auto flex-1 min-h-0">
-            <div className="mb-6">
-              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-gray-700 to-gray-700 transition-all duration-300"
-                  style={{ width: `${((currentStep + 1) / tourSteps.length) * 100}%` }}
-                />
-              </div>
-            </div>
-
-            <p className="text-gray-700 text-lg leading-relaxed mb-8">{step.description}</p>
-
-            <div className="bg-gradient-to-br from-gray-50 to-gray-50 rounded-xl p-12 mb-6 text-center">
-              <div className="text-6xl mb-4">
-                {currentStep === 0 && '👋'}
-                {currentStep === 1 && '📄'}
-                {currentStep === 2 && '🤖'}
-                {currentStep === 3 && '📊'}
-                {currentStep === 4 && '⌨️'}
-              </div>
-              <p className="tf-body-secondary">Feature illustration</p>
-            </div>
-          </div>
-
-          <div className="px-8 py-5 bg-gray-50 rounded-b-xl sm:rounded-b-2xl flex items-center justify-between border-t border-gray-200 flex-shrink-0">
-            <button
-              onClick={handleSkip}
-              className="text-sm text-gray-600 hover:text-gray-900 transition-colors"
-            >
-              Skip Tour
-            </button>
-
-            <div className="flex items-center gap-3">
-              {currentStep > 0 && (
-                <button
-                  onClick={handlePrevious}
-                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-white transition-colors text-sm font-medium text-gray-700 flex items-center gap-2"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Previous
-                </button>
-              )}
-              <button
-                onClick={handleNext}
-                className="px-5 py-2 bg-gradient-to-r from-gray-800 to-gray-800 text-white rounded-lg hover:shadow-lg transition-all text-sm font-medium flex items-center gap-2"
-              >
-                {currentStep < tourSteps.length - 1 ? 'Next' : 'Get Started'}
-                <ChevronRight className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            {i === 0 ? (
+              <button onClick={close} className="px-2 py-1.5 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">Skip</button>
+            ) : (
+              <button onClick={() => setI(i - 1)}
+                className="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
+                <ChevronLeft className="h-4 w-4" />Back
               </button>
-            </div>
+            )}
+            <button ref={nextRef} onClick={() => (last ? close() : setI(i + 1))}
+              className="flex items-center gap-1 rounded-lg bg-brand-blue px-3.5 py-1.5 text-sm font-medium text-white hover:opacity-90">
+              {last ? 'Finish' : i === 0 ? 'Start tour' : 'Next'}
+              {!last && <ChevronRight className="h-4 w-4" />}
+            </button>
           </div>
         </div>
-      </div></ModalA11y>
-    </>
+      </div>
+    </div>
   );
 }

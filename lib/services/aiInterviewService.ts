@@ -531,6 +531,9 @@ export interface AllInvitationsQuery {
   result?: string;
   invite_date_from?: string;
   invite_date_to?: string;
+  /** Score range (0-100), on the Score the row shows (Must-Have %). */
+  score_min?: number;
+  score_max?: number;
   /** Comma-separated session ids. */
   ids?: string;
   /** desc (newest, default) | asc */
@@ -583,6 +586,17 @@ export interface AIConfigListFilters {
   created_from?: string;
   created_to?: string;
   invited_only?: boolean;
+  /** Count ranges (Configured Jobs columns). Interviews / invitations / completed
+   *  are the job's totals over the configs the other filters keep; job_versions
+   *  is the job's non-draft version count. */
+  job_versions_min?: number;
+  job_versions_max?: number;
+  interviews_min?: number;
+  interviews_max?: number;
+  invitations_min?: number;
+  invitations_max?: number;
+  completed_min?: number;
+  completed_max?: number;
 }
 
 export interface AIConfigListQuery extends AIConfigListFilters {
@@ -622,6 +636,9 @@ export interface AICandidateResultsFilters {
   risk?: 'High' | 'Medium' | 'Low' | 'None';
   completed_from?: string;
   completed_to?: string;
+  /** Score range (0-100), on the Score the table shows (Must-Have %). */
+  score_min?: number;
+  score_max?: number;
 }
 
 export interface AICandidateResultsQuery extends AICandidateResultsFilters {
@@ -1615,6 +1632,10 @@ export const aiInterviewService = {
     /** YYYY-MM-DD, inclusive, app timezone. */
     date_from?: string;
     date_to?: string;
+    /** Exact activity type, e.g. 'candidate_completed'. */
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
   }): Promise<AIInterviewAuditTrailResponse> {
     try {
       const response = await api.get<AIInterviewAuditTrailResponse>('/ai-interview/audit-trail/combined', { params });

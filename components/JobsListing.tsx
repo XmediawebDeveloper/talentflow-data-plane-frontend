@@ -52,6 +52,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
    chrome rather than re-deriving it. */
 import { tabPill, SEGMENT_TOGGLE, segmentBtn } from '@/components/ui/filter-pills';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
@@ -110,6 +111,11 @@ const viewVersionsMenuItemRedClass = 'group text-destructive [&_svg]:!text-curre
    Apply to Job dialog renders the same jobs from the same helpers. */
 
 // Columns in the job-openings export file (CSV or Excel)
+const RANGE_FILTER_KEYS = [
+  'salaryMin', 'salaryMax', 'updatedFrom', 'updatedTo',
+  'assessedMin', 'assessedMax', 'interviewedMin', 'interviewedMax',
+] as const;
+
 const JOBS_EXPORT_HEADERS = [
   'JD ID', 'Title', 'Status', 'Creation Method', 'Version',
   'Industry', 'Department', 'Employment Type', 'Work Mode',
@@ -316,6 +322,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       salaryRange: 'all',
       datePostedFrom: '',
       datePostedTo: '',
+      salaryMin: '',
+      salaryMax: '',
+      updatedFrom: '',
+      updatedTo: '',
+      assessedMin: '',
+      assessedMax: '',
+      interviewedMin: '',
+      interviewedMax: '',
       createdBy: 'all',
       workMode: 'all',
       version: 'all',
@@ -333,6 +347,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         f.salaryRange !== 'all',
         f.datePostedFrom !== '',
         f.datePostedTo !== '',
+        f.salaryMin !== '' || f.salaryMax !== '',
+        f.updatedFrom !== '' || f.updatedTo !== '',
+        f.assessedMin !== '' || f.assessedMax !== '',
+        f.interviewedMin !== '' || f.interviewedMax !== '',
         f.createdBy !== 'all',
         f.workMode !== 'all',
         f.version !== 'all',
@@ -351,6 +369,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     salaryRange: salaryRangeFilter,
     datePostedFrom: datePostedFromFilter,
     datePostedTo: datePostedToFilter,
+    salaryMin: salaryMinFilter,
+    salaryMax: salaryMaxFilter,
+    updatedFrom: updatedFromFilter,
+    updatedTo: updatedToFilter,
+    assessedMin: assessedMinFilter,
+    assessedMax: assessedMaxFilter,
+    interviewedMin: interviewedMinFilter,
+    interviewedMax: interviewedMaxFilter,
     createdBy: createdByFilter,
     workMode: workModeFilter,
     version: versionFilter,
@@ -484,7 +510,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     {
       searchQuery, statusFilter, creationMethodFilter, locationFilter,
       departmentFilter, industryFilter, experienceFilter, employmentTypeFilter,
-      applicantsFilter, salaryRangeFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter,
+      applicantsFilter, salaryRangeFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, createdByFilter, workModeFilter, versionFilter,
       sortBy, sortOrder, currentPage, itemsPerPage, pageView,
     },
     (s) => {
@@ -522,6 +548,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         salaryRange: typeof s.salaryRangeFilter === 'string' ? s.salaryRangeFilter : 'all',
         datePostedFrom: typeof s.datePostedFromFilter === 'string' ? s.datePostedFromFilter : '',
         datePostedTo: typeof s.datePostedToFilter === 'string' ? s.datePostedToFilter : '',
+        salaryMin: typeof s.salaryMinFilter === 'string' ? s.salaryMinFilter : '',
+        salaryMax: typeof s.salaryMaxFilter === 'string' ? s.salaryMaxFilter : '',
+        updatedFrom: typeof s.updatedFromFilter === 'string' ? s.updatedFromFilter : '',
+        updatedTo: typeof s.updatedToFilter === 'string' ? s.updatedToFilter : '',
+        assessedMin: typeof s.assessedMinFilter === 'string' ? s.assessedMinFilter : '',
+        assessedMax: typeof s.assessedMaxFilter === 'string' ? s.assessedMaxFilter : '',
+        interviewedMin: typeof s.interviewedMinFilter === 'string' ? s.interviewedMinFilter : '',
+        interviewedMax: typeof s.interviewedMaxFilter === 'string' ? s.interviewedMaxFilter : '',
         createdBy: typeof s.createdByFilter === 'string' ? s.createdByFilter : 'all',
         workMode: typeof s.workModeFilter === 'string' ? s.workModeFilter : 'all',
         version: typeof s.versionFilter === 'string' ? s.versionFilter : 'all',
@@ -555,8 +589,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     applicants: applicantsFilter,
     date_from: datePostedFromFilter || undefined,
     date_to: datePostedToFilter || undefined,
+    salary_min: salaryMinFilter || undefined,
+    salary_max: salaryMaxFilter || undefined,
+    updated_from: updatedFromFilter || undefined,
+    updated_to: updatedToFilter || undefined,
+    assessed_min: assessedMinFilter || undefined,
+    assessed_max: assessedMaxFilter || undefined,
+    interviewed_min: interviewedMinFilter || undefined,
+    interviewed_max: interviewedMaxFilter || undefined,
     version: versionFilter,
-  }), [searchQuery, creationMethodFilter, locationFilter, departmentFilter, industryFilter, employmentTypeFilter, workModeFilter, createdByFilter, experienceFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, versionFilter]);
+  }), [searchQuery, creationMethodFilter, locationFilter, departmentFilter, industryFilter, employmentTypeFilter, workModeFilter, createdByFilter, experienceFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, versionFilter]);
   const hasCriteria = Object.values(serverFilters).some((v) => v !== undefined && v !== null && v !== '' && v !== 'all');
   const listQuery = useMemo(() => ({
     ...serverFilters,
@@ -1109,8 +1151,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const activeFiltersCount = search.activeFilterCount;
   // The More Filters popup's controls, read from the draft until Apply.
   const draft = search.draftFilters;
-  const MORE_FILTER_KEYS = ['workMode', 'employmentType', 'experience', 'version', 'datePostedFrom', 'datePostedTo'] as const;
-  const popupDraftActive = MORE_FILTER_KEYS.some((key) => draft[key] !== (key.startsWith('datePosted') ? '' : 'all'));
+  const MORE_FILTER_KEYS = ['workMode', 'employmentType', 'experience', 'version', 'datePostedFrom', 'datePostedTo', ...RANGE_FILTER_KEYS] as const;
+  const moreFilterBlank = (key: string) => (key === 'workMode' || key === 'employmentType' || key === 'experience' || key === 'version' ? 'all' : '');
+  const popupDraftActive = MORE_FILTER_KEYS.some((key) => draft[key] !== moreFilterBlank(key));
   const filtersActive = search.filtersApplied;
 
   // Reset every filter AND the search box. Shared by the toolbar's Reset, the
@@ -1150,6 +1193,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     experienceFilter !== 'all' && { key: 'experience', label: 'Experience', value: EXPERIENCE_LABELS[experienceFilter] ?? String(experienceFilter), onRemove: () => search.setFilter('experience', 'all') },
     datePostedFromFilter !== '' && { key: 'datePostedFrom', label: 'Posted From', value: formatChipDate(datePostedFromFilter), onRemove: () => search.setFilter('datePostedFrom', '') },
     datePostedToFilter !== '' && { key: 'datePostedTo', label: 'Posted To', value: formatChipDate(datePostedToFilter), onRemove: () => search.setFilter('datePostedTo', '') },
+    (salaryMinFilter !== '' || salaryMaxFilter !== '') && { key: 'salaryAmount', label: 'Salary', value: `${salaryMinFilter || 'Any'} - ${salaryMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('salaryMin', ''); search.setFilter('salaryMax', ''); } },
+    (updatedFromFilter !== '' || updatedToFilter !== '') && { key: 'updatedRange', label: 'Updated', value: `${updatedFromFilter ? formatChipDate(updatedFromFilter) : 'Any'} - ${updatedToFilter ? formatChipDate(updatedToFilter) : 'Any'}`, onRemove: () => { search.setFilter('updatedFrom', ''); search.setFilter('updatedTo', ''); } },
+    (assessedMinFilter !== '' || assessedMaxFilter !== '') && { key: 'assessedRange', label: 'Assessed', value: `${assessedMinFilter || '0'} - ${assessedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('assessedMin', ''); search.setFilter('assessedMax', ''); } },
+    (interviewedMinFilter !== '' || interviewedMaxFilter !== '') && { key: 'interviewedRange', label: 'Interviewed', value: `${interviewedMinFilter || '0'} - ${interviewedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('interviewedMin', ''); search.setFilter('interviewedMax', ''); } },
     versionFilter !== 'all' && { key: 'version', label: 'Version', value: `v${versionFilter}`, onRemove: () => search.setFilter('version', 'all') },
     // No control on this page sets these, but a restored saved view can — and they count.
     departmentFilter !== 'all' && { key: 'department', label: 'Department', value: String(departmentFilter), onRemove: () => search.setFilter('department', 'all') },
@@ -1277,7 +1324,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   // put back on return from a job (see the hook). Waits for a restored search
   // to settle through the debounce, too.
   useResetPageOnChange(
-    [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder],
+    [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder],
     () => setCurrentPage(1),
     listStateRestored && search.query === searchQuery,
   );
@@ -1576,6 +1623,38 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-label="Posted To"
                     />
                   </div>
+                  <FilterDateRange
+                    idPrefix="jobs-updated"
+                    label="Last Updated"
+                    from={draft.updatedFrom}
+                    to={draft.updatedTo}
+                    onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
+                    onToChange={(v) => search.setDraftFilter('updatedTo', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-salary"
+                    label="Salary"
+                    min={draft.salaryMin}
+                    max={draft.salaryMax}
+                    onMinChange={(v) => search.setDraftFilter('salaryMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-assessed"
+                    label="Assessed"
+                    min={draft.assessedMin}
+                    max={draft.assessedMax}
+                    onMinChange={(v) => search.setDraftFilter('assessedMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-interviewed"
+                    label="Interviewed"
+                    min={draft.interviewedMin}
+                    max={draft.interviewedMax}
+                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v)}
+                  />
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
                 <FilterChipsPanelLine chips={activeFilterChips} />
@@ -1588,7 +1667,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   variant="secondary"
                   size="sm"
                   disabled={!popupDraftActive}
-                  onClick={() => MORE_FILTER_KEYS.forEach((key) => search.setDraftFilter(key, key.startsWith('datePosted') ? '' : 'all'))}
+                  onClick={() => MORE_FILTER_KEYS.forEach((key) => search.setDraftFilter(key, moreFilterBlank(key) as never))}
                 >
                   Clear all
                 </Button>

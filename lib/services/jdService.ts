@@ -225,6 +225,17 @@ export interface JobOpeningsFilters {
   applicants?: string;
   date_from?: string;
   date_to?: string;
+  /** Job salary range overlaps [salary_min, salary_max]. */
+  salary_min?: string;
+  salary_max?: string;
+  /** Last-updated date range (YYYY-MM-DD, `to` inclusive). */
+  updated_from?: string;
+  updated_to?: string;
+  /** Completed-assessment / completed-interview count ranges. */
+  assessed_min?: string;
+  assessed_max?: string;
+  interviewed_min?: string;
+  interviewed_max?: string;
   /** JD version number ('all' = off). Lists the rows OF that version, not each job's latest. */
   version?: string;
 }

@@ -530,28 +530,25 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     proctoringRisk: proctoringRiskFilter,
   } = search.filters;
 
-  /* Score, Score Range and Result all follow the AI Interview rule — the
-     Must-Have Skills % (displayInviteScore), 60% or above is a Pass — the
-     same figures every other AI Interview list shows. The server's
-     score_min/max filters the legacy blended score instead, so Score Range
-     is applied here, like Source and Result, which have no server filter. */
+  /* Score and Result follow the AI Interview rule — the Must-Have Skills %
+     (displayInviteScore), 60% or above is a Pass. Score Range is filtered by
+     the server on that same figure (score_min / score_max); Source and Result
+     have no server filter, so they are applied here. */
   /* A non-default sort (anything but newest-first) is applied over the full
      fetched set, so it forces the client-paged path even when the server could
      otherwise page this list itself (a specific status, no other filter). */
   const sortActive = !(sortField === 'date' && sortDirection === 'desc');
   /* A job-wide list merges several interviews' rows, so it is always paged here. */
-  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || scoreMin !== '' || scoreMax !== '' || statusFilter === 'all' || sortActive);
+  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
   const matchesClientFilters = useCallback((s: AIInterviewResponse) => {
     if (statusFilter === 'all' && !RESULT_STATUSES.has(String(s.status))) return false;
     if (sourceFilter && (s as any).invite_source !== sourceFilter) return false;
     const score = displayInviteScore(s);
     if (!matchesInviteResultFilter(s, score, resultFilter)) return false;
-    if (scoreMin !== '' && (score == null || score < parseFloat(scoreMin))) return false;
-    if (scoreMax !== '' && (score == null || score > parseFloat(scoreMax))) return false;
     // Proctoring Risk: the column shows a level only for completed sessions.
     if (proctoringRiskFilter && (s.status !== 'completed' || getProctoringRisk(s).level !== proctoringRiskFilter)) return false;
     return true;
-  }, [sourceFilter, resultFilter, scoreMin, scoreMax, statusFilter, proctoringRiskFilter]);
+  }, [sourceFilter, resultFilter, statusFilter, proctoringRiskFilter]);
 
   /* The Sort by control, over the full fetched set. Name A→Z, Must-Have
      Skills % (displayInviteScore), or date (completed, else started, else
@@ -584,13 +581,15 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     status: statusFilter !== 'all' ? statusFilter : undefined,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
+    score_min: scoreMin !== '' && Number.isFinite(parseFloat(scoreMin)) ? Math.min(100, Math.max(0, parseFloat(scoreMin))) : undefined,
+    score_max: scoreMax !== '' && Number.isFinite(parseFloat(scoreMax)) ? Math.min(100, Math.max(0, parseFloat(scoreMax))) : undefined,
     /* Source (email / resume) has no server-side filter, so with one set the
        whole matching list is fetched and filtered and paged here — see
        pageBySource. */
     page: needsClientFilter ? 1 : currentPage,
     page_size: needsClientFilter ? SOURCE_FETCH_LIMIT : PAGE_SIZE,
     compact: true,
-  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, currentPage, needsClientFilter]);
+  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter]);
 
   /* The interviews this list reads: the job's versions that pass the Job
      Version / Interview Version filters, or null for a single interview. */

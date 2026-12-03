@@ -78,6 +78,7 @@ const GLANCE: LegalGlance[] = [
 export default function PrivacyPage() {
   return (
     <LegalPage
+      docType="PRIVACY_POLICY"
       title="Privacy Policy"
       updated="January 1, 2026"
       sections={SECTIONS}

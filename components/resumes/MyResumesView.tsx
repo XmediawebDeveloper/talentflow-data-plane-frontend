@@ -1482,6 +1482,18 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         if (currentFilters.sourceType) {
           searchParams.source_type = currentFilters.sourceType;
         }
+        if (currentFilters.cid) {
+          searchParams.cid = currentFilters.cid;
+        }
+        if (currentFilters.fileType) {
+          searchParams.file_type = currentFilters.fileType;
+        }
+        if (currentFilters.fileCountRange?.min !== undefined) {
+          searchParams.file_count_min = currentFilters.fileCountRange.min;
+        }
+        if (currentFilters.fileCountRange?.max !== undefined) {
+          searchParams.file_count_max = currentFilters.fileCountRange.max;
+        }
       }
 
       lastListRequestRef.current = { params: searchParams, versionFilter };

@@ -114,6 +114,15 @@ function ClassicFooter() {
                   Terms of Service
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/cookies"
+                  prefetch={false}
+                  className="text-gray-400 hover:text-white transition-colors"
+                >
+                  Cookies Policy
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

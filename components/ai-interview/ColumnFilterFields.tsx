@@ -98,6 +98,138 @@ export function FilterDateRange({
   );
 }
 
+/** A min–max number pair; either end may be left open. Values are digit strings. */
+export function FilterNumberRange({
+  idPrefix,
+  label,
+  min,
+  max,
+  onMinChange,
+  onMaxChange,
+  minPlaceholder = 'Min',
+  maxPlaceholder = 'Max',
+}: {
+  idPrefix: string;
+  label: string;
+  min: string;
+  max: string;
+  onMinChange: (value: string) => void;
+  onMaxChange: (value: string) => void;
+  minPlaceholder?: string;
+  maxPlaceholder?: string;
+}) {
+  const clean = (v: string) => v.replace(/[^0-9]/g, '');
+  return (
+    <FilterField id={`${idPrefix}-min`} label={label}>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${idPrefix}-min`}
+          type="text"
+          inputMode="numeric"
+          aria-label={`${label} minimum`}
+          placeholder={minPlaceholder}
+          value={min}
+          onChange={(e) => onMinChange(clean(e.target.value))}
+          className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
+        />
+        <span className="tf-hint flex-shrink-0">to</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label={`${label} maximum`}
+          placeholder={maxPlaceholder}
+          value={max}
+          onChange={(e) => onMaxChange(clean(e.target.value))}
+          className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
+        />
+      </div>
+    </FilterField>
+  );
+}
+
+/** A min–max pair for values that can be fractional (units, scores). Values
+ *  are plain decimal strings ("0.5"); either end may be left open. */
+export function FilterDecimalRange({
+  idPrefix,
+  label,
+  min,
+  max,
+  onMinChange,
+  onMaxChange,
+  minPlaceholder = 'Min',
+  maxPlaceholder = 'Max',
+}: {
+  idPrefix: string;
+  label: string;
+  min: string;
+  max: string;
+  onMinChange: (value: string) => void;
+  onMaxChange: (value: string) => void;
+  minPlaceholder?: string;
+  maxPlaceholder?: string;
+}) {
+  // Digits and at most one dot.
+  const clean = (v: string) => {
+    const digits = v.replace(/[^0-9.]/g, '');
+    const dot = digits.indexOf('.');
+    return dot === -1 ? digits : digits.slice(0, dot + 1) + digits.slice(dot + 1).replace(/\./g, '');
+  };
+  return (
+    <FilterField id={`${idPrefix}-min`} label={label}>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${idPrefix}-min`}
+          type="text"
+          inputMode="decimal"
+          aria-label={`${label} minimum`}
+          placeholder={minPlaceholder}
+          value={min}
+          onChange={(e) => onMinChange(clean(e.target.value))}
+          className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
+        />
+        <span className="tf-hint flex-shrink-0">to</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`${label} maximum`}
+          placeholder={maxPlaceholder}
+          value={max}
+          onChange={(e) => onMaxChange(clean(e.target.value))}
+          className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
+        />
+      </div>
+    </FilterField>
+  );
+}
+
+/** A free-text filter field (a partial match). */
+export function FilterTextInput({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <FilterField id={id} label={label}>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={FILTER_FIELD_CLASS}
+      />
+    </FilterField>
+  );
+}
+
 /** Job options — one per job id, labelled with its title, searchable by both. */
 export function jobFilterOptions<T>(
   rows: T[],

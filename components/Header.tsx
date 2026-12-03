@@ -866,6 +866,8 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     title: string;
     subtitle: string;
     href: string;
+    /** Runs instead of navigating to `href` (e.g. opens the product tour). */
+    action?: () => void;
     show?: boolean;
     permitted?: boolean;
     deniedMessage?: string;
@@ -928,6 +930,17 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       subtitle: 'Guides, articles and how-tos',
       href: '/help',
       alwaysEnabled: true,
+    },
+    /* Product tour — replay only; it never opens on its own. */
+    {
+      id: 'tour',
+      icon: Zap,
+      title: 'Take a Tour',
+      subtitle: 'Quick walkthrough of the key features',
+      href: '/help',
+      action: onOpenTour,
+      alwaysEnabled: true,
+      show: !!onOpenTour,
     },
     /* Chat — its own page (/chat), open to everyone; listed here rather than
        as a dashboard tile. The header's chat icon opens the quick-reply box. */
@@ -1006,23 +1019,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               onClick={onOpenShortcuts}
               className="hidden sm:block p-2 text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors border border-gray-200 hover:border-brand-blue/30"
               aria-label="Keyboard Shortcuts"
+              data-tour="shortcuts"
             >
               <Command className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </Tooltip>
-        )}
-
-        {onOpenTour && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onOpenTour}
-            icon={<Zap className="w-4 h-4" />}
-            className="lg:inline-flex"
-            aria-label="Take a quick tour" title="Take a quick tour"
-          >
-            Quick Tour
-          </Button>
         )}
 
         {/* Plan & Unit Balance Display - Clickable to show breakdown dropdown */}
@@ -1446,6 +1447,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 setShowUserMenu(false);
               }}
               data-active={showNotifications || undefined}
+              data-tour="notifications"
               className={`tf-hbtn relative p-1.5 sm:p-2 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors ${
                 showNotifications ? 'bg-brand-blue/5 text-brand-blue' : 'text-gray-500'
               }`}
@@ -1660,6 +1662,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               setShowUserMenu(!showUserMenu);
               setShowPlanMenu(false);
             }}
+            data-tour="profile"
             className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-0.5 2xs:px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
           >
             <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="md" />
@@ -1773,7 +1776,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 <div className="max-h-[216px] flex-1 min-h-0 overflow-y-auto border-t border-gray-100 divide-y divide-gray-100">
                   {profileMenuItems
                     .filter(item => item.show !== false)
-                    .map(({ id, icon: ItemIcon, title, subtitle, href, alwaysEnabled, permitted, deniedMessage }) => {
+                    .map(({ id, icon: ItemIcon, title, subtitle, href, action, alwaysEnabled, permitted, deniedMessage }) => {
                       const subscriptionLocked = subscriptionExpired && !alwaysEnabled;
                       const permissionLocked = permitted === false;
                       const locked = subscriptionLocked || permissionLocked;
@@ -1783,7 +1786,8 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                           onClick={() => {
                             if (locked) return;
                             setShowUserMenu(false);
-                            router.push(href);
+                            if (action) action();
+                            else router.push(href);
                           }}
                           disabled={subscriptionLocked}
                           aria-disabled={locked}
