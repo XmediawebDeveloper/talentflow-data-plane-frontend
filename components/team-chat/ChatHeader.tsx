@@ -67,7 +67,7 @@ export default function ChatHeader({
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-gray-900 dark:text-slate-50">{titleOf(c, me.id)}</span>
           {c.archived && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold uppercase text-gray-600">Archived</span>}
-          {muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-label="Muted" />}
+          {muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-label="Muted on this device" />}
         </span>
         <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-500">
           {statusExtra}
@@ -95,7 +95,7 @@ export default function ChatHeader({
             <DropdownMenuItem onSelect={onFind}><Search className="h-4 w-4" />Search messages</DropdownMenuItem>
             <DropdownMenuItem onSelect={onSelect}><CheckSquare className="h-4 w-4" />Select messages</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onMute}>{muted ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}{muted ? 'Unmute notifications' : 'Mute notifications'}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onMute}>{muted ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}{muted ? 'Unmute on this device' : 'Mute on this device'}</DropdownMenuItem>
             {canArchive && (
               <DropdownMenuItem onSelect={() => onArchive(!c.archived)}>
                 {c.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}

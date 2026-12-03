@@ -18,9 +18,13 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { ArrowDown, Loader2, LogOut, MessageSquareText, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import axios from 'axios';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import chatService, {
+  getMutedChannelIds,
+  saveMutedChannelIds,
+  MUTED_STORAGE_KEY,
   ChatConnectionStatus,
   Channel,
   Message as LiveMessage,
@@ -74,14 +78,12 @@ const readEmojiUse = (): Record<string, number> => {
     return {};
   }
 };
-/** Muted chats — no backend mute endpoint, so kept in this browser. */
-const MUTED_KEY = 'chatMutedChannels';
-const readMuted = (): Set<string> => {
-  try {
-    return new Set(typeof window === 'undefined' ? [] : JSON.parse(localStorage.getItem(MUTED_KEY) || '[]'));
-  } catch {
-    return new Set();
-  }
+/* Muted chats ("Muted on this device") live in chatService's store, shared with the header. */
+
+/** Unsent text per conversation survives a reload of this tab (sessionStorage, per user). */
+const draftsKey = (userId: string) => `tf-chat-drafts:${userId}`;
+const readDrafts = (userId: string): Record<string, string> => {
+  try { return JSON.parse(sessionStorage.getItem(draftsKey(userId)) || '{}') || {}; } catch { return {}; }
 };
 
 /** Server time (IST-aware parse) → ms. */
@@ -90,6 +92,60 @@ const ts = (iso?: string | null) => {
   const t = parseIST(iso).getTime();
   return Number.isNaN(t) ? 0 : t;
 };
+const isLocal = (m: LiveMessage) => m.id.startsWith('local-');
+/** One stable order everywhere: by time, then id. */
+const byTimeThenId = (a: LiveMessage, b: LiveMessage) =>
+  ts(a.created_at) - ts(b.created_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const sortMessages = (list: LiveMessage[]) => [...list].sort(byTimeThenId);
+/** Insert one message. A server message replaces its optimistic copy (same client_id) and is never added twice
+    (the socket echoes your own sends, and so does the POST response). */
+const upsertMessage = (list: LiveMessage[], msg: LiveMessage, clientId?: string): LiveMessage[] => {
+  const cid = msg.client_id || clientId;
+  const matches = list.filter((m) => m.id === msg.id || (!!cid && m.client_id === cid));
+  if (matches.length > 0 && matches.every((m) => !isLocal(m))) return list;
+  const server: LiveMessage = { ...msg, client_id: msg.client_id ?? cid ?? null, local_status: undefined, local_progress: undefined };
+  return sortMessages([...list.filter((m) => !matches.includes(m)), server]);
+};
+/** Fold a freshly fetched window of the newest messages into what is loaded: the window's own
+    messages are replaced (fresh reactions/edits), anything inside its time range that is missing
+    from it was removed, older history and newer socket arrivals stay. */
+const mergeWindow = (prev: LiveMessage[], incoming: LiveMessage[]): LiveMessage[] => {
+  if (incoming.length === 0) return prev;
+  const ids = new Set(incoming.map((m) => m.id));
+  const cids = new Set(incoming.map((m) => m.client_id).filter(Boolean));
+  const lo = ts(incoming[0].created_at);
+  const hi = ts(incoming[incoming.length - 1].created_at);
+  const keep = prev.filter((m) => {
+    if (ids.has(m.id)) return false;
+    if (isLocal(m)) return !(m.client_id && cids.has(m.client_id));
+    const t = ts(m.created_at);
+    return t < lo || t > hi;
+  });
+  return sortMessages([...keep, ...incoming]);
+};
+const newClientId = () =>
+  (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`).slice(0, 36);
+
+interface PendingSend {
+  clientId: string;
+  channelId: string;
+  text: string;
+  replyToId?: string;
+  replyTo?: Message;
+  file?: File;
+  blobUrl?: string;
+  controller?: AbortController;
+  cancelled?: boolean;
+  /** Earliest time a retry may go out (a 429's Retry-After). */
+  notBefore?: number;
+}
+const retryAfterMs = (error: unknown): number => {
+  const h = (error as { response?: { headers?: Record<string, string> } })?.response?.headers?.['retry-after'];
+  const n = Number(h);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 60) * 1000 : 0;
+};
+const statusOf = (error: unknown): number | undefined => (error as { response?: { status?: number } })?.response?.status;
+
 const prettyRole = (role?: string) => (role ?? '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (s) => s.toUpperCase());
 const isImageMessage = (m: LiveMessage) => m.message_type === 'file' && !m.is_deleted && !!m.metadata?.file_url;
 /** Conversation-list fields for a newly arrived/sent message ("📷 Photo" for images, as the server does). */
@@ -120,6 +176,8 @@ function toUiMessage(m: LiveMessage): Message {
     forwardedFrom: m.metadata?.forwarded_from || undefined,
     pinned: m.is_pinned,
     deleted: m.is_deleted,
+    status: m.local_status,
+    progress: m.local_progress,
   };
 }
 
@@ -132,7 +190,6 @@ export default function TeamChatPage() {
   const [directMessages, setDirectMessages] = useState<Channel[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const [messages, setMessages] = useState<LiveMessage[]>([]);
-  const [totalUnread, setTotalUnread] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -145,13 +202,33 @@ export default function TeamChatPage() {
     role: '',
   });
   const [availableUsers, setAvailableUsers] = useState<ApiUser[]>([]);
-  const [mutedChannels, setMutedChannels] = useState<Set<string>>(readMuted);
+  const [mutedChannels, setMutedChannels] = useState<Set<string>>(getMutedChannelIds);
   const [connectionStatus, setConnectionStatus] = useState<ChatConnectionStatus>('connecting');
+  // True after a drop, until the socket is back — "Reconnecting…" only makes sense then.
+  const [dropped, setDropped] = useState(false);
+  const [wsNonce, setWsNonce] = useState(0);
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // Unread across unmuted conversations — derived, so there is no second copy to race.
+  const totalUnread = [...channels, ...directMessages].reduce(
+    (n, c) => n + (mutedChannels.has(c.id) ? 0 : c.unread_count || 0), 0);
   // Keep the header's chat badge in step (once the list has loaded — the
-  // initial 0 isn't a real count).
+  // initial 0 isn't a real count), in this tab and in the other tabs.
   useEffect(() => {
-    if (!isLoading) window.dispatchEvent(new CustomEvent('chatUnreadChanged', { detail: totalUnread }));
+    if (isLoading) return;
+    window.dispatchEvent(new CustomEvent('chatUnreadChanged', { detail: totalUnread }));
+    try {
+      const bc = new BroadcastChannel('tf-chat-unread');
+      bc.postMessage({ total: totalUnread });
+      bc.close();
+    } catch { /* unsupported */ }
   }, [totalUnread, isLoading]);
+  // Mute changes made in another tab.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === MUTED_STORAGE_KEY) setMutedChannels(getMutedChannelIds()); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const [section, setSection] = useState<NavSection>('all');
   const [query, setQuery] = useState('');
@@ -190,6 +267,38 @@ export default function TeamChatPage() {
   /* ── Refs ── */
   // Unsent text per conversation, so a draft never follows you into another chat.
   const draftsRef = useRef<Record<string, string>>({});
+  const persistDrafts = () => {
+    if (!currentUser?.id) return;
+    try { sessionStorage.setItem(draftsKey(currentUser.id), JSON.stringify(draftsRef.current)); } catch { /* storage unavailable */ }
+  };
+  // Drafts of this tab's earlier visit (a reload, or coming back to Chat).
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    draftsRef.current = { ...readDrafts(currentUser.id), ...draftsRef.current };
+  }, [currentUser?.id]);
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const messagesRef = useRef<LiveMessage[]>([]);
+  const hasMoreRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    messagesRef.current = messages;
+    hasMoreRef.current = hasMoreOlder;
+  });
+  const loadingOlderRef = useRef(false);
+  const autoPagesRef = useRef(0);
+  const restoreScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const pendingRef = useRef(new Map<string, PendingSend>());
+  const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+  const savingEditRef = useRef(false);
+  const peopleMapRef = useRef(new Map<string, Person>());
+  const conversationNamesRef = useRef(new Map<string, string>());
+  // When a conversation was last read here: a list response requested before that is stale for it.
+  const readAtRef = useRef<Record<string, number>>({});
+  const refreshSeqRef = useRef(0);
+  const permsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const permsAttemptRef = useRef(0);
+  const paramHandledRef = useRef(false);
+  const isWide = () => (layoutRef.current?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1024)) >= 768;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
   // The open conversation's id for async callbacks (sockets, timers).
@@ -239,7 +348,6 @@ export default function TeamChatPage() {
     typingStopTimerRef.current = setTimeout(stopTyping, 3000);
   };
 
-  const isSelecting = selected.size > 0;
   const clearSelection = () => setSelected(new Set());
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
@@ -250,12 +358,6 @@ export default function TeamChatPage() {
     });
     setReactFor(null);
   };
-  useEffect(() => {
-    if (!isSelecting) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(new Set()); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isSelecting]);
 
   // Any unpinned in the selection → pin those; all already pinned → unpin all.
   const handleTogglePinSelected = async () => {
@@ -356,10 +458,18 @@ export default function TeamChatPage() {
   }, []);
 
   useEffect(() => {
-    fetchChannels();
-    fetchPermissions();
+    if (!paramHandledRef.current) {
+      paramHandledRef.current = true;
+      void fetchChannels();
+      void fetchPermissions();
+      return;
+    }
+    // Later changes of ?channel= (the header's "Open"): open that conversation once, then drop the param.
+    const target = searchParams.get('channel');
+    if (target) void openFromParam(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+  useEffect(() => () => { if (permsRetryRef.current) clearTimeout(permsRetryRef.current); }, []);
 
   /* A conversation always opens at its newest message; older ones are a
      scroll up. While the reader is at the bottom the pane stays there as
@@ -398,6 +508,14 @@ export default function TeamChatPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, isLoadingMessages]);
+  // Older messages were added above: keep what the reader was looking at where it was.
+  useLayoutEffect(() => {
+    const r = restoreScrollRef.current;
+    if (!r) return;
+    restoreScrollRef.current = null;
+    const pane = scrollRef.current;
+    if (pane) pane.scrollTop = r.top + (pane.scrollHeight - r.height);
+  }, [messages]);
   // Images finishing their load push the bottom down — follow while at the bottom.
   useEffect(() => {
     const pane = scrollRef.current;
@@ -432,7 +550,13 @@ export default function TeamChatPage() {
     const unsubscribeStatus = chatService.onStatus((status) => {
       connectionStatusRef.current = status;
       setConnectionStatus(status);
-      if (status === 'closed') wasDisconnected = true;
+      if (status === 'closed') { wasDisconnected = true; setDropped(true); }
+      if (status === 'open') setDropped(false);
+      if (status === 'denied') {
+        wasDisconnected = true;
+        toast.info('You no longer have access to this conversation', { id: `chat-denied-${channelId}` });
+        void refreshChannelsSilently();
+      }
       if (status === 'open' && wasDisconnected) {
         wasDisconnected = false;
         fetchMessages(channelId, { silent: true });
@@ -451,10 +575,8 @@ export default function TeamChatPage() {
           if (data.message) {
             // Their message landed — they've stopped typing.
             if (data.message.user_id) removeTypingUser(data.message.user_id);
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === data.message.id)) return prev;
-              return [...prev, data.message];
-            });
+            // Your own sends come back here too (with their client_id) — reconcile, never append twice.
+            setMessages((prev) => upsertMessage(prev, data.message, data.client_id));
             const msgChannelId = data.message.channel_id;
             const bump = (list: Channel[]) =>
               list.map((ch) =>
@@ -465,8 +587,10 @@ export default function TeamChatPage() {
             setChannels(bump);
             setDirectMessages(bump);
             // Away (tab hidden): leave it unread; returning to the tab marks it read.
-            if (document.visibilityState === 'visible') void chatService.markAsRead(selectedChannel.id);
-            else unreadWhileHiddenRef.current = true;
+            if (document.visibilityState === 'visible') {
+              readAtRef.current[selectedChannel.id] = Date.now();
+              void chatService.markAsRead(selectedChannel.id);
+            } else unreadWhileHiddenRef.current = true;
           }
           break;
         }
@@ -545,7 +669,7 @@ export default function TeamChatPage() {
       chatService.disconnectWebSocket();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChannel?.id]);
+  }, [selectedChannel?.id, wsNonce]);
 
   // Keep the conversation list fresh (other conversations' unread counts and
   // previews aren't on the open conversation's socket), and catch up whenever
@@ -562,6 +686,7 @@ export default function TeamChatPage() {
       if (connectionStatusRef.current === 'open') {
         if (unreadWhileHiddenRef.current) {
           unreadWhileHiddenRef.current = false;
+          readAtRef.current[openId] = Date.now();
           void chatService.markAsRead(openId);
         }
         return;
@@ -569,9 +694,17 @@ export default function TeamChatPage() {
       fetchMessages(openId, { silent: true });
     };
     document.addEventListener('visibilitychange', onVisible);
+    // Back online: catch up right away instead of waiting for the next poll.
+    const onOnline = () => {
+      refreshChannelsSilently();
+      const openId = selectedChannelIdRef.current;
+      if (openId) fetchMessages(openId, { silent: true });
+    };
+    window.addEventListener('online', onOnline);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -579,7 +712,8 @@ export default function TeamChatPage() {
   // While the live socket is down, poll the open conversation so new messages
   // still appear (every 10s) until it reconnects.
   useEffect(() => {
-    if (connectionStatus === 'open' || !selectedChannel) return;
+    // A denied conversation can't be read any more — polling it would only 403.
+    if (connectionStatus === 'open' || connectionStatus === 'denied' || !selectedChannel) return;
     const interval = window.setInterval(() => {
       const openId = selectedChannelIdRef.current;
       if (openId && document.visibilityState === 'visible') fetchMessages(openId, { silent: true });
@@ -591,10 +725,48 @@ export default function TeamChatPage() {
   const fetchPermissions = async () => {
     try {
       const perms = await chatService.getPermissions();
+      permsAttemptRef.current = 0;
       setPermissions(perms);
     } catch (error) {
+      // Keep the permissions already known (never fall back to "none", which hid the
+      // admin UI after one dropped request) and try again with a growing delay.
       console.error('Error fetching permissions:', error);
+      if (permsAttemptRef.current < 6) {
+        const delay = Math.min(5000 * 3 ** permsAttemptRef.current, 60000);
+        permsAttemptRef.current += 1;
+        if (permsRetryRef.current) clearTimeout(permsRetryRef.current);
+        permsRetryRef.current = setTimeout(() => void fetchPermissions(), delay);
+      }
     }
+  };
+
+  /** Drops a consumed ?channel= from the address bar, so it can't re-select that conversation later. */
+  const clearChannelParam = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('channel')) return;
+    url.searchParams.delete('channel');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  };
+
+  /** Opens a conversation chosen from outside the page (?channel=). */
+  const openFromParam = async (channelId: string) => {
+    let target = [...channels, ...directMessages].find((c) => c.id === channelId);
+    if (!target) {
+      try {
+        const res = await chatService.listChannels();
+        setChannels(res.channels);
+        setDirectMessages(res.direct_messages);
+        target = [...res.channels, ...res.direct_messages].find((c) => c.id === channelId);
+      } catch (error) {
+        console.error('Error opening conversation:', error);
+      }
+    }
+    if (target) {
+      setSection(target.type === 'direct' ? 'direct' : 'teams');
+      openChannel(target);
+    }
+    clearChannelParam();
   };
 
   // `initial`: the first load. `selectFirst`: pick the first conversation even
@@ -605,10 +777,13 @@ export default function TeamChatPage() {
         setIsLoading(true);
         setLoadError(false);
       }
-      const channelIdFromUrl = searchParams.get('channel');
-      // Landing: the first conversation's messages ride along with the list.
+      // ?channel= only counts on the first load — later reloads must not re-select a stale one.
+      const channelIdFromUrl = initial ? searchParams.get('channel') : null;
+      const wide = isWide();
+      // Landing: the first conversation's messages ride along with the list — but the server marks
+      // that conversation read, so on a phone (list view, nothing opened yet) don't ask for it.
       const response = await chatService.listChannels(
-        initial ? { includeMessages: true, open: channelIdFromUrl } : undefined,
+        initial && (wide || channelIdFromUrl) ? { includeMessages: true, open: channelIdFromUrl } : undefined,
       );
       channelsRefreshedAtRef.current = Date.now();
       prefetchedMessagesRef.current = response.open_channel_id && response.open_messages
@@ -616,22 +791,23 @@ export default function TeamChatPage() {
         : null;
       setChannels(response.channels);
       setDirectMessages(response.direct_messages);
-      setTotalUnread(response.total_unread);
 
       if (channelIdFromUrl) {
         const target = [...response.channels, ...response.direct_messages].find((ch) => ch.id === channelIdFromUrl);
+        clearChannelParam();
         if (target) {
-          setSelectedChannel(target);
+          selectChannel(target);
           setSection(target.type === 'direct' ? 'direct' : 'teams');
           setMobileView('chat');
           return;
         }
       }
 
-      // Open the most recent conversation (the server lists them newest first).
-      if (selectFirst || !selectedChannel) {
+      // Open the most recent conversation (the server lists them newest first) —
+      // on a wide layout only: on a phone nothing is opened (or marked read) until the user taps it.
+      if (wide && (selectFirst || !selectedChannelIdRef.current)) {
         const first = response.direct_messages[0] ?? response.channels[0];
-        if (first) setSelectedChannel(first);
+        if (first) selectChannel(first);
       }
     } catch (error: unknown) {
       console.error('Error fetching channels:', error);
@@ -660,8 +836,12 @@ export default function TeamChatPage() {
         // Never show the previous conversation's messages under this one's header.
         setMessages([]);
         setNewFromId(null);
+        setHasMoreOlder(null);
+        autoPagesRef.current = 0;
         jumpToEndRef.current = true;
       }
+      // The newest message we already hold from the server — a catch-up must reach it.
+      const knownId = [...messagesRef.current].reverse().find((m) => !isLocal(m))?.id;
       const prefetched = prefetchedMessagesRef.current;
       prefetchedMessagesRef.current = null;
       const response = !silent && prefetched?.channelId === channelId
@@ -670,31 +850,37 @@ export default function TeamChatPage() {
       // A slow response for a conversation the user has already left must
       // not overwrite the open one.
       if (selectedChannelIdRef.current !== channelId) return;
-      // Merge, don't replace: a message that came over the socket after the
-      // server built this snapshot must not vanish.
-      setMessages((prev) => {
-        const ids = new Set(response.messages.map((m) => m.id));
-        const lastAt = response.messages[response.messages.length - 1]?.created_at ?? '';
-        const newer = prev.filter((m) => !ids.has(m.id) && m.channel_id === channelId && m.created_at > lastAt);
-        return newer.length > 0 ? [...response.messages, ...newer] : response.messages;
-      });
+      let fetched = response.messages;
+      if (silent && knownId && fetched.length > 0 && !fetched.some((m) => m.id === knownId)) {
+        // More than one page arrived while we were away: page back until we reach what we had.
+        let more = response.has_more;
+        for (let guard = 0; more && guard < 10; guard++) {
+          const oldest = fetched[0];
+          const older = await chatService.listMessages(channelId, 100, oldest.created_at, oldest.id);
+          if (selectedChannelIdRef.current !== channelId) return;
+          if (older.messages.length === 0) break;
+          fetched = [...older.messages, ...fetched];
+          more = older.has_more;
+          if (older.messages.some((m) => m.id === knownId)) break;
+        }
+      }
+      if (silent) setMessages((prev) => mergeWindow(prev, fetched));
+      else {
+        setMessages(sortMessages(fetched));
+        setHasMoreOlder(!!response.has_more);
+      }
       /* No separate POST /read: GET /channels/{id}/messages already marks the
          channel and its chat notifications read server-side. */
       unreadWhileHiddenRef.current = false;
+      readAtRef.current[channelId] = Date.now();
       if (!silent) {
         const others = response.messages.filter((m) => m.user_id !== currentUser?.id);
         setNewFromId(unread > 0 && others.length > 0 ? others[Math.max(0, others.length - unread)].id : null);
       }
 
-      setChannels((prev) => {
-        const updated = prev.map((ch) => (ch.id === channelId ? { ...ch, unread_count: 0 } : ch));
-        setDirectMessages((prevDMs) => {
-          const updatedDMs = prevDMs.map((dm) => (dm.id === channelId ? { ...dm, unread_count: 0 } : dm));
-          setTotalUnread([...updated, ...updatedDMs].reduce((sum, c) => sum + (c.unread_count || 0), 0));
-          return updatedDMs;
-        });
-        return updated;
-      });
+      const clearUnread = (list: Channel[]) => list.map((ch) => (ch.id === channelId ? { ...ch, unread_count: 0 } : ch));
+      setChannels(clearUnread);
+      setDirectMessages(clearUnread);
     } catch (error) {
       console.error('Error fetching messages:', error);
       if (!silent && selectedChannelIdRef.current === channelId) {
@@ -712,21 +898,51 @@ export default function TeamChatPage() {
     }
   };
 
+  // Scrolling up (or "Load older messages"): the page before the oldest message we hold.
+  const loadOlder = async () => {
+    const channelId = selectedChannelIdRef.current;
+    if (!channelId || loadingOlderRef.current || hasMoreRef.current !== true) return;
+    const oldest = messagesRef.current.find((m) => !isLocal(m));
+    if (!oldest) return;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const res = await chatService.listMessages(channelId, 50, oldest.created_at, oldest.id);
+      if (selectedChannelIdRef.current !== channelId) return;
+      const pane = scrollRef.current;
+      if (pane) restoreScrollRef.current = { height: pane.scrollHeight, top: pane.scrollTop };
+      setMessages((prev) => {
+        const ids = new Set(prev.map((m) => m.id));
+        return sortMessages([...res.messages.filter((m) => !ids.has(m.id)), ...prev]);
+      });
+      setHasMoreOlder(!!res.has_more && res.messages.length > 0);
+    } catch (error) {
+      showErrorToast(error, "Couldn't load older messages", { id: 'team-chat-older', retry: () => loadOlder() });
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  };
+
   // Background refresh of the conversation list — unread counts and previews
   // of OTHER conversations (the live socket only covers the open one).
   const refreshChannelsSilently = async () => {
     try {
       channelsRefreshedAtRef.current = Date.now();
+      const seq = ++refreshSeqRef.current;
+      const startedAt = Date.now();
       const response = await chatService.listChannels();
+      // A newer refresh was started meanwhile — this answer is out of date.
+      if (seq !== refreshSeqRef.current) return;
       const openId = selectedChannelIdRef.current;
-      // The open conversation is being read right now — it has no unread.
-      const clearOpen = (list: Channel[]) =>
-        list.map((ch) => (ch.id === openId ? { ...ch, unread_count: 0 } : ch));
-      const nextChannels = clearOpen(response.channels);
-      const nextDMs = clearOpen(response.direct_messages);
+      // The open conversation is being read right now, and one read after this request
+      // began has no unread even if this (older) snapshot still says so.
+      const clearRead = (list: Channel[]) =>
+        list.map((ch) => (ch.id === openId || (readAtRef.current[ch.id] ?? 0) >= startedAt ? { ...ch, unread_count: 0 } : ch));
+      const nextChannels = clearRead(response.channels);
+      const nextDMs = clearRead(response.direct_messages);
       setChannels(nextChannels);
       setDirectMessages(nextDMs);
-      setTotalUnread([...nextChannels, ...nextDMs].reduce((sum, c) => sum + (c.unread_count || 0), 0));
       // Fresh member/online info for the open conversation (same id, so no refetch).
       const fresh = [...nextChannels, ...nextDMs].find((ch) => ch.id === openId);
       if (fresh) setSelectedChannel(fresh);
@@ -743,12 +959,20 @@ export default function TeamChatPage() {
     toast.success('Chat refreshed');
   };
 
+  /** Every way of opening a conversation goes through here, so its own draft is always the one loaded. */
+  const selectChannel = (channel: Channel | null) => {
+    if (!channel || selectedChannelIdRef.current !== channel.id) {
+      setComposerText(channel ? draftsRef.current[channel.id] ?? '' : '');
+      // A new conversation starts a new socket: don't carry the old one's state over.
+      setConnectionStatus('connecting');
+      setDropped(false);
+    }
+    setSelectedChannel(channel);
+  };
+
   /** Opens a conversation, keeping each one's unsent draft. */
   const openChannel = (channel: Channel) => {
-    if (selectedChannelIdRef.current !== channel.id) {
-      setComposerText(draftsRef.current[channel.id] ?? '');
-      setSelectedChannel(channel);
-    }
+    selectChannel(channel);
     setMobileView('chat');
     setFindOpen(false);
     setFind('');
@@ -758,6 +982,11 @@ export default function TeamChatPage() {
     setReactFor(null);
     stickToBottomRef.current = true;
     setAtBottom(true);
+    // Focus follows the switch: the message box on a wide layout, the conversation itself on a phone (no keyboard pop-up).
+    setTimeout(() => {
+      if (isWide()) composerRef.current?.focus();
+      else sectionRef.current?.focus({ preventScroll: true });
+    }, 60);
   };
   const openById = (id: string) => {
     const channel = [...channels, ...directMessages].find((c) => c.id === id);
@@ -765,19 +994,19 @@ export default function TeamChatPage() {
   };
 
   const toggleMute = (id: string) => {
-    setMutedChannels((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      try { localStorage.setItem(MUTED_KEY, JSON.stringify([...next])); } catch { /* private mode */ }
-      return next;
-    });
-    toast.success(mutedChannels.has(id) ? 'Notifications on' : 'Muted');
+    const next = new Set(mutedChannels);
+    const wasMuted = next.has(id);
+    if (wasMuted) next.delete(id);
+    else next.add(id);
+    setMutedChannels(next);
+    saveMutedChannelIds(next);
+    toast.success(wasMuted ? 'Notifications on' : 'Muted on this device');
   };
 
   const leaveOpenConversation = async (channelId: string) => {
     delete draftsRef.current[channelId];
-    setSelectedChannel(null);
+    persistDrafts();
+    selectChannel(null);
     setMessages([]);
     setMobileView('list');
     setOpenDialog(null);
@@ -860,69 +1089,198 @@ export default function TeamChatPage() {
     setChannels(bump);
     setDirectMessages(bump);
   };
-  const addSent = (channelId: string, msg: LiveMessage) => {
+  const addSent = (channelId: string, msg: LiveMessage, clientId?: string) => {
     // Only into the conversation it was sent to; the socket may already have delivered it.
     if (selectedChannelIdRef.current === channelId) {
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setMessages((prev) => upsertMessage(prev, msg, clientId));
     }
     bumpConversation(channelId, msg);
   };
 
-  const handleSend = async ({ text, attachments }: { text: string; attachments: Attachment[] }) => {
-    if (!selectedChannel) return;
+  /* ── Optimistic sending ──
+     Every send shows a local bubble at once ('sending', with its own client_id). The server
+     message replaces it (matched by client_id, whether it arrives by the POST response or the
+     socket echo). A failure keeps the bubble as "Not sent · Retry · Delete"; Retry reuses the same
+     client_id (so a request that actually got through is not duplicated) and the same File. */
+  const patchLocal = (clientId: string, patch: Partial<LiveMessage>) =>
+    setMessages((prev) => prev.map((m) => (m.client_id === clientId && isLocal(m) ? { ...m, ...patch } : m)));
+  const removeLocal = (clientId: string) =>
+    setMessages((prev) => prev.filter((m) => !(m.client_id === clientId && isLocal(m))));
+
+  const enqueueSend = (pending: PendingSend) => {
+    pendingRef.current.set(pending.clientId, pending);
+    const now = new Date().toISOString();
+    const reply = pending.replyTo;
+    const local: LiveMessage = {
+      id: `local-${pending.clientId}`,
+      client_id: pending.clientId,
+      channel_id: pending.channelId,
+      user_id: currentUser?.id ?? '',
+      user_name: currentUser?.name ?? 'You',
+      user_initials: '',
+      content: pending.file ? '' : pending.text,
+      message_type: pending.file ? 'file' : 'text',
+      reply_to_id: pending.replyToId ?? null,
+      reply_to_preview: reply ? reply.text || reply.attachments?.[0]?.name || '' : null,
+      reply_to_user_name: reply ? (reply.authorId === currentUser?.id ? currentUser?.name : titleOfAuthor(reply.authorId)) : null,
+      reply_to_user_id: reply?.authorId ?? null,
+      is_pinned: false,
+      is_edited: false,
+      is_deleted: false,
+      reactions: [],
+      metadata: pending.file ? { file_url: pending.blobUrl, file_name: pending.file.name } : null,
+      created_at: now,
+      updated_at: now,
+      local_status: 'sending',
+      local_progress: pending.file ? 0 : undefined,
+    };
+    setMessages((prev) => upsertMessage(prev, local));
+    // In order: an image goes out before the text that follows it.
+    sendChainRef.current = sendChainRef.current.then(() => runSend(pending));
+  };
+  const titleOfAuthor = (id: string) => peopleMapRef.current.get(id)?.name ?? null;
+
+  const runSend = async (pending: PendingSend): Promise<void> => {
+    if (pending.cancelled) return;
+    const controller = new AbortController();
+    pending.controller = controller;
+    patchLocal(pending.clientId, { local_status: 'sending', local_progress: pending.file ? 0 : undefined });
+    const attempt = () => pending.file
+      ? chatService.uploadAttachment(pending.channelId, pending.file, {
+          clientId: pending.clientId,
+          signal: controller.signal,
+          onProgress: (pct) => patchLocal(pending.clientId, { local_progress: pct }),
+        })
+      : chatService.sendMessage(
+          pending.channelId,
+          { content: pending.text, client_id: pending.clientId, ...(pending.replyToId ? { reply_to_id: pending.replyToId } : {}) },
+          { signal: controller.signal },
+        );
+    try {
+      let sent: LiveMessage;
+      try {
+        sent = await attempt();
+      } catch (error) {
+        // 409: the same client_id is still being processed — wait ~2s and ask again, same id.
+        if (statusOf(error) !== 409 || pending.cancelled) throw error;
+        await new Promise((r) => setTimeout(r, 2000));
+        if (pending.cancelled) return;
+        sent = await attempt();
+      }
+      pendingRef.current.delete(pending.clientId);
+      if (pending.blobUrl) URL.revokeObjectURL(pending.blobUrl);
+      addSent(pending.channelId, sent, pending.clientId);
+    } catch (error) {
+      if (pending.cancelled || axios.isCancel(error)) return;
+      console.error('Error sending message:', error);
+      const status = statusOf(error);
+      if (status === 429) {
+        const wait = retryAfterMs(error);
+        pending.notBefore = wait ? Date.now() + wait : undefined;
+        toast.error('Slow down — you are sending too fast', {
+          description: wait ? `Try again in ${Math.ceil(wait / 1000)} seconds.` : 'Wait a moment, then press Retry.',
+          id: 'team-chat-rate-limit',
+        });
+      } else if (!pending.file && !!(error as { response?: unknown })?.response
+        && selectedChannelIdRef.current === pending.channelId
+        && !(draftsRef.current[pending.channelId] ?? '').trim()) {
+        // The server answered with a refusal and the box is empty: give the text back to edit.
+        // (Never over text typed since — then it stays as a "Not sent" bubble below.)
+        pendingRef.current.delete(pending.clientId);
+        removeLocal(pending.clientId);
+        showErrorToast(error, "Couldn't send message");
+        draftsRef.current[pending.channelId] = pending.text;
+        persistDrafts();
+        setComposerText(pending.text);
+        setComposerNonce((n) => n + 1);
+        if (pending.replyTo) setReplyTo((cur) => cur ?? pending.replyTo ?? null);
+        return;
+      } else {
+        showErrorToast(error, pending.file ? `Couldn't upload ${pending.file.name}` : "Couldn't send message", { id: `send-${pending.clientId}` });
+      }
+      if (selectedChannelIdRef.current !== pending.channelId) {
+        // Not on screen any more: keep the text as that chat's draft (if it has none).
+        pendingRef.current.delete(pending.clientId);
+        if (!pending.file && !(draftsRef.current[pending.channelId] ?? '').trim()) {
+          draftsRef.current[pending.channelId] = pending.text;
+          persistDrafts();
+        }
+        return;
+      }
+      patchLocal(pending.clientId, { local_status: 'failed', local_progress: undefined });
+    }
+  };
+
+  const clientIdOf = (m: Message) => m.id.replace(/^local-/, '');
+  const handleRetry = (m: Message) => {
+    const pending = pendingRef.current.get(clientIdOf(m));
+    if (!pending) return;
+    patchLocal(pending.clientId, { local_status: 'sending', local_progress: pending.file ? 0 : undefined });
+    const wait = Math.max(0, (pending.notBefore ?? 0) - Date.now());
+    sendChainRef.current = sendChainRef.current.then(async () => {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      await runSend(pending);
+    });
+  };
+  const discardPending = (m: Message, abort: boolean) => {
+    const id = clientIdOf(m);
+    const pending = pendingRef.current.get(id);
+    if (pending) {
+      pending.cancelled = true;
+      if (abort) pending.controller?.abort();
+      if (pending.blobUrl) URL.revokeObjectURL(pending.blobUrl);
+      pendingRef.current.delete(id);
+    }
+    removeLocal(id);
+  };
+
+  const handleSend = ({ text, attachments }: { text: string; attachments: Attachment[] }) => {
+    if (!selectedChannel || connectionStatus === 'denied') return;
     const channelId = selectedChannel.id;
     const reply = replyTo;
     setReplyTo(null);
     stopTyping();
     delete draftsRef.current[channelId];
+    persistDrafts();
     stickToBottomRef.current = true;
     setAtBottom(true);
 
     // Images first (each its own message), then the text.
-    for (const a of attachments) {
-      if (!a.file) continue;
-      if (!ALLOWED_ATTACHMENT_TYPES.includes(a.file.type) || a.file.size > MAX_ATTACHMENT_SIZE_BYTES) continue;
-      try {
-        addSent(channelId, await chatService.uploadAttachment(channelId, a.file));
-      } catch (error) {
-        console.error('Error uploading attachment:', error);
-        showErrorToast(error, `Couldn't upload ${a.name}`);
-      } finally {
+    let skipped = 0;
+    attachments.forEach((a) => {
+      if (!a.file || !ALLOWED_ATTACHMENT_TYPES.includes(a.file.type) || a.file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        skipped += 1;
         if (a.url) URL.revokeObjectURL(a.url);
+        return;
       }
-    }
+      enqueueSend({ clientId: newClientId(), channelId, text: '', file: a.file, blobUrl: a.url });
+    });
+    if (skipped > 0) toast.error(`${skipped} file${skipped === 1 ? '' : 's'} not sent — only PNG, JPG, GIF or WebP up to 5 MB`);
 
     const content = text.trim() ? text : '';
-    if (!content) return;
-    try {
-      const sent = await chatService.sendMessage(channelId, reply ? { content, reply_to_id: reply.id } : { content });
-      addSent(channelId, sent);
-    } catch (error) {
-      console.error('Error sending message:', error);
-      showErrorToast(error, "Couldn't send message");
-      // Give the text back — to the box if still here, else to that chat's draft.
-      draftsRef.current[channelId] = content;
-      if (selectedChannelIdRef.current === channelId) {
-        setComposerText(content);
-        setComposerNonce((n) => n + 1);
-        if (reply) setReplyTo((cur) => cur ?? reply);
-      }
+    if (content) {
+      enqueueSend({ clientId: newClientId(), channelId, text: content, replyToId: reply?.id, replyTo: reply ?? undefined });
     }
   };
 
   const handleSaveEdit = async (text: string) => {
     const target = editing;
-    setEditing(null);
-    if (!target) return;
+    if (!target || savingEditRef.current) return;
     const content = text.trim();
+    if (!content) return;
     const original = messages.find((m) => m.id === target.id);
-    if (!content || content === original?.content.trim()) return;
+    if (content === original?.content.trim()) { setEditing(null); return; }
+    savingEditRef.current = true;
     try {
       const updated = await chatService.updateMessage(target.id, content);
       setMessages((prev) => prev.map((m) => (m.id === target.id ? { ...m, ...updated, is_edited: true } : m)));
+      setEditing(null);
       toast.success('Message edited');
     } catch (error) {
-      showErrorToast(error, "Couldn't edit message");
+      // Stay in edit mode: the typed text is still in the box.
+      showErrorToast(error, "Couldn't edit message — your text is still in the box");
+    } finally {
+      savingEditRef.current = false;
     }
   };
 
@@ -978,11 +1336,9 @@ export default function TeamChatPage() {
   };
   const handleReact = (messageId: string, emoji: string) => {
     void handleAddReaction(messageId, emoji);
-    setEmojiUse((use) => {
-      const next = { ...use, [emoji]: (use[emoji] ?? 0) + 1 };
-      try { localStorage.setItem(EMOJI_USE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
-      return next;
-    });
+    const next = { ...emojiUse, [emoji]: (emojiUse[emoji] ?? 0) + 1 };
+    setEmojiUse(next);
+    try { localStorage.setItem(EMOJI_USE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
   };
 
   const handleCopy = async (messageId: string) => {
@@ -999,27 +1355,42 @@ export default function TeamChatPage() {
   };
 
   // Forward a message into other conversations (marked "Forwarded from …").
-  const handleForward = async (targetIds: string[]) => {
+  // Resolves true when it went through, so the dialog stays open (with its picks) on failure.
+  const handleForward = async (targetIds: string[]): Promise<boolean> => {
     const source = forwarding ? messages.find((m) => m.id === forwarding.id) : undefined;
-    setForwarding(null);
-    if (!source || targetIds.length === 0) return;
+    if (!source) { setForwarding(null); return true; }
+    if (targetIds.length === 0) return false;
     // One call for all targets: the server checks access, labels each copy
-    // "Forwarded from <original author>" and gives an image its own file copy
-    // (re-posting the metadata was refused, and a shared file broke on delete).
+    // "Forwarded from <original author>" and gives an image its own file copy.
+    // 201 = all done; 207 = some failed ({ messages, failed: [{ channel_id, detail }] }).
     try {
-      const sent = await chatService.forwardMessage(source.id, targetIds);
+      const { sent, failed } = await chatService.forwardMessage(source.id, targetIds);
       sent.forEach((msg) => addSent(msg.channel_id, msg));
-      if (sent.length > 0) toast.success(`Forwarded to ${sent.length}`);
-      if (sent.length < targetIds.length) {
-        toast.error(`Couldn't forward to ${targetIds.length - sent.length} conversation(s)`);
+      if (sent.length === 0) {
+        toast.error("Couldn't forward the message");
+        return false;
       }
+      toast.success(`Forwarded to ${sent.length}`);
+      const sentIds = new Set(sent.map((m) => m.channel_id));
+      const failedIds = failed.length > 0
+        ? failed.map((f) => String((f as { channel_id?: string })?.channel_id ?? f))
+        : targetIds.filter((id) => !sentIds.has(id));
+      if (failedIds.length > 0) {
+        const nameOf = (id: string) => conversationNamesRef.current.get(id) ?? 'a conversation';
+        const firstDetail = (failed[0] as { detail?: unknown } | undefined)?.detail;
+        toast.error(`Couldn't forward to ${failedIds.map(nameOf).join(', ')}`, {
+          description: typeof firstDetail === 'string' ? firstDetail : undefined,
+        });
+      }
+      setForwarding(null);
+      return true;
     } catch (error) {
       showErrorToast(error, "Couldn't forward message");
+      return false;
     }
   };
 
-  const handleCreateTeam = async (input: { name: string; description: string; memberIds: string[] }) => {
-    setOpenDialog(null);
+  const handleCreateTeam = async (input: { name: string; description: string; memberIds: string[] }): Promise<boolean | 'name-taken'> => {
     try {
       const channel = await chatService.createChannel({
         name: input.name.trim(),
@@ -1027,18 +1398,22 @@ export default function TeamChatPage() {
         is_private: false,
         member_ids: input.memberIds,
       });
+      setOpenDialog(null);
       toast.success(`Team “${input.name.trim()}” created`);
       setSection('teams');
       await fetchChannels({ initial: false });
       openChannel(channel);
+      return true;
     } catch (error) {
       console.error('Error creating team:', error);
+      if (statusOf(error) === 409) return 'name-taken';
       showErrorToast(error, "Couldn't create team");
+      return false;
     }
   };
 
-  const handleUpdateTeam = async (input: { name: string; description: string }) => {
-    if (!selectedChannel) return;
+  const handleUpdateTeam = async (input: { name: string; description: string }): Promise<boolean | 'name-taken'> => {
+    if (!selectedChannel) return false;
     const id = selectedChannel.id;
     const name = input.name.trim();
     const description = input.description.trim();
@@ -1048,8 +1423,11 @@ export default function TeamChatPage() {
       setChannels((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
       setSelectedChannel((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
       toast.success('Team updated');
+      return true;
     } catch (error) {
+      if (statusOf(error) === 409) return 'name-taken';
       showErrorToast(error, "Couldn't update team");
+      return false;
     }
   };
 
@@ -1082,7 +1460,15 @@ export default function TeamChatPage() {
 
   const handleStartDM = async (userId: string) => {
     setOpenDialog(null);
-    const existing = directMessages.find((dm) => dm.members.some((m) => m.user_id === userId));
+    const findDm = (list: Channel[]) =>
+      list.find((dm) => dm.type === 'direct' && dm.members.some((m) => m.user_id === userId));
+    // Already talking to them: just open it.
+    const existing = findDm(directMessages);
+    if (existing) {
+      setSection('direct');
+      openChannel(existing);
+      return;
+    }
     try {
       const channel = await chatService.createChannel({
         name: `dm-${Date.now()}`,
@@ -1095,13 +1481,37 @@ export default function TeamChatPage() {
       openChannel(channel);
     } catch (error: unknown) {
       console.error('Error creating DM:', error);
-      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-      if (typeof detail === 'string' && detail.includes('already exists') && existing) {
-        openChannel(existing);
-        return;
+      const data = (error as { response?: { data?: { detail?: unknown; channel_id?: string; id?: string } } })?.response?.data;
+      const detail = data?.detail;
+      const alreadyExists = statusOf(error) === 409 || /already exists/i.test(typeof detail === 'string' ? detail : JSON.stringify(detail ?? data ?? ''));
+      if (alreadyExists) {
+        // A DM that exists but isn't in the local list (hidden / cleared here): find it on the server.
+        try {
+          const fresh = await chatService.listChannels();
+          setChannels(fresh.channels);
+          setDirectMessages(fresh.direct_messages);
+          let target = findDm(fresh.direct_messages);
+          if (!target) {
+            const d = (detail && typeof detail === 'object' ? detail : data) as { channel_id?: string; id?: string } | undefined;
+            const id = d?.channel_id ?? d?.id;
+            if (id) target = await chatService.getChannel(String(id));
+          }
+          if (target) {
+            setSection('direct');
+            openChannel(target);
+            return;
+          }
+        } catch (lookupError) {
+          console.error('Error looking up the existing DM:', lookupError);
+        }
       }
       showErrorToast(error, "Couldn't start conversation");
     }
+  };
+
+  const retryRealtime = () => {
+    if (chatService.isTracking()) chatService.retryNow();
+    else setWsNonce((n) => n + 1);
   };
 
   const openUsersDialog = (kind: DialogKind) => {
@@ -1120,17 +1530,22 @@ export default function TeamChatPage() {
     }, 50);
   };
 
-  // Phones: Esc in a conversation goes back to the list (popups keep their own Esc).
+  // One Esc handler, topmost first: only one layer closes per press. Popups own their Esc
+  // (AppModal / menus mark it handled), and the composer handles its own edit/mention Esc.
   useEffect(() => {
-    if (mobileView !== 'chat') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || openDialog || forwarding || deleteTargets || selected.size > 0) return;
-      if (window.matchMedia('(min-width: 768px)').matches) return;
-      setMobileView('list');
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (openDialog || forwarding || deleteTargets) return;
+      if (selected.size > 0) { setSelected(new Set()); return; }
+      if (reactFor) { setReactFor(null); return; }
+      if (editing) { setEditing(null); return; }
+      if (replyTo) { setReplyTo(null); return; }
+      if (findOpen) { setFindOpen(false); setFind(''); return; }
+      if (mobileView === 'chat' && !isWide()) setMobileView('list');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mobileView, openDialog, forwarding, deleteTargets, selected]);
+  }, [mobileView, openDialog, forwarding, deleteTargets, selected, reactFor, editing, replyTo, findOpen]);
 
   /* ── Live data → the UI's shapes ── */
   const meId = currentUser?.id ?? 'me';
@@ -1146,7 +1561,7 @@ export default function TeamChatPage() {
     c.members.forEach((m) => {
       if (!m.last_seen_at) return;
       const prev = lastSeenById.get(m.user_id);
-      if (!prev || m.last_seen_at > prev) lastSeenById.set(m.user_id, m.last_seen_at);
+      if (!prev || ts(m.last_seen_at) > ts(prev)) lastSeenById.set(m.user_id, m.last_seen_at);
     }),
   );
   const directory: Person[] = availableUsers
@@ -1210,6 +1625,7 @@ export default function TeamChatPage() {
     return pseudo;
   };
 
+  useEffect(() => { peopleMapRef.current = peopleMap; });
   const typingIds = Object.keys(typingUsers);
   const openMessages = messages.map(toUiMessage);
   const toConversation = (c: Channel): Conversation => {
@@ -1236,6 +1652,7 @@ export default function TeamChatPage() {
     };
   };
   const conversations = allChannels.map(toConversation);
+  useEffect(() => { conversationNamesRef.current = new Map(conversations.map((c) => [c.id, titleOf(c, meId)])); });
   const people = [...peopleMap.values()];
   registerPeople(people);
 
@@ -1257,6 +1674,16 @@ export default function TeamChatPage() {
   const shownMessages = (active?.messages ?? []).filter(
     (m) => !find.trim() || m.text.toLowerCase().includes(find.trim().toLowerCase()),
   );
+  // Searching: if nothing loaded matches and older history exists, keep paging back (bounded).
+  const shownCount = shownMessages.length;
+  useEffect(() => {
+    if (!findOpen || !find.trim()) { autoPagesRef.current = 0; return; }
+    if (shownCount === 0 && hasMoreOlder === true && !loadingOlder && autoPagesRef.current < 10) {
+      autoPagesRef.current += 1;
+      void loadOlder();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findOpen, find, shownCount, hasMoreOlder, loadingOlder]);
   const pinnedCount = active?.messages.filter((m) => m.pinned && !m.deleted).length ?? 0;
   const filesCount = active?.messages.reduce((n, m) => n + (m.deleted ? 0 : m.attachments?.length ?? 0), 0) ?? 0;
   const isTeam = active?.kind === 'team';
@@ -1332,7 +1759,7 @@ export default function TeamChatPage() {
             1024+   compact three panels (icon rail · list · chat)
             1280+   full three panels (sidebar · list · chat)
           Themed in Info blue (CHAT_THEME). */}
-      <div className="@container relative flex min-h-0 flex-1 overflow-hidden bg-white dark:bg-slate-900" style={CHAT_THEME}>
+      <div ref={layoutRef} className="@container relative flex min-h-0 flex-1 overflow-hidden bg-white dark:bg-slate-900" style={CHAT_THEME}>
 
         {/* Sidebar: full (1280+) / icon rail (1024–1279) */}
         <div className="hidden @min-[1280px]:flex"><ChatNav variant="full" section={section} onChange={setSection} unread={counts} hide={HIDDEN_SECTIONS} /></div>
@@ -1362,10 +1789,13 @@ export default function TeamChatPage() {
         </div>
 
         <section
-          className={`${mobileView === 'chat' ? 'flex' : 'hidden'} relative min-w-0 flex-1 flex-col bg-slate-50/60 dark:bg-slate-950/40 @min-[768px]:flex`}
-          onDragOver={(e) => { if (active) { e.preventDefault(); setDragOver(true); } }}
+          ref={sectionRef}
+          tabIndex={-1}
+          aria-label={active ? titleOf(active, meId) : 'Conversation'}
+          className={`${mobileView === 'chat' ? 'flex' : 'hidden'} relative min-w-0 flex-1 flex-col bg-slate-50/60 outline-none dark:bg-slate-950/40 @min-[768px]:flex`}
+          onDragOver={(e) => { if (active && !editing) { e.preventDefault(); setDragOver(true); } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) composerRef.current?.addFiles(e.dataTransfer.files); }}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) composerRef.current?.addFiles(e.dataTransfer.files); /* the composer refuses (with a notice) while editing */ }}
         >
           {loadError && !isLoading ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
@@ -1419,8 +1849,15 @@ export default function TeamChatPage() {
                   onPin: () => void handleTogglePinSelected(),
                   onDelete: handleDeleteSelected,
                 }}
-                statusExtra={connectionStatus === 'closed' ? (
-                  <span className="inline-flex items-center gap-1 text-brand-orange-deep" title="Live updates paused — checking for new messages every few seconds">
+                statusExtra={connectionStatus === 'denied' ? (
+                  <span className="inline-flex items-center gap-1 text-destructive">No access ·</span>
+                ) : connectionStatus === 'closed' ? (
+                  <span className="inline-flex items-center gap-1 text-brand-orange-deep" title="Realtime unavailable — using refresh: checking for new messages every few seconds">
+                    Offline · realtime unavailable, using refresh ·
+                    <button type="button" onClick={retryRealtime} className="font-medium underline">Retry</button> ·
+                  </span>
+                ) : connectionStatus === 'connecting' && dropped ? (
+                  <span className="inline-flex items-center gap-1 text-brand-orange-deep">
                     <Loader2 className="h-3 w-3 animate-spin" />Reconnecting… ·
                   </span>
                 ) : null}
@@ -1452,7 +1889,12 @@ export default function TeamChatPage() {
                 <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
                   <Search className="h-4 w-4 text-gray-400" />
                   <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search messages in this chat" aria-label="Search messages" className="h-8 min-w-0 flex-1 bg-transparent text-sm focus:outline-none" />
-                  {find && <span className="shrink-0 tf-meta tabular-nums">{shownMessages.length} found</span>}
+                  {find && <span className="shrink-0 tf-meta tabular-nums">{shownMessages.length} found{hasMoreOlder ? ' in loaded messages' : ''}</span>}
+                  {hasMoreOlder && (
+                    <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 text-xs font-medium text-brand-blue hover:underline disabled:opacity-50">
+                      {loadingOlder ? 'Loading…' : 'Search older'}
+                    </button>
+                  )}
                   <IconBtn label="Close search" onClick={() => { setFindOpen(false); setFind(''); }}><X className="h-4 w-4" /></IconBtn>
                 </div>
               )}
@@ -1476,6 +1918,10 @@ export default function TeamChatPage() {
                     highlightId={highlightId}
                     onScroll={handlePaneScroll}
                     canDelete={(m) => !m.deleted}
+                    canDeleteEveryone={(m) => { const live = messages.find((x) => x.id === m.id); return !!live && canDeleteForEveryone(live); }}
+                    hasMore={hasMoreOlder}
+                    loadingOlder={loadingOlder}
+                    onLoadOlder={() => void loadOlder()}
                     actions={{
                       onReact: (m, e) => handleReact(m.id, e),
                       onReply: (m) => { setEditing(null); setReplyTo(m); composerRef.current?.focus(); },
@@ -1488,7 +1934,9 @@ export default function TeamChatPage() {
                         if (live) setDeleteTargets([live]);
                       },
                       onToggleSelect: (m) => toggleSelect(m.id),
-                      onRetry: () => undefined,
+                      onRetry: handleRetry,
+                      onDiscard: (m) => discardPending(m, false),
+                      onCancelSend: (m) => discardPending(m, true),
                       onOpenAttachment: (a) => { if (a.url) setViewerAttachment({ url: a.url, name: a.name }); },
                       onJumpTo: jumpTo,
                     }}
@@ -1515,7 +1963,9 @@ export default function TeamChatPage() {
                 initialText={composerText}
                 onTextChange={(text) => {
                   // Refs and the socket only — this runs while the composer updates.
-                  draftsRef.current[active.id] = text;
+                  if (text) draftsRef.current[active.id] = text;
+                  else delete draftsRef.current[active.id];
+                  persistDrafts();
                   if (text.trim()) notifyTyping();
                   else stopTyping();
                 }}
@@ -1523,7 +1973,8 @@ export default function TeamChatPage() {
                 onCancelReply={() => setReplyTo(null)}
                 editing={editing}
                 onCancelEdit={() => setEditing(null)}
-                onSend={(input) => void handleSend(input)}
+                lockedReason={connectionStatus === 'denied' ? 'You no longer have access to this conversation' : undefined}
+                onSend={(input) => handleSend(input)}
                 onSaveEdit={(text) => void handleSaveEdit(text)}
               />
 
@@ -1565,7 +2016,7 @@ export default function TeamChatPage() {
                 showIcon={false}
                 hideArchive
                 nameTaken={(n) => channels.some((c) => c.id !== active.id && c.name.trim().toLowerCase() === n.trim().toLowerCase())}
-                onSave={(input) => void handleUpdateTeam(input)}
+                onSave={handleUpdateTeam}
                 onMembers={() => openUsersDialog('members')}
                 onPinned={() => setOpenDialog('pinned')}
                 onFiles={() => setOpenDialog('files')}
@@ -1576,13 +2027,17 @@ export default function TeamChatPage() {
           {active.kind !== 'team' && (
             <ProfileDialog c={active} me={me} open={openDialog === 'profile'} onClose={() => setOpenDialog(null)} onFiles={() => setOpenDialog('files')} />
           )}
-          <PinnedDialog c={active} me={me} open={openDialog === 'pinned'} onClose={() => setOpenDialog(null)} onJump={jumpTo} onUnpin={(id) => void handlePin(id, false)} />
+          <PinnedDialog c={active} me={me} open={openDialog === 'pinned'} onClose={() => setOpenDialog(null)} onJump={jumpTo} onUnpin={(id) => void handlePin(id, false)}
+            partial={hasMoreOlder === true} loadingOlder={loadingOlder} onLoadOlder={() => void loadOlder()} />
           <FilesDialog
             c={active}
             me={me}
             open={openDialog === 'files'}
             onClose={() => setOpenDialog(null)}
             onOpenFile={(a) => { if (a.url) setViewerAttachment({ url: a.url, name: a.name }); }}
+            partial={hasMoreOlder === true}
+            loadingOlder={loadingOlder}
+            onLoadOlder={() => void loadOlder()}
           />
           <ForwardDialog
             key={`f-${forwarding?.id ?? 'none'}`}
@@ -1591,7 +2046,7 @@ export default function TeamChatPage() {
             message={forwarding}
             conversations={conversations}
             me={me}
-            onForward={(ids) => void handleForward(ids)}
+            onForward={handleForward}
           />
         </>
       )}
@@ -1612,7 +2067,7 @@ export default function TeamChatPage() {
         people={directory}
         showIcon={false}
         nameTaken={(n) => channels.some((c) => c.name.trim().toLowerCase() === n.trim().toLowerCase())}
-        onCreate={(input) => void handleCreateTeam(input)}
+        onCreate={handleCreateTeam}
       />
 
       <ChatAttachmentViewer attachment={viewerAttachment} onClose={closeViewer} />

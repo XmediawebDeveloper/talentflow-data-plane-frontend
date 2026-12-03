@@ -6,9 +6,9 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight, CheckCheck, Hash, Loader2, Lock, Reply, Send } from 'lucide-react';
 import { ChatAnimatedIcon } from '@/components/icons/HeaderAnimatedIcons';
 import { toast } from 'sonner';
-import chatService, { type Channel } from '@/lib/services/chatService';
+import chatService, { getMutedChannelIds, type Channel } from '@/lib/services/chatService';
 import NameAvatar from '@/components/ui/name-avatar';
-import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { parseIST } from '@/lib/utils/dateUtils';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { IconButton } from '@/components/ui/icon-button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -34,11 +34,21 @@ const MAX_ROWS = 6;
 
 const chatHref = (channelId?: string) => (channelId ? `/chat?channel=${encodeURIComponent(channelId)}` : '/chat');
 
-const todayLabel = () => formatISTDate(new Date().toISOString());
-const timeLabel = (iso: string | null) => {
-  if (!iso) return '';
-  return formatISTDate(iso) === todayLabel() ? formatISTTime(iso) : formatISTDate(iso);
+/* The server's timestamps are naive IST: parse them as IST, then show them in
+   the viewer's own zone — the same as the Chat page does. */
+const msOf = (iso: string | null) => {
+  const t = iso ? parseIST(iso).getTime() : 0;
+  return Number.isNaN(t) ? 0 : t;
 };
+const timeLabel = (iso: string | null) => {
+  const t = msOf(iso);
+  if (!t) return '';
+  const d = new Date(t);
+  if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+};
+/** While the box is open, how often the list is re-read. */
+const REFRESH_MS = 15_000;
 
 interface HeaderChatMenuProps {
   /** Unread messages across every conversation (the badge). */
@@ -64,19 +74,25 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
   const [draft, setDraft] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [markingId, setMarkingId] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadUnread = useCallback(async () => {
-    setLoading(true);
+  // `silent`: a background refresh while the box is open — no skeleton.
+  const loadUnread = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await chatService.listChannels();
+      const muted = getMutedChannelIds();
       const unreadOnes = [...(res.direct_messages || []), ...(res.channels || [])]
-        .filter((c) => c.unread_count > 0)
-        .sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
+        .filter((c) => c.unread_count > 0 && !muted.has(c.id))
+        .sort((a, b) => msOf(b.last_message_at) - msOf(a.last_message_at));
       setConversations(unreadOnes);
+      setLoadFailed(false);
     } catch (err) {
+      // Keep whatever is already listed — a failed refresh must not empty the box.
       console.error('[HeaderChatMenu] Could not load conversations:', err);
+      setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -95,6 +111,24 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
     setOpen(true);
     void loadUnread();
   };
+
+  // Keep the list current while the box is open: on a timer, and whenever the
+  // badge count changes (a new message arrived, or something was read elsewhere).
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadUnread(true);
+    }, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [open, loadUnread]);
+  const firstUnreadRef = useRef(unread);
+  useEffect(() => {
+    if (firstUnreadRef.current === unread) return;
+    firstUnreadRef.current = unread;
+    if (!open) return;
+    const t = window.setTimeout(() => void loadUnread(true), 0);
+    return () => window.clearTimeout(t);
+  }, [unread, open, loadUnread]);
 
   useEffect(() => {
     if (!open) return;
@@ -117,7 +151,12 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
   const markRead = async (conv: Channel) => {
     setMarkingId(conv.id);
     try {
-      await chatService.markAsRead(conv.id);
+      const ok = await chatService.markAsRead(conv.id);
+      if (!ok) {
+        // Not read on the server — keep the row (and the count) as it is.
+        toast.error("Couldn't mark as read. Please try again.");
+        return;
+      }
       removeConversation(conv.id);
       if (replyingId === conv.id) setReplyingId(null);
       onUnreadChanged();
@@ -132,12 +171,12 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
     setSendingId(conv.id);
     try {
       await chatService.sendMessage(conv.id, { content });
-      // Replying means it's been read.
-      await chatService.markAsRead(conv.id);
+      // A quick reply is not opening the thread, so it does NOT mark the
+      // conversation (or the messages above the reply) as read — they stay
+      // unread until the thread is opened or "Mark as read" is used.
       toast.success(`Reply sent to ${conv.type === 'direct' ? conv.name : `#${conv.name}`}`);
       setDraft('');
       setReplyingId(null);
-      removeConversation(conv.id);
       onUnreadChanged();
     } catch (err) {
       toast.error(friendlyErrorMessage(err, "Couldn't send your reply. Please try again."));
@@ -161,7 +200,7 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
     <div ref={rootRef} className="relative">
       {/* Same hover / focus tooltip as the Notifications bell beside it —
           muted while the box is open, where it sat over "Open Chat". */}
-      <Tooltip content={open ? '' : 'Chat'} position="bottom">
+      <Tooltip content={open ? '' : 'Team Chats'} position="bottom">
       <button
         type="button"
         onClick={toggle}
@@ -169,7 +208,7 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
         className={`tf-hbtn relative p-1.5 sm:p-2 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors ${
           open ? 'bg-brand-blue/5 text-brand-blue' : 'text-gray-500'
         }`}
-        aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
+        aria-label={unread > 0 ? `Team Chats, ${unread} unread` : 'Team Chats'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -237,6 +276,11 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
                     </li>
                   ))}
                 </ul>
+              ) : conversations.length === 0 && loadFailed ? (
+                <div className="px-3 py-6 text-center">
+                  <p className="text-xs font-medium text-gray-700 dark:text-slate-200">Couldn&apos;t load messages</p>
+                  <button type="button" onClick={() => void loadUnread()} className="mt-1 text-2xs font-medium text-brand-blue hover:underline">Try again</button>
+                </div>
               ) : conversations.length === 0 ? (
                 <div className="px-3 py-6 text-center">
                   <CheckCheck className="mx-auto h-5 w-5 text-success" />

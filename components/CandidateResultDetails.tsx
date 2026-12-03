@@ -189,6 +189,87 @@ type RecordingLoad = { key: string } & Record<RecordingKind, RecordingSource>;
 
 const NO_EVENTS: ProctoringEvent[] = [];
 
+type EventSeverity = 'critical' | 'high' | 'medium' | 'low';
+type EventMeta = { label: string; icon: ComponentType<{ className?: string }>; color: string; bg: string; severity: EventSeverity };
+const RED = { color: 'text-destructive', bg: 'bg-destructive-subtle' } as const;
+const ORANGE = { color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5' } as const;
+const SLATE = { color: 'text-slate-600', bg: 'bg-slate-50' } as const;
+const BLUE = { color: 'text-brand-blue', bg: 'bg-brand-blue/5' } as const;
+/* ONE label / icon / severity map for a proctoring event type — the top banner,
+   the summary cards and the event log all read it, so a type can't be named or
+   rated differently in two places. Types not listed fall back to a humanized
+   label (see getEventMeta). */
+const PROCTORING_EVENT_META: Record<string, EventMeta> = {
+  tab_switch:               { label: 'Tab Switch',                   icon: Monitor,       ...ORANGE, severity: 'low' },
+  window_blur:              { label: 'Assessment Window Lost Focus', icon: Monitor,       ...SLATE,  severity: 'low' },
+  mouse_movement:           { label: 'Mouse Movement',               icon: MousePointer,  ...SLATE,  severity: 'low' },
+  navigation_attempt:       { label: 'Navigation Attempt',           icon: AlertCircle,   ...ORANGE, severity: 'medium' },
+  shortcut_attempt:         { label: 'Blocked Shortcut Attempt',     icon: AlertCircle,   ...ORANGE, severity: 'medium' },
+  devtools_detected:        { label: 'DevTools Attempt',             icon: Monitor,       ...ORANGE, severity: 'medium' },
+  copy_attempt:             { label: 'Copy Attempt',                 icon: Clipboard,     ...ORANGE, severity: 'medium' },
+  paste_attempt:            { label: 'Paste Attempt',                icon: MousePointer,  ...ORANGE, severity: 'medium' },
+  camera_disabled:          { label: 'Camera Disabled',              icon: Eye,           ...RED,    severity: 'high' },
+  camera_obstructed:        { label: 'Camera Obstructed',            icon: Eye,           ...RED,    severity: 'high' },
+  microphone_disabled:      { label: 'Microphone Disabled',          icon: Volume2,       ...RED,    severity: 'high' },
+  voice_detected:           { label: 'Voice Detected',               icon: Volume2,       ...ORANGE, severity: 'medium' },
+  multiple_voices:          { label: 'Multiple Voices',              icon: Volume2,       ...RED,    severity: 'high' },
+  multiple_faces:           { label: 'Multiple Faces',               icon: User,          ...RED,    severity: 'high' },
+  face_missing:             { label: 'Face Not Detected',            icon: UserX,         ...RED,    severity: 'high' },
+  screenshot_attempt:       { label: 'Screenshot Attempt',           icon: Maximize,      ...BLUE,   severity: 'high' },
+  screen_recording_attempt: { label: 'Screen Recording Attempt',     icon: Monitor,       ...RED,    severity: 'high' },
+  gaze_away:                { label: 'Gaze Away',                    icon: Eye,           ...ORANGE, severity: 'medium' },
+  identity_mismatch:        { label: 'Identity Mismatch',            icon: UserX,         ...RED,    severity: 'high' },
+  camera_frozen:            { label: 'Camera Frozen',                icon: Eye,           ...RED,    severity: 'high' },
+  screen_share_stopped:     { label: 'Screen Share Stopped',         icon: Monitor,       ...RED,    severity: 'high' },
+  assessment_terminated:    { label: 'Assessment Terminated',        icon: AlertCircle,   ...RED,    severity: 'high' },
+  fullscreen_exit:          { label: 'Fullscreen Exit',              icon: Maximize,      ...BLUE,   severity: 'medium' },
+};
+/** "some_new_event" -> "Some New Event". Server strings are only ever rendered as text, and clipped. */
+const humanizeEventType = (t: string) =>
+  String(t ?? '').slice(0, 60).replace(/[_-]+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase()) || 'Unknown Event';
+const getEventMeta = (type: string): EventMeta =>
+  PROCTORING_EVENT_META[type] ?? { label: humanizeEventType(type), icon: AlertCircle, ...SLATE, severity: 'low' };
+/* by_type keys already covered by a dedicated summary card; anything else is "Other". */
+const CARD_COVERED_TYPES = new Set([
+  'tab_switch', 'window_blur', 'mouse_movement', 'copy_attempt', 'paste_attempt', 'camera_disabled', 'camera_obstructed',
+  'voice_detected', 'multiple_voices', 'multiple_faces', 'face_missing', 'screenshot_attempt', 'screen_recording_attempt',
+  'fullscreen_exit', 'camera_frozen', 'microphone_disabled',
+]);
+const EVENT_LOG_PAGE_SIZE = 100;
+const SCORING_POLL_BASE_MS = 5000;
+const SCORING_POLL_MAX_MS = 30000;
+const SCORING_POLL_GIVE_UP_MS = 15 * 60 * 1000;
+const SCORING_POLL_FAILS_BEFORE_NOTICE = 3;
+
+/** One count card in the Violations grid. `order` keeps the High → Medium → Low grouping. */
+function ViolationCard({ order, label, unit, count, tone, Icon }: {
+  order: 1 | 2 | 3; label: string; unit: string; count: number;
+  tone: 'high' | 'medium' | 'low' | 'neutral'; Icon: ComponentType<{ className?: string }>;
+}) {
+  const active = count > 0;
+  const t = {
+    high:    { box: 'bg-destructive-subtle border-destructive-line ring-destructive-line', ico: 'bg-destructive-subtle ring-destructive-line', fg: 'text-destructive' },
+    medium:  { box: 'bg-brand-orange/10 border-brand-orange/30 ring-brand-orange/15',      ico: 'bg-brand-orange/20 ring-brand-orange/30',     fg: 'text-brand-orange-deep' },
+    low:     { box: 'bg-brand-blue/5 border-brand-blue/20 ring-brand-blue/10',              ico: 'bg-brand-blue/10 ring-brand-blue/20',         fg: 'text-brand-blue' },
+    neutral: { box: 'bg-slate-100 border-slate-200 ring-black/[0.02]',                      ico: 'bg-slate-200 ring-slate-300',                 fg: 'text-slate-600' },
+  }[tone];
+  const order_ = order === 1 ? 'order-1' : order === 2 ? 'order-2' : 'order-3';
+  return (
+    <div className={`${order_} rounded-xl p-3 border ring-1 ${active ? t.box : 'bg-slate-50 border-gray-100 ring-black/[0.02]'}`}>
+      <div className="flex items-center gap-2 mb-2">
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ring-1 ${active ? t.ico : 'bg-slate-100 ring-slate-200'}`}>
+          <Icon className={`w-4 h-4 ${active ? t.fg : 'text-gray-500'}`} />
+        </div>
+        <div className="min-w-0 tf-label leading-snug">{label}</div>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className={`text-2xl font-bold tracking-tight ${active ? t.fg : 'text-gray-500'}`}>{count}</div>
+        <div className="tf-meta">{unit}</div>
+      </div>
+    </div>
+  );
+}
+
 export default function CandidateResultDetails({
   onBack,
   assessmentId,
@@ -260,6 +341,12 @@ export default function CandidateResultDetails({
   const [eventsRetry, setEventsRetry] = useState(0);
   const [eventsPage, setEventsPage] = useState(1);
   const EVENTS_PER_PAGE = 10;
+  /* Server-side paging of the event log: the exact `total` from the API, how
+     many server pages are loaded, and the state of a "Load more" request. */
+  const [eventsTotal, setEventsTotal] = useState<number | null>(null);
+  const [eventsServerPage, setEventsServerPage] = useState(1);
+  const [eventsLoadingMore, setEventsLoadingMore] = useState(false);
+  const [eventsMoreFailed, setEventsMoreFailed] = useState(false);
   const [eventsGoToPage, setEventsGoToPage] = useState('1');
   useEffect(() => {
     setEventsGoToPage(String(eventsPage));
@@ -452,23 +539,6 @@ export default function CandidateResultDetails({
       setDetailsError(null);
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId, { logView });
-        console.log('[CandidateResultDetails] API Response:', {
-          overall_score: details.overall_score,
-          round_scores: details.round_scores.map(r => ({
-            type: r.round_type,
-            raw_score: r.raw_score,
-            weighted_score: r.weighted_score,
-            weightage_percent: r.weightage_percent,
-            questions_correct: r.questions_correct,
-            questions_total: r.questions_total
-          })),
-          question_evaluations_sample: details.question_evaluations.slice(0, 2).map(q => ({
-            question_type: q.question_type,
-            points_earned: q.points_earned,
-            points_possible: q.points_possible,
-            is_correct: q.is_correct
-          }))
-        });
         setDetailedResult(details);
 
         if (details.round_scores.length > 0) {
@@ -750,13 +820,32 @@ export default function CandidateResultDetails({
     }
   };
 
-  // Poll for scoring completion when AI evaluation is still running
+  /* Scoring poll. Backs off while the request keeps failing, tells the
+     recruiter (non-blocking) after a few failures in a row, and gives up after
+     SCORING_POLL_GIVE_UP_MS with a "Taking longer than usual" state. `pollNonce`
+     restarts it (Refresh / Retry). */
+  const [pollNonce, setPollNonce] = useState(0);
+  const [pollHealth, setPollHealth] = useState<'ok' | 'failing' | 'timeout'>('ok');
+  const [isRetryingScoring, setIsRetryingScoring] = useState(false);
+  const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
   useEffect(() => {
     if (!detailedResult || detailedResult.scoring_status !== 'processing') return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    const startedAt = Date.now();
 
-    const pollInterval = setInterval(async () => {
+    const tick = async () => {
+      if (cancelled) return;
+      if (Date.now() - startedAt >= SCORING_POLL_GIVE_UP_MS) {
+        setPollHealth('timeout');
+        return;
+      }
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId);
+        if (cancelled) return;
+        failures = 0;
+        setPollHealth('ok');
         if (details.scoring_status !== 'processing') {
           setDetailedResult(details);
           const status = resultStatusOf(details) ?? 'In Progress';
@@ -784,13 +873,41 @@ export default function CandidateResultDetails({
             percentage: details.overall_score ?? 0,
             sections,
           }) : prev);
-          clearInterval(pollInterval);
+          return; // done — stop polling
         }
-      } catch { /* ignore poll errors */ }
-    }, 5000);
+      } catch {
+        if (cancelled) return;
+        failures += 1;
+        if (failures >= SCORING_POLL_FAILS_BEFORE_NOTICE) setPollHealth('failing');
+      }
+      const delay = Math.min(SCORING_POLL_BASE_MS * 2 ** Math.max(0, failures - 1), SCORING_POLL_MAX_MS);
+      timer = setTimeout(tick, failures > 0 ? delay : SCORING_POLL_BASE_MS);
+    };
+    timer = setTimeout(tick, SCORING_POLL_BASE_MS);
 
-    return () => clearInterval(pollInterval);
-  }, [detailedResult?.scoring_status, assessmentId, candidateId]);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailedResult?.scoring_status, assessmentId, candidateId, pollNonce]);
+
+  const handleRetryScoring = async () => {
+    if (isRetryingScoring) return;
+    setIsRetryingScoring(true);
+    try {
+      const res = await assessmentService.retryScoring(assessmentId, candidateId);
+      toast.success(res.alreadyInProgress ? 'Scoring is already in progress.' : 'Scoring restarted.');
+      // Back to the "processing" view; the effect above resumes polling.
+      setDetailedResult(prev => prev ? { ...prev, scoring_status: 'processing', scoring_error: null } : prev);
+      setPollHealth('ok');
+      setPollNonce(n => n + 1);
+    } catch (err) {
+      showErrorToast(err, "Couldn't restart scoring");
+    } finally {
+      setIsRetryingScoring(false);
+    }
+  };
 
   /* Recording and Violations each need a request of their own, so neither is
      made on page load — only the first time the recruiter opens that tab. The
@@ -858,6 +975,9 @@ export default function CandidateResultDetails({
     });
   }, []);
   const recordingRequestedRef = useRef<string | null>(null);
+  // The attempt just ended and its recording is still being joined server-side.
+  // Re-checked every 20 s (max ~15 min) so it appears without a page reload.
+  const [recordingProcessing, setRecordingProcessing] = useState<{ key: string; recheck: number } | null>(null);
   // Set when the plan data retention period has ended for this attempt
   // (reported by the backend, or reached by the live countdown).
   const [recordingExpired, setRecordingExpired] = useState<{ key: string; until: string | null } | null>(null);
@@ -879,6 +999,9 @@ export default function CandidateResultDetails({
           setRecordingExpired({ key: candidateId, until: meta.view_until ?? null });
         } else if (meta?.url && meta.view_until) {
           setRecordingUntil({ key: candidateId, until: meta.view_until });
+        }
+        if (meta?.processing) {
+          setRecordingProcessing(prev => ({ key: candidateId, recheck: prev?.key === candidateId ? prev.recheck : 0 }));
         }
         if (!meta || !meta.url) {
           updateRecording(candidateId, kind, { ...EMPTY_RECORDING_SOURCE, available: false });
@@ -903,7 +1026,18 @@ export default function CandidateResultDetails({
       cancelled = true;
       if (pending > 0 && recordingRequestedRef.current === candidateId) recordingRequestedRef.current = null;
     };
-  }, [currentDetailTab, assessmentId, candidateId, updateRecording]);
+  }, [currentDetailTab, assessmentId, candidateId, updateRecording, recordingProcessing?.recheck]);
+
+  // While processing: ask again every 20 s, up to 45 times (~15 min), then stop.
+  useEffect(() => {
+    if (!recordingProcessing || recordingProcessing.key !== candidateId || currentDetailTab !== 'recording') return;
+    if (recordingProcessing.recheck >= 45 || hasAnyRecording) return; // arrived, or gave up
+    const t = window.setTimeout(() => {
+      recordingRequestedRef.current = null;
+      setRecordingProcessing(prev => (prev && prev.key === candidateId ? { key: candidateId, recheck: prev.recheck + 1 } : prev));
+    }, 20000);
+    return () => window.clearTimeout(t);
+  }, [recordingProcessing, candidateId, currentDetailTab, hasAnyRecording]);
 
   const eventsRequestedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -915,13 +1049,18 @@ export default function CandidateResultDetails({
     (async () => {
       setEventsLoad({ key: candidateId, status: 'loading', data: NO_EVENTS });
       try {
-        const response = await proctoringService.getEvents({ attempt_id: candidateId, page_size: 100 });
+        const response = await proctoringService.getEvents({ attempt_id: candidateId, page: 1, page_size: EVENT_LOG_PAGE_SIZE });
         if (cancelled) return;
+        const items = response.items || NO_EVENTS;
         setEventsPage(1);
-        setEventsLoad({ key: candidateId, status: 'loaded', data: response.items || NO_EVENTS });
+        setEventsServerPage(1);
+        setEventsMoreFailed(false);
+        // `total` is absent on an older backend: then what we got is all we know of.
+        setEventsTotal(typeof response.total === 'number' ? response.total : items.length);
+        setEventsLoad({ key: candidateId, status: 'loaded', data: items });
       } catch (err) {
         if (cancelled) return;
-        console.error('[CandidateResultDetails] Failed to fetch proctoring events:', err);
+        console.error('[CandidateResultDetails] Failed to fetch proctoring events:', err instanceof Error ? err.message : 'request failed');
         eventsRequestedRef.current = null;
         setEventsLoad({ key: candidateId, status: 'error', data: NO_EVENTS });
       } finally {
@@ -933,6 +1072,32 @@ export default function CandidateResultDetails({
       if (!settled && eventsRequestedRef.current === candidateId) eventsRequestedRef.current = null;
     };
   }, [currentDetailTab, candidateId, eventsRetry]);
+
+  const eventsHasMore = eventsTotal !== null && proctoringEvents.length < eventsTotal;
+  const loadMoreEvents = async () => {
+    if (eventsLoadingMore || !eventsHasMore) return;
+    const key = candidateId;
+    const nextPage = eventsServerPage + 1;
+    setEventsLoadingMore(true);
+    setEventsMoreFailed(false);
+    try {
+      const response = await proctoringService.getEvents({ attempt_id: key, page: nextPage, page_size: EVENT_LOG_PAGE_SIZE });
+      const more = response.items || NO_EVENTS;
+      setEventsLoad(prev => {
+        if (!prev || prev.key !== key) return prev; // the recruiter moved to another candidate
+        const seen = new Set(prev.data.map(e => e.id));
+        return { ...prev, data: [...prev.data, ...more.filter(e => !seen.has(e.id))] };
+      });
+      setEventsServerPage(nextPage);
+      if (typeof response.total === 'number') setEventsTotal(response.total);
+      // An empty page means nothing more to fetch — stop offering the button.
+      else if (more.length === 0) setEventsTotal(proctoringEvents.length);
+    } catch {
+      setEventsMoreFailed(true);
+    } finally {
+      setEventsLoadingMore(false);
+    }
+  };
 
   const getScoreColor = (score: number) => {
     if (score >= 70) return 'text-success';
@@ -1432,25 +1597,34 @@ export default function CandidateResultDetails({
           const total = stats?.total_violations || 0;
           if (!stats || total === 0) return null;
           const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-          const parts = [
-            [stats.tab_switch_count, 'tab switch', 'tab switches'],
-            [stats.window_blur_count, 'window focus loss', 'window focus losses'],
-            [stats.mouse_movement_count, 'mouse movement', 'mouse movements'],
-            [stats.fullscreen_exit_count, 'fullscreen exit', 'fullscreen exits'],
-            [stats.copy_count, 'copy', 'copies'],
-            [stats.paste_count, 'paste', 'pastes'],
-            [stats.multiple_faces_count, 'multiple-faces alert', 'multiple-faces alerts'],
-            [stats.face_not_visible_count, 'face-not-visible alert', 'face-not-visible alerts'],
-            [stats.camera_obstructed_count, 'camera obstruction', 'camera obstructions'],
-            [stats.voice_violation_count, 'voice alert', 'voice alerts'],
-            [stats.screen_capture_count, 'screen capture attempt', 'screen capture attempts'],
-          ] as const;
-          const summary = parts
-            .filter(([n]) => (n || 0) > 0)
-            .map(([n, one, many]) => plural(n || 0, one, many));
-          // Whatever the list above does not name, so the figures add up.
-          const other = total - parts.reduce((sum, [n]) => sum + (n || 0), 0);
-          if (other > 0) summary.push(plural(other, 'other violation', 'other violations'));
+          let summary: string[];
+          if (stats.by_type && Object.keys(stats.by_type).length > 0) {
+            // Generic: every type the backend counted, biggest first, named from the shared map.
+            summary = Object.entries(stats.by_type)
+              .filter(([, n]) => (n || 0) > 0)
+              .sort((a, b) => b[1] - a[1])
+              .map(([type, n]) => `${getEventMeta(type).label} ×${n}`);
+          } else {
+            const parts = [
+              [stats.tab_switch_count, 'tab switch', 'tab switches'],
+              [stats.window_blur_count, 'window focus loss', 'window focus losses'],
+              [stats.mouse_movement_count, 'mouse movement', 'mouse movements'],
+              [stats.fullscreen_exit_count, 'fullscreen exit', 'fullscreen exits'],
+              [stats.copy_count, 'copy', 'copies'],
+              [stats.paste_count, 'paste', 'pastes'],
+              [stats.multiple_faces_count, 'multiple-faces alert', 'multiple-faces alerts'],
+              [stats.face_not_visible_count, 'face-not-visible alert', 'face-not-visible alerts'],
+              [stats.camera_obstructed_count, 'camera obstruction', 'camera obstructions'],
+              [stats.voice_violation_count, 'voice alert', 'voice alerts'],
+              [stats.screen_capture_count, 'screen capture attempt', 'screen capture attempts'],
+            ] as const;
+            summary = parts
+              .filter(([n]) => (n || 0) > 0)
+              .map(([n, one, many]) => plural(n || 0, one, many));
+            // Whatever the list above does not name, so the figures add up.
+            const other = total - parts.reduce((sum, [n]) => sum + (n || 0), 0);
+            if (other > 0) summary.push(plural(other, 'other violation', 'other violations'));
+          }
           const terminated = resultStatusOf(detailedResult) === 'Terminated';
           const title = terminated
             ? 'Assessment terminated — proctoring violations'
@@ -1468,6 +1642,9 @@ export default function CandidateResultDetails({
                   {summary.length > 0 ? <>: <b>{summary.join(', ')}</b></> : null}.
                   {' '}Review the Violations tab for the full log with timestamps.
                 </div>
+                {stats.stats_error && (
+                  <div className="mt-1 text-xs font-medium">Violation summary couldn't be fully loaded — these figures may be incomplete.</div>
+                )}
               </div>
             </div>
             <div ref={violationBannerEndRef} aria-hidden className="scroll-mt-12" />
@@ -2088,6 +2265,28 @@ export default function CandidateResultDetails({
         {isQuestionAnalysisTab && (
         <div className="tf-panel overflow-hidden">
 
+          {detailedResult && detailedResult.scoring_status === 'error' && (
+            <div className="p-3 sm:p-4 md:p-6 pb-0 sm:pb-0 md:pb-0">
+              <div role="alert" className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle px-4 py-3 ring-1 ring-destructive-line">
+                <div className="flex items-start gap-2 min-w-0 flex-1 text-destructive-strong">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">Scoring failed</div>
+                    <div className="text-sm [overflow-wrap:anywhere]">
+                      The scores below are incomplete.
+                      {detailedResult.scoring_error ? ` ${String(detailedResult.scoring_error).slice(0, 300)}` : ''}
+                    </div>
+                  </div>
+                </div>
+                {canRetryScoring && (
+                  <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring}>
+                    {isRetryingScoring ? 'Retrying…' : 'Retry scoring'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
           {detailedResult && detailedResult.scoring_status === 'processing' && (
             <div className="p-3 sm:p-6 md:p-8">
               <div className="tf-panel p-5 sm:p-8 text-center">
@@ -2102,6 +2301,22 @@ export default function CandidateResultDetails({
                   <span className="inline-block w-2 h-2 bg-brand-blue rounded-full animate-pulse"></span>
                   <span>Processing in progress...</span>
                 </div>
+                {pollHealth === 'failing' && (
+                  <p role="status" className="mt-3 text-sm text-brand-orange-deep">Couldn't refresh — retrying</p>
+                )}
+                {pollHealth === 'timeout' && (
+                  <div role="status" className="mt-4 flex flex-col items-center gap-2 text-sm text-brand-orange-deep">
+                    <span>Taking longer than usual</span>
+                    <div className="flex items-center gap-2">
+                      <Button variant="secondary" size="sm" onClick={() => { setPollHealth('ok'); setPollNonce(n => n + 1); }}>Refresh</Button>
+                      {canRetryScoring && (
+                        <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring}>
+                          {isRetryingScoring ? 'Retrying…' : 'Retry scoring'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2885,6 +3100,18 @@ export default function CandidateResultDetails({
                           ? `Recording expired on ${formatISTStamp(recordingExpired.until)} IST`
                           : 'Recording expired'}
                       />
+                    ) : recordingProcessing?.key === candidateId && !hasAnyRecording ? (
+                      <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-800/40">
+                        <Loader2 className="h-6 w-6 animate-spin text-brand-blue" aria-hidden />
+                        <div className="tf-row-title">
+                          {recordingProcessing.recheck >= 45 ? 'Recording is taking longer than usual' : 'Recording is being processed'}
+                        </div>
+                        <p className="tf-body-secondary max-w-md">
+                          {recordingProcessing.recheck >= 45
+                            ? 'It has not appeared yet. Refresh the page in a few minutes.'
+                            : 'The candidate just finished. The video is being prepared and will appear here automatically.'}
+                        </p>
+                      </div>
                     ) : (
                     <RecordingPlayer
                       candidate={candidateRecording}
@@ -2929,15 +3156,25 @@ export default function CandidateResultDetails({
                       </div>
                     </div>
 
+                    {detailedResult.proctoring_stats.stats_error && (
+                      <div role="alert" className="flex items-start gap-2 rounded-xl border border-brand-orange/30 bg-brand-orange/10 px-4 py-3 text-sm text-brand-orange-deep ring-1 ring-brand-orange/15">
+                        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                        <span>Violation summary couldn't be fully loaded. The counts below may be incomplete — reload the page to try again.</span>
+                      </div>
+                    )}
+
                     {/* Violations Summary — hero total + severity breakdown, pulled out of the
                         grid below so the headline number isn't buried among 10 equal-weight cards. */}
                     {(() => {
                       const ps = detailedResult.proctoring_stats;
-                      const high = (ps.window_blur_count || 0) + (ps.mouse_movement_count || 0)
+                      // Severity split comes from the backend (high + medium + low == total);
+                      // the hand-built sums below are only the fallback for an older response.
+                      const sc = ps.severity_counts;
+                      const high = sc ? sc.high || 0 : (ps.window_blur_count || 0) + (ps.mouse_movement_count || 0)
                         + (ps.camera_obstructed_count || 0) + (ps.face_not_visible_count || 0) + (ps.multiple_faces_count || 0);
-                      const medium = (ps.tab_switch_count || 0) + (ps.copy_count || 0) + (ps.paste_count || 0)
+                      const medium = sc ? sc.medium || 0 : (ps.tab_switch_count || 0) + (ps.copy_count || 0) + (ps.paste_count || 0)
                         + (ps.voice_violation_count || 0) + (ps.screen_capture_count || 0);
-                      const low = (ps.fullscreen_exit_count || 0);
+                      const low = sc ? sc.low || 0 : (ps.fullscreen_exit_count || 0);
                       const hasViolations = ps.total_violations > 0;
                       return (
                         <div className={`rounded-xl p-4 border ring-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
@@ -3330,18 +3567,31 @@ export default function CandidateResultDetails({
                         </div>
                       </div>
 
-                      {/* {(detailedResult.proctoring_stats.other_violation_count || 0) > 0 && (
-                        <div className="rounded-xl p-3 sm:p-5 border-2 bg-gray-50 border-gray-300">
-                          <div className="w-12 h-12 rounded-lg flex items-center justify-center mb-3 bg-gray-200">
-                            <AlertCircle className="w-6 h-6 text-gray-600" />
+                      {/* Camera frozen / Microphone disabled — counted by type, High severity. */}
+                      <ViolationCard order={1} tone="high" Icon={Eye} label="Camera Frozen" unit="Count"
+                        count={detailedResult.proctoring_stats.by_type?.camera_frozen || 0} />
+                      <ViolationCard order={1} tone="high" Icon={Volume2} label="Microphone Disabled" unit="Count"
+                        count={detailedResult.proctoring_stats.by_type?.microphone_disabled || 0} />
+
+                      {/* Other — whatever no card above names, so the cards always add up to Total. */}
+                      {(() => {
+                        const ps = detailedResult.proctoring_stats;
+                        const named = (ps.window_blur_count || 0) + (ps.mouse_movement_count || 0) + (ps.camera_obstructed_count || 0)
+                          + (ps.face_not_visible_count || 0) + (ps.multiple_faces_count || 0) + (ps.tab_switch_count || 0)
+                          + (ps.copy_count || 0) + (ps.paste_count || 0) + (ps.voice_violation_count || 0) + (ps.screen_capture_count || 0)
+                          + (ps.fullscreen_exit_count || 0) + (ps.by_type?.camera_frozen || 0) + (ps.by_type?.microphone_disabled || 0);
+                        const other = Math.max(0, (ps.total_violations || 0) - named);
+                        const otherTypes = Object.entries(ps.by_type || {})
+                          .filter(([t, n]) => !CARD_COVERED_TYPES.has(t) && (n || 0) > 0)
+                          .map(([t, n]) => `${getEventMeta(t).label} ×${n}`)
+                          .join(', ');
+                        return (
+                          <div className="order-3" title={otherTypes || undefined}>
+                            <ViolationCard order={3} tone="neutral" Icon={AlertCircle} label="Other" unit="Events" count={other} />
+                            {other > 0 && otherTypes && <p className="tf-meta mt-1 px-1 [overflow-wrap:anywhere]">{otherTypes}</p>}
                           </div>
-                          <div className="tf-body-secondary mb-1">Other</div>
-                          <div className="text-3xl font-bold text-gray-600">
-                            {detailedResult.proctoring_stats.other_violation_count}
-                          </div>
-                          <div className="tf-meta mt-1">events</div>
-                        </div>
-                      )} */}
+                        );
+                      })()}
 
                     </div>
 
@@ -3357,7 +3607,7 @@ export default function CandidateResultDetails({
                         <h4 className="tf-section-title tracking-tight">Event Log</h4>
                         {!isLoadingEvents && proctoringEvents.length > 0 && (
                           <span className="tf-badge ml-auto text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20">
-                            {proctoringEvents.length} event{proctoringEvents.length !== 1 ? 's' : ''} · {groupedEvents.length} row{groupedEvents.length !== 1 ? 's' : ''}
+                            Showing {proctoringEvents.length} of {Math.max(eventsTotal ?? 0, proctoringEvents.length)} event{Math.max(eventsTotal ?? 0, proctoringEvents.length) !== 1 ? 's' : ''} · {groupedEvents.length} row{groupedEvents.length !== 1 ? 's' : ''}
                           </span>
                         )}
                       </div>
@@ -3420,34 +3670,8 @@ export default function CandidateResultDetails({
                             {eventsPageItems.map((row, idx) => {
                               const globalIdx = (eventsPage - 1) * EVENTS_PER_PAGE + idx + 1;
 
-                              const cfg = (() => {
-                                switch (row.event_type) {
-                                  case 'tab_switch':               return { label: 'Tab Switch',               icon: <Monitor className="w-4 h-4" />,      color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'low'    };
-                                  case 'window_blur':              return { label: 'Assessment Window Lost Focus', icon: <Monitor className="w-4 h-4" />,  color: 'text-slate-600',         bg: 'bg-slate-50',        severity: 'low'    };
-                                  case 'mouse_movement':           return { label: 'Mouse Movement',          icon: <MousePointer className="w-4 h-4" />, color: 'text-slate-600',         bg: 'bg-slate-50',        severity: 'low'    };
-                                  case 'navigation_attempt':       return { label: 'Navigation Attempt',      icon: <AlertCircle className="w-4 h-4" />, color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'shortcut_attempt':         return { label: 'Blocked Shortcut Attempt', icon: <AlertCircle className="w-4 h-4" />, color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'devtools_detected':        return { label: 'DevTools Attempt',        icon: <Monitor className="w-4 h-4" />,      color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'copy_attempt':             return { label: 'Copy Attempt',             icon: <Clipboard className="w-4 h-4" />,    color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'paste_attempt':            return { label: 'Paste Attempt',            icon: <MousePointer className="w-4 h-4" />, color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'camera_disabled':          return { label: 'Camera Disabled',          icon: <Eye className="w-4 h-4" />,          color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'camera_obstructed':        return { label: 'Camera Obstructed',        icon: <Eye className="w-4 h-4" />,          color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'microphone_disabled':      return { label: 'Microphone Disabled',      icon: <Volume2 className="w-4 h-4" />,      color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'voice_detected':           return { label: 'Voice Detected',           icon: <Volume2 className="w-4 h-4" />,      color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'multiple_voices':          return { label: 'Multiple Voices',          icon: <Volume2 className="w-4 h-4" />,      color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'multiple_faces':           return { label: 'Multiple Faces',           icon: <User className="w-4 h-4" />,         color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'face_missing':             return { label: 'Face Not Detected',       icon: <UserX className="w-4 h-4" />,        color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'screenshot_attempt':       return { label: 'Screenshot Attempt',      icon: <Maximize className="w-4 h-4" />,     color: 'text-brand-blue',        bg: 'bg-brand-blue/5',    severity: 'high'   };
-                                  case 'screen_recording_attempt': return { label: 'Screen Recording Attempt', icon: <Monitor className="w-4 h-4" />,      color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'gaze_away':                return { label: 'Gaze Away',                icon: <Eye className="w-4 h-4" />,          color: 'text-brand-orange-deep', bg: 'bg-brand-orange/5',  severity: 'medium' };
-                                  case 'identity_mismatch':        return { label: 'Identity Mismatch',        icon: <UserX className="w-4 h-4" />,        color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'camera_frozen':            return { label: 'Camera Frozen',            icon: <Eye className="w-4 h-4" />,          color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'screen_share_stopped':     return { label: 'Screen Share Stopped',     icon: <Monitor className="w-4 h-4" />,      color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'assessment_terminated':    return { label: 'Assessment Terminated',    icon: <AlertCircle className="w-4 h-4" />,  color: 'text-destructive',           bg: 'bg-destructive-subtle',          severity: 'high'   };
-                                  case 'fullscreen_exit':          return { label: 'Fullscreen Exit',          icon: <Maximize className="w-4 h-4" />,     color: 'text-brand-blue',        bg: 'bg-brand-blue/5',    severity: 'medium'   };
-                                  default:                         return { label: row.event_type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), icon: <AlertCircle className="w-4 h-4" />, color: 'text-slate-600', bg: 'bg-slate-50', severity: 'low' };
-                                }
-                              })();
+                              const meta = getEventMeta(row.event_type);
+                              const cfg = { label: meta.label, icon: <meta.icon className="w-4 h-4" />, severity: meta.severity };
 
                               const severityBadge = (() => {
                                 switch (cfg.severity) {
@@ -3520,10 +3744,23 @@ export default function CandidateResultDetails({
                           </div>
                           </div>
 
+                          {(eventsHasMore || eventsMoreFailed) && (
+                            <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-3 bg-slate-50 border-t border-gray-100">
+                              <span className="tf-meta">
+                                {eventsMoreFailed
+                                  ? "Couldn't load more events."
+                                  : `Showing ${proctoringEvents.length} of ${eventsTotal} events`}
+                              </span>
+                              <Button variant="secondary" size="sm" onClick={loadMoreEvents} disabled={eventsLoadingMore}>
+                                {eventsLoadingMore ? 'Loading…' : eventsMoreFailed ? 'Retry' : 'Load more'}
+                              </Button>
+                            </div>
+                          )}
+
                           {eventsTotalPages > 1 && (
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 bg-slate-50 border-t border-gray-100">
                               <span className="tf-meta max-sm:text-center">
-                                Showing {(eventsPage - 1) * EVENTS_PER_PAGE + 1}–{Math.min(eventsPage * EVENTS_PER_PAGE, groupedEvents.length)} of {groupedEvents.length} rows ({proctoringEvents.length} total events)
+                                Showing {(eventsPage - 1) * EVENTS_PER_PAGE + 1}–{Math.min(eventsPage * EVENTS_PER_PAGE, groupedEvents.length)} of {groupedEvents.length} rows ({proctoringEvents.length} of {Math.max(eventsTotal ?? 0, proctoringEvents.length)} events loaded)
                               </span>
                               <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
                                 <div className="flex items-center gap-1.5">
@@ -3570,7 +3807,7 @@ export default function CandidateResultDetails({
                     </div>
 
                     {/* Summary Note */}
-                    {detailedResult.proctoring_stats.total_violations === 0 ? (
+                    {detailedResult.proctoring_stats.total_violations === 0 && detailedResult.proctoring_stats.stats_error ? null : detailedResult.proctoring_stats.total_violations === 0 ? (
                       <div className="bg-success-subtle border border-success-line ring-1 ring-success-line rounded-xl p-4 sm:p-6 text-center shadow-sm shadow-green-600/5">
                         <CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-success mx-auto mb-3" />
                         <h4 className="text-base sm:text-lg font-medium text-success-strong mb-1 tracking-tight">No Violations Detected</h4>

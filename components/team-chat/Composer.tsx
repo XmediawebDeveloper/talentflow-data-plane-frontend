@@ -6,7 +6,7 @@
    formatting bar shared with the Support reply box (Bold, Italic, lists, link
    — Ctrl/⌘ + B / I), Enter to send, Shift+Enter for a new line. */
 
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AtSign, Bold, CornerUpLeft, Italic, Link2, List, ListOrdered, Lock, Paperclip, Pencil, Send, Smile, Type, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -48,14 +48,23 @@ const Composer = forwardRef<ComposerHandle, {
   imagesOnly?: boolean;
 }>(function Composer({ placeholder, members, meId, lockedReason, replyTo, onCancelReply, editing, onCancelEdit, onSend, onSaveEdit, initialText, onTextChange, imagesOnly }, ref) {
   const [text, setTextState] = useState(editing?.text ?? initialText ?? '');
+  // Mirror of the text, so a change is computed (and reported) outside the
+  // state updater — updaters must stay pure.
+  const textRef = useRef(text);
   const setText = (next: string | ((t: string) => string)) => {
-    setTextState(prev => {
-      const v = typeof next === 'function' ? next(prev) : next;
-      if (!editing && v !== prev) onTextChange?.(v);
-      return v;
-    });
+    const prev = textRef.current;
+    const v = typeof next === 'function' ? next(prev) : next;
+    if (v === prev) return;
+    textRef.current = v;
+    setTextState(v);
+    if (!editing) onTextChange?.(v);
   };
   const [files, setFiles] = useState<Attachment[]>([]);
+  // Object URLs of picked images are released when removed or when the composer goes away.
+  const filesRef = useRef<Attachment[]>([]);
+  filesRef.current = files;
+  useEffect(() => () => { filesRef.current.forEach(f => { if (f.url) URL.revokeObjectURL(f.url); }); }, []);
+  const attSeq = useRef(0);
   const [mention, setMention] = useState<{ q: string; index: number } | null>(null);
   const [showFormat, setShowFormat] = useState(() => { try { return localStorage.getItem(FORMAT_BAR_KEY) === '1'; } catch { return false; } });
   const area = useRef<HTMLTextAreaElement | null>(null);
@@ -66,7 +75,9 @@ const Composer = forwardRef<ComposerHandle, {
   const picked = useRef(false);
 
   const toggleFormat = () => {
-    setShowFormat(v => { try { localStorage.setItem(FORMAT_BAR_KEY, v ? '0' : '1'); } catch { /* private mode */ } return !v; });
+    const next = !showFormat;
+    try { localStorage.setItem(FORMAT_BAR_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+    setShowFormat(next);
   };
   /* Same edits as the Support reply box (components/support/desk/ReplyBox.tsx). */
   const edit = (build: (v: string, s: number, e: number) => { text: string; selStart: number; selEnd: number }) => {
@@ -108,15 +119,22 @@ const Composer = forwardRef<ComposerHandle, {
   };
 
   const addFiles = (list: FileList | File[]) => {
+    if (editing) { toast.error('Finish editing the message before attaching images'); return; }
     const next: Attachment[] = [];
     Array.from(list).forEach(f => {
       const kind = kindOf(f.name, f.type);
       if (imagesOnly && !/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { toast.error(`${f.name}: only images (PNG, JPG, GIF, WebP) can be attached`); return; }
       if (!/\.(png|jpe?g|gif|webp|pdf|docx?|xlsx?|csv)$/i.test(f.name)) { toast.error(`${f.name}: only images, PDF, Word or Excel files`); return; }
       if (kind === 'image' ? f.size > MAX_IMAGE : f.size > MAX_FILE) { toast.error(`${f.name} is over ${kind === 'image' ? '5' : '10'} MB`); return; }
-      next.push({ id: `att-${f.name}-${f.size}-${f.lastModified}`, kind, name: f.name, size: fileSize(f.size), url: kind === 'image' ? URL.createObjectURL(f) : undefined, file: f });
+      next.push({ id: `att-${Date.now().toString(36)}-${attSeq.current++}`, kind, name: f.name, size: fileSize(f.size), url: kind === 'image' ? URL.createObjectURL(f) : undefined, file: f });
     });
-    if (next.length) setFiles(prev => [...prev, ...next].slice(0, 5));
+    if (next.length) {
+      const room = Math.max(0, 5 - filesRef.current.length);
+      const kept = next.slice(0, room);
+      next.slice(room).forEach(a => { if (a.url) URL.revokeObjectURL(a.url); });
+      if (kept.length < next.length) toast.error(`You can attach up to 5 files at once — ${next.length - kept.length} not added`);
+      if (kept.length) setFiles(prev => [...prev, ...kept]);
+    }
     area.current?.focus();
   };
   useImperativeHandle(ref, () => ({ addFiles, focus: () => area.current?.focus() }));
@@ -124,17 +142,20 @@ const Composer = forwardRef<ComposerHandle, {
   const suggestions = mention
     ? members.filter(p => p.id !== meId && p.name.toLowerCase().includes(mention.q.toLowerCase())).slice(0, 6)
     : [];
+  // "@" + any-script letters (accents, non-Latin names) and up to two more words of a full name.
+  const MENTION_TAIL = /@([^\s@]*(?: [^\s@]*){0,2})$/u;
 
   const onChange = (v: string) => {
     setText(v);
     const caret = area.current?.selectionStart ?? v.length;
     const before = v.slice(0, caret);
-    const m = /(^|\s)@(\w*)$/.exec(before);
+    const m = /(^|\s)@([^\s@]*(?: [^\s@]*){0,2})$/u.exec(before);
     setMention(m ? { q: m[2], index: 0 } : null);
   };
   const pickMention = (p: Person) => {
     const caret = area.current?.selectionStart ?? text.length;
-    const before = text.slice(0, caret).replace(/@(\w*)$/, `@${p.name.split(' ')[0]} `);
+    // The full name: a first name alone is ambiguous (and breaks for non-Latin names).
+    const before = text.slice(0, caret).replace(MENTION_TAIL, () => `@${p.name} `);
     setText(before + text.slice(caret));
     setMention(null);
     area.current?.focus();
@@ -167,8 +188,8 @@ const Composer = forwardRef<ComposerHandle, {
           <div className="mx-3 flex items-start gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {editing ? <Pencil className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" /> : <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />}
             <span className="min-w-0 flex-1 text-xs">
-              <span className="block font-semibold text-gray-800">{editing ? 'Editing message' : `Replying to ${replyTo!.authorId === meId ? 'yourself' : personById(replyTo!.authorId).name}`}</span>
-              <span className="block truncate text-gray-500">{plainText((editing ?? replyTo)!.text) ||(editing ?? replyTo)!.attachments?.[0]?.name}</span>
+              <span className="block font-semibold text-gray-800 dark:text-slate-100">{editing ? 'Editing message' : `Replying to ${replyTo!.authorId === meId ? 'yourself' : personById(replyTo!.authorId).name}`}</span>
+              <span className="block truncate text-gray-500 dark:text-slate-400">{plainText((editing ?? replyTo)!.text) ||(editing ?? replyTo)!.attachments?.[0]?.name}</span>
             </span>
             <IconBtn label={editing ? 'Cancel edit' : 'Cancel reply'} onClick={editing ? onCancelEdit : onCancelReply}><X className="h-4 w-4" /></IconBtn>
           </div>
@@ -177,13 +198,13 @@ const Composer = forwardRef<ComposerHandle, {
         {files.length > 0 && (
           <div className="mx-3 flex flex-wrap gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
             {files.map(f => (
-              <span key={f.id} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-1 pl-1 pr-1.5">
+              <span key={f.id} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-1 pl-1 pr-1.5 dark:border-slate-700 dark:bg-slate-800">
                 {f.url
                   // eslint-disable-next-line @next/next/no-img-element
                   ? <img src={f.url} alt="" className="h-8 w-8 rounded object-cover" />
                   : <AttachmentIcon kind={f.kind} className="h-8 w-8" />}
-                <span className="min-w-0"><span className="block max-w-[9rem] truncate text-xs font-medium text-gray-800">{f.name}</span><span className="block text-[10px] text-gray-500">{f.size}</span></span>
-                <button type="button" onClick={() => setFiles(prev => prev.filter(x => x.id !== f.id))} aria-label={`Remove ${f.name}`} className="rounded p-0.5 text-gray-400 hover:text-gray-700"><X className="h-3.5 w-3.5" /></button>
+                <span className="min-w-0"><span className="block max-w-[9rem] truncate text-xs font-medium text-gray-800 dark:text-slate-200">{f.name}</span><span className="block text-[10px] text-gray-500 dark:text-slate-400">{f.size}</span></span>
+                <button type="button" onClick={() => { if (f.url) URL.revokeObjectURL(f.url); setFiles(prev => prev.filter(x => x.id !== f.id)); }} aria-label={`Remove ${f.name}`} className="rounded p-0.5 text-gray-400 hover:text-gray-700 dark:hover:text-slate-200"><X className="h-3.5 w-3.5" /></button>
               </span>
             ))}
           </div>
@@ -194,7 +215,7 @@ const Composer = forwardRef<ComposerHandle, {
             {suggestions.map((p, i) => (
               <li key={p.id}>
                 <button type="button" role="option" aria-selected={i === mention.index} onMouseDown={e => { e.preventDefault(); pickMention(p); }}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === mention.index ? 'bg-brand-blue/10' : 'hover:bg-gray-50'}`}>
+                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === mention.index ? 'bg-brand-blue/10' : 'hover:bg-gray-50 dark:hover:bg-slate-800'}`}>
                   <Avatar person={p} size="xs" presence={false} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className="shrink-0 text-[11px] text-gray-500">{p.roleName}</span>
@@ -259,14 +280,22 @@ const Composer = forwardRef<ComposerHandle, {
                 if (e.key === 'b') wrap('**', '**', 'bold text'); else wrap('_', '_', 'italic text');
                 return;
               }
+              // An IME (Japanese, Chinese, Korean…) uses Enter to confirm a candidate — not to send or pick.
+              const composing = e.nativeEvent.isComposing || e.keyCode === 229;
               if (mention && suggestions.length) {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setMention(m => m && { ...m, index: (m.index + 1) % suggestions.length }); return; }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setMention(m => m && { ...m, index: (m.index - 1 + suggestions.length) % suggestions.length }); return; }
+                if (composing) return;
                 if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickMention(suggestions[mention.index]); return; }
-                if (e.key === 'Escape') { setMention(null); return; }
+                // Esc closes only the topmost thing: the picker, then the edit — never also the page's own Esc handler.
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMention(null); return; }
               }
-              if (e.key === 'Escape' && editing) { onCancelEdit(); return; }
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+              if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); onCancelEdit(); return; }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                if (composing) return;
+                e.preventDefault();
+                submit();
+              }
             }}
             rows={1}
             placeholder={editing ? 'Edit your message' : placeholder}

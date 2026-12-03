@@ -480,6 +480,12 @@ export interface ProctoringStats {
   total_violations: number;
   integrity_status: 'clean' | 'flagged' | 'suspicious';
   proctoring_score?: number;
+  /** Per-event-type counts straight from the events table (every type, incl. unknown ones). */
+  by_type?: Record<string, number>;
+  /** high + medium + low == total_violations. */
+  severity_counts?: { high: number; medium: number; low: number };
+  /** True when the summary could not be fully computed — numbers are not final. */
+  stats_error?: boolean;
 }
 
 export interface DetailedResultResponse {
@@ -511,6 +517,8 @@ export interface DetailedResultResponse {
   overall_score?: number;
   passed?: boolean;
   scoring_status: 'pending' | 'processing' | 'completed' | 'error';
+  /** Why scoring failed, when scoring_status === 'error'. */
+  scoring_error?: string | null;
   round_scores: RoundScore[];
   question_evaluations: QuestionEvaluation[];
   candidate_insights?: Record<string, any>;
@@ -1245,7 +1253,7 @@ export const assessmentService = {
    * Get detailed results for a specific candidate
    */
   /** Presigned stream/download URL for the candidate (webcam) recording; null url when none. */
-  async getRecordingUrl(assessmentId: string, resultId: string, kind: 'candidate' | 'screen'): Promise<{ url: string | null; download_url: string | null; size: number | null; expired?: boolean; view_days?: number; view_until?: string | null } | null> {
+  async getRecordingUrl(assessmentId: string, resultId: string, kind: 'candidate' | 'screen'): Promise<{ url: string | null; download_url: string | null; size: number | null; expired?: boolean; processing?: boolean; view_days?: number; view_until?: string | null } | null> {
     try {
       const path = kind === 'screen' ? 'screen-recording-url' : 'recording-url';
       const response = await api.get(`/assessments/${assessmentId}/results/${resultId}/${path}`);
@@ -1275,6 +1283,28 @@ export const assessmentService = {
       );
       return response.data;
     } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /**
+   * Re-run scoring for a result whose scoring failed.
+   * A 409 means scoring is already fine / was just dispatched — reported as
+   * `alreadyInProgress` rather than thrown, so callers just resume polling.
+   */
+  async retryScoring(
+    assessmentId: string,
+    resultId: string,
+  ): Promise<{ scoring_status: string; alreadyInProgress?: boolean }> {
+    try {
+      const response = await api.post<{ scoring_status: string }>(
+        `/assessments/${assessmentId}/results/${resultId}/retry-scoring`,
+      );
+      return { scoring_status: response.data?.scoring_status ?? 'processing' };
+    } catch (error) {
+      if ((error as { response?: { status?: number } })?.response?.status === 409) {
+        return { scoring_status: 'processing', alreadyInProgress: true };
+      }
       throw new Error(handleApiError(error));
     }
   },

@@ -314,6 +314,8 @@ export const unitPoolService = {
     status?: string;
     limit?: number;
     offset?: number;
+    /** 'audit' = same source as the Team usage totals (includes RS/RU); default = consumption log table */
+    source?: 'audit';
   }): Promise<PaginatedResponse<ConsumptionLogEntry>> {
     try {
       const response = await api.get('/unit-pool/consumption-history', { params });
