@@ -16,6 +16,9 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import FeatureGate from '@/components/shared/FeatureGate';
 import teamService, { Team, TeamStats, TeamUsageSummary } from '@/lib/services/teamService';
+import InactiveMembersBanner, { type InactiveMemberItem } from '@/components/teams/InactiveMembersBanner';
+import { TEAM_HELP, TeamNote } from '@/components/teams/teamHelpText';
+import TeamsHowItWorks from '@/components/teams/TeamsHowItWorks';
 import { rememberBillingPeriod, useTeamUnitsPeriod } from '@/components/teams/reportControls';
 import type { TeamStatsCardKey } from '@/components/teams/TeamStatsCards';
 import { formatTeamUnits, formatTeamDateTime, type TeamUnits } from '@/components/teams/TeamCard';
@@ -555,6 +558,30 @@ export default function TeamManagementPage() {
     }
   };
 
+  // Deactivated users who are still in a team (admin only: removing a member is an admin action).
+  const inactiveMembers: InactiveMemberItem[] = isTenantAdmin
+    ? teams.flatMap((t) =>
+        (t.members ?? []).filter((m) => m.is_active === false).map((m) => ({ teamId: t.id, teamName: t.name, member: m })),
+      )
+    : [];
+
+  const removeInactiveMember = async (teamId: string, memberId: string) => {
+    try {
+      await teamService.removeTeamMember(teamId, memberId);
+      toast.success('Member removed from the team');
+      await refreshData();
+      if (selectedTeam?.id === teamId) {
+        try {
+          setSelectedTeam(await teamService.getTeam(teamId));
+        } catch {
+          /* keep the popup's last data */
+        }
+      }
+    } catch (err) {
+      showErrorToast(err, "Couldn't remove the member");
+    }
+  };
+
   const canCreateTeams = isTenantAdmin || hasPermission('canCreateTeams');
   const canEditTeams = isTenantAdmin || hasPermission('canUpdateTeams');
   const canDeleteTeams = isTenantAdmin || hasPermission('canDeleteTeams');
@@ -929,13 +956,20 @@ export default function TeamManagementPage() {
               </div>
 
               <div className="p-3 sm:p-5 max-lg:!px-0 max-lg:!pt-1 max-lg:!pb-0">
+            <TeamsHowItWorks />
             {shownTab === 'usage' ? (
-              <TeamUsageAnalytics focusTeamId={usageFocusTeamId} onFocusHandled={() => setUsageFocusTeamId(null)} />
+              <>
+                <TeamNote text={TEAM_HELP.usageAttribution} />
+                <TeamUsageAnalytics focusTeamId={usageFocusTeamId} onFocusHandled={() => setUsageFocusTeamId(null)} />
+              </>
             ) : shownTab === 'analytics' ? (
-              <TeamAnalyticsDashboard
-                userRole={authUser?.role || 'viewer'}
-                onOpenTeam={canViewUsageTab ? (teamId) => { setUsageFocusTeamId(teamId); setActiveTab('usage'); } : undefined}
-              />
+              <>
+                <TeamNote text={TEAM_HELP.usageAttribution} />
+                <TeamAnalyticsDashboard
+                  userRole={authUser?.role || 'viewer'}
+                  onOpenTeam={canViewUsageTab ? (teamId) => { setUsageFocusTeamId(teamId); setActiveTab('usage'); } : undefined}
+                />
+              </>
             ) : shownTab === 'history' ? (
               <TeamHistory onOpenTeam={handleViewDetails} openableTeamIds={existingTeamIds} />
             ) : (
@@ -961,6 +995,9 @@ export default function TeamManagementPage() {
 
                 {pageView === 'list' && (
                 <>
+
+                {!isTenantAdmin && teams.length > 0 && <TeamNote text={TEAM_HELP.nonAdminScope} />}
+                <InactiveMembersBanner items={inactiveMembers} onRemove={removeInactiveMember} />
 
                 {/* One toolbar row: search, filters, sort, count, export, grid/list. */}
                 {(teams.length > 0 || listView === 'unassigned') && (
@@ -1294,6 +1331,7 @@ export default function TeamManagementPage() {
           units={selectedTeam ? unitsByTeam?.[selectedTeam.id] : undefined}
           unitsPeriod={unitsPeriod.label}
           createdByName={selectedTeam ? createdBy?.[selectedTeam.id] : undefined}
+          onRemoveMember={isTenantAdmin && selectedTeam ? (memberId) => removeInactiveMember(selectedTeam.id, memberId) : undefined}
         />
 
         <TeamFormModal
