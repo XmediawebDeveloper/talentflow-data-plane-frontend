@@ -99,7 +99,7 @@ export default function ArchiveAIInterviewModal({
           </div>
         </div>
 
-        <div className="px-5 sm:px-8 py-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-8 py-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
           <p className="tf-body">
             Are you sure you want to archive this AI interview?
           </p>

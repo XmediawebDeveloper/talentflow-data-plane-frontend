@@ -4782,14 +4782,13 @@ export default function ResumeScoringPage({
               const isLoadingProgress = loadingProgressJobId === item.jobId;
               /* One ⋮ menu per job row: View Details, View Progress and
                  Scoring History (which used to sit beside the job title). */
-              const renderJobActionsMenu = (sizeClass: string) => (
+              const renderJobActionsMenu = () => (
                 <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
-                    <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
-                      variant="secondary"
-                      size="sm"
+                    <IconButton bare label={`More actions for ${item.jobTitle}`} tooltip="More actions"
+                      type="button"
                       onClick={(e) => e.stopPropagation()}
-                      className={`${sizeClass} p-0`}
+                      className="tf-kebab-btn"
                     >
                       {isLoadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
                     </IconButton>
@@ -5198,7 +5197,7 @@ export default function ResumeScoringPage({
                         <div className={jobListDisplayMode === 'grid' ? 'contents' : 'flex flex-row-reverse items-center gap-2 sm:flex-col sm:items-stretch'}>
                         {/* Grid: ⋮ at the right end of the footer, after View Candidates. */}
                         <div className={`flex items-center gap-1.5 ${jobListDisplayMode === 'grid' ? 'flex-shrink-0 order-last' : 'sm:self-end'}`}>
-                          {renderJobActionsMenu('h-9 w-9')}
+                          {renderJobActionsMenu()}
                         </div>
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleJobExpanded(jobKey); }}
@@ -5511,7 +5510,7 @@ export default function ResumeScoringPage({
                           >
                             <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
                           </IconButton>
-                          {renderJobActionsMenu('h-8 w-8')}
+                          {renderJobActionsMenu()}
                         </div>
                       </td>
                     </tr>

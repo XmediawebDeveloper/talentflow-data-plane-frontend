@@ -27,7 +27,7 @@ import { ArrowLeft,
   ChevronRight,
   Shield,
   X,
-  MoreHorizontal,
+  MoreVertical,
   Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -821,9 +821,9 @@ export default function UserManagement() {
               <button
                 type="button"
                 aria-label={`More actions for ${user.name || user.email}`}
-                className="p-2 rounded-lg transition-all text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 cursor-pointer"
+                className="tf-kebab-btn"
               >
-                {forcingPwUserId === user.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreHorizontal className="w-4 h-4" />}
+                {forcingPwUserId === user.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
               </button>
             </DropdownMenuTrigger>
           </Tooltip>

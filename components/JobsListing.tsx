@@ -2198,15 +2198,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so
                           all three row actions share one border, background,
                           icon color, hover state and shape. */}
-                      <IconButton label="More actions"
-                        variant="secondary"
+                      <IconButton bare label="More actions"
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveDropdown(activeDropdown === job.id ? null : job.id);
                         }}
-                        className="!h-7 !w-7 !p-0 rounded-md"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-3.5 h-3.5" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {activeDropdown === job.id && (
                         <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
@@ -2683,7 +2683,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="More actions"
-                                  className="p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 rounded-lg transition-colors dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                                  className="tf-kebab-btn"
                                 >
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>

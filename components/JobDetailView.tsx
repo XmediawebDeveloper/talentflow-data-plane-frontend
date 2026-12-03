@@ -6533,7 +6533,7 @@ function AIMatchTabContent({
                             <IconButton bare label="Actions" tooltip={selectedIds.size >= 2 ? undefined : 'Actions'}
                               type="button"
                               disabled={selectedIds.size >= 2}
-                              className={ROW_ACTION_BUTTON_CLASS}
+                              className="tf-kebab-btn"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </IconButton>
@@ -6715,7 +6715,7 @@ function AIMatchTabContent({
                   <td className="tf-td tf-body text-gray-500 whitespace-nowrap">—</td>
                   <td className="tf-td text-right tf-sticky-col">
                     <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
-                      <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                      <IconButton bare label="Actions" type="button" disabled className="tf-kebab-btn">
                         <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </span>

@@ -90,12 +90,15 @@ const formatGap = (fromAt: string, toAt: string): string | null => {
 export function TimelineHistoryDialog({
   candidateName,
   candidateEmail,
+  candidateCid,
   load,
   onClose,
   subject = 'Interview',
 }: {
   candidateName?: string | null;
   candidateEmail?: string | null;
+  /** The candidate's ID (CID), shown as a pill beside the name when sent. */
+  candidateCid?: string | null;
   /** Resolves the full trail, oldest first. */
   load: () => Promise<TimelineHistoryRow[]>;
   onClose: () => void;
@@ -158,6 +161,11 @@ export function TimelineHistoryDialog({
                 {candidateName || 'Candidate'}
                 {candidateEmail && <> · {candidateEmail}</>}
               </span>
+              {candidateCid && (
+                <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
+                  {candidateCid}
+                </span>
+              )}
             </p>
           </div>
           <IconButton label="Close" variant="secondary" size="sm" onClick={onClose} className="h-8 w-8 px-0 shrink-0">
