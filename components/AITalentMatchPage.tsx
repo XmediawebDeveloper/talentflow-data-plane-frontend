@@ -4657,7 +4657,7 @@ export default function AITalentMatchPage({
                                         same menu as this candidate's card. */}
                                     <DropdownMenu>
                                       <DropdownMenuTrigger asChild>
-                                        <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                        <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                           <MoreVertical className="w-4 h-4" />
                                         </IconButton>
                                       </DropdownMenuTrigger>
@@ -4802,7 +4802,7 @@ export default function AITalentMatchPage({
                                                     <DropdownMenuTrigger asChild>
                                                       <IconButton bare label="Actions"
                                                         type="button"
-                                                        className={ROW_ACTION_BUTTON_CLASS}
+                                                        className="tf-kebab-btn"
                                                       >
                                                         <MoreVertical className="w-4 h-4" />
                                                       </IconButton>
@@ -4904,7 +4904,7 @@ export default function AITalentMatchPage({
                           const actionsMenu = (
                           <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
-                              <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                              <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                 <MoreVertical className="w-4 h-4" />
                               </IconButton>
                             </DropdownMenuTrigger>
@@ -4995,7 +4995,7 @@ export default function AITalentMatchPage({
                                       <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
                                         <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
-                                            <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                            <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                               <MoreVertical className="w-4 h-4" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
@@ -5806,7 +5806,7 @@ export default function AITalentMatchPage({
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   type="button"
-                                  className={ROW_ACTION_BUTTON_CLASS}
+                                  className="tf-kebab-btn"
                                 >
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>
@@ -6317,14 +6317,13 @@ export default function AITalentMatchPage({
               };
               /* One ⋮ menu per job row — View Details and Match History (which
                  used to sit beside the job title), as on Resume Scoring. */
-              const renderJobActionsMenu = (sizeClass: string) => (
+              const renderJobActionsMenu = () => (
                 <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
-                    <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
-                      variant="secondary"
-                      size="sm"
+                    <IconButton bare label={`More actions for ${item.jobTitle}`} tooltip="More actions"
+                      type="button"
                       onClick={(e) => e.stopPropagation()}
-                      className={`${sizeClass} p-0`}
+                      className="tf-kebab-btn"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </IconButton>
@@ -6392,7 +6391,7 @@ export default function AITalentMatchPage({
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
                       type="button"
-                      className={ROW_ACTION_BUTTON_CLASS}
+                      className="tf-kebab-btn"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </IconButton>
@@ -6938,7 +6937,7 @@ export default function AITalentMatchPage({
                       {jobStatusPill}
                       {/* ⋮ (View Details · Match History) — the card's top-right corner. */}
                       <span className="tf-record-actions tf-jdv-actions !ml-auto" onClick={(e) => e.stopPropagation()}>
-                        {renderJobActionsMenu('h-7 w-7')}
+                        {renderJobActionsMenu()}
                       </span>
                     </>
                   }
@@ -7149,7 +7148,7 @@ export default function AITalentMatchPage({
                     {/* Footer — View Candidates filling the row, ⋮ at its right
                         end, pinned to the card's bottom. */}
                     <div className="mt-auto flex items-center gap-2 pt-1">
-                      <div className="order-last flex-shrink-0">{renderJobActionsMenu('h-9 w-9')}</div>
+                      <div className="order-last flex-shrink-0">{renderJobActionsMenu()}</div>
                       {hasMatches && (
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
@@ -7285,7 +7284,7 @@ export default function AITalentMatchPage({
                              every other row's. */
                           <span className="h-8 w-8 flex-shrink-0" aria-hidden="true" />
                         )}
-                        {renderJobActionsMenu('h-8 w-8')}
+                        {renderJobActionsMenu()}
                       </div>
                     </td>
                   </tr>
@@ -9114,7 +9113,7 @@ export default function AITalentMatchPage({
                         <DropdownMenuTrigger asChild>
                           <IconButton bare label="Actions"
                             type="button"
-                            className={ROW_ACTION_BUTTON_CLASS}
+                            className="tf-kebab-btn"
                           >
                             <MoreVertical className="w-4 h-4" />
                           </IconButton>
@@ -9174,7 +9173,7 @@ export default function AITalentMatchPage({
                     )}
                     <td className="tf-td text-right tf-sticky-col">
                       <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
-                        <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                        <IconButton bare label="Actions" type="button" disabled className="tf-kebab-btn">
                           <MoreVertical className="w-4 h-4" />
                         </IconButton>
                       </span>

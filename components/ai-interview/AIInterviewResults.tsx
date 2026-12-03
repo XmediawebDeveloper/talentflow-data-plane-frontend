@@ -54,7 +54,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import RowInviteItems from '@/components/talent-match-invite/RowInviteItems';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
-import { ROW_ACTION_BUTTON_CLASS, ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
+import { ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
@@ -1089,7 +1089,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${session.candidate_name || 'candidate'}`} tooltip="Actions"
           type="button"
-          className={portaled ? ROW_ACTION_BUTTON_CLASS : 'h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30'}
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -2509,6 +2509,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         <TimelineHistoryDialog
           candidateName={showName(historyFor.candidate_name)}
           candidateEmail={historyFor.candidate_email}
+          candidateCid={historyFor.candidate_cid}
           load={() => loadInterviewHistory(historyFor)}
           onClose={() => setHistoryFor(null)}
         />

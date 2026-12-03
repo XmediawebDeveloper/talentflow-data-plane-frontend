@@ -1009,10 +1009,10 @@ export default function ResumeTable({
                 <div className="flex items-center justify-end gap-1">
                   {isBlocked ? (
                     <span
-                      className="h-7 w-7 flex items-center justify-center text-gray-300 cursor-not-allowed"
+                      className="tf-kebab-btn cursor-not-allowed opacity-50"
                       title="This email belongs to an existing team member — no actions are available."
                     >
-                      <MoreVertical className="w-3.5 h-3.5" />
+                      <MoreVertical className="w-4 h-4" />
                     </span>
                   ) : selectionMode ? (
                     <Button
@@ -1043,9 +1043,9 @@ export default function ResumeTable({
                               closeActionMenu();
                             }
                           }}
-                          className="h-7 w-7 flex items-center justify-center bg-white border border-gray-300 rounded-md hover:bg-gray-50 hover:border-gray-400 transition-all"
+                          className="tf-kebab-btn"
                         >
-                          <MoreVertical className="w-3.5 h-3.5 text-gray-600" />
+                          <MoreVertical className="w-4 h-4" />
                         </IconButton>
                         {openActionMenu === resume.id && typeof document !== 'undefined' && createPortal(
                           <div

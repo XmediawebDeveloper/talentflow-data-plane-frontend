@@ -4681,6 +4681,9 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-stat-chip-neutral { @apply bg-gray-100 text-gray-700 dark:bg-[var(--surface-hover)] dark:text-[var(--text-secondary)]; }
   /* 28px outlined icon button (eye / edit / ⋮), as on the job-openings card. */
   .tf-icon-btn-outline { @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 transition-colors hover:border-brand-blue/30 hover:text-brand-blue dark:bg-[var(--surface)] dark:border-[var(--border)] dark:text-[var(--text-muted)] [&>svg]:h-3.5 [&>svg]:w-3.5; }
+  /* The one ⋮ (row / card / page actions menu) button, everywhere: 32px white
+     square with a grey border. Icon is sized here so call sites only pass the icon. */
+  .tf-kebab-btn { @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white p-0 text-gray-600 transition-colors hover:border-gray-400 hover:bg-gray-50 data-[state=open]:border-gray-400 data-[state=open]:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-[var(--surface)] dark:text-slate-300 dark:hover:bg-slate-800 dark:data-[state=open]:bg-slate-800 [&>svg]:h-4 [&>svg]:w-4; }
 }
 
 /* ── Short screens: the same 14px compact size as phones ───────────────

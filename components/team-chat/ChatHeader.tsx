@@ -85,7 +85,7 @@ export default function ChatHeader({
         {c.kind === 'team' && <IconBtn label="Members" onClick={onMembers} className="max-xs:hidden"><Users className="h-4 w-4" /></IconBtn>}
         <DropdownMenu modal={false} mobileSheet>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Chat settings" title="Chat settings" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800"><MoreVertical className="h-4 w-4" /></button>
+            <button type="button" aria-label="Chat settings" title="Chat settings" className="tf-kebab-btn"><MoreVertical className="w-4 h-4" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onSelect={onDetails}><Info className="h-4 w-4" />{c.kind === 'team' ? 'Team details' : 'Contact profile'}</DropdownMenuItem>

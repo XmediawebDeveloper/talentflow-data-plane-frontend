@@ -215,8 +215,8 @@ function DroppableFolderItem({
           }}
           // Hover-reveal only on desktop (lg+). Phones and tablets have no
           // hover, so the button stays visible there instead of hiding.
-          className={`flex-shrink-0 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-500/15 text-blue-600 transition-opacity ${
-            hasMenu ? 'lg:opacity-100 bg-blue-100' : ''
+          className={`tf-kebab-btn opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity ${
+            hasMenu ? 'lg:opacity-100 border-gray-400 bg-gray-50 dark:bg-slate-800' : ''
           }`}
           aria-haspopup="menu"
           aria-expanded={hasMenu}

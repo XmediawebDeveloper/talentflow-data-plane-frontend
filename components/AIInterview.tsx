@@ -170,12 +170,6 @@ function CandidateResultSkeleton() {
   );
 }
 
-/* The version panel's 3-dot menu trigger — the 32px bordered square matched to
-   the Assessment page's `QUICK_ACTION_BASE` in Assessments.tsx, and to the
-   panel's own View eye beside it (h-8 w-8). It was 28px, so the menu button sat
-   smaller than the eye next to it. */
-const QUICK_ACTION_BASE =
-  'h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 border rounded-md transition-all';
 /* One dropdown item's row, shared by every entry in the compact menu so they
    line up exactly as the Assessment page's do. */
 const VERSION_MENU_ITEM_CLASS =
@@ -1482,12 +1476,17 @@ export default function AIInterview() {
       if (target instanceof Element && target.closest('[data-ai-version-menu-trigger]')) return;
       close();
     };
+    // Scrolling the menu's own list (the tall phone sheet) keeps it open.
+    const handleScroll = (e: Event) => {
+      if (versionMenuRef.current?.contains(e.target as Node)) return;
+      close();
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [openMenuId]);
@@ -2736,17 +2735,30 @@ export default function AIInterview() {
               }
               setOpenMenuId(willOpen ? menuKey : null);
             }}
-            className={`${QUICK_ACTION_BASE} text-gray-600 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-400`}
+            className="tf-kebab-btn"
           >
-            <MoreVertical className="w-3.5 h-3.5" />
+            <MoreVertical className="w-4 h-4" />
           </IconButton>
 
           {openMenuId === menuKey && menuAnchor && typeof document !== 'undefined' && createPortal(
+            <>
+            {/* Phones: a bottom sheet over a dimmed page (the `DropdownMenu
+                mobileSheet` look). The backdrop carries the trigger marker so the
+                shared outside-click handler leaves it alone and its own click
+                closes the sheet without reaching the row underneath. */}
+            {isPhoneWidth() && (
+              <div
+                aria-hidden
+                data-ai-version-menu-trigger
+                onClick={() => setOpenMenuId(null)}
+                className="fixed inset-0 z-[9998] bg-[var(--raw-rgba-0-0-0-0p4)] animate-in fade-in duration-200 motion-reduce:animate-none"
+              />
+            )}
             <div
               ref={versionMenuRef}
               data-tf-popover
-              className="fixed w-52 max-w-[calc(100vw-16px)] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700/60 py-1 z-[9999] max-h-[70dvh] overflow-y-auto"
-              style={{
+              className="fixed w-52 max-w-[calc(100vw-16px)] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700/60 py-1 z-[9999] max-h-[70dvh] overflow-y-auto max-sm:inset-x-0 max-sm:bottom-0 max-sm:w-full max-sm:max-w-full max-sm:max-h-[80dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:p-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none max-sm:[&>button]:min-h-12 max-sm:[&>button]:px-3 max-sm:[&>button]:rounded-md"
+              style={isPhoneWidth() ? undefined : {
                 top: menuDropUp ? undefined : menuAnchor.bottom + 4,
                 bottom: menuDropUp ? Math.max(8, window.innerHeight - menuAnchor.top + 4) : undefined,
                 left: Math.max(8, menuAnchor.right - 208),
@@ -2996,7 +3008,8 @@ export default function AIInterview() {
                   </button>
                 );
               })()}
-            </div>,
+            </div>
+            </>,
             document.body,
           )}
         </div>
@@ -3557,7 +3570,11 @@ export default function AIInterview() {
               Configured Jobs 0  All Interviews 2  Act…   ← underlined tabs, scroll sideways
                                          [⇅ Sort ▾] [↻]
             From sm the card is unchanged. */}
-        <div className="tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4">
+        {/* Invitation Status, phones: a zero-height break after the filter icon
+            (as the config-list tabs get from .tf-ai-statusmenu in globals.css),
+            so search · filter fill line 1 and Select all · Sort share line 2;
+            the -mt pulls line 2 up by the break's extra row-gap. */}
+        <div className={`tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4 ${activeTab === 'invitation-status' ? "max-sm:after:content-[''] max-sm:after:order-6 max-sm:after:basis-full max-sm:after:h-0 max-sm:[&_.tf-jobs-select]:-mt-2.5 max-sm:[&_.tf-jobs-tools]:-mt-2.5 max-sm:[&_.tf-jobs-selectall]:whitespace-nowrap" : ''}`}>
 
         {/* Shared toolbar slot — every tab's search/filter row renders here:
             the config-list tabs' toolbar just below, and All Interviews /

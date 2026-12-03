@@ -950,9 +950,9 @@ export default function JDListPage() {
                           e.stopPropagation();
                           setActiveDropdown(activeDropdown === jd.id ? null : jd.id);
                         }}
-                        className="p-2 hover:bg-gray-100 rounded-lg transition-colors border border-gray-300 bg-white"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-5 h-5 text-gray-700" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {activeDropdown === jd.id && (
                         <>
