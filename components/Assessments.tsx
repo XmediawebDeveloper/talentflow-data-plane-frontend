@@ -7666,7 +7666,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
              while a pill can only ever show a fixed total. It also widened
              every pill enough to wrap the row onto a third line. */
           const TABS = ([
-            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', count: totalJobs },
+            // Full name on phones too (the strip scrolls sideways); "Jobs" only from lg to 2xl.
+            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', fullOnPhone: true, count: totalJobs },
             { key: 'all', label: 'All Assessments', short: 'All', count: stats.total_assessments },
             { key: 'active', label: 'Active', count: stats.active_assessments },
             { key: 'draft', label: 'Draft', count: stats.draft_assessments },
@@ -7744,8 +7745,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                      laptop at 150% display scale) the full labels wrapped the
                      row, leaving Activity Logs · Settings and Refresh alone. */
                   <>
-                    <span className="hidden sm:inline lg:max-2xl:hidden">{tab.label}</span>
-                    <span className="sm:hidden lg:max-2xl:inline">{tab.short}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'inline' : 'hidden sm:inline'} lg:max-2xl:hidden`}>{tab.label}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'hidden' : 'sm:hidden'} lg:max-2xl:inline`}>{tab.short}</span>
                   </>
                 ) : (
                   tab.label

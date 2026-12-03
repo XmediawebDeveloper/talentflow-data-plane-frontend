@@ -57,9 +57,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import SearchableSelect from '@/components/ui/searchable-select';
@@ -216,8 +213,6 @@ const ROUND_SHORT_LABELS: Record<string, string> = {
 };
 
 type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'consent' | 'settings';
-/* Phones: these leave the underlined tab strip for the status menu on the search line. */
-const PHONE_STATUS_TABS: TabKey[] = ['published', 'draft', 'completed', 'archived'];
 type OverviewCardKey = 'jobs' | 'interviews' | 'active' | 'draft' | 'interviewed';
 /* The one tab still drawn from the WHOLE config list (filteredConfigs). It has
    no pill any more — it is only reachable through an old saved list state,
@@ -328,10 +323,8 @@ export default function AIInterview() {
      whichever tab is open. Phones start on cards — tables only scroll sideways
      there; the restore below still wins on larger screens. */
   const [listDisplayMode, setListDisplayMode] = useState<ListDisplayMode>('list');
-  // Phones: a short search placeholder that fits beside the status menu.
-  const [isPhone, setIsPhone] = useState(false);
   useEffect(() => {
-    if (isPhoneWidth()) { setListDisplayMode('grid'); setIsPhone(true); }
+    if (isPhoneWidth()) setListDisplayMode('grid');
   }, []);
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
@@ -3289,48 +3282,6 @@ export default function AIInterview() {
     ? 'warning'
     : 'neutral';
 
-  /* Phones: the status menu on the search line — ( search ) [● Active 231 ▾] [⚙]
-     — standing in for the Active / Draft / Archived tabs the underlined strip
-     drops. Drawn beside the grouped list's toolbar, and inside the ungrouped
-     table's search line once Active / Draft / Archived is picked, so it stays. */
-  const phoneStatusMenu = isConfigListTab ? (() => {
-    const statusOptions = [
-      { key: 'all' as const, label: 'All jobs', count: stats?.total_jobs ?? 0, dot: 'bg-brand-blue' },
-      { key: 'published' as const, label: 'Active', count: stats?.published_configs ?? 0, dot: 'bg-success' },
-      { key: 'draft' as const, label: 'Draft', count: stats?.draft_configs ?? 0, dot: 'bg-brand-orange' },
-      { key: 'archived' as const, label: 'Archived', count: stats?.archived_configs ?? 0, dot: 'bg-gray-400' },
-    ];
-    const current = statusOptions.find((o) => o.key === activeTab) ?? statusOptions[0];
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="tf-ai-statusmenu sm:hidden inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900 hover:border-brand-blue/40 data-[state=open]:border-brand-blue/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            aria-label={`Status: ${current.label}, ${current.count}`}
-          >
-            <span className={`h-2 w-2 rounded-full flex-shrink-0 ${current.dot}`} aria-hidden="true" />
-            {current.label}
-            <span className="font-medium text-gray-500 dark:text-slate-400 tabular-nums">{current.count.toLocaleString()}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
-          <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey, { scroll: false })}>
-            {statusOptions.map((o) => (
-              <DropdownMenuRadioItem key={o.key} value={o.key}>
-                <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
-                <span className="flex-1">{o.label}</span>
-                <span className="text-xs font-semibold text-gray-500 tabular-nums">{o.count.toLocaleString()}</span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  })() : null;
-
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -3347,14 +3298,14 @@ export default function AIInterview() {
               <h1 className="tf-page-title break-words">
                 AI Interview Management
               </h1>
-              <p className="tf-body-muted mt-0.5 max-w-xl">
+              <p className="tf-meta lg:text-sm mt-0.5 max-w-xl">
                 Run live AI-powered interviews where candidates answer in real time
               </p>
             </div>
           </div>
-          {/* Phones: a 2×2 grid — Units Left | HR Question Bank over Send Invite |
-              Create — instead of four full-width rows; labels shorten to fit a
-              half-width box. From sm unchanged. */}
+          {/* Phones (as on AI Assessments): Units Left on its own full row, then
+              Questions | Invite; labels shorten to fit a half-width box. Create
+              sits in the bottom action bar. From sm unchanged. */}
           <div className="max-sm:grid max-sm:grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap xl:flex-nowrap">
             {totalUnits > 0 && (
               <UnitsBadge
@@ -3362,7 +3313,7 @@ export default function AIInterview() {
                 available={availableUnits}
                 total={totalUnits}
                 unlimited={isUnlimited}
-                className={UNITS_BADGE_AS_BUTTON}
+                className={`max-sm:col-span-2 ${UNITS_BADGE_AS_BUTTON}`}
               />
             )}
             <Button
@@ -3379,7 +3330,7 @@ export default function AIInterview() {
               icon={<ClipboardList className="w-4 h-4" />}
               className={`min-w-0 px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <span className="truncate sm:hidden">Question Bank</span>
+              <span className="truncate sm:hidden">Questions</span>
               <span className="hidden sm:inline">HR Question Bank</span>
             </Button>
             <Button
@@ -3394,7 +3345,8 @@ export default function AIInterview() {
               title={!canShareAIInterviews ? 'You do not have permission to invite candidates' : ''}
               icon={<Send className="w-4 h-4" />}
             >
-              Send Invite
+              <span className="hidden sm:inline">Send Invite</span>
+              <span className="sm:hidden">Invite</span>
             </Button>
             <Button
               variant="primary"
@@ -3566,15 +3518,12 @@ export default function AIInterview() {
             spaces an open filter panel off that rule the way the toolbar row's
             own mb-3 already does when it is alone. */}
         {/* Phones (globals.css, `.tf-jobs-toolbar`): the Job Openings list's lines —
-              ( search ............ ) (⚙) [≡ ⊞]
-              Configured Jobs 0  All Interviews 2  Act…   ← underlined tabs, scroll sideways
-                                         [⇅ Sort ▾] [↻]
+              ( search ............................ ) [⚙]
+              [ Configured Jobs 0 | All 2 | Active 1 | Dr… ]   ← pill strip, scrolls sideways
+              [ ☐ Select All ▾ ] [ ⇅ Sort ▾ ]
+            — the AI Assessments page's phone toolbar, line for line.
             From sm the card is unchanged. */}
-        {/* Invitation Status, phones: a zero-height break after the filter icon
-            (as the config-list tabs get from .tf-ai-statusmenu in globals.css),
-            so search · filter fill line 1 and Select all · Sort share line 2;
-            the -mt pulls line 2 up by the break's extra row-gap. */}
-        <div className={`tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4 ${activeTab === 'invitation-status' ? "max-sm:after:content-[''] max-sm:after:order-6 max-sm:after:basis-full max-sm:after:h-0 max-sm:[&_.tf-jobs-select]:-mt-2.5 max-sm:[&_.tf-jobs-tools]:-mt-2.5 max-sm:[&_.tf-jobs-selectall]:whitespace-nowrap" : ''}`}>
+        <div className="tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4">
 
         {/* Shared toolbar slot — every tab's search/filter row renders here:
             the config-list tabs' toolbar just below, and All Interviews /
@@ -3589,7 +3538,7 @@ export default function AIInterview() {
               searchValue={searchQuery}
               searchDebounceMs={0}
               onSearchChange={setSearchQuery}
-              searchPlaceholder={isPhone ? 'Search jobs' : 'Search by job title, ID or skill...'}
+              searchPlaceholder="Search by job title, ID or skill..."
               // More Filters opens a popup (a bottom sheet on phones) that
               // edits a draft: Apply commits it, closing without Apply drops it.
               onFiltersOpenChange={(open) => {
@@ -3767,21 +3716,20 @@ export default function AIInterview() {
           {/* `contents` from sm (the row as before). Phones (--line): an underlined
               strip of the VIEW tabs across the card's top; Active / Draft /
               Archived move into the status menu on the search line below. */}
-          <div className="tf-jobs-status-tabs tf-jobs-status-tabs--line contents" role="tablist" aria-label="AI interview views">
+          <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="AI interview views">
           {(() => {
             // Server counts (/configs/stats, the same shared WHERE the lists
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
             return [
               { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
-              { key: 'all-interviews', label: 'All Interviews', count: stats?.total_configs ?? 0 },
+              { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
               { key: 'archived', label: 'Archived', count: stats?.archived_configs ?? 0 },
             ];
           })().map(tab => {
             const isActive = activeTab === tab.key;
-            const isStatusTab = PHONE_STATUS_TABS.includes(tab.key as TabKey);
             return (
               <button
                 key={tab.key}
@@ -3789,17 +3737,19 @@ export default function AIInterview() {
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
-                /* Phones: the status tabs live in the status menu instead, and
-                   Configured Jobs stays underlined while one of them is picked. */
-                data-phone-hide={isStatusTab || undefined}
-                data-phone-active={(tab.key === 'all' && PHONE_STATUS_TABS.includes(activeTab)) || undefined}
                 className={`px-2.5 h-9 inline-flex items-center rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                   isActive
                     ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
                     : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                 }`}
               >
-                {tab.label}
+                {/* Phones: the Assessments page's short labels ("All", "Invites"). */}
+                {'short' in tab && tab.short ? (
+                  <>
+                    <span className="max-sm:hidden">{tab.label}</span>
+                    <span className="sm:hidden">{tab.short}</span>
+                  </>
+                ) : tab.label}
                 <span className={`ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                   isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
                 }`}>
@@ -3817,7 +3767,7 @@ export default function AIInterview() {
               { key: 'candidate-results', label: 'Results', count: interviewedCount ?? stats?.completed ?? 0 },
               // Every invitation across every interview — the Assessments
               // page's Invitation Status tab, for AI interviews.
-              { key: 'invitation-status', label: 'Invitation Status', count: stats?.candidates_invited ?? 0 },
+              { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats?.candidates_invited ?? 0 },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
@@ -3833,7 +3783,12 @@ export default function AIInterview() {
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
+                  {'short' in tab && tab.short ? (
+                    <>
+                      <span className="max-sm:hidden">{tab.label}</span>
+                      <span className="sm:hidden">{tab.short}</span>
+                    </>
+                  ) : tab.label}
                   {'count' in tab && (
                     <span className={`ml-1 px-1 py-0.5 rounded text-xs font-semibold tabular-nums ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
@@ -3874,7 +3829,6 @@ export default function AIInterview() {
             })}
           </div>
           </div>
-          {!showUngroupedList && phoneStatusMenu}
           {/* Phones: Clear Sort, the Sort menu and Refresh on a line of their own, right. */}
           <div className="tf-jobs-tools contents">
           {/* Clear Sort (portalled in by All Interviews) and Sort by — in the
@@ -3961,7 +3915,6 @@ export default function AIInterview() {
               seedConfigs={tableSeedConfigs}
               refreshSignal={refreshSignal}
               fixedStatus={activeTab as 'published' | 'draft' | 'archived'}
-              afterSearch={phoneStatusMenu}
               renderRowActions={renderInterviewVersionActions}
               displayMode={listDisplayMode}
               onDisplayModeChange={setListDisplayMode}
@@ -4253,28 +4206,43 @@ export default function AIInterview() {
                               same line (phones / tablets). From @6xl the wrapper
                               is `contents`, so both fall back into the desktop
                               row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents">
+                          {/* List (phones / tablets): the Assessments Job List card —
+                              the status pill on its own line under the name. */}
+                          <div className={`${listDisplayMode === 'grid' ? 'flex items-start justify-between gap-2' : 'flex flex-col items-start gap-3 @3xl/ai-row:flex-row @3xl/ai-row:justify-between @3xl/ai-row:gap-2'} @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents`}>
                           {/* Identity — icon, Job ID, title. As on the Job Openings
                               card (JobOpeningSummary): ID + name keep one line and
                               truncate, and the job badge wraps under them on a phone
                               rather than squeezing the name; one line again from @6xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 max-w-full w-full @3xl/ai-row:w-auto @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
                             <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
                               {/* Grid: no icon tile, and the Job ID moves to the right with the
                                   status (name first) — the Resume Scoring / AI Talent Match grid card. */}
                               <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${listDisplayMode === 'grid' ? 'hidden' : ''}`}>
                                 <Briefcase className="h-4 w-4 text-brand-blue" />
                               </div>
-                              {config.jd_short_id && listDisplayMode !== 'grid' && (
-                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                              {listDisplayMode === 'grid' ? (
+                                <h3
+                                  className="tf-row-name break-words min-w-0 font-semibold"
+                                  title={config.jd_title || config.position || 'Untitled'}
+                                >
+                                  {config.jd_title || config.position || 'Untitled'}
+                                </h3>
+                              ) : (
+                                /* List, as the Assessments Job List: phones put the name on
+                                   its own line with the Job ID under it; from sm one line,
+                                   "JD-102  Job title". */
+                                <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <h3
+                                    className="order-1 basis-full sm:order-2 sm:basis-0 sm:flex-1 sm:min-w-[8rem] tf-row-name break-words lg:truncate"
+                                    title={config.jd_title || config.position || 'Untitled'}
+                                  >
+                                    {config.jd_title || config.position || 'Untitled'}
+                                  </h3>
+                                  {config.jd_short_id && (
+                                    <JobIdBadge className={`order-2 sm:order-1 ${JOB_ID_BADGE_FIT}`}>{config.jd_short_id}</JobIdBadge>
+                                  )}
+                                </div>
                               )}
-                              <h3
-                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
-                                className={`tf-row-name break-words min-w-0 ${listDisplayMode === 'grid' ? 'font-semibold' : 'lg:truncate'}`}
-                                title={config.jd_title || config.position || 'Untitled'}
-                              >
-                                {config.jd_title || config.position || 'Untitled'}
-                              </h3>
                             </div>
                             {(() => {
                               const lockBadge = jobLockBadgeForCard(config);
@@ -4285,7 +4253,7 @@ export default function AIInterview() {
                           {/* Status of the job's representative interview —
                               boxed to a fixed width so the metric columns line up. */}
                           {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className={`flex-shrink-0 @3xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                          <div className={`flex-shrink-0 mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center ${listDisplayMode === 'grid' ? 'justify-end' : 'justify-start @3xl/ai-row:justify-end'} @6xl/ai-row:justify-start gap-1`}>
                             {listDisplayMode === 'grid' && config.jd_short_id && (
                               <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
                             )}
@@ -4301,11 +4269,12 @@ export default function AIInterview() {
                               tiles. From @3xl: four columns in one divided row
                               (the second line of the compact layout, then part
                               of the single line from @6xl). */}
-                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
+                          <div className={`grid grid-cols-2 ${listDisplayMode === 'grid' ? 'gap-2' : 'gap-3'} @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0`}>
                             {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                               <div
                                 key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0"
+                                /* Grid: soft tiles. List: plain columns, as the Assessments Job List. */
+                                className={`min-w-0 ${listDisplayMode === 'grid' ? 'rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60' : '@3xl/ai-row:px-3'} @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0`}
                               >
                                 <div className="flex items-center gap-1.5">
                                   <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
@@ -4322,7 +4291,10 @@ export default function AIInterview() {
                               From @3xl: natural widths, beside the header
                               (compact layout); right-aligned from @6xl. */}
                           <div
-                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            className={`flex items-center gap-2 flex-shrink-0 ${listDisplayMode === 'grid'
+                              ? 'w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center flex-wrap [&>*:first-child]:basis-full @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none'
+                              /* List: natural widths from the left, as the Assessments Job List. */
+                              : 'flex-wrap self-start @3xl/ai-row:self-auto @3xl/ai-row:flex-nowrap'} @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @6xl/ai-row:ml-auto`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             {hasVersionHistory && (

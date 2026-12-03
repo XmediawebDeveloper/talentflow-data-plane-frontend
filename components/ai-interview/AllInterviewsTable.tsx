@@ -321,8 +321,6 @@ export interface AllInterviewsTableProps {
    * Interviews" tab, which spans every status.
    */
   fixedStatus?: 'published' | 'draft' | 'archived';
-  /** Drawn right after the search box (the page's phone status menu). */
-  afterSearch?: React.ReactNode;
   /**
    * The Actions cell for one row. The AI Interview page passes the same 3-dot
    * menu its Total Jobs Interview Versions table uses, so both tabs offer the
@@ -411,7 +409,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1131,7 +1129,6 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
               </IconButton>
             )}
           </div>
-          {afterSearch}
 
           {/* More Filters: a popup beside the button (a bottom sheet on phones);
               hovering it shows the active filter tags (lg+). */}
