@@ -259,7 +259,7 @@ export default function Analytics() {
     if (!report || !stats) return;
     const rows: unknown[][] = [
       ['Summary', 'Active jobs', stats.active_jobs, `${stats.jobs_published_in_period} published in period`],
-      ['Summary', 'Candidates scored', stats.candidates_scored, `Avg ${stats.avg_scored_per_job} per active job`],
+      ['Summary', 'Candidates scored', stats.candidates_scored, `Avg ${stats.avg_scored_per_job} per job scored`],
       ['Summary', 'Assessments sent', stats.assessments_sent, ''],
       ['Summary', 'AI interviews sent', stats.ai_interviews_sent, ''],
       ['Summary', 'Invites sent', stats.invites_sent, ''],
@@ -337,7 +337,7 @@ export default function Analytics() {
           <Kpi label="Active Jobs" value={stats.active_jobs}
             trend={<Trend value={trends?.jobs_published} />} sub={`${stats.jobs_published_in_period} published`} />
           <Kpi label="Scored" value={stats.candidates_scored}
-            trend={<Trend value={trends?.candidates_scored} />} sub={`${stats.avg_scored_per_job} per job`} />
+            trend={<Trend value={trends?.candidates_scored} />} sub={`${stats.avg_scored_per_job} per job scored`} />
           <Kpi label="Assessments" value={stats.assessments_sent}
             sub={`${pct(report.assessment_completion_rate)} completed`} />
           <Kpi label="AI Interviews" value={stats.ai_interviews_sent}

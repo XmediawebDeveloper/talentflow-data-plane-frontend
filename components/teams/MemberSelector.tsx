@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { Search, Check, Crown } from 'lucide-react';
 import { ApiUser } from '@/lib/services/userService';
 import NameAvatar from '@/components/ui/name-avatar';
+import { TEAM_HELP } from './teamHelpText';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -202,7 +203,7 @@ export default function MemberSelector({
               <div
                 key={user.id}
                 aria-disabled="true"
-                title="A user can belong to one team"
+                title={TEAM_HELP.oneTeamPerUser(teamName)}
                 className="flex cursor-not-allowed items-center gap-3 border-b border-gray-100 p-3 opacity-60 last:border-b-0 dark:border-slate-700/60"
               >
                 <div className="h-5 w-5 shrink-0 rounded border-2 border-gray-200 bg-gray-100 dark:border-slate-700 dark:bg-slate-800" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -35,6 +35,8 @@ import {
   Palette,
   Lock,
   Building2,
+  ArrowUp,
+  ListTree,
   type LucideIcon,
 } from 'lucide-react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -234,7 +236,7 @@ const helpArticles: Record<string, Article> = {
         <Section title="Finding your way around" icon={ListChecks}>
           <CardGrid items={[
             ['Dashboard → Quick access', 'Tiles for Jobs, Resume Scoring, AI Talent Match, AI Assessments, AI Interviews, Resume Database, User Management and Teams.'],
-            ['Profile menu (your name, top right)', 'Profile Settings, Upgrade Plans, Company Profile, Audit Log, User Guide, Support Tickets and Sign Out.'],
+            ['Profile menu (your name, top right)', 'Reports, Profile Settings, Upgrade Plans, Company Profile, Audit Log, Audit Trail (admins), User Guide, Take a Tour, Team Chats, Support Tickets and Sign Out.'],
             ['Units pill (header)', 'Shows how many units you have left. Open it to see each unit type, or click "Purchase Add-ons".'],
             ['Chat & notifications (header)', 'The chat icon opens Team Chat with its own unread badge; the bell shows system notifications.'],
           ]} />
@@ -1122,6 +1124,42 @@ const helpArticles: Record<string, Article> = {
     ),
   },
 
+  'performance-reports': {
+    id: 'performance-reports',
+    title: 'Performance Reports',
+    subtitle: 'How your own hiring is performing',
+    category: 'basics',
+    readTime: '4 min',
+    icon: BarChart3,
+    keywords: 'reports performance report profile menu funnel scored per job response time assessment pass rate resume sources time between stages export trend last 7 days 30 days 90 days year',
+    content: (
+      <>
+        <Section title="Opening it">
+          <NavPath items={['Profile menu', 'Reports']} href="/reports/performance-reports" />
+          <P>The page needs the view-analytics permission; without it the row is greyed (“You do not have permission to view reports”). Everything on it is <strong>your own</strong> work — jobs you created, resumes you uploaded or scored, invites you sent. Only “Team avg” response time covers the whole company.</P>
+          <P>Pick <strong>Last 7 days, 30 days, 90 days or Last year</strong>. The arrows compare with the previous period of the same length and stay blank when there is nothing earlier to compare.</P>
+        </Section>
+
+        <Section title="What each part means">
+          <RefTable head={['Part', 'What it shows']} rows={[
+            ['Active jobs', 'Your published jobs right now. It does not change with the range.'],
+            ['Candidates scored', 'Resumes you scored in the range, and the average per job scored (only jobs you actually scored in the range count).'],
+            ['Invites sent · Completed', 'Assessments and AI interviews you sent, and how many candidates completed in the range.'],
+            ['Avg candidate response', 'Hours from your invite to the candidate starting. It counts candidates who started inside the range, compared with the Team avg.'],
+            ['Hiring funnel', 'Resumes uploaded → Scored → Assessment invited / completed / passed → AI interview invited / completed. Each step counts activity inside the range, so a step can be higher than the one before it (for example older resumes scored now); the conversion % is then left blank.'],
+            ['Top jobs', 'Up to seven of your jobs with activity in the range, with completion rate.'],
+            ['Assessment performance', 'Per assessment: sent, completed, passed and pass rate. A candidate gets one attempt per invitation, and the link cannot be reused after completing.'],
+            ['Resume sources · Time between stages', 'Where resumes came from, and the average days between upload, scoring, invite, start and completion.'],
+          ]} />
+        </Section>
+
+        <Section title="Export" last>
+          <P><strong>Export</strong> downloads every section above for the selected range. It needs the export-analytics permission; without it the button is greyed with a tooltip. If the page can’t load, click <strong>Try again</strong>.</P>
+        </Section>
+      </>
+    ),
+  },
+
   'subscription-billing': {
     id: 'subscription-billing',
     title: 'Understanding Your Subscription & Units',
@@ -1151,7 +1189,13 @@ const helpArticles: Record<string, Article> = {
             <strong>Current Plan</strong> shows what you are on and lets you change it. The page itself is titled <strong>Upgrade Plans</strong>
             (the Profile menu’s “Upgrade Plans” opens the same page). The menu item needs the view-current-plan permission; changing a plan needs the
             <strong> Upgrade Plan</strong> permission — without it the plan buttons are greyed (“You do not have permission to change the subscription plan”).
+            Starting a payment and restoring access after a downgrade need the same permission.
           </P>
+          <Tip type="info">
+            Every payment is checked against the plan price and your organisation before the plan is activated. If you see
+            “The amount paid does not match the plan price” or “This payment was not made for your organisation”, the plan is not activated —
+            contact support with your payment ID.
+          </Tip>
           <NavPath items={['Subscription & Billing', 'Current Plan']} href="/subscription/current-plan" />
           <RefTable head={['Area', 'What you see']} rows={[
             ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Valid till” / “Trial ends”, Plan Start, Plan Expires, “Renews in” and a progress bar.'],
@@ -1383,9 +1427,55 @@ export default function HelpCenterPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [toc, setToc] = useState<{ id: string; text: string }[]>([]);
+  const [activeToc, setActiveToc] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [showTop, setShowTop] = useState(false);
+  const articleRef = useRef<HTMLDivElement>(null);
 
   const allArticles = Object.values(helpArticles);
   const selectedArticle = articleId ? helpArticles[articleId] : null;
+
+  // "/" jumps to the search box on the list page.
+  useEffect(() => {
+    if (articleId) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (e.key === '/' && !typing) { e.preventDefault(); document.getElementById('help-search')?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [articleId]);
+
+  // Article page: build "On this page" from the section headings, track the one being read,
+  // the reading progress, and when to show "back to top".
+  useEffect(() => {
+    if (!articleId) return;
+    const root = articleRef.current;
+    if (!root) return;
+    const heads = Array.from(root.querySelectorAll<HTMLElement>('section > h2'));
+    heads.forEach((h, i) => { h.id = `sec-${i}`; h.classList.add('scroll-mt-24'); });
+    setToc(heads.map((h, i) => ({ id: `sec-${i}`, text: h.textContent ?? '' })));
+    setActiveToc(heads[0]?.id ?? '');
+    const io = new IntersectionObserver(
+      (entries) => {
+        const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (seen[0]) setActiveToc(seen[0].target.id);
+      },
+      { rootMargin: '-90px 0px -65% 0px' },
+    );
+    heads.forEach((h) => io.observe(h));
+    const onScroll = () => {
+      const r = root.getBoundingClientRect();
+      const total = r.height - window.innerHeight * 0.6;
+      setProgress(total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 0);
+      setShowTop(window.scrollY > 600);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => { io.disconnect(); window.removeEventListener('scroll', onScroll); };
+  }, [articleId]);
 
   const filteredArticles = allArticles.filter(
     (article) => matchesQuery(article, searchQuery) && (selectedCategory === 'all' || article.category === selectedCategory),
@@ -1420,6 +1510,9 @@ export default function HelpCenterPage() {
 
     return (
       <main className="tf-page">
+        <div className="fixed inset-x-0 top-0 z-40 h-0.5 bg-transparent" aria-hidden>
+          <div className="h-full origin-left bg-brand-blue transition-transform duration-150 motion-reduce:transition-none motion-reduce:transition-none" style={{ transform: `scaleX(${progress})` }} />
+        </div>
         <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
           <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Center', href: '/help' }, { label: selectedArticle.title }]} />
@@ -1427,7 +1520,7 @@ export default function HelpCenterPage() {
             onClick={() => router.push('/help')}
             className="inline-flex items-center gap-2 text-sm sm:text-base text-gray-600 dark:text-slate-400 hover:text-brand-blue mb-4 group"
           >
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
             <span>Back to Help Center</span>
           </button>
 
@@ -1450,19 +1543,46 @@ export default function HelpCenterPage() {
             </div>
           </div>
 
-          <div className="tf-card-soft p-5 sm:p-8 md:p-10">
-            {selectedArticle.content}
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_220px]">
+            <div ref={articleRef} className="tf-card-soft p-5 sm:p-8 md:p-10 min-w-0">
+              {selectedArticle.content}
+            </div>
+            {toc.length > 1 && (
+              <aside className="hidden xl:block" aria-label="On this page">
+                <div className="sticky top-24">
+                  <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                    <ListTree className="w-4 h-4" aria-hidden /> On this page
+                  </p>
+                  <ul className="space-y-0.5 border-l border-gray-200 dark:border-slate-700">
+                    {toc.map((t) => (
+                      <li key={t.id}>
+                        <a
+                          href={`#${t.id}`}
+                          className={`-ml-px block border-l-2 py-1.5 pl-3 text-sm transition-colors ${
+                            activeToc === t.id
+                              ? 'border-brand-blue font-medium text-brand-blue'
+                              : 'border-transparent text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          {t.text}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </aside>
+            )}
           </div>
 
           {related.length > 0 && (
             <div className="mt-10">
-              <h3 className="tf-section-title mb-4">Related Articles</h3>
+              <h3 className="tf-section-title mb-4">Keep reading</h3>
               <div className="tf-grid-2">
                 {related.map((article) => (
                   <button
                     key={article.id}
                     onClick={() => router.push(`/help?article=${article.id}`)}
-                    className="p-4 sm:p-5 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all text-left group"
+                    className="p-4 sm:p-5 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all motion-reduce:transition-none text-left group"
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 transition-colors">
@@ -1480,6 +1600,14 @@ export default function HelpCenterPage() {
           )}
         </div>
         </div>
+        {showTop && (
+          <IconButton label="Back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="fixed bottom-5 right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg hover:bg-gray-50 dark:hover:bg-slate-800"
+          >
+            <ArrowUp className="w-4 h-4" />
+          </IconButton>
+        )}
       </main>
     );
   }
@@ -1489,34 +1617,48 @@ export default function HelpCenterPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Center' }]} />
-        <div className="mb-5 flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-4 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
-              <LifeBuoy className="h-5 w-5 text-brand-blue" />
+        <div className="mb-6 overflow-hidden rounded-2xl border border-gray-100 dark:border-slate-700/60 bg-gradient-to-br from-brand-blue/10 via-white to-white dark:from-brand-blue/15 dark:via-slate-900 dark:to-slate-900 p-5 sm:p-8">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 px-2.5 py-1 text-xs font-medium text-gray-600 dark:text-slate-400">
+              <LifeBuoy className="h-3.5 w-3.5 text-brand-blue" aria-hidden /> Help Center
+            </span>
+            <h1 className="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">How can we help you today?</h1>
+            <p className="mt-1.5 tf-body-secondary">Find answers, step-by-step guides and tutorials — {allArticles.length} articles.</p>
+            <div className="relative mt-5">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
+              <input
+                id="help-search"
+                type="text"
+                placeholder="Search help, e.g. units, invite, version  (press / to focus)"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search help articles"
+                className="tf-input h-12 rounded-xl pl-10 pr-10 text-base shadow-sm"
+              />
+              {searchQuery && (
+                <IconButton bare label="Clear search"
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-gray-500 hover:text-gray-600 dark:hover:text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </IconButton>
+              )}
             </div>
-            <div className="min-w-0">
-              <h1 className="tf-page-title">Help Center</h1>
-              <p className="mt-0.5 tf-body-secondary">Find answers, guides, and tutorials to help you succeed</p>
-            </div>
-          </div>
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
-            <input
-              type="text"
-              placeholder="Search help, e.g. units, invite, version"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search help articles"
-              className="tf-input pl-9 pr-9"
-            />
-            {searchQuery && (
-              <IconButton bare label="Clear search"
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-gray-500 hover:text-gray-600 dark:hover:text-slate-300"
-              >
-                <X className="w-4 h-4" />
-              </IconButton>
+            {!searchQuery && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-gray-500 dark:text-slate-400">Popular:</span>
+                {['units', 'invite candidates', 'scoring', 'roles', 'invoice'].map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => setSearchQuery(term)}
+                    className="rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs text-gray-700 dark:text-slate-300 transition-colors hover:border-brand-blue/30 hover:text-brand-blue"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -1534,6 +1676,9 @@ export default function HelpCenterPage() {
             >
               <category.icon className="w-4 h-4" />
               {category.name}
+              <span className={`rounded-full px-1.5 text-xs ${selectedCategory === category.id ? 'bg-white/20' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400'}`}>
+                {category.id === 'all' ? allArticles.length : allArticles.filter((a) => a.category === category.id).length}
+              </span>
             </button>
           ))}
         </div>
@@ -1541,7 +1686,7 @@ export default function HelpCenterPage() {
         <div className="tf-grid-3 mb-5">
           <button
             onClick={() => router.push('/help?article=getting-started')}
-            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all text-left"
+            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all motion-reduce:transition-none text-left"
           >
             <Lightbulb className="w-6 h-6 sm:w-8 sm:h-8 mb-2 sm:mb-3 text-brand-blue" />
             <div className="tf-section-title sm:text-lg">Quick Start Guide</div>
@@ -1549,7 +1694,7 @@ export default function HelpCenterPage() {
           </button>
           <button
             onClick={() => router.push('/support-tickets')}
-            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all text-left"
+            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all motion-reduce:transition-none text-left"
           >
             <MessageCircle className="w-6 h-6 sm:w-8 sm:h-8 mb-2 sm:mb-3 text-brand-blue" />
             <div className="tf-section-title sm:text-lg">Contact Support</div>
@@ -1557,7 +1702,7 @@ export default function HelpCenterPage() {
           </button>
           <button
             onClick={() => router.push('/settings/general-settings')}
-            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all text-left"
+            className="p-4 sm:p-6 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all motion-reduce:transition-none text-left"
           >
             <Settings className="w-6 h-6 sm:w-8 sm:h-8 mb-2 sm:mb-3 text-brand-blue" />
             <div className="tf-section-title sm:text-lg">Profile Settings</div>
@@ -1588,7 +1733,7 @@ export default function HelpCenterPage() {
                 <button
                   key={article.id}
                   onClick={() => router.push(`/help?article=${article.id}`)}
-                  className="p-4 sm:p-5 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all text-left group"
+                  className="p-4 sm:p-5 tf-card-soft hover:border-brand-blue/30 hover:shadow-md transition-all motion-reduce:transition-none text-left group"
                 >
                   <div className="flex items-start gap-3 sm:gap-4">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -1599,12 +1744,12 @@ export default function HelpCenterPage() {
                         {article.title}
                       </h3>
                       <p className="tf-body-muted line-clamp-2 mb-1.5">{article.subtitle}</p>
-                      <div className="flex items-center gap-2 tf-body-muted">
-                        <Clock className="w-3.5 h-3.5" />
-                        {article.readTime}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-body-muted">
+                        <span className="inline-flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{article.readTime}</span>
+                        <span className="rounded-full bg-gray-100 dark:bg-slate-800 px-2 py-0.5 text-gray-700 dark:text-slate-300">{categoryName(article.category)}</span>
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-gray-500 dark:text-slate-500 group-hover:text-brand-blue group-hover:translate-x-1 transition-all flex-shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-gray-500 dark:text-slate-500 group-hover:text-brand-blue group-hover:translate-x-1 transition-all flex-shrink-0 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
                   </div>
                 </button>
               ))}

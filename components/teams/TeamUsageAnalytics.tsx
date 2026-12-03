@@ -403,6 +403,8 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
       end_date: toDate,
       limit: LOG_PAGE_SIZE,
       offset,
+      // Same source as the member counts above (the consumption table has no RS/RU rows).
+      source: 'audit',
     });
     const items: ConsumptionLogEntry[] = Array.isArray(res)
       ? res
