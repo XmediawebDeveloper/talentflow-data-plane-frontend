@@ -29,6 +29,7 @@ import {
   type VersionStatus,
 } from './inviteVersions';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /* The version cards' status pill (JobAssessmentVersionPicker / JobInterviewVersionPicker). */
 export const STATUS_PILL: Record<VersionStatus, string> = {
@@ -99,6 +100,15 @@ export function VersionTitle({ version: v, spansJobVersions = false, compact = f
 }
 
 /** Assessment versions listed before "+N more versions". */
+/** The version cards' loading placeholder — also the invite popup's first load. */
+export function VersionListSkeleton({ label, count = 2 }: { label: string; count?: number }) {
+  return (
+    <div className="space-y-2.5" aria-busy="true" aria-label={label}>
+      {Array.from({ length: count }).map((_, i) => <Skeleton key={i} className="h-[74px] rounded-xl" />)}
+    </div>
+  );
+}
+
 const INITIAL_VISIBLE = 3;
 
 /** "3 of 5 used" with its bar — the popup's version heading carries it. */
@@ -200,9 +210,7 @@ export default function VersionList({
 
   if (loading) {
     return (
-      <div className="space-y-2.5" aria-busy="true" aria-label={`Loading ${label.singular.toLowerCase()} versions`}>
-        {[0, 1].map((i) => <div key={i} className="h-[74px] rounded-xl bg-gray-100 dark:bg-slate-800 animate-pulse" />)}
-      </div>
+      <VersionListSkeleton label={`Loading ${label.singular.toLowerCase()} versions`} />
     );
   }
   if (error) {
@@ -321,7 +329,7 @@ export default function VersionList({
                     <IconButton bare label={`Actions for ${v.name} v${v.version}`}
                       type="button"
                       disabled={busyId === v.id}
-                      className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border border-gray-200 dark:border-slate-700 text-gray-500 hover:text-brand-blue hover:border-brand-blue/30 hover:bg-brand-blue/5 disabled:opacity-50"
+                      className="tf-kebab-btn"
                     >
                       {busyId === v.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
                     </IconButton>

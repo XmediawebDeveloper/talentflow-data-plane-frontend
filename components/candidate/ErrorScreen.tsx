@@ -14,7 +14,7 @@ export function ErrorScreen({ message, onRetry, variant = 'error' }: ErrorScreen
     error: {
       iconBg: 'bg-destructive-subtle',
       icon: <AlertCircle className="w-8 h-8 text-destructive" />,
-      title: 'Something went wrong',
+      title: "We couldn't open this page",
     },
     expired: {
       iconBg: 'bg-warning-subtle',

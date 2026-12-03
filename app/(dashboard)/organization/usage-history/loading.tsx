@@ -8,7 +8,6 @@ export default function Loading() {
     <div className="space-y-6">
       <HeaderSkeleton actions={2} breadcrumb={false} className="mb-0" />
 
-      {/* Five usage cards in one row */}
       <div className="tf-grid-stats-5">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="tf-panel p-4">
@@ -30,7 +29,6 @@ export default function Loading() {
         ))}
       </div>
 
-      {/* Filters + view toggle + table, one card */}
       <div className="overflow-hidden tf-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-slate-700">
           <div className="flex flex-wrap gap-3">

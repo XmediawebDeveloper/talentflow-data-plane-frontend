@@ -54,13 +54,11 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
   const [selectedJd, setSelectedJd] = useState<PublishedJD | null>(null);
   const [jdSearch, setJdSearch] = useState('');
 
-  // Round config state
   const [rounds, setRounds] = useState<RoundConfig[]>(DEFAULT_ROUNDS);
   const [totalDuration, setTotalDuration] = useState(30);
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [recordingEnabled, setRecordingEnabled] = useState(true);
 
-  // Introduction video (optional)
   const [introVideoFile, setIntroVideoFile] = useState<File | null>(null);
   const [introVideoUrl, setIntroVideoUrl] = useState<string>('');
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -71,7 +69,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
   const [topicWeightErrors, setTopicWeightErrors] = useState<Record<string, boolean>>({});
   const [topicInputErrors, setTopicInputErrors] = useState<Record<number, string>>({});
 
-  // Load published JDs
   const loadJDs = useCallback(async (): Promise<void> => {
     try {
       setLoadingJds(true);
@@ -139,7 +136,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
     setIntroVideoUrl('');
   };
 
-  // Round management
   const enabledRounds = rounds.filter(r => r.enabled);
   const totalPercentage = enabledRounds.reduce((sum, r) => sum + r.percentage, 0);
   const percentageValid = totalPercentage === 100;
@@ -264,7 +260,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
     setRounds(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Get round type info
   const getRoundInfo = (type: string) => ROUND_TYPES.find(rt => rt.value === type);
   const availableRoundTypes = ROUND_TYPES.filter(rt => !rounds.some(r => r.type === rt.value));
 
@@ -311,7 +306,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
     if (!selectedJd || !percentageValid) return;
     setPublishing(true);
     try {
-      // Create then immediately publish
       const interview = await aiInterviewService.create({
         position: selectedJd.title,
         jd_id: selectedJd.id,
@@ -336,7 +330,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
   return (
     <div className="tf-page tf-page-pad overflow-y-auto">
       <div className="max-w-5xl mx-auto">
-        {/* Header */}
         <div className="flex items-center gap-4 mb-6">
           <IconButton label="Back" variant="secondary" size="sm" onClick={onBack}>
             <ArrowLeft className="w-5 h-5" />
@@ -347,13 +340,12 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
           <div>
             <h1 className="tf-page-title">AI Interview Configuration</h1>
             <p className="tf-body-muted">
-              {step === 'select-jd' && 'Step 1: Select a published Job Description'}
+              {step === 'select-jd' && 'Step 1: Select a published job'}
               {step === 'configure' && 'Step 2: Configure interview rounds'}
             </p>
           </div>
         </div>
 
-        {/* Step indicators */}
         <div className="flex items-center gap-2 mb-8">
           {['select-jd', 'configure'].map((s, i) => (
             <div key={s} className="flex items-center gap-2">
@@ -376,7 +368,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
           ))}
         </div>
 
-        {/* Step 1: Select JD */}
         {step === 'select-jd' && (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
@@ -484,16 +475,13 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
           </div>
         )}
 
-        {/* Step 2: Configure Rounds */}
         {step === 'configure' && selectedJd && (
           <div className="tf-grid-3">
-            {/* Left column: Round configuration */}
             <div className="space-y-4 lg:col-span-2">
-              {/* Selected JD info */}
               <div className="tf-card-soft p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="tf-meta mb-1">Selected Job Description</div>
+                    <div className="tf-meta mb-1">Selected Job</div>
                     <div className="font-semibold tracking-tight text-gray-900">{selectedJd.title}</div>
                     {selectedJd.must_have_skills.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1.5">
@@ -509,7 +497,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                 </div>
               </div>
 
-              {/* Rounds */}
               <div>
                 <h3 className="font-medium text-gray-900 mb-3">Interview Rounds</h3>
                 <div className="space-y-3">
@@ -521,7 +508,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                         round.enabled ? 'border border-gray-100 ring-black/[0.02] bg-white shadow-sm shadow-brand-blue/5' : 'border border-gray-100 ring-black/[0.02] bg-slate-50 opacity-60'
                       }`}>
                         <div className="p-4">
-                          {/* Round header */}
                           <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center gap-3">
                               <label className="relative inline-flex items-center cursor-pointer">
@@ -551,7 +537,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
 
                           {round.enabled && (
                             <>
-                              {/* Percentage Weight */}
                               <div className="mb-3">
                                 <div className="flex items-center justify-between mb-1">
                                   <label className="tf-meta">Percentage Weight</label>
@@ -574,7 +559,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                                 )}
                               </div>
 
-                              {/* Skills / Topics */}
                               <div>
                                 <div className="flex items-center justify-between mb-1.5">
                                   <label className="tf-meta">
@@ -607,7 +591,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                                   </div>
                                 </div>
 
-                                {/* Skill rows with weight + comment */}
                                 {round.topics.length > 0 && (
                                   <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 mb-2">
                                     {round.topics.map(topic => {
@@ -671,7 +654,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                                   </div>
                                 )}
 
-                                {/* Suggested topics */}
                                 {round.suggestedTopics.length > 0 && (
                                   <div className="mb-2">
                                     <div className="tf-hint mb-1">Suggestions (click to add):</div>
@@ -691,7 +673,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                                   </div>
                                 )}
 
-                                {/* Add skill input */}
                                 <input
                                   type="text"
                                   placeholder="Type a skill name and press Enter to add..."
@@ -730,7 +711,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                   })}
                 </div>
 
-                {/* Add round button */}
                 {availableRoundTypes.length > 0 && (
                   <div className="mt-3">
                     <div className="tf-meta mb-2">Add another round:</div>
@@ -754,7 +734,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                 )}
               </div>
 
-              {/* Special Instructions */}
               <div>
                 <label className="block tf-row-name mb-2">Special Instructions</label>
                 <textarea
@@ -766,7 +745,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                 />
               </div>
 
-              {/* Options */}
               <label className="flex items-center gap-3 cursor-pointer">
                 <input
                   type="checkbox"
@@ -777,7 +755,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                 <span className="tf-body">Auto-record interview</span>
               </label>
 
-              {/* Introduction Video (Optional) */}
               <div>
                 <label className="block tf-row-name mb-2">
                   <div className="flex items-center gap-2">
@@ -824,9 +801,7 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
               </div>
             </div>
 
-            {/* Right column: Summary sidebar */}
             <div className="space-y-4">
-              {/* Interview Duration - Slider */}
               <div className="tf-card-soft p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <Clock className="w-4 h-4 text-brand-blue" />
@@ -861,7 +836,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                 <p className="tf-hint mt-2">Time is split across rounds based on percentage</p>
               </div>
 
-              {/* Summary */}
               <div className="tf-card-soft p-4 sticky top-8">
                 <h3 className="font-semibold tracking-tight text-gray-900 mb-3">Interview Summary</h3>
 
@@ -925,7 +899,6 @@ export default function AIInterviewCreation({ onBack, onCreated }: AIInterviewCr
                   </div>
                 </div>
 
-                {/* Action buttons */}
                 <div className="mt-4 space-y-2">
                   <Button
                     variant="primary"

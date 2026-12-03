@@ -10,6 +10,7 @@ import VersionBadge from '@/components/VersionBadge';
 import { aiInterviewService, AIInterviewResponse } from '@/lib/services/aiInterviewService';
 import { formatDateTimeIST } from '@/lib/utils/timezone';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { getStatusConfig, mapJDStatus } from '@/lib/utils/jobOpeningDisplay';
@@ -333,7 +334,7 @@ interface ResultItem {
 const SECTIONS: Record<Kind, { label: string; icon: typeof FileText; color: string }> = {
   folder: { label: 'Folders', icon: FolderIcon, color: 'text-brand-orange' },
   resume: { label: 'Resumes', icon: FileText, color: 'text-green-600 dark:text-green-400' },
-  jd: { label: 'Job Descriptions', icon: Briefcase, color: 'text-brand-blue dark:text-blue-300' },
+  jd: { label: 'Jobs', icon: Briefcase, color: 'text-brand-blue dark:text-blue-300' },
   assessment: { label: 'Assessments', icon: ClipboardList, color: 'text-brand-orange-deep' },
   interview: { label: 'AI Interviews', icon: Video, color: 'text-brand-cyan' },
 };
@@ -454,7 +455,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
       setAssessments(assessmentRes.status === 'fulfilled' ? assessmentRes.value.items : []);
       setAiInterviews(aiInterviewRes.status === 'fulfilled' ? aiInterviewRes.value.items : []);
     } catch {
-      // Silently handle errors - partial results are fine
     } finally {
       if (seq === requestSeq.current) setIsLoading(false);
     }
@@ -485,7 +485,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     setPanelOpen(false);
   }, []);
 
-  // Close dropdown on outside click
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -496,7 +495,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Close on Escape
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -610,7 +608,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingMore]);
 
-  /* ── Results → one ordered list of rows ───────────────────────────────── */
   const trimmed = query.trim();
   const { idQuery } = classifyQuery(trimmed);
 
@@ -795,14 +792,12 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
         e.preventDefault();
         activate(activeIndex);
       } else if (!showRecent && flatOptions[0]?.type === 'item') {
-        // Enter with nothing highlighted opens the best match.
         e.preventDefault();
         activate(0);
       }
     }
   }
 
-  /* ── Pieces ─────────────────────────────────────────────────────────── */
   const optionClass = (i: number) =>
     `w-full cursor-pointer text-left px-3 py-1.5 sm:py-2 transition-colors border-b border-gray-50 dark:border-gray-700/60 last:border-b-0 ${
       i === activeIndex ? 'bg-brand-blue/5 dark:bg-gray-700' : 'hover:bg-gray-50 dark:hover:bg-gray-700'
@@ -838,7 +833,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
         aria-keyshortcuts={inPanel ? undefined : isMac ? 'Meta+K' : 'Control+K'}
         className={`peer w-full pl-8 pr-14 ${inPanel ? 'h-10' : 'py-1.5'} tf-body border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400 focus:border-transparent bg-gray-50 dark:bg-gray-800 hover:bg-white dark:hover:bg-gray-700 transition-colors placeholder:text-gray-500 dark:placeholder:text-gray-500 [&::-webkit-search-cancel-button]:hidden`}
       />
-      {/* Shortcut hint — only while empty and unfocused */}
       {!inPanel && !isLoading && !query && (
         <kbd
           aria-hidden
@@ -889,9 +883,16 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     }
     if (isLoading && !hasResults) {
       return (
-        <div className="flex items-center justify-center py-6 text-xs text-gray-500 dark:text-gray-400" role="status">
-          <Loader2 className="w-4 h-4 animate-spin mr-2" />
-          Searching...
+        <div role="status" aria-busy="true" aria-label="Loading search results">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="px-3 py-1.5 sm:py-2 border-b border-gray-50 dark:border-gray-700/60 last:border-b-0">
+              <div className="flex items-center gap-1.5">
+                <Skeleton className="h-4 w-4 shrink-0 rounded" />
+                <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/5' : 'w-1/2'}`} />
+              </div>
+              <Skeleton className="h-2.5 w-2/3 mt-1.5" />
+            </div>
+          ))}
         </div>
       );
     }
@@ -1007,7 +1008,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     );
   };
 
-  /* ── Phones / tablets: 🔍 button + a panel under the header ─────────── */
   if (variant === 'icon') {
     return (
       <div ref={containerRef} className={className}>
@@ -1042,7 +1042,6 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     <div ref={containerRef} className={`relative ${className || ''}`}>
       {renderInput(false)}
 
-      {/* Dropdown results */}
       {dropdownVisible && (
         <div className={`${REVEAL} origin-top absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50 max-h-[420px] overflow-y-auto`}>
           {renderResults()}

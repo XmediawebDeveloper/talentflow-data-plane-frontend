@@ -33,12 +33,11 @@ interface ViewModeContextType {
 
 const ViewModeContext = createContext<ViewModeContextType | undefined>(undefined);
 
-// Mock team members data
 const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-1',
     name: 'Sarah Johnson',
-    email: 'sarah.johnson@talentflow.com',
+    email: 'sarah.johnson@talent72.ai',
     role: 'Senior Recruiter',
     avatar: 'SJ',
     status: 'active',
@@ -48,7 +47,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-2',
     name: 'Michael Chen',
-    email: 'michael.chen@talentflow.com',
+    email: 'michael.chen@talent72.ai',
     role: 'Technical Recruiter',
     avatar: 'MC',
     status: 'active',
@@ -57,7 +56,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-3',
     name: 'Emily Rodriguez',
-    email: 'emily.rodriguez@talentflow.com',
+    email: 'emily.rodriguez@talent72.ai',
     role: 'Recruiter',
     avatar: 'ER',
     status: 'away',
@@ -66,7 +65,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-4',
     name: 'David Kim',
-    email: 'david.kim@talentflow.com',
+    email: 'david.kim@talent72.ai',
     role: 'Senior Technical Recruiter',
     avatar: 'DK',
     status: 'active',
@@ -75,7 +74,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-5',
     name: 'Jessica Martinez',
-    email: 'jessica.martinez@talentflow.com',
+    email: 'jessica.martinez@talent72.ai',
     role: 'Recruitment Lead',
     avatar: 'JM',
     status: 'offline',
@@ -92,10 +91,8 @@ export function ViewModeProvider({ children }: { children: ReactNode }) {
   const onViewModeChangeRef = useRef<((mode: ViewMode) => void) | null>(null);
   const isInitialMount = useRef(true);
 
-  // Current user is always the first team member
   const currentUser = teamMembers[0];
 
-  // Load initial view mode from localStorage on mount
   useEffect(() => {
     const saved = localStorage.getItem('talentflow_view_mode');
     if (saved && (saved === 'single' || saved === 'team' || saved === 'admin')) {
@@ -104,16 +101,13 @@ export function ViewModeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Save to localStorage whenever view mode changes
     localStorage.setItem('talentflow_view_mode', viewMode);
 
-    // Skip callback on initial mount
     if (isInitialMount.current) {
       isInitialMount.current = false;
       return;
     }
 
-    // Call the callback if it exists
     if (onViewModeChangeRef.current) {
       onViewModeChangeRef.current(viewMode);
     }

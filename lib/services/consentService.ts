@@ -9,10 +9,8 @@
  */
 
 import api from './api';
+import { errorNextStep } from '@/lib/utils/errorToast';
 
-// =============================================================================
-// TYPES
-// =============================================================================
 
 export type ConsentFeature = 'ASSESSMENT' | 'AI_INTERVIEW';
 export type ConsentAction = 'ACCEPT' | 'DECLINE';
@@ -103,9 +101,6 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-// =============================================================================
-// API FUNCTIONS
-// =============================================================================
 
 function handleApiError(error: any): Error {
   if (error.response?.data?.detail) {
@@ -117,13 +112,12 @@ function handleApiError(error: any): Error {
       return new Error(detail.message);
     }
   }
-  return new Error(error.message || 'An error occurred');
+  // No backend detail: say what to do next (network / 5xx / 403 …) instead of
+  // axios's raw text ("Network Error", "Request failed with status code 500").
+  return new Error(errorNextStep(error));
 }
 
 export const consentService = {
-  // =========================================================================
-  // CONSENT LOGGING (Public - for candidates)
-  // =========================================================================
 
   /**
    * Log consent action (accept or decline)
@@ -173,9 +167,6 @@ export const consentService = {
     }
   },
 
-  // =========================================================================
-  // COMPLIANCE REPORTING (Authenticated - for tenant admins)
-  // =========================================================================
 
   /**
    * Get consent logs for compliance reporting
@@ -186,6 +177,10 @@ export const consentService = {
     consent_status?: boolean;
     start_date?: string;
     end_date?: string;
+    jd_short_id?: string;
+    job_role?: string;
+    device?: string;
+    ip_address?: string;
     limit?: number;
     offset?: number;
   }): Promise<PaginatedResponse<ConsentLog>> {

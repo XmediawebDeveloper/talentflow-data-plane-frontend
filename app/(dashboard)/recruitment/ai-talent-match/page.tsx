@@ -21,14 +21,12 @@ function AITalentMatchSkeleton() {
     <main className="tf-page" aria-busy="true" aria-label="Loading AI Talent Match">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
-          {/* Breadcrumb bar (Dashboard › AI Talent Match) */}
           <div className="flex items-center gap-3 h-[46px] px-4 mb-4 md:mb-6 rounded-lg border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/40">
             <Skeleton className="h-4 w-20" />
             <Skeleton className="h-3 w-3 rounded-sm" />
             <Skeleton className="h-4 w-28" />
           </div>
 
-          {/* Header: icon + title/subtitle + Run AI Match action */}
           <div className="mb-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
               <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
@@ -88,7 +86,6 @@ function AITalentMatchSkeleton() {
               <Skeleton className="h-9 w-36 rounded-lg sm:ml-auto" />
             </div>
 
-            {/* Job cards */}
             <div className="space-y-3">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div
@@ -96,7 +93,6 @@ function AITalentMatchSkeleton() {
                   className="rounded-xl border border-gray-300 dark:border-slate-700/60 p-4 flex flex-col sm:flex-row items-start gap-3"
                 >
                   <div className="flex-1 min-w-0 w-full space-y-3">
-                    {/* tick · JD badge · title · version · history */}
                     <div className="flex items-center gap-2 flex-wrap">
                       <Skeleton className="h-4 w-4 rounded" />
                       <Skeleton className="h-7 w-16 rounded-md" />
@@ -104,14 +100,12 @@ function AITalentMatchSkeleton() {
                       <Skeleton className="h-7 w-12 rounded-full" />
                       <Skeleton className="h-7 w-7 rounded-lg" />
                     </div>
-                    {/* By · Matched · Scored */}
                     <div className="flex items-center gap-4 flex-wrap">
                       <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-4 w-48" />
                       <Skeleton className="h-4 w-28" />
                     </div>
                   </div>
-                  {/* rating stack · details icon over View Candidates */}
                   <div className="flex items-start justify-end gap-6 w-full sm:w-auto">
                     <div className="flex flex-col gap-1.5">
                       <Skeleton className="h-6 w-32 rounded-md" />

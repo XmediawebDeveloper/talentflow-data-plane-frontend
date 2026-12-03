@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { exportRows } from '@/lib/utils/exportUtils';
 import { listAssessmentsBatched } from '@/lib/utils/jobAssessmentHierarchy';
 import { assessmentJobLockMessage, loadJobVersionLineages, jobVersionStatusesFrom, checkAssessmentJobLock, ASSESSMENT_JOB_DISABLED_MESSAGE, ASSESSMENT_JOB_ARCHIVED_MESSAGE } from '@/lib/utils/assessmentJobLock';
 import JobStatusBadge, { jobLockBadgeFor, type JobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
@@ -29,7 +30,7 @@ import ListPagination from '@/components/ListPagination';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import SearchableSelect, { type SearchableSelectOption } from '@/components/ui/searchable-select';
-import { type FilterChip } from '@/components/ui/filter-chips';
+import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 /* The app's one list search/filter layout — the same row and the same panel
    the Assessments page's Total Jobs tab opens. This screen used to draw its
    own: a white card around a hand-built search input and a hand-built Filters
@@ -42,13 +43,13 @@ import ListToolbar from '@/components/ui/list-toolbar';
    with every other tab. On this screen's own route there is no slot, and it
    renders in place exactly as before. */
 import { ListToolbarPortal, ListBulkActions } from '@/components/ui/list-toolbar-slot';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import { DateField } from '@/components/ui/date-field';
 import { assessmentService, ASSESSMENT_PAGE_INCLUDE, type AssessmentResponse, type AssessmentListFilterParams, type AssessmentPageParams, type AssessmentListSortKey, type AssessmentFilterOptions } from '@/lib/services/assessmentService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { formatISTStamp, parseIST } from '@/lib/utils/dateUtils';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { readListSnapshot, writeListSnapshot, clearListSnapshots, perfNote } from '@/lib/utils/listSnapshot';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
@@ -60,6 +61,7 @@ import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card
 import { useArchiveAssessmentConfirm } from '@/components/assessments/ArchiveAssessmentModal';
 import { useDeleteRecordConfirm } from '@/components/recruitment/DeleteRecordModal';
 import { PAGER_LIST_PARAM, rememberAssessmentPagerOrder, type AssessmentPagerList } from '@/lib/utils/assessmentPagerList';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
@@ -311,12 +313,13 @@ interface Filters {
   jobVersion: string;        // stringified number; '' = any
   assessmentVersion: string;
   status: string;            // 'published' | 'draft'; '' = any
+  createdBy: string;         // author name (filter-options `creators`); '' = any
   createdFrom: string;       // yyyy-mm-dd
   createdTo: string;
 }
 
 const EMPTY_FILTERS: Filters = {
-  job: '', jobVersion: '', assessmentVersion: '', status: '', createdFrom: '', createdTo: '',
+  job: '', jobVersion: '', assessmentVersion: '', status: '', createdBy: '', createdFrom: '', createdTo: '',
 };
 
 const hasAnyFilter = (f: Filters) => Object.values(f).some((v) => v !== '');
@@ -442,13 +445,15 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   );
 
   /* Search is applied as you type (debounced), because a search box that needs
-     a second click to take effect reads as broken. The FILTERS commit the same
-     way — each panel control writes straight to `filters`, which the table
-     reads; there is no draft / Apply step. */
+     a second click to take effect reads as broken. The FILTERS go through the
+     More Filters popup: its controls edit `draftFilters`, Apply commits them to
+     `filters` (which the table reads), and closing without Apply drops them. */
   const [search, setSearch] = useState('');
   const appliedSearch = useDebounce(search, 300);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<Filters>(EMPTY_FILTERS);
+  const updateDraft = (patch: Partial<Filters>) => setDraftFilters((d) => ({ ...d, ...patch }));
 
   const [sortKey, setSortKey] = useState<SortKey>(DEFAULT_SORT_KEY);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(DEFAULT_SORT_DIR);
@@ -456,6 +461,27 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   const [page, setPage] = useState(1);
   /* Total Jobs' starting size (the Assessments page's assessmentItemsPerPage). */
   const [pageSize, setPageSize] = useState(10);
+
+  /* Search, filters, sort and the page survive opening an assessment and
+     coming back (breadcrumb / Back / browser back) and a tab switch — this
+     table remounts per tab, so the snapshot is per tab. The page is applied
+     last: every narrowing handler resets it as an event, not an effect, so
+     nothing here throws the restored page away. */
+  const listStateRestored = useListStatePersistence(
+    `assessments-table:${fixedStatus ?? 'all'}`,
+    { search, filters, sortKey, sortDir, page, pageSize },
+    (s) => {
+      if (typeof s.search === 'string') setSearch(s.search);
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_FILTERS, ...s.filters });
+      if (typeof s.sortKey === 'string' && s.sortKey in COMPARATORS) setSortKey(s.sortKey);
+      if (s.sortDir === 'asc' || s.sortDir === 'desc') setSortDir(s.sortDir);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
+  /* One request on landing, for the restored state: held until the restore
+     has applied and a restored search has got through the debounce. */
+  const pagedEnabled = listStateRestored && search === appliedSearch;
 
   /* Clear Sort. The first value is whatever the signal was when this tab
      mounted, so arriving on a tab never clears anything — only a click does. */
@@ -503,6 +529,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     job: filters.job || undefined,
     jd_version: filters.jobVersion ? Number(filters.jobVersion) : undefined,
     version: filters.assessmentVersion ? Number(filters.assessmentVersion) : undefined,
+    created_by: filters.createdBy || undefined,
     created_from: filters.createdFrom || undefined,
     created_to: filters.createdTo || undefined,
   };
@@ -513,6 +540,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     /* The page's jobs' versions, lineages and version counts ride along
        (`include`), so the host's follow-up reads need no round trip. */
     fetchPage: (q) => assessmentService.listPage({ ...q, include: ASSESSMENT_PAGE_INCLUDE }),
+    enabled: pagedEnabled,
   });
   const rows = useMemo(() => {
     /* Offset paging over a list that can change under it can repeat a row. */
@@ -568,7 +596,10 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     const kind = row.jdId ? jobLockBadgeFor(jobVersionStatusById[row.jdId], jobLineageById[row.jdId]) : null;
     return kind ? <AssessmentJobStatusBadge kind={kind} /> : null;
   };
-  const isLoading = paged.loading;
+  /* Held for the restore / a restored search: the skeleton, not a
+     one-render "no assessments" flash. */
+  const isLoading = paged.loading
+    || (paged.items.length === 0 && !paged.error && !pagedEnabled);
   const error: string | null = paged.error
     ? (paged.error instanceof Error ? paged.error.message : 'Failed to load assessments')
     : null;
@@ -615,9 +646,13 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     [filterOptions],
   );
   const toVersionOptions = (list: number[] | undefined): SearchableSelectOption[] =>
-    (list ?? []).map((v) => ({ value: String(v), label: `V${v}` }));
+    (list ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` }));
   const jobVersionOptions = useMemo(() => toVersionOptions(filterOptions?.job_versions), [filterOptions]);
   const assessmentVersionOptions = useMemo(() => toVersionOptions(filterOptions?.versions), [filterOptions]);
+  const creatorOptions: SearchableSelectOption[] = useMemo(
+    () => (filterOptions?.creators ?? []).map((c) => ({ value: c, label: c })),
+    [filterOptions],
+  );
 
   /* Status offers exactly the two states this screen specifies. Written as
      data rather than as markup so the chip label below reads from the same
@@ -633,8 +668,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   const totalPages = Math.max(1, Math.ceil(totalMatching / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
   useEffect(() => {
-    if (!isLoading && page > totalPages) setPage(totalPages);
-  }, [isLoading, page, totalPages]);
+    if (pagedEnabled && !isLoading && page > totalPages) setPage(totalPages);
+  }, [pagedEnabled, isLoading, page, totalPages]);
   const pageRows = rows;
 
   /* ── Row selection ─────────────────────────────────────────────────────
@@ -729,9 +764,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     setPage(1);
   };
 
-  /* Panel controls commit as they change (no draft / Apply step), and
-     removing ONE chip clears that dimension — both narrow the result set, so
-     both return to page 1. */
+  /* Applying the popup and removing ONE chip (which clears that dimension)
+     both narrow the result set, so both return to page 1. */
   const updateFilters = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
@@ -770,6 +804,12 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         key: 'status', label: 'Status',
         value: STATUS_OPTIONS.find((s) => s.value === filters.status)?.label || filters.status,
         onRemove: () => updateFilters({ status: '' }),
+      });
+    }
+    if (filters.createdBy) {
+      out.push({
+        key: 'createdBy', label: 'Created By', value: filters.createdBy,
+        onRemove: () => updateFilters({ createdBy: '' }),
       });
     }
     if (filters.createdFrom || filters.createdTo) {
@@ -983,7 +1023,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   ];
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<'csv' | 'xls'>('csv');
-  const handleExport = (ids: string[]) => {
+  const handleExport = async (ids: string[]) => {
     if (!canExport) return;
     if (selectedRows.length === 0) {
       toast.warning('No assessments to export');
@@ -1006,37 +1046,23 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       }
     }));
     const baseName = `Assessments_${fixedLabel || 'All'}_${new Date().toISOString().slice(0, 10)}`;
-    let blob: Blob;
-    let fileName: string;
-    if (exportFormat === 'csv') {
-      const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-      const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-      blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-      fileName = `${baseName}.csv`;
-    } else {
-      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-      blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      fileName = `${baseName}.xls`;
+    try {
+      // Server authorisation + audit row BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await assessmentService.logListExport({
+        format: exportFormat,
+        record_count: selectedRows.length,
+        export_type: 'assessment_list',
+        tab: fixedStatus || 'all',
+        ids: selectedRows.map((row) => row.id),
+      }, { strict: true });
+      await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+    } catch (error) {
+      showErrorToast(error, "Couldn't export assessments", { retry: () => { void handleExport(ids); } });
+      return;
     }
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
     toast.success(`Exported ${selectedRows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
     setShowExportModal(false);
-    // Audit trail for the export — best-effort, after the file is on its way.
-    void assessmentService.logListExport({
-      format: exportFormat,
-      record_count: selectedRows.length,
-      export_type: 'assessment_list',
-      tab: fixedStatus || 'all',
-      ids: selectedRows.map((row) => row.id),
-    });
     // Export done — clear the selection (hides the Actions menu); no refresh.
     setSelectedIds(new Set());
   };
@@ -1058,14 +1084,14 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           >
             <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
               <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-              <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+              <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
             </span>
             {bulkRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             Actions ({selectedRows.length})
             <ChevronDown className="w-4 h-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+        <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
           <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
             {selectedRows.length.toLocaleString()} selected
           </div>
@@ -1393,7 +1419,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.title}`} tooltip="Actions"
           type="button"
-          className="h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -1483,13 +1509,13 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           )}
 
           {/* ── 2. Search & filter toolbar ────────────────────────────────
-              `ListToolbar` + `ListFilterPanel`, the same pair and the same
-              wrapper the Total Jobs tab uses, so every tab on the Assessments
+              `ListToolbar` with its More Filters popup, the same wrapper the
+              Total Jobs tab uses, so every tab on the Assessments
               page puts its search in the same place at the same size with the
               same Reset and the same count badge beside it.
 
               What stayed with this screen is what is about ITS data: which
-              controls the panel holds. They commit as they change, and the
+              controls the popup holds. They commit on Apply, and the
               toolbar's own Reset is wired to `clearAll`, the same handler the
               chips row calls, so there is one way to empty this list however
               it is reached. */}
@@ -1503,8 +1529,137 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               searchDebounceMs={0}
               onSearchChange={searchAndReset}
               searchPlaceholder="Search by job name or job ID..."
-              onToggleFilters={() => setFiltersOpen((o) => !o)}
+              /* More Filters opens a popup beside the button (a bottom sheet
+                 on phones). Its controls edit a draft copied in on open:
+                 Apply commits it, closing without Apply drops it. */
               filtersOpen={filtersOpen}
+              onFiltersOpenChange={(open) => {
+                if (open) setDraftFilters(filters);
+                setFiltersOpen(open);
+              }}
+              filtersPopover={
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                    {/* `[&>button]` lifts SearchableSelect's h-9 trigger to the
+                        38px filter-field standard without touching components/ui. */}
+                    <SearchableSelect
+                      className="min-w-0 [&>button]:h-[38px]"
+                      label="Job"
+                      value={draftFilters.job}
+                      onChange={(v) => updateDraft({ job: v })}
+                      options={jobOptions}
+                      placeholder="All jobs"
+                      searchPlaceholder="Search job or ID..."
+                      allLabel="All jobs"
+                      emptyMessage="No jobs match"
+                    />
+                    <SearchableSelect
+                      className="min-w-0 [&>button]:h-[38px]"
+                      label="Job Version"
+                      value={draftFilters.jobVersion}
+                      onChange={(v) => updateDraft({ jobVersion: v })}
+                      options={jobVersionOptions}
+                      placeholder="All versions"
+                      searchPlaceholder="Search version..."
+                      allLabel="All versions"
+                      emptyMessage="No versions match"
+                    />
+                    <SearchableSelect
+                      className="min-w-0 [&>button]:h-[38px]"
+                      label="Assessment Version"
+                      value={draftFilters.assessmentVersion}
+                      onChange={(v) => updateDraft({ assessmentVersion: v })}
+                      options={assessmentVersionOptions}
+                      placeholder="All versions"
+                      searchPlaceholder="Search version..."
+                      allLabel="All versions"
+                      emptyMessage="No versions match"
+                    />
+                    {!fixedStatus && (
+                      <SearchableSelect
+                        className="min-w-0 [&>button]:h-[38px]"
+                        label="Status"
+                        value={draftFilters.status}
+                        onChange={(v) => updateDraft({ status: v })}
+                        options={STATUS_OPTIONS}
+                        placeholder="All statuses"
+                        searchPlaceholder="Search status..."
+                        allLabel="All statuses"
+                        emptyMessage="No statuses match"
+                      />
+                    )}
+                    <SearchableSelect
+                      className="min-w-0 [&>button]:h-[38px]"
+                      label="Created By"
+                      value={draftFilters.createdBy}
+                      onChange={(v) => updateDraft({ createdBy: v })}
+                      options={creatorOptions}
+                      placeholder="All creators"
+                      searchPlaceholder="Search creator..."
+                      allLabel="All creators"
+                      emptyMessage="No creators match"
+                    />
+
+                    {/* Created On — a from/to pair of custom DateField popovers.
+                        These replace native <input type="date"> because the
+                        browser's own calendar dropdown can't be clamped to the
+                        viewport, resized, or aligned to the field — it either
+                        clipped the input's text on a narrow phone or spilled the
+                        popup over surrounding content in landscape. */}
+                    <div className="sm:col-span-2">
+                      <label
+                        htmlFor="all-assessments-created-from"
+                        className="block tf-caption mb-1.5"
+                      >
+                        Created On
+                      </label>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <DateField
+                          id="all-assessments-created-from"
+                          aria-label="Created from"
+                          value={draftFilters.createdFrom}
+                          max={draftFilters.createdTo || undefined}
+                          onChange={(v) => updateDraft({ createdFrom: v })}
+                          className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
+                        />
+                        <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                        <DateField
+                          aria-label="Created to"
+                          value={draftFilters.createdTo}
+                          min={draftFilters.createdFrom || undefined}
+                          onChange={(v) => updateDraft({ createdTo: v })}
+                          className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <FilterChipsPanelLine chips={chips} />
+                </>
+              }
+              filtersPopoverFooter={
+                <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!hasAnyFilter(draftFilters)}
+                    onClick={() => setDraftFilters(EMPTY_FILTERS)}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setFilters(draftFilters);
+                      setPage(1);
+                      setFiltersOpen(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              }
               activeFilterCount={activeFilterCount}
               filtersApplied={hasAnyFilter(filters)}
               onClearFilters={clearAll}
@@ -1515,96 +1670,6 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               trailing={onDisplayModeChange ? <ListViewToggle value={displayMode} onChange={onDisplayModeChange} /> : undefined}
             />
 
-            {/* The six filter controls. A panel rather than an always-open row:
-                six controls permanently above the table would push the rows —
-                the thing this screen is for — below the fold on a laptop. */}
-            {filtersOpen && (
-              <ListFilterPanel
-                chips={chips}
-              >
-                {/* `[&>button]` lifts SearchableSelect's h-9 trigger to the
-                    38px filter-field standard without touching components/ui. */}
-                <SearchableSelect
-                  className="min-w-0 [&>button]:h-[38px]"
-                  label="Job"
-                  value={filters.job}
-                  onChange={(v) => updateFilters({ job: v })}
-                  options={jobOptions}
-                  placeholder="All jobs"
-                  searchPlaceholder="Search job or ID..."
-                  allLabel="All jobs"
-                  emptyMessage="No jobs match"
-                />
-                <SearchableSelect
-                  className="min-w-0 [&>button]:h-[38px]"
-                  label="Job Version"
-                  value={filters.jobVersion}
-                  onChange={(v) => updateFilters({ jobVersion: v })}
-                  options={jobVersionOptions}
-                  placeholder="All versions"
-                  searchPlaceholder="Search version..."
-                  allLabel="All versions"
-                  emptyMessage="No versions match"
-                />
-                <SearchableSelect
-                  className="min-w-0 [&>button]:h-[38px]"
-                  label="Assessment Version"
-                  value={filters.assessmentVersion}
-                  onChange={(v) => updateFilters({ assessmentVersion: v })}
-                  options={assessmentVersionOptions}
-                  placeholder="All versions"
-                  searchPlaceholder="Search version..."
-                  allLabel="All versions"
-                  emptyMessage="No versions match"
-                />
-                {!fixedStatus && (
-                  <SearchableSelect
-                    className="min-w-0 [&>button]:h-[38px]"
-                    label="Status"
-                    value={filters.status}
-                    onChange={(v) => updateFilters({ status: v })}
-                    options={STATUS_OPTIONS}
-                    placeholder="All statuses"
-                    searchPlaceholder="Search status..."
-                    allLabel="All statuses"
-                    emptyMessage="No statuses match"
-                  />
-                )}
-
-                {/* Created On — a from/to pair of custom DateField popovers.
-                    These replace native <input type="date"> because the
-                    browser's own calendar dropdown can't be clamped to the
-                    viewport, resized, or aligned to the field — it either
-                    clipped the input's text on a narrow phone or spilled the
-                    popup over surrounding content in landscape. */}
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="all-assessments-created-from"
-                    className="block tf-caption mb-1.5"
-                  >
-                    Created On
-                  </label>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <DateField
-                      id="all-assessments-created-from"
-                      aria-label="Created from"
-                      value={filters.createdFrom}
-                      max={filters.createdTo || undefined}
-                      onChange={(v) => updateFilters({ createdFrom: v })}
-                      className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
-                    />
-                    <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
-                    <DateField
-                      aria-label="Created to"
-                      value={filters.createdTo}
-                      min={filters.createdFrom || undefined}
-                      onChange={(v) => updateFilters({ createdTo: v })}
-                      className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
-                    />
-                  </div>
-                </div>
-              </ListFilterPanel>
-            )}
           </ListToolbarPortal>
 
           {/* ── 4. The table ───────────────────────────────────────────────
@@ -2056,7 +2121,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           recordCount={selectedRows.length}
           formats={[
             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
           ]}
           format={exportFormat}
           onFormatChange={setExportFormat}

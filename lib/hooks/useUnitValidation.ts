@@ -74,7 +74,6 @@ export function useUnitValidation(): UseUnitValidationReturn {
         setValidationResult(result);
 
         if (!result.can_proceed) {
-          // Show user-friendly error message
           const errorMessages = {
             INSUFFICIENT_UNITS: `Insufficient ${result.unit_name} units. Available: ${result.units_available}, Required: ${result.units_required}`,
             TENANT_SUSPENDED: 'Your organization account is suspended. Please contact support.',

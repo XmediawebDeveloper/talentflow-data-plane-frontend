@@ -80,7 +80,6 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
     };
   }, []);
 
-  // Pipeline (placeholder while backend endpoint is wired)
   const pipeline: PipelineStage[] = useMemo(
     () => [
       { key: 'applied', label: 'Applied', count: 156, color: 'bg-brand-blue', bg: 'bg-brand-blue/10' },
@@ -110,7 +109,6 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
           <WelcomeBanner user={user} tenant={tenant} />
         </div>
 
-        {/* KPI tiles */}
         <div className="tf-grid-4 mb-6">
           <KpiTile
             label="My Active JDs"
@@ -146,7 +144,6 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
           />
         </div>
 
-        {/* Pipeline funnel + quota mini */}
         <div className="tf-grid-3 mb-6">
           <div className="tf-card-soft lg:col-span-2 p-6">
             <div className="flex items-center justify-between mb-6">
@@ -192,7 +189,7 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
             </div>
             <div className="space-y-4">
               <QuotaBar label="Resumes Parsed" used={resumeQuota.used || 142} limit={resumeQuota.limit || 500} color="bg-brand-blue" />
-              <QuotaBar label="Scoring Credits" used={scoringQuota.used || 87} limit={scoringQuota.limit || 200} color="bg-brand-cyan" />
+              <QuotaBar label="Scoring Units" used={scoringQuota.used || 87} limit={scoringQuota.limit || 200} color="bg-brand-cyan" />
               <QuotaBar
                 label="AI Interview Minutes"
                 used={aiInterviewQuota.used || 240}
@@ -203,7 +200,6 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
           </div>
         </div>
 
-        {/* Quick actions strip */}
         <div className="tf-grid-stats mb-6">
           {canCreateJD && (
             <QuickAction
@@ -352,7 +348,6 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
           </div>
         </div>
 
-        {/* Pending actions */}
         <div className="bg-gradient-to-br from-brand-orange/10 via-white to-brand-cyan/5 border border-brand-orange/20 rounded-2xl p-6 mb-6">
           <div className="flex items-start gap-4">
             <div className="w-10 h-10 rounded-xl bg-brand-orange/15 ring-1 ring-brand-orange/20 flex items-center justify-center flex-shrink-0">

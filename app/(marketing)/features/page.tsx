@@ -108,7 +108,6 @@ export default function FeaturesPage() {
         }
       />
 
-      {/* The stages, interactive */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <RevealHeading text="The core of every hire" className={H2} />
@@ -123,7 +122,6 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      {/* Module index */}
       <section className={`${SECTION} border-t border-slate-900/[0.07] bg-mkt-surface dark:border-white/[0.08]`}>
         <div className={SHELL}>
           <RevealHeading text="Everything from JD to hire" className={H2} />
@@ -144,7 +142,6 @@ export default function FeaturesPage() {
                   href={href}
                   className="group relative flex h-full flex-col overflow-hidden rounded-[20px] border border-slate-900/[0.08] bg-mkt-canvas p-5 transition-[translate,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-mkt-accent/30 hover:shadow-[0_28px_56px_-32px_rgba(15,60,153,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mkt-accent-solid dark:border-white/10 sm:p-6"
                 >
-                  {/* Corner glow that blooms on hover */}
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[radial-gradient(closest-side,var(--raw-rgba-7-156-196-0p18),transparent)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
@@ -180,7 +177,7 @@ export default function FeaturesPage() {
         eyebrow="Job Descriptions"
         icon={FileText}
         title="A complete JD in minutes, not hours."
-        lead="Tell AI about the role, or paste your existing JD. TalentFlow organises it all."
+        lead="Tell AI about the role, or paste your existing JD. Talent72 organises it all."
         points={[
           { title: "AI-written or manual.", body: "Generate a full JD with AI, or write and paste your own." },
           {

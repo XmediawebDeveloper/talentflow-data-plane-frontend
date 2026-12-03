@@ -108,7 +108,7 @@ export function useRazorpay(): UseRazorpayReturn {
           key: RAZORPAY_KEY_ID,
           amount: params.amount,
           currency: params.currency,
-          name: 'TalentFlow',
+          name: 'Talent72',
           description: `${params.planName} Plan`,
           order_id: params.orderId,
           prefill: {

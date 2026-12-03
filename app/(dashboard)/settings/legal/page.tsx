@@ -97,15 +97,15 @@ export default function LegalCompliancePage() {
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   const rootRef = useScrollRestoration<HTMLElement>('settings-legal', !loading);
   useListStatePersistence(
     'settings-legal',
-    { currentPage, itemsPerPage },
+    { currentPage, itemsPerPage, filter },
     (s) => {
+      if (FILTERS.some((f) => f.key === s.filter)) setFilter(s.filter as 'all' | DocumentType);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
     },
@@ -152,7 +152,7 @@ export default function LegalCompliancePage() {
         setHistory(data);
       } catch (err: any) {
         console.error('[Legal] Failed to fetch acceptance history:', err);
-        setError(err.message || 'Failed to load acceptance history');
+        setError(`Couldn't load acceptance history. ${err.message || 'Please try again.'}`);
       } finally {
         setLoading(false);
       }
@@ -180,7 +180,7 @@ export default function LegalCompliancePage() {
       const doc = await termsService.getCurrentTerms(documentType);
       setViewingDoc(doc);
     } catch (err: any) {
-      setDocError(err.message || 'Failed to load document');
+      setDocError(`Couldn't load this document. ${err.message || 'Please try again.'}`);
     } finally {
       setDocLoading(false);
     }
@@ -236,7 +236,6 @@ export default function LegalCompliancePage() {
       <div className="tf-page-sheet space-y-4 sm:space-y-6">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Legal & Compliance' }]} />
 
-      {/* SaaS Hero Header */}
       <section className="relative overflow-hidden tf-card-soft p-4 sm:p-6">
         <div className="relative flex items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -249,7 +248,6 @@ export default function LegalCompliancePage() {
         </div>
       </section>
 
-      {/* Content */}
       <div className="tf-card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-5 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -258,11 +256,13 @@ export default function LegalCompliancePage() {
             </span>
             <div className="min-w-0">
               <h2 className="tf-section-title">Acceptance History</h2>
-              <p className="tf-meta">
-                {loading
-                  ? 'Loading…'
-                  : `${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
-              </p>
+              {loading ? (
+                <Skeleton className="mt-1 h-3 w-40" aria-busy="true" aria-label="Loading acceptance count" />
+              ) : (
+                <p className="tf-meta">
+                  {`${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
+                </p>
+              )}
             </div>
           </div>
           {!loading && !error && history.length > 0 && (
@@ -457,7 +457,6 @@ export default function LegalCompliancePage() {
         )
       )}
 
-      {/* Document View Modal */}
       <AppModal
         open={modalOpen}
         onCancel={closeModal}

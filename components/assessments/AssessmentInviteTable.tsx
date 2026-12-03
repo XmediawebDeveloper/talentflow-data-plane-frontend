@@ -1,6 +1,6 @@
 'use client';
 
-import { Mail, Clock, Loader2, Users, Eye, Pencil, MoreVertical, Check, Send} from 'lucide-react';
+import { Mail, Clock, Users, Eye, Pencil, MoreVertical, Check, Send} from 'lucide-react';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { isValidEmailFormat } from '@/lib/utils/email';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -17,6 +17,7 @@ import { InviteSourceValue, assessmentInviteSource } from '@/components/AIInterv
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import {
   timelineEvents,
@@ -31,6 +32,7 @@ import {
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * The candidate list for an ASSESSMENT invite tracker.
@@ -250,19 +252,20 @@ export default function AssessmentInviteTable({
   // Resend / Edit / Revoke need Assessments "Invite" (2026-11-10).
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
   const canInviteRows = isOwnerForInvites || hasCodeForInvites('assessments:invite');
+  // Row ⋮ › Request unit refund on a started attempt (billing RBAC, greyed without it).
+  const unitRefund = useUnitRefund();
   return (
     <>
+      {unitRefund.modal}
       {getAssessmentId && (
         <InvitationHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} getAssessmentId={getAssessmentId} />
       )}
       {isInitialLoading ? (
-        /* Nothing to show yet, so the spinner IS the body - and it
+        /* Nothing to show yet, so the skeleton IS the body - and it
            FILLS it, rather than collapsing the dialog to a 200px box
            that then jumps to table height when the rows land. The
            dialog's min-height reserves the space; this occupies it. */
-        <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-          <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-        </div>
+        <TrackerTableSkeleton />
       ) : invitations.length === 0 ? (
         <div className={`${TRACKER_DIALOG_PLACEHOLDER_CLASS} text-gray-500 dark:text-slate-500`}>
           <Users className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-brand-blue/40" />
@@ -395,7 +398,6 @@ export default function AssessmentInviteTable({
                       </div>
                     </td>
                         <td className="tf-td align-top tf-meta hidden md:table-cell">
-                          {/* Same trail the Track Invites popup prints (timelineEvents). */}
                           <div className="space-y-1">
                             {timelineEvents(invitation).length === 0 ? (
                               <div className="flex items-center gap-2 whitespace-nowrap">
@@ -568,6 +570,7 @@ export default function AssessmentInviteTable({
                            Results/Details, Resend, Edit Email, Edit, Revoke. */
                         const actions = buildInvitationRowActions(invitation, {
                           canInvite: canInviteRows,
+                          unitRefund,
                           onResend,
                           onEditEmail: onStartEditEmail,
                           onEdit,
@@ -596,6 +599,7 @@ export default function AssessmentInviteTable({
             const isSelected = selectedIds.has(invitation.id);
             const actions = editingEmailId === invitation.id ? [] : buildInvitationRowActions(invitation, {
               canInvite: canInviteRows,
+              unitRefund,
               onResend,
               onEditEmail: onStartEditEmail,
               onEdit,

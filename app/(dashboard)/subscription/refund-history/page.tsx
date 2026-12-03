@@ -13,6 +13,7 @@ import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
@@ -106,12 +107,10 @@ export default function RefundHistoryPage() {
   const [selectedRefund, setSelectedRefund] = useState<RefundInvoice | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
-  // New filter states
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
@@ -127,7 +126,7 @@ export default function RefundHistoryPage() {
   // Persist/restore list view state + scroll position across navigation.
   // Re-detect the scroll container when the two-step view flips.
   const rootRef = useScrollRestoration<HTMLElement>('sub-refund-history', !loading, [pageView]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'sub-refund-history',
     { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
     (s) => {
@@ -146,9 +145,7 @@ export default function RefundHistoryPage() {
   }, []);
 
   // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, startDate, endDate]);
+  useResetPageOnChange([searchQuery, statusFilter, startDate, endDate], () => setCurrentPage(1), listStateRestored);
 
   const fetchRefundData = async () => {
     setLoading(true);
@@ -209,16 +206,13 @@ export default function RefundHistoryPage() {
   // Filter refunds based on search, status, and date range
   const filteredRefunds = useMemo(() => {
     return refunds.filter(inv => {
-      // Search filter
       const matchesSearch = searchQuery === '' ||
         inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (inv.metadata?.original_invoice_number && inv.metadata.original_invoice_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (inv.line_items?.[0]?.description && inv.line_items[0].description.toLowerCase().includes(searchQuery.toLowerCase()));
 
-      // Status filter
       const matchesStatus = statusFilter === 'all' || matchesRefundStatus(inv.status, statusFilter);
 
-      // Date filter
       let matchesDate = true;
       if (inv.issue_date) {
         const itemDate = new Date(inv.issue_date);
@@ -329,7 +323,6 @@ export default function RefundHistoryPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Refund History' }]} />
 
-        {/* Header — title + actions (matches Payment Disputes) */}
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="tf-page-title">Refund History</h1>
@@ -443,7 +436,6 @@ export default function RefundHistoryPage() {
 
         {pageView === 'list' && (
           <>
-        {/* Filters Section */}
         <div className="mb-5 tf-card-soft p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -460,7 +452,6 @@ export default function RefundHistoryPage() {
             )}
           </div>
           <div className="tf-grid-4">
-            {/* Search */}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
               <input
@@ -472,7 +463,6 @@ export default function RefundHistoryPage() {
               />
             </div>
 
-            {/* Status Filter */}
             <FilterSelect
               value={statusFilter}
               onChange={(v) => setStatusFilter(v)}
@@ -481,7 +471,6 @@ export default function RefundHistoryPage() {
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
 
-            {/* Start Date */}
             <DateField
               aria-label="From date"
               placeholder="From date"
@@ -489,7 +478,6 @@ export default function RefundHistoryPage() {
               onChange={setStartDate}
             />
 
-            {/* End Date */}
             <DateField
               aria-label="To date"
               placeholder="To date"
@@ -499,7 +487,6 @@ export default function RefundHistoryPage() {
           </div>
         </div>
 
-        {/* Error State */}
         {error && (
           <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
@@ -518,7 +505,6 @@ export default function RefundHistoryPage() {
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
-                {/* Header */}
                 <div className="grid grid-cols-[160px_110px_150px_180px_110px_110px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-12" />
@@ -528,7 +514,6 @@ export default function RefundHistoryPage() {
                   <Skeleton className="mx-auto h-3 w-14" />
                   <Skeleton className="ml-auto h-3 w-16" />
                 </div>
-                {/* Rows */}
                 <div className="divide-y divide-gray-100">
                   {Array.from({ length: 6 }).map((_, r) => (
                     <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_110px_140px] items-center gap-4 px-4 py-4">
@@ -553,7 +538,6 @@ export default function RefundHistoryPage() {
           </div>
         )}
 
-        {/* Empty State */}
         {!loading && !error && filteredRefunds.length === 0 && (
           <div className="tf-card-soft p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15">
@@ -576,7 +560,6 @@ export default function RefundHistoryPage() {
           </div>
         )}
 
-        {/* Refunds Table */}
         {!loading && !error && filteredRefunds.length > 0 && (
           <div className="overflow-hidden tf-card">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
@@ -684,7 +667,6 @@ export default function RefundHistoryPage() {
           </div>
         )}
 
-        {/* Pagination */}
         {!loading && !error && filteredRefunds.length > 0 && (
           <ListPagination
             currentPage={currentPage}
@@ -698,7 +680,6 @@ export default function RefundHistoryPage() {
           </>
         )}
 
-        {/* Refund Detail Modal */}
         {selectedRefund && (
           <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
             <div className="max-h-[90dvh] flex flex-col w-full max-w-[95vw] sm:max-w-2xl overflow-hidden rounded-2xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

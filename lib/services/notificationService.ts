@@ -5,7 +5,6 @@
 
 import api from './api';
 
-// Types
 export interface Notification {
   id: string;
   type: 'success' | 'error' | 'warning' | 'info';
@@ -69,7 +68,6 @@ class NotificationService {
          refetches — a transient network drop here is routine, and
          console.error made Next.js dev raise its overlay on every one. */
       console.warn('Could not load notifications (will retry):', error);
-      // Return empty response on error
       return {
         notifications: [],
         total: 0,

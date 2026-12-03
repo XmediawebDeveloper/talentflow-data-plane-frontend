@@ -10,10 +10,8 @@
  */
 
 import api from './api';
+import { errorNextStep } from '@/lib/utils/errorToast';
 
-// =============================================================================
-// TYPES
-// =============================================================================
 
 export type CorrectionType =
   | 'DATA_ERROR'
@@ -157,9 +155,6 @@ export interface ImmutableTablesInfo {
   message: string;
 }
 
-// =============================================================================
-// API FUNCTIONS
-// =============================================================================
 
 function handleApiError(error: any): Error {
   if (error.response?.data?.detail) {
@@ -171,13 +166,12 @@ function handleApiError(error: any): Error {
       return new Error(detail.message);
     }
   }
-  return new Error(error.message || 'An error occurred');
+  // No backend detail: say what to do next (network / 5xx / 403 …) instead of
+  // axios's raw text ("Network Error", "Request failed with status code 500").
+  return new Error(errorNextStep(error));
 }
 
 export const complianceService = {
-  // =========================================================================
-  // CORRECTIONS
-  // =========================================================================
 
   /**
    * Create a correction record for an audit entry
@@ -244,9 +238,6 @@ export const complianceService = {
     }
   },
 
-  // =========================================================================
-  // MODIFICATION ATTEMPTS
-  // =========================================================================
 
   /**
    * Get modification attempts (security monitoring)
@@ -280,9 +271,6 @@ export const complianceService = {
     }
   },
 
-  // =========================================================================
-  // COMPLIANCE METADATA
-  // =========================================================================
 
   /**
    * Set compliance metadata for a record
@@ -340,9 +328,6 @@ export const complianceService = {
     }
   },
 
-  // =========================================================================
-  // TIMELINE & REPORTING
-  // =========================================================================
 
   /**
    * Get full historical timeline for a record
@@ -395,9 +380,6 @@ export const complianceService = {
     }
   },
 
-  // =========================================================================
-  // UTILITIES
-  // =========================================================================
 
   /**
    * Get list of immutable tables and valid types
@@ -412,7 +394,6 @@ export const complianceService = {
   },
 };
 
-// Helper functions
 export function getCorrectionTypeName(type: CorrectionType): string {
   const names: Record<CorrectionType, string> = {
     DATA_ERROR: 'Data Error',

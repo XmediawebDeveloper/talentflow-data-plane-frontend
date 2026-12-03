@@ -288,7 +288,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <Users style={{ width: 16, height: 16 }} />
@@ -300,12 +299,11 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </p>
         </div>
 
-        {/* Our Story */}
         <div style={storyGridStyle}>
           <div>
             <h2 style={{ ...sectionTitleStyle, textAlign: 'left', marginBottom: '24px' }}>Our Story</h2>
             <p style={storyTextStyle}>
-              TalentFlow was born from frustration. Our founders spent years in recruiting, watching talented candidates get lost in broken processes and overworked recruiters drown in repetitive tasks.
+              Talent72 was born from frustration. Our founders spent years in recruiting, watching talented candidates get lost in broken processes and overworked recruiters drown in repetitive tasks.
               <br /><br />
               In 2020, we set out to build something better. Using the latest advances in AI, we created a platform that handles the busywork so recruiters can focus on what matters: connecting with people.
               <br /><br />
@@ -317,7 +315,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* Our Values */}
         <div style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Our Values</h2>
           <div style={valuesGridStyle}>
@@ -336,7 +333,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* Stats */}
         <div style={statsGridStyle}>
           {stats.map((stat, index) => (
             <div key={index} style={statStyle}>
@@ -346,7 +342,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           ))}
         </div>
 
-        {/* Leadership Team */}
         <div style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Leadership Team</h2>
           <div style={teamGridStyle}>
@@ -368,7 +363,6 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           </div>
         </div>
 
-        {/* CTA */}
         <div style={ctaSectionStyle}>
           <h2 style={ctaTitleStyle}>Want to join our team?</h2>
           <p style={{ ...subtitleStyle, marginBottom: '24px' }}>

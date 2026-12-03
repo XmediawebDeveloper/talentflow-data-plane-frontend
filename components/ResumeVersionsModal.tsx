@@ -23,7 +23,6 @@ interface ResumeVersion {
   /** Full document text. Only the version-detail endpoint returns it, so the
    *  diff fetches it on demand when the list didn't carry it. */
   extracted_text?: string;
-  // Parsed content for comparison
   skills?: string[];
   technical_skills?: string[];
   experience?: any[];
@@ -182,7 +181,6 @@ export default function ResumeVersionsModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0" onClick={onClose}>
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
         <div className="flex-shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60">
           <div className="flex items-center gap-3 min-w-0">
             <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
@@ -227,10 +225,9 @@ export default function ResumeVersionsModal({
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading ? (
-            <div className="space-y-3">
+            <div aria-busy="true" aria-label="Loading versions" className="space-y-3">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div
                   key={i}
@@ -256,7 +253,6 @@ export default function ResumeVersionsModal({
               ))}
             </div>
           ) : versions.length > 0 ? (
-            /* Version List View */
             <div className="space-y-3">
               {/* Says what the highlighted row means before anyone has to
                   work it out from the "In use" pill. */}
@@ -286,7 +282,6 @@ export default function ResumeVersionsModal({
                       the buttons squeezed the name and date into a sliver. */}
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-start sm:items-center gap-3 min-w-0 w-full sm:w-auto">
-                      {/* Tick any two, compare from the header. */}
                       {!selectionMode && versions.length > 1 && (
                         <input
                           type="checkbox"
@@ -331,7 +326,6 @@ export default function ResumeVersionsModal({
                       </div>
                     </div>
 
-                    {/* Actions */}
                     {selectionMode ? (
                       <button
                         onClick={(e) => {
@@ -449,7 +443,6 @@ export default function ResumeVersionsModal({
           )}
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-200 dark:border-slate-700 px-4 sm:px-6 py-3 sm:py-4 bg-gray-50 dark:bg-slate-800/50">
           <div className="flex justify-between items-center gap-3">
             <p className="tf-body-secondary">
@@ -475,7 +468,6 @@ export default function ResumeVersionsModal({
         </div>
       </div>
 
-      {/* Reading a single version, in place. */}
       {previewVersion && (
         <div onClick={(e) => e.stopPropagation()}>
           <ResumeTextPreviewModal

@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { Users, Shield, Pencil, Trash2, Crown, BarChart3, Clock } from 'lucide-react';
 import AppModal, { AppModalAction } from '@/components/ui/app-modal';
 import { Team } from '@/lib/services/teamService';
 import NameAvatar from '@/components/ui/name-avatar';
 import { TeamUnitsSummary, formatTeamDateTime, type TeamUnits } from './TeamCard';
+import { TEAM_HELP, TeamInfoTip, inactiveMemberCount, inactiveSuffix } from './teamHelpText';
 
 /** Width of the Team popup in both modes (details + edit form): ~25% wider than `md`. */
 export const TEAM_MODAL_WIDTH = 'sm:max-w-[840px]';
@@ -31,6 +33,8 @@ interface TeamDetailsModalProps {
   showUnits?: boolean;
   /** Name of whoever created the team, when known. */
   createdByName?: string;
+  /** Admin only: remove a (deactivated) member from this team. Omit to hide the button. */
+  onRemoveMember?: (memberId: string) => Promise<void> | void;
 }
 
 export default function TeamDetailsModal({
@@ -45,9 +49,24 @@ export default function TeamDetailsModal({
   units,
   showUnits = false,
   createdByName,
+  onRemoveMember,
   unitsPeriod = 'last 30 days',
 }: TeamDetailsModalProps) {
+  // Two-step remove: first click arms "Confirm", second click removes.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   if (!isOpen || !team) return null;
+
+  const removeMember = async (memberId: string) => {
+    if (!onRemoveMember) return;
+    setRemovingId(memberId);
+    try {
+      await onRemoveMember(memberId);
+    } finally {
+      setRemovingId(null);
+      setArmedId(null);
+    }
+  };
 
   const actions: AppModalAction[] = [];
   if (onDelete) {
@@ -72,7 +91,6 @@ export default function TeamDetailsModal({
   }
 
 
-  // The lead first, then everyone else A–Z.
   const leadId = team.team_lead?.id;
   const members = [...(team.members ?? [])].sort((a, b) =>
     a.id === leadId ? -1 : b.id === leadId ? 1 : (a.name || a.email || '').localeCompare(b.name || b.email || ''),
@@ -99,7 +117,7 @@ export default function TeamDetailsModal({
       // The header is the team itself: its initials and name.
       icon={<span className="text-sm font-bold tracking-wide">{initials || <Shield />}</span>}
       title={team.name}
-      subtitle={`Team · ${team.member_count.toLocaleString()} ${team.member_count === 1 ? 'member' : 'members'}`}
+      subtitle={`Team · ${team.member_count.toLocaleString()} ${team.member_count === 1 ? 'member' : 'members'}${inactiveSuffix(team)}`}
       ariaLabel={`Team details: ${team.name}`}
       actions={actions}
       footerStart={
@@ -164,13 +182,13 @@ export default function TeamDetailsModal({
           )}
         </dl>
 
-        {/* Members — one divided list, the lead pinned first. */}
         <div>
           <div className="mb-2 flex items-center gap-2">
             <h4 className="text-sm font-semibold text-gray-900 dark:text-slate-50">Members</h4>
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium tabular-nums text-gray-600 dark:bg-slate-800 dark:text-slate-400">
               {members.length}
             </span>
+            {inactiveMemberCount(team) > 0 && <TeamInfoTip text={TEAM_HELP.inactiveStillCounted} label="Why are inactive users still listed?" />}
           </div>
           {members.length > 0 ? (
             <ul className="max-h-64 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100 dark:divide-slate-700/60 dark:border-slate-700/60">
@@ -196,6 +214,25 @@ export default function TeamDetailsModal({
                           <Crown className="h-3 w-3" />
                           Lead
                         </span>
+                      )}
+                      {member.is_active === false && (
+                        <span
+                          title="This user was deactivated but is still counted in the team"
+                          className="rounded-full bg-destructive-subtle px-2 py-0.5 text-xs font-medium text-destructive ring-1 ring-destructive-line"
+                        >
+                          Inactive
+                        </span>
+                      )}
+                      {member.is_active === false && onRemoveMember && (
+                        <button
+                          type="button"
+                          disabled={removingId === member.id}
+                          onClick={() => (armedId === member.id ? removeMember(member.id) : setArmedId(member.id))}
+                          onBlur={() => setArmedId((cur) => (cur === member.id ? null : cur))}
+                          className="rounded-full border border-destructive-line px-2 py-0.5 text-xs font-medium text-destructive hover:bg-destructive-subtle disabled:opacity-50"
+                        >
+                          {removingId === member.id ? 'Removing…' : armedId === member.id ? 'Confirm remove' : 'Remove'}
+                        </button>
                       )}
                       {member.role && (
                         <span title={member.role.replace(/_/g, ' ')} className="max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium capitalize text-gray-600 dark:bg-slate-800 dark:text-slate-400">

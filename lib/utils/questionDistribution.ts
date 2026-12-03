@@ -97,7 +97,6 @@ export const distributeSkillsLocally = (
     diff -= 1;
   }
 
-  // STEP 2 — build per-Q rows
   const bucketUsedLower = new Set<string>();
   const out: DistRow[] = [];
   let qNum = 0;

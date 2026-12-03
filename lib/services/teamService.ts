@@ -12,6 +12,8 @@ export interface TeamMember {
   initials: string;
   avatar_url?: string;
   role?: string;
+  /** false = the user was deactivated but is still in the team until an admin removes them */
+  is_active?: boolean;
 }
 
 export interface Team {
@@ -42,7 +44,6 @@ export interface TeamStats {
   unassigned_users?: number | null;
 }
 
-// Team-Level Usage Visibility interfaces
 export interface TeamUsageByType {
   /** Units used (gross). */
   total_consumed: number;
@@ -285,9 +286,6 @@ class TeamService {
     }
   }
 
-  // =========================================================================
-  // TEAM-LEVEL USAGE VISIBILITY
-  // =========================================================================
 
   /**
    * Get usage summary for a specific team

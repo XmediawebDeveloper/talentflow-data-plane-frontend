@@ -188,11 +188,11 @@ export function useTooltipTrigger(delay = 200) {
  * inline-block; for icon buttons use <IconButton>, which adds no wrapper.
  */
 export function Tooltip({ content, children, position = 'top', delay = 200 }: TooltipProps) {
-  const triggerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLSpanElement | null>(null);
   const { isVisible, handlers } = useTooltipTrigger(delay);
 
   return (
-    <div
+    <span
       ref={triggerRef}
       className="relative inline-block"
       onMouseEnter={handlers.onMouseEnter}
@@ -204,7 +204,7 @@ export function Tooltip({ content, children, position = 'top', delay = 200 }: To
       {/* Empty content shows nothing — lets a trigger mute its tooltip while
           its own popover is open (header Chat). */}
       {isVisible && content && <TooltipBubble anchorRef={triggerRef} content={content} position={position} />}
-    </div>
+    </span>
   );
 }
 

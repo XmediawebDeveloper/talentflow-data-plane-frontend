@@ -162,7 +162,7 @@ function ReportMock() {
         </p>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-2 text-2xs min-[420px]:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-2 text-2xs xs:grid-cols-2">
         <p className="text-slate-600 dark:text-slate-300">
           <span className="font-semibold text-mkt-cyan-ink">Strengths:</span> clear system design thinking.
         </p>

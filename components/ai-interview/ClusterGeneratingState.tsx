@@ -64,7 +64,6 @@ export default function ClusterGeneratingState() {
           best clusters for focused interview coverage.
         </p>
 
-        {/* Stage rail */}
         <div className="mt-8 flex items-start justify-center">
           {STAGES.map((s, i) => {
             const done = i < stage;

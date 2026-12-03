@@ -27,15 +27,12 @@ export default function SearchFilterBar({
   const [tempFilters, setTempFilters] = useState(filters);
   const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery);
   
-  // Debounce search to improve performance (✅ Low latency optimization)
   const debouncedSearch = useDebounce(localSearchQuery, 300);
 
-  // Update parent when debounced search changes
   useEffect(() => {
     onSearchChange(debouncedSearch);
   }, [debouncedSearch, onSearchChange]);
 
-  // Sync temp filters with props
   useEffect(() => {
     setTempFilters(filters);
   }, [filters]);
@@ -140,7 +137,6 @@ export default function SearchFilterBar({
         </div>
 
         <div className="flex gap-2 sm:gap-3">
-          {/* Advanced Filters Button */}
           <button
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
             className={`inline-flex items-center justify-center gap-2 h-10 px-3 sm:px-4 text-sm font-medium border rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 ${
@@ -159,7 +155,6 @@ export default function SearchFilterBar({
             )}
           </button>
 
-          {/* Sort Dropdown */}
           <div className="relative">
             <button
               onClick={() => setShowSort(!showSort)}
@@ -202,11 +197,9 @@ export default function SearchFilterBar({
         </div>
       </div>
 
-      {/* Advanced Filters Panel */}
       {showAdvancedFilters && (
         <div className="mt-3 sm:mt-4 bg-card rounded-lg shadow-sm border border-border p-4 sm:p-6">
           <div className="tf-grid-3">
-            {/* Skills Filter */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Briefcase className="w-4 h-4 text-gray-500" />
@@ -232,7 +225,6 @@ export default function SearchFilterBar({
               )}
             </div>
 
-            {/* Experience Range */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Clock className="w-4 h-4 text-gray-500" />
@@ -304,7 +296,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Education Level */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <GraduationCap className="w-4 h-4 text-gray-500" />
@@ -334,7 +325,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Location */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <MapPin className="w-4 h-4 text-gray-500" />
@@ -349,7 +339,6 @@ export default function SearchFilterBar({
               />
             </div>
 
-            {/* Current Company */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Building2 className="w-4 h-4 text-gray-500" />
@@ -364,7 +353,6 @@ export default function SearchFilterBar({
               />
             </div>
 
-            {/* Previous Company */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Building2 className="w-4 h-4 text-gray-500" />
@@ -379,7 +367,6 @@ export default function SearchFilterBar({
               />
             </div>
 
-            {/* Notice Period */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Clock className="w-4 h-4 text-gray-500" />
@@ -409,7 +396,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Upload Date Range */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 Upload Date
@@ -443,7 +429,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Last Updated Date Range */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 Last Updated
@@ -477,14 +462,13 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Resume Source */}
             <div>
               <label className="flex items-center gap-2 tf-body mb-3">
                 <Filter className="w-4 h-4 text-gray-500" />
                 Resume Source
               </label>
               <div className="space-y-2">
-                {['Manual', 'TalentFlow'].map(source => (
+                {['Manual', 'Talent72'].map(source => (
                   <label key={source} className="flex items-center gap-2 hover:bg-gray-50 p-2 rounded cursor-pointer">
                     <input
                       type="radio"
@@ -508,7 +492,6 @@ export default function SearchFilterBar({
             </div>
           </div>
 
-          {/* Action Buttons */}
           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 mt-5 sm:mt-6 pt-4 sm:pt-6 border-t border-border">
             <div className="text-sm text-muted-foreground">
               {activeFilterCount > 0 ? (
@@ -537,7 +520,6 @@ export default function SearchFilterBar({
         </div>
       )}
 
-      {/* Search Tips Panel */}
       {showSearchTips && (
         <div className="mt-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg shadow-lg border-2 border-gray-200 p-6">
           <div className="flex items-start justify-between mb-4">
@@ -558,7 +540,6 @@ export default function SearchFilterBar({
           </div>
 
           <div className="tf-grid-3">
-            {/* Partial Text Match */}
             <div className="tf-panel p-4">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
@@ -579,7 +560,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Exact Match */}
             <div className="tf-panel p-4">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center">
@@ -600,7 +580,6 @@ export default function SearchFilterBar({
               </div>
             </div>
 
-            {/* Multiple Keywords */}
             <div className="tf-panel p-4">
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-orange-100 rounded-lg flex items-center justify-center">
@@ -622,7 +601,6 @@ export default function SearchFilterBar({
             </div>
           </div>
 
-          {/* Search Fields */}
           <div className="tf-panel mt-4 p-4">
             <h4 className="tf-body mb-3">Searchable Fields (High Accuracy)</h4>
             <div className="tf-grid-stats">

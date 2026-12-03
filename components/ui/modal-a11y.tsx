@@ -62,8 +62,10 @@ function findCloseControl(root: HTMLElement): HTMLElement | null {
   }
   return null;
 }
-/* Popups that render outside the modal (portals) but belong to it. */
-const PORTAL_LAYER = '[data-radix-popper-content-wrapper], [data-radix-portal], [role="listbox"], [role="menu"], [data-sonner-toaster]';
+/* Popups that render outside the modal (portals) but belong to it — including a
+   Radix Dialog opened from inside it (e.g. a More Filters bottom sheet on phones),
+   which has its own focus trap. */
+const PORTAL_LAYER = '[data-radix-popper-content-wrapper], [data-radix-portal], [role="listbox"], [role="menu"], [data-sonner-toaster], [data-slot="dialog-content"]';
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 const focusablesIn = (root: HTMLElement) =>

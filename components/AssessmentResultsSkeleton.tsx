@@ -12,7 +12,6 @@ export default function AssessmentResultsSkeleton() {
     <div className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 flex items-center gap-2">
             <Skeleton className="h-3.5 w-20" />
             <Skeleton className="h-3.5 w-3" />
@@ -21,7 +20,6 @@ export default function AssessmentResultsSkeleton() {
             <Skeleton className="h-3.5 w-32" />
           </div>
 
-          {/* Header */}
           <div className="mb-4 sm:mb-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
               <div className="min-w-0 space-y-2">
@@ -32,7 +30,6 @@ export default function AssessmentResultsSkeleton() {
             </div>
           </div>
 
-          {/* Statistics Cards */}
           <div className="tf-grid-stats mb-4 sm:mb-6">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="tf-card-soft p-3 sm:p-4">
@@ -47,12 +44,10 @@ export default function AssessmentResultsSkeleton() {
             ))}
           </div>
 
-          {/* Tally */}
           <div className="mb-3 sm:mb-4 flex items-center justify-end">
             <Skeleton className="h-3.5 w-24" />
           </div>
 
-          {/* Search + filter bar */}
           <div className="tf-card-soft p-3 sm:p-4 mb-3 sm:mb-4 space-y-3 sm:space-y-4">
             <Skeleton className="h-10 w-full rounded-lg" />
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -62,7 +57,6 @@ export default function AssessmentResultsSkeleton() {
             </div>
           </div>
 
-          {/* Results table */}
           <div className="tf-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[2040px] table-fixed">

@@ -6,8 +6,6 @@ import { useRouter } from 'next/navigation';
 import { User as UserType } from '@/lib/types/tenant';
 import NameAvatar from '@/components/ui/name-avatar';
 import { IconButton } from '@/components/ui/icon-button';
-// import NotificationCenter from './NotificationCenter';
-// import QuickActions from './QuickActions';
 
 interface HeaderProps {
   onLogout: () => void;
@@ -59,7 +57,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       </div>
 
       <div className="flex items-center gap-3 ml-8">
-        {/* Keyboard Shortcuts Button */}
         {onOpenShortcuts && (
           <IconButton bare label="Keyboard Shortcuts (Cmd/Ctrl + /)"
             onClick={onOpenShortcuts}
@@ -69,7 +66,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
           </IconButton>
         )}
 
-        {/* Quick Tour Button */}
         {onOpenTour && (
           <button
             onClick={onOpenTour}
@@ -83,7 +79,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
         {/* Plan & Unit Balance - Removed (using real quota from /usage/quota-status API now) */}
 
-        {/* Help & Support */}
         <div className="relative">
           <IconButton bare label="Help & Support"
             onClick={() => {
@@ -113,7 +108,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 </div>
 
                 <div className="p-4">
-                  {/* Quick Actions */}
                   <div className="grid grid-cols-2 gap-2 mb-4">
                     <button className="p-3 border border-gray-200 rounded-lg hover:border-gray-400 hover:bg-gray-50 transition-all group text-left">
                       <Book className="w-5 h-5 text-gray-700 mb-2" />
@@ -137,7 +131,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     </button>
                   </div>
 
-                  {/* Popular Articles */}
                   <div className="mb-4">
                     <h4 className="tf-body mb-2">Popular Articles</h4>
                     <div className="space-y-2">
@@ -145,7 +138,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                         <div className="flex items-start gap-2">
                           <FileText className="w-4 h-4 text-gray-500 mt-0.5" />
                           <div>
-                            <div className="text-sm text-gray-900 group-hover:text-gray-700">Getting Started with TalentFlow</div>
+                            <div className="text-sm text-gray-900 group-hover:text-gray-700">Getting Started with Talent72</div>
                             <div className="tf-meta">5 min read</div>
                           </div>
                         </div>
@@ -171,7 +164,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     </div>
                   </div>
 
-                  {/* Contact Options */}
                   <div className="border-t border-gray-200 pt-4">
                     <h4 className="tf-body mb-3">Contact Support</h4>
                     <div className="space-y-2">
@@ -181,7 +173,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                         </div>
                         <div className="flex-1">
                           <div className="tf-body">Email Support</div>
-                          <div className="tf-meta">support@talentflow.com</div>
+                          <div className="tf-meta">support@talent72.ai</div>
                         </div>
                         <ExternalLink className="w-4 h-4 text-gray-500" />
                       </button>
@@ -198,7 +190,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     </div>
                   </div>
 
-                  {/* Action Buttons */}
                   <div className="flex gap-2 mt-4">
                     <button className="flex-1 px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium">
                       Open Support Ticket
@@ -210,7 +201,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
           )}
         </div>
 
-        {/* Notifications */}
         <div className="relative">
           <button
             onClick={() => {
@@ -223,7 +213,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
             aria-label="Notifications" title="Notifications"
           >
             <Bell className="w-5 h-5" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white dark:ring-[var(--surface)]"></span>
             <span className="absolute top-0.5 right-0.5 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-medium">5</span>
           </button>
 
@@ -245,7 +235,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   <p className="text-sm text-gray-300 mt-1">Stay updated with latest activities</p>
                 </div>
 
-                {/* Filter Tabs */}
                 <div className="flex border-b border-gray-200 bg-gray-50">
                   <button className="flex-1 px-4 py-2 text-sm font-medium text-gray-900 border-b-2 border-gray-800 bg-white">
                     All (5)
@@ -259,9 +248,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 </div>
 
                 <div className="max-h-96 overflow-y-auto">
-                  {/* Notification Items */}
                   <div className="p-2 space-y-1">
-                    {/* Success Notification */}
                     <button className="w-full text-left p-3 hover:bg-gray-50 rounded-lg transition-colors border-l-4 border-green-500 bg-green-50/30">
                       <div className="flex gap-3">
                         <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
@@ -280,7 +267,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       </div>
                     </button>
 
-                    {/* Info Notification */}
                     <button className="w-full text-left p-3 hover:bg-gray-50 rounded-lg transition-colors border-l-4 border-gray-500 bg-gray-50/30">
                       <div className="flex gap-3">
                         <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
@@ -318,7 +304,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       </div>
                     </button>
 
-                    {/* Clock Notification */}
                     <button className="w-full text-left p-3 hover:bg-gray-50 rounded-lg transition-colors">
                       <div className="flex gap-3">
                         <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
@@ -334,7 +319,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       </div>
                     </button>
 
-                    {/* Info Notification */}
                     <button className="w-full text-left p-3 hover:bg-gray-50 rounded-lg transition-colors">
                       <div className="flex gap-3">
                         <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
@@ -352,7 +336,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   </div>
                 </div>
 
-                {/* Footer Actions */}
                 <div className="border-t border-gray-200 p-3 bg-gray-50 flex gap-2">
                   <button className="flex-1 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors font-medium">
                     Mark All Read
@@ -411,7 +394,6 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   <p className="tf-meta">{user.email}</p>
                 </div>
 
-                {/* Permissions Summary */}
                 <div className="px-4 py-3 border-b border-gray-100">
                   <p className="tf-meta mb-2 flex items-center gap-1">
                     <Shield className="w-3 h-3" />
@@ -461,7 +443,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                       setShowUserMenu(false);
                       onLogout();
                     }}
-                    className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-3"
+                    className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors flex items-center gap-3"
                   >
                     <LogOut className="w-4 h-4" />
                     Sign Out

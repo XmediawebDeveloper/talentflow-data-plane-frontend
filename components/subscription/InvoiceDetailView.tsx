@@ -122,7 +122,6 @@ export default function InvoiceDetailView({
     ['Paid on', paid && invoice.paid_at ? formatISTDate(invoice.paid_at) : ''],
   ] as [string, string][]).filter(([, v]) => v);
 
-  // Issued → paid (or still waiting).
   const timeline: { label: string; date?: string | null; state: 'done' | 'current' | 'late' }[] = [
     { label: 'Issued', date: invoice.issue_date, state: 'done' },
     paid
@@ -157,7 +156,6 @@ export default function InvoiceDetailView({
         Back to Billing History
       </Link>
 
-      {/* Header — number, status, key dates, actions */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -183,7 +181,6 @@ export default function InvoiceDetailView({
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        {/* ── The invoice document (same layout as the PDF) ── */}
         <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-900">
           <div aria-hidden className="h-1.5 bg-gradient-to-r from-brand-blue via-brand-blue to-[var(--raw-079cc4)]" />
 
@@ -191,14 +188,13 @@ export default function InvoiceDetailView({
             {/* Logo | title, number, status */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logos/talent_flow_logo.png" alt="BION TalentFlow" className="h-8 w-auto self-start object-contain" />
+              <img src="/logos/talent_flow_logo.png" alt="Talent72" className="h-8 w-auto self-start object-contain" />
               <div className="sm:text-right">
                 <p className="text-xl font-extrabold uppercase tracking-[0.02em] text-brand-blue">Tax Invoice</p>
                 <p className="mt-0.5 break-all text-sm font-semibold text-gray-900 dark:text-slate-50"># {invoice.invoice_number}</p>
               </div>
             </div>
 
-            {/* Key dates */}
             {meta.length > 0 && (
               <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-gray-200 bg-slate-50 dark:border-slate-700/60 dark:bg-slate-800/40 sm:grid-flow-col sm:auto-cols-fr sm:grid-cols-none">
                 {meta.map(([k, v]) => (
@@ -236,7 +232,6 @@ export default function InvoiceDetailView({
               </div>
             </div>
 
-            {/* Line items */}
             <div className="overflow-x-auto tf-card">
               <table className="w-full text-sm">
                 <thead>
@@ -332,7 +327,6 @@ export default function InvoiceDetailView({
             </div>
           </div>
 
-          {/* Footer */}
           <div className="flex flex-col gap-3 border-t border-gray-200 px-4 py-4 text-xs text-gray-500 dark:border-slate-700/60 dark:text-slate-400 sm:flex-row sm:items-end sm:justify-between sm:px-8">
             <div className="space-y-1">
               {(paid || unpaid) && (
@@ -356,7 +350,6 @@ export default function InvoiceDetailView({
           <div aria-hidden className="h-1 bg-gradient-to-r from-[var(--raw-079cc4)] to-brand-blue" />
         </article>
 
-        {/* ── Side panel: amount, payment state, plan, timeline ── */}
         <aside className="space-y-4">
           <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-700/60 dark:bg-slate-900 sm:p-5">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">

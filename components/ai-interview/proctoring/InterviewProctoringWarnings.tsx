@@ -38,7 +38,6 @@ const AUTO_DISMISS_MS = 2000;
 // pushed toast triggers a re-render of the entire warnings container.
 const MAX_VISIBLE_WARNINGS = 2;
 
-// Icon mapping
 const EVENT_ICONS: Record<ProctoringEventType, React.ReactNode> = {
   tab_switch: <Monitor className="w-6 h-6" />,
   copy_attempt: <Copy className="w-6 h-6" />,
@@ -219,7 +218,6 @@ export function InterviewProctoringWarnings({ anchorIds }: {
     return () => { clearInterval(iv); window.removeEventListener('resize', measure); };
   }, [hasWarnings, anchorKey]);
 
-  // Subscribe to interview event bus on mount
   useEffect(() => {
     const unsubscribe = InterviewEventBus.subscribe((event: ProctoringEvent) => {
       // screen_recording_attempt is NOT a toast — it has a dedicated popup.
@@ -262,7 +260,6 @@ export function InterviewProctoringWarnings({ anchorIds }: {
       });
     });
 
-    // Held warnings come down when their condition clears.
     const unsubscribeRelease = InterviewEventBus.subscribeRelease((holdKey) => {
       setWarnings(prev => prev.filter(w => w.holdKey !== holdKey));
     });

@@ -1,4 +1,4 @@
-import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield } from 'lucide-react';
+import { User, Clock, Timer, Award, XCircle, ChevronUp, ChevronDown, FileText, FileDown, FileSpreadsheet, TrendingUp, AlertCircle, Filter, ArrowUpDown, Loader2, BarChart3, Columns3, Trash2, Download, Play, Eye, MoreVertical, X, Shield, RefreshCw } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,12 +18,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import RowInviteItems from '@/components/talent-match-invite/RowInviteItems';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
-import { ROW_ACTION_BUTTON_CLASS, ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
+import { ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import CandidateResultCard, { CANDIDATE_RESULT_CARD_ICON_ACTION_CLASS } from '@/components/assessments/CandidateResultCard';
 import { MobileRecordCard, MobileStatChip, useMobileRecordCardVariant } from '@/components/ui/mobile-record-card';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import ScoringStatusChip from '@/components/ScoringStatusChip';
 import { useAuth } from '@/lib/hooks/useAuth';
 import ColumnCustomizationModal from '@/components/ColumnCustomizationModal';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
@@ -37,6 +38,7 @@ import {
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
 import AssessmentResultsSkeleton from '@/components/AssessmentResultsSkeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
@@ -52,22 +54,23 @@ import SearchableSelect from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { tabPill } from '@/components/ui/filter-pills';
 import { DateField } from '@/components/ui/date-field';
-import { InviteSourceValue } from '@/components/AIInterviewInviteTable';
-import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory } from '@/components/AssessmentInviteActions';
+import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
+import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import { toOneDecimalScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { stripVersionFromTitle } from '@/lib/utils/assessmentUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import ListPagination from '@/components/ListPagination';
 import ListCountBadge from '@/components/ui/list-count-badge';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { SortByControl, PhoneSortMenu } from '@/components/ui/select-all-menu';
-import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
+import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['Completed', 'Terminated', 'In Progress']);
@@ -205,6 +208,7 @@ interface CandidateResult {
   hr_score?: number; // HR round score percentage
   status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending';
   scoring_status?: string;  // "pending", "processing", "completed", "error"
+  scoring_error?: string | null;
   completedDate: string;
   duration: string;
   sent_at?: string;
@@ -293,6 +297,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const canFileDispute = useCanFileDispute();
   const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExportAssessments = isTenantAdmin || hasPermissionCode('assessments:export');
+  /* ⋮ › Re-share — a new invitation and new questions for a candidate who already started or finished. */
+  const canInviteRows = isTenantAdmin || hasPermissionCode('assessments:invite');
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const EXPORT_DENIED_REASON = 'You do not have permission to export assessments';
   const openExportModal = () => { if (canExportAssessments) setShowExportModal(true); };
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -341,7 +348,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setPageView('list');
   };
 
-  // Assessment details (which rounds are enabled)
   const [assessmentDetails, setAssessmentDetails] = useState<AssessmentDetails | null>(null);
 
   // Round-based filtering with dropdown options (HR removed - only Tech and Coding)
@@ -350,12 +356,14 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     coding?: 'all' | 'pass' | 'fail' | '50-70' | '70-90' | '90+';
   }>({});
 
-  // Pass/Fail filter
   const [passFailFilter, setPassFailFilter] = useState<'all' | 'pass' | 'fail'>('all');
 
-  // Date range filter (submitted/completed date)
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  /* Invite Source ('all' = off) and CID (case-insensitive "contains"),
+     both narrowed client-side. */
+  const [inviteSourceFilter, setInviteSourceFilter] = useState<string>('all');
+  const [cidFilter, setCidFilter] = useState('');
   /* Embedded in Job Details the date fields are not offered, so a range
      restored from a saved view must not go on filtering unseen. */
   const appliedDateFrom = toolbarPortal ? '' : dateFrom;
@@ -367,7 +375,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   // The toolbar's More Filters panel, which holds every filter.
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
-  // Export format modal state
   const [showExportModal, setShowExportModal] = useState(false);
   /** The row whose Timeline "View History" is open. */
   const [historyFor, setHistoryFor] = useState<CandidateResult | null>(null);
@@ -393,7 +400,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     enabled: boolean;
   }
 
-  // Dynamic columns based on assessment details
   const getDefaultColumns = (): ColumnConfig[] => {
     /* The order the table draws its columns in, so the column picker lists
        them the same way — the order every Results/Tracking table shares: who
@@ -437,7 +443,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
 
   const [columns, setColumns] = useState<ColumnConfig[]>([]);
 
-  // Update columns when assessmentDetails changes
   useEffect(() => {
     const newDefaultColumns = getDefaultColumns();
     if (typeof window !== 'undefined') {
@@ -510,7 +515,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     );
   })();
 
-  // Fetch assessment details to determine enabled rounds
   useEffect(() => {
     const fetchAssessmentDetails = async () => {
       try {
@@ -712,7 +716,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
            `assessmentVersionByAssessmentId`. Only set where the record carries
            one: a missing version is reported as a dash rather than as v1. */
         const assessmentVersionById = new Map<string, number>();
-        /* And their titles, for the Assessment selector. */
         const assessmentTitleById = new Map<string, string>();
         responses.forEach((response, index) => {
           for (const row of (response.items || [])) {
@@ -935,13 +938,79 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     (portaled && statusFilter !== 'all' ? 1 : 0) +
     (portaled && passFailFilter !== 'all' ? 1 : 0) +
     Object.values(roundFilters).filter(Boolean).length +
-    (appliedDateFrom || appliedDateTo ? 1 : 0);
+    (appliedDateFrom || appliedDateTo ? 1 : 0) +
+    (inviteSourceFilter !== 'all' ? 1 : 0) +
+    (cidFilter.trim() ? 1 : 0);
   /* Embedded in Job Details the More Filters fields take the Scored Resumes
      panel's field / label / select classes; standalone keeps its own. */
   const filterFieldClass = portaled ? JOB_TAB_FILTER_FIELD_CLASS : undefined;
   const filterLabelClass = portaled
     ? JOB_TAB_FILTER_LABEL_CLASS
     : 'block text-sm text-gray-700 dark:text-slate-300 mb-1.5 font-medium';
+  /* The More Filters popup's working copy — copied in on open, written back on
+     Apply, dropped on close. */
+  const [filterDraft, setFilterDraft] = useState({
+    status: statusFilter,
+    jobVersion: selectedJobVersion,
+    assessmentId: selectedAssessmentId,
+    assessmentVersion: selectedAssessmentVersion,
+    roundFilters,
+    dateFrom,
+    dateTo,
+    inviteSource: inviteSourceFilter,
+    cid: cidFilter,
+  });
+  const openFilterDraft = () => setFilterDraft({
+    status: statusFilter,
+    jobVersion: selectedJobVersion,
+    assessmentId: selectedAssessmentId,
+    assessmentVersion: selectedAssessmentVersion,
+    roundFilters,
+    dateFrom,
+    dateTo,
+    inviteSource: inviteSourceFilter,
+    cid: cidFilter,
+  });
+  /* The draft's scope, on the same rules as `effectiveJobVersion`,
+     `assessmentOptions`, `effectiveAssessmentId`, `assessmentVersionOptions` and
+     `effectiveAssessmentVersion` above — so picking a job version in the popup
+     narrows the Assessment and Assessment Version choices before Apply. */
+  const draftScope = useMemo(() => {
+    const jobVersion: 'all' | number =
+      filterDraft.jobVersion !== 'all'
+      && jobVersionsLoaded
+      && !jobVersionScopes.some(scope => scope.versionNumber === filterDraft.jobVersion)
+        ? 'all'
+        : filterDraft.jobVersion;
+    const jobIds = jobVersion === 'all'
+      ? [...new Set(jobVersionScopes.flatMap(scope => scope.assessmentIds))]
+      : jobVersionScopes.find(scope => scope.versionNumber === jobVersion)?.assessmentIds ?? [];
+    const options = jobIds
+      .map(id => ({
+        id,
+        title: assessmentTitleByAssessmentId.get(id) || 'Untitled assessment',
+        version: assessmentVersionByAssessmentId.get(id) ?? null,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title) || (a.version ?? 0) - (b.version ?? 0));
+    const assessmentId: 'all' | string =
+      portaled
+        ? 'all'
+        : filterDraft.assessmentId !== 'all' && jobVersionsLoaded && !jobIds.includes(filterDraft.assessmentId)
+          ? 'all'
+          : filterDraft.assessmentId;
+    const versions = new Set<number>();
+    for (const id of assessmentId === 'all' ? jobIds : jobIds.filter(id => id === assessmentId)) {
+      const version = assessmentVersionByAssessmentId.get(id);
+      if (version != null) versions.add(version);
+    }
+    const versionOptions = [...versions].sort((a, b) => a - b);
+    const assessmentVersion: 'all' | number =
+      filterDraft.assessmentVersion !== 'all' && jobVersionsLoaded && !versionOptions.includes(filterDraft.assessmentVersion)
+        ? 'all'
+        : filterDraft.assessmentVersion;
+    return { jobVersion, assessmentOptions: options, assessmentId, assessmentVersionOptions: versionOptions, assessmentVersion };
+  }, [filterDraft, jobVersionsLoaded, jobVersionScopes, assessmentTitleByAssessmentId, assessmentVersionByAssessmentId, portaled]);
+
   /* What the toolbar's Reset clears: search, Status and every panel filter,
      with the three scopes back to All Versions / All Assessments. */
   const clearAllFilters = () => {
@@ -955,6 +1024,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setPassFailFilter('all');
     setDateFrom('');
     setDateTo('');
+    setInviteSourceFilter('all');
+    setCidFilter('');
     setCurrentPage(1);
   };
 
@@ -990,9 +1061,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
      offset into a page that is nothing like it. */
   const persistKey = `assessment-results:${assessmentId}${embedded ? ':embedded' : ''}`;
   const rootRef = useScrollRestoration<HTMLDivElement>(persistKey, !isLoading, [pageView]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     persistKey,
-    { pageView, statusFilter, searchQuery, sortField, sortDirection, currentPage, passFailFilter, dateFrom, dateTo, roundFilters, selectedJobVersion, selectedAssessmentId, selectedAssessmentVersion },
+    { pageView, statusFilter, searchQuery, sortField, sortDirection, currentPage, pageSize, passFailFilter, dateFrom, dateTo, roundFilters, selectedJobVersion, selectedAssessmentId, selectedAssessmentVersion, inviteSourceFilter, cidFilter },
     (s) => {
       /* Arriving on Total Candidates (`openOnTotalCandidates`) keeps that view,
          every status and page 1 over the snapshot — see the prop. */
@@ -1020,11 +1091,15 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.sortField === 'string') setSortField(s.sortField as typeof sortField);
       if (s.sortDirection === 'asc' || s.sortDirection === 'desc') setSortDirection(s.sortDirection);
-      if (!openOnTotalCandidates && typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
       if (typeof s.passFailFilter === 'string') setPassFailFilter(s.passFailFilter as typeof passFailFilter);
       if (typeof s.dateFrom === 'string') setDateFrom(s.dateFrom);
       if (typeof s.dateTo === 'string') setDateTo(s.dateTo);
       if (s.roundFilters && typeof s.roundFilters === 'object') setRoundFilters(s.roundFilters as typeof roundFilters);
+      if (typeof s.inviteSourceFilter === 'string') setInviteSourceFilter(s.inviteSourceFilter);
+      if (typeof s.cidFilter === 'string') setCidFilter(s.cidFilter);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      // The page last, after everything that narrows the list.
+      if (!openOnTotalCandidates && typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
     },
   );
 
@@ -1070,13 +1145,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       const silent = silentRefreshRef.current;
       silentRefreshRef.current = false;
       try {
-        // Build server-side filter parameters
         const params: any = {
           page: 1,
           page_size: RESULTS_FETCH_PAGE_SIZE,
         };
 
-        // Add server-supported filters
         if (searchQuery.trim()) {
           params.search = searchQuery.trim();
         }
@@ -1093,7 +1166,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
            the four counts stay put while the rows below narrow — and it makes a
            card click instant, since there is nothing to refetch. */
 
-        // Pass/Fail filter (convert to score filter)
         if (passFailFilter === 'pass') {
           params.passed = true;
         } else if (passFailFilter === 'fail') {
@@ -1126,9 +1198,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           setCandidateResults([]);
           setApiStats({ completed_count: 0, in_progress_count: 0, pending_count: 0, average_score: null });
         } else {
-          // Map API response to component format
           const mapped: CandidateResult[] = responses.flatMap(({ id: sourceAssessmentId, response }) => (response?.items ?? []).map((item: any) => {
-            // Determine status: attempt status + scoring status
             const scoringStatus: string = item.scoring_status || 'pending';
             let status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending' = 'Completed';
             if (item.status === 'pending') {
@@ -1155,7 +1225,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             const coding_score = scoringDone && item.coding_score != null ? toOneDecimalScore(item.coding_score) : undefined;
             const hr_score = scoringDone && item.hr_score != null ? toOneDecimalScore(item.hr_score) : undefined;
 
-            // Format duration properly
             let duration = '-';
             if (item.time_spent_seconds && item.time_spent_seconds > 0) {
               const minutes = Math.floor(item.time_spent_seconds / 60);
@@ -1193,6 +1262,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               review_rounds: scoringDone ? item.review_rounds ?? [] : [],
               status,
               scoring_status: scoringStatus,
+              scoring_error: item.scoring_error ?? null,
               sent_at: item.sent_at || undefined,
               started_at: item.started_at || undefined,
               completed_at: item.completed_at || undefined,
@@ -1280,7 +1350,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             retry: () => setRefreshTick((t) => t + 1),
           });
         }
-        // Keep empty results on error
         setCandidateResults([]);
       } finally {
         if (requestId === resultsRequestRef.current) {
@@ -1314,9 +1383,31 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const RESULT_STATUS_KIND: Record<CandidateResult['status'], InviteStatusKind> = {
     Completed: 'completed', 'In Progress': 'in_progress', Terminated: 'terminated', Pending: 'invited',
   };
-  const resultStatusChip = (status: CandidateResult['status']) => (
-    <InviteStatusChip kind={RESULT_STATUS_KIND[status] ?? 'other'} label={statusLabel(status)} />
-  );
+  /* Rows whose scoring retry was accepted — read "Scoring…" until the next
+     10s refresh brings the fresh scoring_status. */
+  const [retriedScoring, setRetriedScoring] = useState<Set<string>>(() => new Set());
+  const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  const resultStatusChip = (status: CandidateResult['status'], candidate?: CandidateResult) => {
+    const chip = <InviteStatusChip kind={RESULT_STATUS_KIND[status] ?? 'other'} label={statusLabel(status)} />;
+    if (!candidate || candidate.scoring_status !== 'error' || status === 'Terminated' || status === 'Pending') return chip;
+    return (
+      <span className="inline-flex flex-col items-start gap-1">
+        {chip}
+        <ScoringStatusChip
+          status={retriedScoring.has(candidate.id) ? 'processing' : 'error'}
+          error={candidate.scoring_error}
+          assessmentId={candidate.assessmentId}
+          resultId={candidate.id}
+          canRetry={canRetryScoring}
+          onRetried={() => {
+            setRetriedScoring(prev => new Set(prev).add(candidate.id));
+            silentRefreshRef.current = true;
+            setRefreshTick((t) => t + 1);
+          }}
+        />
+      </span>
+    );
+  };
 
   const formatTimelineDate = (dateStr: string | undefined) => {
     if (!dateStr) return '';
@@ -1337,7 +1428,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     return canDownloadPDF && candidate.status === 'Completed' && candidate.scoring_status === 'completed';
   };
 
-  // Handle delete result
   const handleDeleteResult = async (resultId: string, candidateName: string) => {
     if (!await dialog.confirm({
       title: 'Delete Result',
@@ -1354,9 +1444,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       const deletedCandidate = candidateResults.find(c => c.id === resultId);
       // The row's own assessment — rows can span the job's versions.
       await assessmentService.deleteResult(deletedCandidate?.assessmentId ?? assessmentId, resultId);
-      // Remove from local state
       setCandidateResults(prev => prev.filter(c => c.id !== resultId));
-      // Update stats
       if (deletedCandidate) {
         setApiStats(prev => ({
           ...prev,
@@ -1374,7 +1462,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     }
   };
 
-  // Handle row selection
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
       // The rows on screen — the header checkbox is checked against this page.
@@ -1407,7 +1494,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       // The row's own assessment — rows can span the job's versions.
       const blob = await assessmentService.exportPDF(candidate.assessmentId, candidateId);
 
-      // Create download link
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -1475,7 +1561,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       for (const [sourceAssessmentId, resultIds] of byAssessment) {
         const blob = await assessmentService.exportResultsBulkPDFs(sourceAssessmentId, resultIds);
 
-        // Create download link
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -1532,7 +1617,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     enabledColumnIds: string[],
   ) => {
     const sorting = { sort_by: sortField, sort_order: sortDirection };
-    console.log('[EXPORT] Exporting columns:', enabledColumnIds, 'from assessments:', [...groups.keys()]);
     const extension = selectedFormat === 'csv' ? 'csv' : 'xlsx';
     const stamp = new Date().toISOString().slice(0, 10);
 
@@ -1563,20 +1647,17 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   };
 
 
-  // Export all filtered results
   const handleExportAllFiltered = async (columnIds: string[]) => {
     if (isExporting || !canExportAssessments) return;
     setIsExporting(true);
     const _toastId = toast.loading('Preparing export of all filtered results…');
     try {
-      // Build filters object
       const filters: ExportFilters = {};
       if (searchQuery.trim()) filters.search = searchQuery.trim();
       if (statusFilter !== 'all') filters.status_filter = statusFilter.toLowerCase().replace(' ', '_');
       if (passFailFilter === 'pass') filters.passed = true;
       else if (passFailFilter === 'fail') filters.passed = false;
 
-      console.log('[EXPORT] Filters:', filters);
 
       /* Every assessment in scope, each exporting everything the filters
          match — which under All Versions is the whole job, not just the
@@ -1631,7 +1712,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         <DropdownMenuTrigger asChild>
           <IconButton bare label={`Actions for ${candidate.name || 'candidate'}`} tooltip="Actions"
             type="button"
-            className={portaled ? ROW_ACTION_BUTTON_CLASS : 'h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30'}
+            className="tf-kebab-btn"
           >
             <MoreVertical className="w-4 h-4" />
           </IconButton>
@@ -1673,14 +1754,32 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
-          {canFileDispute && UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
+          {UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
+            <DropdownMenuItem
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canInviteRows}
+              title={!canInviteRows ? "You can view invitations, but your role can't re-share them" : 'Give this candidate a new invitation with new questions'}
+              onClick={(e) => !canInviteRows ? e.preventDefault() : setReshareTarget({
+                id: candidate.invitation_id,
+                candidate_name: candidate.name,
+                candidate_email: candidate.email,
+                _assessment_id: candidate.assessmentId,
+              })}
+            >
+              <RefreshCw className="w-4 h-4 text-menu-icon-share" />
+              <span className={MENU_ITEM_SCALE_CLASS}>Re-share</span>
+            </DropdownMenuItem>
+          )}
+          {UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <DropdownMenuItem
-                className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-                title="Ask for the unit back if the assessment failed because of a platform problem"
-                onClick={() => setDisputeTarget({
+                className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+                aria-disabled={!canFileDispute}
+                title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the assessment failed because of a platform problem'}
+                onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                   unitType: 'AS',
+                  sessionId: candidate.id,
                   candidateEmail: candidate.email,
                   title: assessmentTitleByAssessmentId.get(candidate.assessmentId) || assessmentTitle || undefined,
                   label: candidate.name || candidate.email,
@@ -1696,12 +1795,15 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   );
 
 
-  // Reset to page 1 when filters change (MUST be before any early returns)
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, passFailFilter, roundFilters, dateFrom, dateTo, selectedJobVersion, selectedAssessmentId, selectedAssessmentVersion]);
+  // Reset to page 1 when filters change (MUST be before any early returns) —
+  // but not when the saved ones are put back on return from a candidate, which
+  // would throw the restored page away (see the hook).
+  useResetPageOnChange(
+    [searchQuery, statusFilter, passFailFilter, roundFilters, dateFrom, dateTo, selectedJobVersion, selectedAssessmentId, selectedAssessmentVersion, inviteSourceFilter, cidFilter],
+    () => setCurrentPage(1),
+    listStateRestored,
+  );
 
-  // Use API results only (no mock data)
   const displayResults = candidateResults;
   /* Actions › Create / Send Assessment | AI Interview: the ticked candidates
      (one per email) into the invite popup — the host's (Job Details), else
@@ -1735,7 +1837,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     onTotalItemsChangeRef.current?.(total);
   });
 
-  // Loading state
   if (isLoading) {
     return <AssessmentResultsSkeleton />;
   }
@@ -1777,13 +1878,21 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     filteredCandidates = filteredCandidates.filter(candidate => candidate.status === statusFilter);
   }
 
+  // Invite Source / CID (CLIENT-SIDE) — the values the two columns print.
+  if (inviteSourceFilter !== 'all') {
+    filteredCandidates = filteredCandidates.filter(candidate => candidate.inviteSource === inviteSourceFilter);
+  }
+  const cidQuery = cidFilter.trim().toLowerCase();
+  if (cidQuery) {
+    filteredCandidates = filteredCandidates.filter(candidate => (candidate.candidateDisplayId || '').toLowerCase().includes(cidQuery));
+  }
+
   // Round-based filtering with percentage ranges (CLIENT-SIDE ONLY)
   if (Object.keys(roundFilters).length > 0) {
     filteredCandidates = filteredCandidates.filter(candidate => {
       // Check if candidate meets ALL specified round filters (HR removed - only Tech and Coding)
       let meetsAllFilters = true;
 
-      // Check Technical round filter
       if (roundFilters.technical !== undefined && roundFilters.technical !== 'all') {
         const techScore = candidate.tech_score;
         if (techScore === undefined) {
@@ -1804,7 +1913,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         }
       }
 
-      // Check Coding round filter
       if (roundFilters.coding !== undefined && roundFilters.coding !== 'all') {
         const codingScore = candidate.coding_score;
         if (codingScore === undefined) {
@@ -2061,7 +2169,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               {!embedded && (
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 tf-body-secondary">
                   <span className="shrink-0">
-                    {effectiveJobVersion === 'all' ? 'Showing all JD versions' : `Showing JD-Version V${effectiveJobVersion}`}
+                    {effectiveJobVersion === 'all' ? 'Showing all job versions' : `Showing JD-Version V${effectiveJobVersion}`}
                   </span>
                   {(showsAssessmentSelect || showsAssessmentVersionSelect) && (
                     <>
@@ -2141,8 +2249,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             hold (the two version scopes, Status, Result, the Tech / Coding
             score bands, the From / To dates) now opens in the More Filters
             panel under it; the Columns picker is its own button beside it.
-            The filters commit as they change, exactly as they did on the row,
-            so the panel has no footer — Reset beside More Filters clears it.
+            The panel's filters commit on its Apply (see `filterDraft`); Reset
+            beside More Filters clears them.
             When `toolbarPortal` is set (the Job Details tab-navigation card
             slot), the whole block portals there with its card chrome dropped so
             it reads as the tab card's second row; otherwise inline as before. */}
@@ -2207,11 +2315,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           portaled && filterSelect({
             id: 'assessment-results-status-filter',
             label: 'Status',
-            value: statusFilter,
-            onChange: (v) => {
-              setStatusFilter(v as typeof statusFilter);
-              setCurrentPage(1);
-            },
+            value: filterDraft.status,
+            onChange: (v) => setFilterDraft(d => ({ ...d, status: v as typeof statusFilter })),
             options: [
               { value: 'In Progress', label: 'In Progress' },
               { value: 'Completed', label: 'Completed' },
@@ -2222,57 +2327,40 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           showsJobVersionSelect && filterSelect({
             id: 'assessment-results-job-version',
             label: 'Job Version',
-            value: effectiveJobVersion === 'all' ? 'all' : String(effectiveJobVersion),
-            onChange: (v) => {
-              setSelectedJobVersion(v === 'all' ? 'all' : Number(v));
-              setCurrentPage(1);
-              /* A selection made under the old scope would go on driving
-                 the bulk actions for rows that are no longer listed. */
-              setSelectedRows([]);
-            },
-            options: jobVersionScopes.map((scope) => ({ value: String(scope.versionNumber), label: `Job Version V${scope.versionNumber}` })),
+            value: draftScope.jobVersion === 'all' ? 'all' : String(draftScope.jobVersion),
+            onChange: (v) => setFilterDraft(d => ({ ...d, jobVersion: v === 'all' ? 'all' : Number(v) })),
+            options: jobVersionScopes.filter((scope) => isAllowedVersion(scope.versionNumber)).map((scope) => ({ value: String(scope.versionNumber), label: `Job Version V${scope.versionNumber}` })),
             allLabel: 'All Versions',
             disabled: !jobVersionsLoaded,
           }),
           showsAssessmentSelect && filterSelect({
             id: 'assessment-results-assessment',
             label: 'Assessment',
-            value: effectiveAssessmentId,
-            onChange: (v) => {
-              setSelectedAssessmentId(v);
-              setCurrentPage(1);
-              /* Same reason as the job version's above. */
-              setSelectedRows([]);
-            },
-            options: assessmentOptions.map((option) => ({
+            value: draftScope.assessmentId,
+            onChange: (v) => setFilterDraft(d => ({ ...d, assessmentId: v })),
+            options: draftScope.assessmentOptions.map((option) => ({
               value: String(option.id),
               label: option.version != null ? `${option.title} (V${option.version})` : option.title,
             })),
             allLabel: 'All Assessments',
             disabled: !jobVersionsLoaded,
           }),
-          showsAssessmentVersionSelect && filterSelect({
+          draftScope.assessmentVersionOptions.length > 1 && filterSelect({
             id: 'assessment-results-assessment-version',
             label: 'Assessment Version',
-            value: effectiveAssessmentVersion === 'all' ? 'all' : String(effectiveAssessmentVersion),
-            onChange: (v) => {
-              setSelectedAssessmentVersion(v === 'all' ? 'all' : Number(v));
-              setCurrentPage(1);
-              /* Same reason as the job version's above. */
-              setSelectedRows([]);
-            },
-            options: assessmentVersionOptions.map((version) => ({ value: String(version), label: `Assessment V${version}` })),
+            value: draftScope.assessmentVersion === 'all' ? 'all' : String(draftScope.assessmentVersion),
+            onChange: (v) => setFilterDraft(d => ({ ...d, assessmentVersion: v === 'all' ? 'all' : Number(v) })),
+            options: draftScope.assessmentVersionOptions.filter(isAllowedVersion).map((version) => ({ value: String(version), label: `Assessment V${version}` })),
             allLabel: 'All Assessment Versions',
             disabled: !jobVersionsLoaded,
           }),
           !!assessmentDetails?.technical_enabled && filterSelect({
             id: 'assessment-results-tech-filter',
             label: 'Technical Score',
-            value: roundFilters.technical || 'all',
+            value: filterDraft.roundFilters.technical || 'all',
             onChange: (v) => {
               const value = v as NonNullable<typeof roundFilters.technical>;
-              setRoundFilters(prev => value === 'all' ? { ...prev, technical: undefined } : { ...prev, technical: value });
-              setCurrentPage(1);
+              setFilterDraft(d => ({ ...d, roundFilters: value === 'all' ? { ...d.roundFilters, technical: undefined } : { ...d.roundFilters, technical: value } }));
             },
             options: scoreBands,
             allLabel: 'All Scores',
@@ -2280,15 +2368,36 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           !!assessmentDetails?.coding_enabled && filterSelect({
             id: 'assessment-results-coding-filter',
             label: 'Coding Score',
-            value: roundFilters.coding || 'all',
+            value: filterDraft.roundFilters.coding || 'all',
             onChange: (v) => {
               const value = v as NonNullable<typeof roundFilters.coding>;
-              setRoundFilters(prev => value === 'all' ? { ...prev, coding: undefined } : { ...prev, coding: value });
-              setCurrentPage(1);
+              setFilterDraft(d => ({ ...d, roundFilters: value === 'all' ? { ...d.roundFilters, coding: undefined } : { ...d.roundFilters, coding: value } }));
             },
             options: scoreBands,
             allLabel: 'All Scores',
           }),
+          filterSelect({
+            id: 'assessment-results-invite-source',
+            label: 'Invite Source',
+            value: filterDraft.inviteSource,
+            onChange: (v) => setFilterDraft(d => ({ ...d, inviteSource: v })),
+            // The sources present in these rows, by label.
+            options: [...new Set(candidateResults.map(c => c.inviteSource).filter((v): v is NonNullable<typeof v> => !!v))]
+              .map(v => ({ value: v, label: inviteSourceLabel({ invite_source: v }) ?? v }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
+            allLabel: 'All Sources',
+          }),
+          <div key="assessment-results-cid" className={filterFieldClass}>
+            <label htmlFor="assessment-results-cid" className={filterLabelClass}>CID</label>
+            <input
+              id="assessment-results-cid"
+              type="text"
+              value={filterDraft.cid}
+              onChange={(e) => setFilterDraft(d => ({ ...d, cid: e.target.value }))}
+              placeholder="Search CID..."
+              className={portaled ? JOB_TAB_FILTER_CONTROL_CLASS : 'tf-input'}
+            />
+          </div>,
           /* From and To as two fields, each in its own column, with
              DateField's shared chrome — as Posted From / Posted To on the
              Job Openings page. */
@@ -2297,9 +2406,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               <label className={filterLabelClass}>Submitted From</label>
               <DateField
                 id="assessment-results-date-from"
-                value={dateFrom}
-                max={dateTo || undefined}
-                onChange={(v) => { setDateFrom(v); setCurrentPage(1); }}
+                value={filterDraft.dateFrom}
+                max={filterDraft.dateTo || undefined}
+                onChange={(v) => setFilterDraft(d => ({ ...d, dateFrom: v }))}
                 aria-label="Submitted From"
               />
             </div>
@@ -2309,14 +2418,32 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               <label className={filterLabelClass}>Submitted To</label>
               <DateField
                 id="assessment-results-date-to"
-                value={dateTo}
-                min={dateFrom || undefined}
-                onChange={(v) => { setDateTo(v); setCurrentPage(1); }}
+                value={filterDraft.dateTo}
+                min={filterDraft.dateFrom || undefined}
+                onChange={(v) => setFilterDraft(d => ({ ...d, dateTo: v }))}
                 aria-label="Submitted To"
               />
             </div>
           ),
-        ].filter(Boolean).slice(0, portaled ? 5 : undefined);
+        ].filter(Boolean);
+        /* Clear all in the popup: only its own fields, in the draft. */
+        const clearedDraft = {
+          ...(portaled ? { status: 'all' as const } : { dateFrom: '', dateTo: '', jobVersion: 'all' as const }),
+          assessmentId: 'all' as const,
+          assessmentVersion: 'all' as const,
+          roundFilters: {},
+          inviteSource: 'all',
+          cid: '',
+        };
+        const draftFiltersActive =
+          (showsJobVersionSelect && draftScope.jobVersion !== 'all')
+          || (showsAssessmentSelect && draftScope.assessmentId !== 'all')
+          || (draftScope.assessmentVersionOptions.length > 1 && draftScope.assessmentVersion !== 'all')
+          || (portaled && filterDraft.status !== 'all')
+          || Object.values(filterDraft.roundFilters).some(Boolean)
+          || (!portaled && (!!filterDraft.dateFrom || !!filterDraft.dateTo))
+          || filterDraft.inviteSource !== 'all'
+          || !!filterDraft.cid.trim();
         /* Active filter tags — one per filter `activeFilterCount` counts, on
            the same conditions, so the More Filters badge and the tags agree.
            Values read as the panel's options do; the date range is one tag. */
@@ -2409,6 +2536,24 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               setCurrentPage(1);
             },
           },
+          inviteSourceFilter !== 'all' && {
+            key: 'inviteSource',
+            label: 'Invite Source',
+            value: inviteSourceLabel({ invite_source: inviteSourceFilter }) ?? inviteSourceFilter,
+            onRemove: () => {
+              setInviteSourceFilter('all');
+              setCurrentPage(1);
+            },
+          },
+          !!cidFilter.trim() && {
+            key: 'cid',
+            label: 'CID',
+            value: cidFilter.trim(),
+            onRemove: () => {
+              setCidFilter('');
+              setCurrentPage(1);
+            },
+          },
         ].filter(Boolean) as FilterChip[];
         /* Sort by — the tinted control driving the same sortField /
            sortDirection the column headers do. Embedded, Status too: the
@@ -2481,7 +2626,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                Candidates → Sort by → More Filters → List / Grid, as on AI
                Talent Match. */
             leadingActions={portaled ? (
-              /* Status is in More Filters here (see filterFields). */
               resultsSortControl
             ) : (
               /* Result inline with Search, as Location / Industry are on the
@@ -2519,8 +2663,64 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               </div>
             )}
             trailing={portaled ? <ListViewToggle value={displayMode} onChange={setDisplayMode} className="h-9 [&>button]:p-2 [&_svg]:w-4 [&_svg]:h-4" /> : undefined}
-            onToggleFilters={() => setShowMoreFilters((open) => !open)}
+            /* More Filters opens a popup beside the button (a bottom sheet on
+               phones). Its fields edit `filterDraft`, copied in on open: Apply
+               commits it, closing without Apply drops it. */
             filtersOpen={showMoreFilters}
+            onFiltersOpenChange={(open) => {
+              if (open) openFilterDraft();
+              setShowMoreFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {filterFields}
+                </div>
+                {/* Active filter tags — the popup's last line (phones / tablets). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!draftFiltersActive}
+                  onClick={() => setFilterDraft(d => ({ ...d, ...clearedDraft }))}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (portaled) setStatusFilter(filterDraft.status);
+                    /* A selection made under the old scope would go on driving
+                       the bulk actions for rows that are no longer listed. */
+                    if (
+                      filterDraft.jobVersion !== selectedJobVersion
+                      || filterDraft.assessmentId !== selectedAssessmentId
+                      || filterDraft.assessmentVersion !== selectedAssessmentVersion
+                    ) {
+                      setSelectedRows([]);
+                    }
+                    setSelectedJobVersion(filterDraft.jobVersion);
+                    setSelectedAssessmentId(filterDraft.assessmentId);
+                    setSelectedAssessmentVersion(filterDraft.assessmentVersion);
+                    setRoundFilters(filterDraft.roundFilters);
+                    setDateFrom(filterDraft.dateFrom);
+                    setDateTo(filterDraft.dateTo);
+                    setInviteSourceFilter(filterDraft.inviteSource);
+                    setCidFilter(filterDraft.cid);
+                    setCurrentPage(1);
+                    setShowMoreFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             /* Standalone phones: the page's Invite leaves line 1 for a full line of its
                own, above Customize Columns / Export (globals.css, `.tf-jobs-invite`). */
             afterFiltersActions={toolbarActions && !portaled ? <div className="tf-jobs-invite contents">{toolbarActions}</div> : toolbarActions}
@@ -2582,13 +2782,13 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   >
                     <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                     </span>
                                         Actions ({selectedRows.length})
                     <ChevronDown className="w-4 h-4" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                   <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                     {selectedRows.length.toLocaleString()} selected
                   </div>
@@ -2636,28 +2836,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           </StickyBulkBar>
           )}
 
-          {/* More Filters. Embedded in Job Details: the AI Talent Match tab's
-              panel (JOB_TAB_FILTER_*) — its plain top divider, its 1 / 2 /
-              4-column grid, labels and 36px inputs. Standalone: the Job
-              Openings page's panel, between the two rows. Neither has footer
-              buttons — every field applies as it changes. */}
-          {showMoreFilters && (portaled ? (
-            <div className="mt-4 sm:mt-5 pt-4 sm:pt-5 pb-4 border-t border-brand-blue/10">
-              <div className={JOB_TAB_FILTER_GRID_CLASS}>
-                {filterFields}
-              </div>
-              {/* Active filter tags — the panel's last line (phones / tablets). */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          ) : (
-            <div className="tf-jobs-filter-panel mt-3 pt-3 border-t border-brand-blue/10">
-              <div className="tf-grid-4 [&>div]:min-w-0">
-                {filterFields}
-              </div>
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          ))}
-
           {/* Standalone row 2 — the Job Openings page's: Select All, the
               status pills, then Sort by and List / Grid at the row's end. */}
           {!portaled && (
@@ -2691,13 +2869,13 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                     >
                       <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                         <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                        <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                        <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                       </span>
                                             Actions ({selectedRows.length})
                       <ChevronDown className="w-4 h-4" />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                  <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                     <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                       {selectedRows.length.toLocaleString()} selected
                     </div>
@@ -2869,7 +3047,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   jobTitle={jdTitle}
                   jobVersion={candidate.jobVersion}
                   assessmentVersion={candidate.assessmentVersion}
-                  statusBadge={resultStatusChip(candidate.status)}
+                  statusBadge={resultStatusChip(candidate.status, candidate)}
                   /* Only the rounds this assessment runs, as the table's
                      score columns. */
                   scores={[
@@ -2930,7 +3108,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           className="tf-checkbox focus:ring-brand-blue/40"
                         />
                       }
-                      badges={resultStatusChip(candidate.status)}
+                      badges={resultStatusChip(candidate.status, candidate)}
                       /* CID chip right after the name (the table's CID chip). */
                       title={
                         <span className="flex items-center gap-2 min-w-0">
@@ -2987,7 +3165,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                             {showName(candidate.name) || 'Unknown'}
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            {resultStatusChip(candidate.status)}
+                            {resultStatusChip(candidate.status, candidate)}
                             {renderRowMenu(candidate)}
                           </div>
                         </div>
@@ -3285,7 +3463,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       )}
                       {isColumnEnabled('status') && (
                         <td className={`${cellPad}`}>
-                          {resultStatusChip(candidate.status)}
+                          {resultStatusChip(candidate.status, candidate)}
                         </td>
                       )}
                       {isColumnEnabled('techScore') && assessmentDetails?.technical_enabled && (
@@ -3493,6 +3671,12 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           onClose={() => setShowExportModal(false)}
         />
       )}
+      <ReshareInvitationDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        getAssessmentId={(inv) => inv._assessment_id}
+        onDone={() => setRefreshTick((t) => t + 1)}
+      />
       <FileDisputeModal
         open={!!disputeTarget}
         target={disputeTarget}

@@ -29,13 +29,10 @@ export async function withPermissionGuard<T>(
   options: PermissionGuardOptions
 ): Promise<T> {
   try {
-    // Refresh token to get latest permissions
     await refreshToken();
 
-    // Execute the action with fresh permissions
     return await fn();
   } catch (error: any) {
-    // Handle permission denied
     if (error?.response?.status === 403 || error?.status === 403) {
       const message = error?.response?.data?.detail?.message
         || error?.detail?.message
@@ -47,10 +44,8 @@ export async function withPermissionGuard<T>(
         });
       }
 
-      // Force UI refresh to hide unavailable buttons
       await refreshToken();
 
-      // Dispatch event for components to react
       window.dispatchEvent(new CustomEvent('permission-denied', {
         detail: { action: options.action, error }
       }));
@@ -62,7 +57,6 @@ export async function withPermissionGuard<T>(
       throw error;
     }
 
-    // Re-throw other errors
     throw error;
   }
 }

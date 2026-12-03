@@ -1,18 +1,22 @@
 'use client'
 
 import { GraduationCap, Briefcase, ChevronRight, Users, Loader2 } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import ListToolbar from '@/components/ui/list-toolbar';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListToolbarCard from '@/components/ui/list-toolbar-card';
-import { type FilterChip } from '@/components/ui/filter-chips';
+import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import { Button } from '@/components/ui/button';
+import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 
 // More Filters panel fields — the Job Openings panel's labels and 36px controls.
 const PANEL_LABEL = 'mb-1.5 block tf-label';
 const PANEL_INPUT = 'w-full h-9 px-3 text-sm text-black dark:text-slate-100 placeholder:text-gray-500 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg transition-colors hover:border-brand-blue/40 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue';
 const PANEL_SELECT = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 pl-3 sm:pl-3 pr-2.5 sm:pr-2.5 rounded-lg sm:rounded-lg text-sm';
+
+/** The filters the More Filters popup owns — its Clear all empties only these. */
+const POPUP_FILTER_KEYS = ['experienceRange', 'location', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'sourceType', 'uploadDateRange'] as const;
 
 const EXPERIENCE_OPTIONS = [
   { value: '0-2', label: '0–2 years', min: 0, max: 2 },
@@ -20,35 +24,6 @@ const EXPERIENCE_OPTIONS = [
   { value: '5-10', label: '5–10 years', min: 5, max: 10 },
   { value: '10-50', label: '10+ years', min: 10, max: 50 },
 ];
-
-/** A text filter that applies once typing pauses (or on leaving the field), not on every
- *  key — each change refetches the list. Follows the parent value when it changes from
- *  outside (e.g. Reset). */
-function DraftTextInput({ value, onCommit, ...rest }: { value: string; onCommit: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  const [draft, setDraft] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) { setSeen(value); setDraft(value); }
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const commit = (v: string) => {
-    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-    if (v !== value) onCommit(v);
-  };
-  return (
-    <input
-      {...rest}
-      value={draft}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(v), 400);
-      }}
-      onBlur={(e) => { commit(draft); rest.onBlur?.(e); }}
-      onKeyDown={(e) => { if (e.key === 'Enter') commit(draft); rest.onKeyDown?.(e); }}
-    />
-  );
-}
 
 // Labels the filter panel shows for each stored value — shared by the panel
 // and the active-filter tags so a tag reads exactly like the option picked.
@@ -159,6 +134,15 @@ export default function SearchFilterBarCompact({
   filterChips,
 }: SearchFilterBarProps) {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  /* The More Filters popup edits this copy of `filters` (taken when it opens);
+     Apply hands it to the page, closing without Apply drops it. */
+  const [draft, setDraft] = useState(filters);
+  const popupDraftActive = POPUP_FILTER_KEYS.some((key) => {
+    const value = draft?.[key];
+    if (key === 'experienceRange') return value && (value.min !== undefined || value.max !== undefined);
+    if (key === 'uploadDateRange') return value && (value.start || value.end);
+    return value !== null && value !== undefined && value !== '';
+  });
 
     // `filters` is typed `any`, but Object.entries widens each value to `unknown`,
     // so the property reads below (.min/.max/.start/.end) failed to compile. The
@@ -188,7 +172,6 @@ export default function SearchFilterBarCompact({
     'Professional Certification'
   ];
 
-  // Map display values to backend filter codes
   const mapEducationToBackendCode = (displayValue: string): string | null => {
     if (!displayValue || displayValue === 'Any') return null;
 
@@ -204,7 +187,6 @@ export default function SearchFilterBarCompact({
     return mapping[displayValue] || displayValue;
   };
 
-  // Map backend codes back to display values
   const mapBackendCodeToDisplay = (backendCode: string | null | undefined): string => {
     if (!backendCode) return 'Any';
 
@@ -241,7 +223,7 @@ export default function SearchFilterBarCompact({
     { value: 'Referral', label: 'Referral' },
     { value: 'Career Site', label: 'Career Site' },
     { value: 'Employee Database', label: 'Employee Database' },
-    { value: 'TalentFlow AI', label: 'TalentFlow AI' },
+    { value: 'Talent72 AI', label: 'Talent72 AI' },
     { value: 'Other', label: 'Other' }
   ];
 
@@ -251,23 +233,22 @@ export default function SearchFilterBarCompact({
   // e.g. My Resumes' Folder), so the badge and the tags always agree.
   const filterBadgeCount = activeFilterChips.length;
 
-  const experienceValue = filters.experienceRange
-    ? EXPERIENCE_OPTIONS.find(o => o.min === filters.experienceRange.min && o.max === filters.experienceRange.max)?.value ?? ''
+  const experienceValue = draft.experienceRange
+    ? EXPERIENCE_OPTIONS.find(o => o.min === draft.experienceRange.min && o.max === draft.experienceRange.max)?.value ?? ''
     : '';
 
-  /* More Filters — the Job Openings panel: labelled fields in a grid under the toolbar
-     (2 columns on phones, 4 from lg), each committing as it changes. */
-  const filterPanel = (
-    /* ListFilterPanel lays its children out in its own grid (tf-grid-4: 1 / 2 / 4 columns),
-       so the fields go straight in. Phones: 2 columns instead of 1; tighter gap. */
-    <ListFilterPanel chips={activeFilterChips} className="[&>.tf-grid-4]:gap-3 max-sm:[&>.tf-grid-4]:grid-cols-2 [&>.tf-grid-4>div]:min-w-0">
+  /* More Filters — a popup beside the button (a bottom sheet on phones):
+     labelled fields, 1 / 2 columns, editing `draft` until Apply. */
+  const filterPopover = (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
         <div>
           <span className={PANEL_LABEL}>Experience</span>
           <FilterSelect
             value={experienceValue}
             onChange={(v) => {
               const opt = EXPERIENCE_OPTIONS.find(o => o.value === v);
-              onFiltersChange({ ...filters, experienceRange: opt ? { min: opt.min, max: opt.max } : null });
+              setDraft((d) => ({ ...d, experienceRange: opt ? { min: opt.min, max: opt.max } : null }));
             }}
             ariaLabel="Experience"
             options={[{ value: '', label: 'Any Experience' }, ...EXPERIENCE_OPTIONS.map(o => ({ value: o.value, label: o.label }))]}
@@ -276,22 +257,22 @@ export default function SearchFilterBarCompact({
         </div>
         <div>
           <label className={PANEL_LABEL} htmlFor="sfb-location">Location</label>
-          <DraftTextInput
+          <input
             id="sfb-location"
             type="text"
             placeholder="e.g., San Francisco"
-            value={filters.location || ''}
-            onCommit={(v) => onFiltersChange({ ...filters, location: v || null })}
+            value={draft.location || ''}
+            onChange={(e) => setDraft((d) => ({ ...d, location: e.target.value || null }))}
             className={PANEL_INPUT}
           />
         </div>
         <div>
           <span className={PANEL_LABEL}>Education</span>
           <FilterSelect
-            value={mapBackendCodeToDisplay(filters.education)}
+            value={mapBackendCodeToDisplay(draft.education)}
             onChange={(v) => {
               const backendCode = mapEducationToBackendCode(v);
-              onFiltersChange({ ...filters, education: backendCode });
+              setDraft((d) => ({ ...d, education: backendCode }));
             }}
             ariaLabel="Education"
             options={educationLevels.map(level => ({ value: level, label: level }))}
@@ -300,20 +281,20 @@ export default function SearchFilterBarCompact({
         </div>
         <div>
           <label className={PANEL_LABEL} htmlFor="sfb-company">Current Company</label>
-          <DraftTextInput
+          <input
             id="sfb-company"
             type="text"
             placeholder="e.g., Google"
-            value={filters.currentCompany || ''}
-            onCommit={(v) => onFiltersChange({ ...filters, currentCompany: v || null })}
+            value={draft.currentCompany || ''}
+            onChange={(e) => setDraft((d) => ({ ...d, currentCompany: e.target.value || null }))}
             className={PANEL_INPUT}
           />
         </div>
         <div>
           <span className={PANEL_LABEL}>Notice Period</span>
           <FilterSelect
-            value={filters.noticePeriod || 'Any'}
-            onChange={(v) => onFiltersChange({ ...filters, noticePeriod: v === 'Any' ? null : v })}
+            value={draft.noticePeriod || 'Any'}
+            onChange={(v) => setDraft((d) => ({ ...d, noticePeriod: v === 'Any' ? null : v }))}
             ariaLabel="Notice Period"
             options={noticePeriods.map(period => ({ value: period, label: period }))}
             className={PANEL_SELECT}
@@ -321,63 +302,73 @@ export default function SearchFilterBarCompact({
         </div>
         <div>
           <label className={PANEL_LABEL} htmlFor="sfb-uploaded-by">Uploaded By</label>
-          <DraftTextInput
+          <input
             id="sfb-uploaded-by"
             type="text"
             placeholder="Enter name..."
-            value={filters.uploadedBy || ''}
-            onCommit={(v) => onFiltersChange({ ...filters, uploadedBy: v || null })}
+            value={draft.uploadedBy || ''}
+            onChange={(e) => setDraft((d) => ({ ...d, uploadedBy: e.target.value || null }))}
             className={PANEL_INPUT}
           />
         </div>
         <div>
           <span className={PANEL_LABEL}>Source Type</span>
           <FilterSelect
-            value={filters.sourceType || ''}
-            onChange={(v) => onFiltersChange({ ...filters, sourceType: v || null })}
+            value={draft.sourceType || ''}
+            onChange={(v) => setDraft((d) => ({ ...d, sourceType: v || null }))}
             ariaLabel="Source Type"
             options={sourceTypes}
             className={PANEL_SELECT}
           />
         </div>
-        {/* Two date fields: the full row on phones, where half a row clipped the dates. */}
-        <div className="max-sm:col-span-2">
+        {/* Two date fields: the full row of the 2-column popup, where half a row clipped the dates. */}
+        <div className="sm:col-span-2">
           <span className={PANEL_LABEL}>Uploaded Between</span>
           <div className="grid grid-cols-2 gap-1.5">
             <DateField
               aria-label="Upload date from"
-              value={filters.uploadDateRange?.start || ''}
-              max={filters.uploadDateRange?.end || undefined}
-              onChange={(v) => onFiltersChange({
-                ...filters,
-                uploadDateRange: { ...filters.uploadDateRange, start: v || null }
-              })}
+              value={draft.uploadDateRange?.start || ''}
+              max={draft.uploadDateRange?.end || undefined}
+              onChange={(v) => setDraft((d) => ({
+                ...d,
+                uploadDateRange: { ...d.uploadDateRange, start: v || null }
+              }))}
               className="px-2 text-[13px]"
             />
             <DateField
               aria-label="Upload date to"
-              value={filters.uploadDateRange?.end || ''}
-              min={filters.uploadDateRange?.start || undefined}
-              onChange={(v) => onFiltersChange({
-                ...filters,
-                uploadDateRange: { ...filters.uploadDateRange, end: v || null }
-              })}
+              value={draft.uploadDateRange?.end || ''}
+              min={draft.uploadDateRange?.start || undefined}
+              onChange={(v) => setDraft((d) => ({
+                ...d,
+                uploadDateRange: { ...d.uploadDateRange, end: v || null }
+              }))}
               className="px-2 text-[13px]"
             />
           </div>
         </div>
-    </ListFilterPanel>
+      </div>
+      {/* Active filter tags as the popup's last line — phones / tablets only. */}
+      <FilterChipsPanelLine chips={activeFilterChips} />
+    </>
   );
 
   return (
     <div className={inline ? undefined : 'py-3'}>
       {/* The Job Openings toolbar card: row 1 = search · inline filters (Versions) · More
-          Filters · Reset · Sort by, with the More Filters panel under it; row 2 (under a
+          Filters (a popup) · Reset · Sort by; row 2 (under a
           divider) = Select All / Actions, and My Resumes' List / Grid on the right. */}
       <ListToolbarCard
         row2={(beforeSearch || trailing) ? (
           <>
             {beforeSearch}
+            {/* Phones: Sort sits on Select All's line (the Job Openings list's Sort
+                menu); the inline Sort by in row 1 hides there. */}
+            <PhoneSortMenu
+              value={sortBy === 'date' ? 'latest' : sortBy}
+              options={SORT_OPTIONS}
+              onChange={onSortChange}
+            />
             {trailing && <div className="ml-auto flex items-center gap-2">{trailing}</div>}
           </>
         ) : undefined}
@@ -393,7 +384,10 @@ export default function SearchFilterBarCompact({
           // Phones: the search on its own line, the controls under it.
           searchClassName="max-sm:basis-full"
           leadingActions={afterSearch ? <div className="tf-jobs-filter-pills contents">{afterSearch}</div> : undefined}
-          onToggleFilters={() => setShowAdvancedFilters(v => !v)}
+          onFiltersOpenChange={(open) => {
+            if (open) setDraft(filters);
+            setShowAdvancedFilters(open);
+          }}
           filterChips={activeFilterChips}
           filtersOpen={showAdvancedFilters}
           activeFilterCount={filterBadgeCount}
@@ -406,9 +400,37 @@ export default function SearchFilterBarCompact({
             handleClearFilters();
             extras.forEach((c) => c.onRemove());
           }}
-          filterPanel={filterPanel}
+          filtersPopover={filterPopover}
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!popupDraftActive}
+                onClick={() => setDraft((d) => ({ ...d, ...Object.fromEntries(POPUP_FILTER_KEYS.map((key) => [key, null])) }))}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  onFiltersChange(draft);
+                  setShowAdvancedFilters(false);
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          }
         >
-          <ResumeSortPill value={sortBy === 'date' ? 'latest' : sortBy} onChange={onSortChange} />
+          <ResumeSortPill
+            value={sortBy === 'date' ? 'latest' : sortBy}
+            onChange={onSortChange}
+            /* Phones sort from the menu on Select All's line (row 2), when there is one. */
+            className={(beforeSearch || trailing) ? 'max-sm:hidden' : ''}
+          />
         </ListToolbar>
       </ListToolbarCard>
     </div>
@@ -426,9 +448,9 @@ const SORT_OPTIONS = [
 
 /** The Job Openings "Sort by [field ▾]" pill (SortByControl's look). Each option already
  *  carries its direction, so there is no separate order toggle. */
-function ResumeSortPill({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function ResumeSortPill({ value, onChange, className = '' }: { value: string; onChange: (v: string) => void; className?: string }) {
   return (
-    <div data-toolbar-sort="" className="tf-jobs-sort flex items-center gap-2">
+    <div data-toolbar-sort="" className={`tf-jobs-sort flex items-center gap-2 ${className}`}>
       <span className="tf-body whitespace-nowrap">Sort by</span>
       <div className="inline-flex items-center rounded-lg bg-brand-blue/5 p-1 dark:bg-brand-blue/10">
         <div className="relative w-[8.5rem] min-w-0 2xs:w-[9.5rem]">

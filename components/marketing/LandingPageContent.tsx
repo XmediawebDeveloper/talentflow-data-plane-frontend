@@ -111,7 +111,6 @@ function Steps() {
 
   return (
     <ol ref={root} className="relative mt-8 grid gap-6 pl-9 sm:mt-16 sm:gap-8 sm:pl-10 lg:grid-cols-6 lg:gap-6 lg:pl-0">
-      {/* Track: vertical below lg, horizontal from lg. */}
       <span aria-hidden="true" className="absolute bottom-2 left-[11px] top-2 w-px bg-slate-900/10 dark:bg-white/10 lg:hidden">
         <span data-track="y" className="block h-full w-full origin-top bg-mkt-accent" />
       </span>
@@ -227,7 +226,6 @@ export function LandingPageContent() {
     <div className={`${display.variable} overflow-x-clip bg-mkt-canvas text-mkt-ink`}>
       <MotionNoScript />
 
-      {/* ---------------------------------------------------------- Hero */}
       <section id="home" ref={heroRef} className="relative overflow-hidden">
         {/* Figma hero: the office photo full-bleed, the recruiter on the right;
             a wash from the left keeps the copy readable over it. */}
@@ -316,7 +314,6 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* --------------------------------------------------- The problem */}
       <section aria-labelledby="problem-heading" className={`border-y ${RULE}`}>
         <div className={`${SHELL} grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,2.15fr)]`}>
           <div className="py-6 sm:py-10 lg:pr-10">
@@ -327,7 +324,7 @@ export function LandingPageContent() {
               Hiring shouldn&apos;t take weeks.
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-[15px]">
-              TalentFlow fixes all three, with AI at every step.
+              Talent72 fixes all three, with AI at every step.
             </p>
           </div>
           <RevealGroup as="ol" className="grid grid-cols-1 sm:grid-cols-3" stagger={0.1}>
@@ -347,7 +344,6 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* ------------------------------------------------------ Features */}
       <div id="features" className="scroll-mt-16">
         <JdSection />
         <TalentPoolSection />
@@ -358,7 +354,7 @@ export function LandingPageContent() {
             <RevealGroup>
               <p data-reveal className={LEAD}>
                 Know exactly why a candidate fits, or why they don&apos;t. Then test real skills and
-                interview, without leaving TalentFlow.
+                interview, without leaving Talent72.
               </p>
               <div data-reveal className="mt-7 sm:mt-14">
                 <FeatureShowcase scoringArt="/marketing/home/resume-scoring.webp" artFirst />
@@ -377,7 +373,6 @@ export function LandingPageContent() {
         <BinaSection />
       </div>
 
-      {/* -------------------------------------------------- How it works */}
       <section id="how-it-works" className={`${SECTION} border-y ${RULE} bg-mkt-surface`}>
         <div className={SHELL}>
           <RevealHeading text="From JD to hire, all with AI" className={`${H2} sm:text-center`} />
@@ -397,7 +392,6 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* ------------------------------------------------------- Pricing */}
       <section id="pricing" className={SECTION}>
         <div className={SHELL}>
           <div className="flex flex-col gap-5 sm:gap-7 lg:flex-row lg:items-end lg:justify-between">
@@ -465,12 +459,10 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* ------------------------------------------------ Built for teams */}
       <div className={`border-y ${RULE} bg-mkt-surface`}>
         <TeamsSection />
       </div>
 
-      {/* ----------------------------------------------------------- FAQ */}
       <section id="faq" className={SECTION}>
         <div className={SHELL}>
           <MarketingFaq trialDays={trialDays} art="/marketing/home/questions-answered.webp" cards />
@@ -480,7 +472,7 @@ export function LandingPageContent() {
         </div>
       </section>
 
-      {/* ------------------------------------- Why TalentFlow (#about) */}
+      {/* ------------------------------------- Why Talent72 (#about) */}
       <div className={`border-t ${RULE}`}>
         <WhySection />
       </div>

@@ -225,6 +225,17 @@ export interface JobOpeningsFilters {
   applicants?: string;
   date_from?: string;
   date_to?: string;
+  /** Job salary range overlaps [salary_min, salary_max]. */
+  salary_min?: string;
+  salary_max?: string;
+  /** Last-updated date range (YYYY-MM-DD, `to` inclusive). */
+  updated_from?: string;
+  updated_to?: string;
+  /** Completed-assessment / completed-interview count ranges. */
+  assessed_min?: string;
+  assessed_max?: string;
+  interviewed_min?: string;
+  interviewed_max?: string;
   /** JD version number ('all' = off). Lists the rows OF that version, not each job's latest. */
   version?: string;
 }
@@ -384,7 +395,6 @@ export interface JDExtractedParams {
    *  a saved JD returns them under this name, so reopening a JD shows the same grouping
    *  Step 2 showed when it was created. */
   skill_merge_trail?: JDMergeTrailEntry[];
-  // New fields for extraction
   locations?: ExtractedLocation[];
   /** `null` means "this bound is not stated" and CLEARS the stored column; `undefined`
    *  is dropped by JSON.stringify, so the backend's exclude_unset PATCH never sees the
@@ -627,7 +637,6 @@ export interface JDDownstreamListResponse {
   source: string;
 }
 
-// Assessment Results Types
 export interface AssessmentResultItem {
   id: string;
   invitation_id: string | null;
@@ -1296,7 +1305,6 @@ export const jdService = {
     }
   },
 
-  // ==================== Version History ====================
 
   /**
    * Get version history for a JD
@@ -1528,7 +1536,6 @@ export const jdService = {
     }
   },
 
-  // ==================== JD13: Usage Status ====================
 
   /**
    * JD13: Get usage status for a JD
@@ -1565,7 +1572,6 @@ export const jdService = {
     }
   },
 
-  // ==================== JD14: Downstream API ====================
 
   /**
    * JD14: List published JDs for downstream modules

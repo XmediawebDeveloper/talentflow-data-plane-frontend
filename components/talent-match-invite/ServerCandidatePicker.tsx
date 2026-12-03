@@ -47,6 +47,7 @@ import UploadHistoryButton from '@/components/resumes/UploadHistoryButton';
 import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const PAGE_SIZE = 50;
 
@@ -281,6 +282,9 @@ export type PickerSelection =
 
 export const EMPTY_SELECTION: PickerSelection = { mode: 'ids', picked: {} };
 
+/** The list as the recruiter left it: tab, typed search, filters. */
+export interface PickerListState { source: InviteCandidateSourceTab; search: string; filters: InviteCandidateFilters }
+
 /** How many candidates the selection names. */
 export const selectionCount = (s: PickerSelection): number =>
   s.mode === 'ids' ? Object.keys(s.picked).length : Math.max(0, s.total - Object.keys(s.excluded).length);
@@ -317,9 +321,30 @@ const matchTone = (status: ServerMatchStatus) =>
     : status === 'partial_match' ? 'bg-warning-subtle text-warning-strong border-warning-line'
     : 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-300 dark:border-slate-700';
 
+/** The candidate list's loading placeholder: its header strip and rows. */
+function CandidateRowsSkeleton({ label }: { label: string }) {
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden" aria-busy="true" aria-label={label}>
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800">
+        <Skeleton className="h-3 w-28" />
+        <Skeleton className="h-3 w-16" />
+      </div>
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-2.5 px-3 py-2">
+          <Skeleton className="h-4 w-4 shrink-0 rounded" />
+          <Skeleton className="max-sm:hidden h-8 w-8 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-40 max-w-full" />
+            <Skeleton className="h-3 w-56 max-w-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const SECTION = 'text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500';
 const CONTROL = 'text-xs border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-blue/40';
-/* FilterSelect trigger sized to match CONTROL. */
 const SELECT_CONTROL = 'w-auto sm:w-auto text-xs px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg text-gray-700 dark:text-slate-300';
 
 const fmt = (n: number) => n.toLocaleString();
@@ -355,6 +380,8 @@ export default function ServerCandidatePicker({
   revealRef,
   noUnitsNoun = null,
   noUnitsAction,
+  initialList,
+  listStateRef,
 }: {
   /** The list tab to open on (the Resume Database's side the popup was
    *  opened from); omitted: AI Talent Match. */
@@ -396,8 +423,12 @@ export default function ServerCandidatePicker({
   noUnitsNoun?: string | null;
   /** Beside that reason: Add units (or who to ask). */
   noUnitsAction?: ReactNode;
+  /** Back from the Add units round trip: open the list as it was left. */
+  initialList?: PickerListState;
+  /** Kept filled with the list's current state, for that round trip to save. */
+  listStateRef?: { current: PickerListState | null };
 }) {
-  const [source, setSource] = useState<InviteCandidateSourceTab>(initialSource ?? 'talent-match');
+  const [source, setSource] = useState<InviteCandidateSourceTab>(initialList?.source ?? initialSource ?? 'talent-match');
   /* The database tabs follow the resume list's own permissions (the share
      step's rule): locked tabs stay visible, greyed, with the reason. */
   const { user, tenant, isTenantAdmin, hasPermissionCode, permissionsVerified } = useAuth();
@@ -429,8 +460,11 @@ export default function ServerCandidatePicker({
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const flatFolders = useMemo(() => flattenTree(folders ?? []), [folders]);
   const archivedFolderId = flatFolders.find(isArchivedFolder)?.id ?? null;
-  const [searchInput, setSearchInput] = useState('');
-  const [filters, setFilters] = useState<InviteCandidateFilters>({ sort: 'best' });
+  const [searchInput, setSearchInput] = useState(initialList?.search ?? '');
+  const [filters, setFilters] = useState<InviteCandidateFilters>(initialList?.filters ?? { sort: 'best' });
+  useEffect(() => {
+    if (listStateRef) listStateRef.current = { source, search: searchInput, filters };
+  });
   const [rows, setRows] = useState<ServerInviteCandidate[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<InviteCandidateSourceTab, number> | null>(null);
@@ -566,7 +600,6 @@ export default function ServerCandidatePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMore, loading, loadingMore, rows.length, filterKey]);
 
-  /* ── selection helpers ── */
   const inFilterMode = selection.mode === 'filter';
   const filterModeHere = selection.mode === 'filter' && selection.source === source;
   /* A row picked with another version is kept under that version's id;
@@ -636,7 +669,6 @@ export default function ServerCandidatePicker({
     const picked = { ...selection.picked };
     const eligible = rows.filter(canTickBase);
     const allOn = eligible.length > 0 && eligible.every((r) => pickedOf(r));
-    // Ticking stops at the units left.
     let left = room === null ? Infinity : room;
     let notAdded = 0;
     for (const r of eligible) {
@@ -1039,7 +1071,6 @@ export default function ServerCandidatePicker({
       showErrorToast(err, "Couldn't unarchive resumes");
     } finally {
       setUnarchiving((s) => { const next = new Set(s); ids.forEach((id) => next.delete(id)); return next; });
-      // Folder counts and the archived list read again.
       setFolders(null);
       setArchivedReload((n) => n + 1);
     }
@@ -1124,7 +1155,7 @@ export default function ServerCandidatePicker({
   /* Resume Database: one tab for both lists — its count and picks are the
      two together; it opens on the side last used (My Resumes first). */
   const dbOpen = DB_SOURCES.filter((d) => tabAccess[d]);
-  const [lastDb, setLastDb] = useState<'my-resumes' | 'internal-db'>(initialSource === 'internal-db' ? 'internal-db' : 'my-resumes');
+  const [lastDb, setLastDb] = useState<'my-resumes' | 'internal-db'>((initialList?.source ?? initialSource) === 'internal-db' ? 'internal-db' : 'my-resumes');
   const dbSum = (n: (d: InviteCandidateSourceTab) => number | null) => {
     const parts = dbOpen.map(n);
     return parts.some((x) => x === null) ? null : parts.reduce<number>((a, b) => a + (b ?? 0), 0);
@@ -1344,7 +1375,6 @@ export default function ServerCandidatePicker({
           </span>
         </p>
       )}
-      {/* Search + filters */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[12rem]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
@@ -1455,9 +1485,7 @@ export default function ServerCandidatePicker({
       {/* The list: only the loaded rows are in the DOM; 50 more on scroll. */}
       {archivedHere ? (
         archivedLoading ? (
-          <div className="flex items-center justify-center py-10 rounded-lg border border-dashed border-gray-200 dark:border-slate-700">
-            <Loader2 className="w-5 h-5 animate-spin text-brand-blue" />
-          </div>
+          <CandidateRowsSkeleton label="Loading archived resumes" />
         ) : archived?.error ? (
           <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-3 text-sm text-destructive">{archived.error}</p>
         ) : !archived || archived.rows.length === 0 ? (
@@ -1543,9 +1571,7 @@ export default function ServerCandidatePicker({
 
         <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-3 text-sm text-destructive">{error}</p>
       ) : loading ? (
-        <div className="flex items-center justify-center py-10 rounded-lg border border-dashed border-gray-200 dark:border-slate-700">
-          <Loader2 className="w-5 h-5 animate-spin text-brand-blue" />
-        </div>
+        <CandidateRowsSkeleton label="Loading candidates" />
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-200 dark:border-slate-700 px-3 py-4 text-center tf-card-desc">
           {tabCount(source) === 0
@@ -1688,7 +1714,7 @@ export default function ServerCandidatePicker({
       {typeof document !== 'undefined' && createPortal(uploadFlowElements, document.body)}
       <AlertDialog open={!!archiveAsk} onOpenChange={(open) => { if (!open) doneAsking(setArchiveAsk); }}>
         <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
+          <AlertDialogHeader className="text-left">
             <AlertDialogTitle className="flex items-center gap-2"><Archive className="w-5 h-5 text-amber-600" />Archive Resume</AlertDialogTitle>
             <AlertDialogDescription>
               Archive {archiveAsk?.name ? <b className="font-semibold">{archiveAsk.name}</b> : 'this resume'}? It moves to Archived Resumes and cannot be invited until it is unarchived.

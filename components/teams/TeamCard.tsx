@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/components/ui/utils';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import NameAvatar from '@/components/ui/name-avatar';
+import { inactiveSuffix } from './teamHelpText';
 import { UNIT_KEYS, UNIT_LABELS, UNIT_CHART_COLOR, type UnitKey } from '@/lib/constants/unitColors';
 
 export const teamInitials = (name: string) => {
@@ -34,7 +35,6 @@ export function TeamAvatar({ team, className }: { team: Pick<Team, 'id' | 'name'
     <div
       aria-hidden
       className={cn(
-        // Same brand-blue tile as the PageHeader icon.
         'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-sm font-semibold text-brand-blue ring-1 ring-brand-blue/15 dark:bg-brand-blue/20 dark:text-blue-200 dark:ring-brand-blue/30',
         className,
       )}
@@ -203,7 +203,7 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
   const created = formatTeamDate(team.created_at);
   // Members + units only — the Teams module is about people and unit usage.
   const metrics = [
-    { icon: Users, value: team.member_count, label: plural(team.member_count, 'member') },
+    { icon: Users, value: team.member_count, label: plural(team.member_count, 'member') + inactiveSuffix(team) },
   ];
 
   return (

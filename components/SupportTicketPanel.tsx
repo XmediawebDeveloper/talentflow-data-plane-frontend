@@ -40,14 +40,12 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Form states
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<SupportTicket['category']>('technical');
   const [priority, setPriority] = useState<SupportTicket['priority']>('medium');
   const [attachments, setAttachments] = useState<File[]>([]);
 
-  // Mock tickets data
   const [tickets] = useState<SupportTicket[]>([
     {
       id: '1',
@@ -180,7 +178,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
       description: `Ticket #TF-2024-${String(tickets.length + 1).padStart(3, '0')} created. We'll respond within 24 hours.`,
     });
 
-    // Reset form
     setTitle('');
     setDescription('');
     setCategory('technical');
@@ -239,15 +236,12 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
 
   return (
     <>
-      {/* Overlay */}
       <div 
         className="fixed inset-0 bg-black/50 z-40 transition-opacity"
         onClick={onClose}
       />
 
-      {/* Panel */}
       <div className="fixed right-0 top-0 h-full w-[500px] bg-white shadow-2xl z-50 flex flex-col">
-        {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-gray-100 rounded-lg">
@@ -265,9 +259,7 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
           </IconButton>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto">
-          {/* Main Menu */}
           {view === 'main' && (
             <div className="p-6 space-y-4">
               <div className="bg-gradient-to-r from-gray-50 to-gray-50 border border-gray-200 rounded-lg p-4">
@@ -299,7 +291,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 </div>
               </button>
 
-              {/* Recent Tickets Preview */}
               <div className="mt-6">
                 <h3 className="tf-body mb-3">Recent Tickets</h3>
                 <div className="space-y-2">
@@ -323,7 +314,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 </div>
               </div>
 
-              {/* Quick Help */}
               <div className="mt-6 pt-6 border-t border-gray-200">
                 <h3 className="tf-body mb-3">Quick Help</h3>
                 <div className="space-y-2">
@@ -337,14 +327,13 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                     ❓ FAQs
                   </a>
                   <a href="#" className="block text-sm text-gray-800 hover:text-gray-900">
-                    📧 Email Support: support@talentflow.com
+                    📧 Email Support: support@talent72.ai
                   </a>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Submit Ticket Form */}
           {view === 'submit' && (
             <div className="p-6">
               <button
@@ -470,7 +459,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
             </div>
           )}
 
-          {/* All Tickets List */}
           {view === 'tickets' && (
             <div className="p-6">
               <button
@@ -486,7 +474,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 <span className="tf-body-secondary">{tickets.length} tickets</span>
               </div>
 
-              {/* Search */}
               <div className="relative mb-4">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                 <input
@@ -498,7 +485,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 />
               </div>
 
-              {/* Tickets List */}
               <div className="space-y-3">
                 {filteredTickets.map(ticket => (
                   <button
@@ -533,7 +519,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
             </div>
           )}
 
-          {/* Ticket Detail View */}
           {view === 'detail' && selectedTicket && (
             <div className="p-6">
               <button
@@ -544,7 +529,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 Back to Tickets
               </button>
 
-              {/* Ticket Header */}
               <div className="mb-4 pb-4 border-b border-gray-200">
                 <div className="flex items-start justify-between mb-2">
                   <div>
@@ -569,7 +553,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 )}
               </div>
 
-              {/* Conversation */}
               <div className="space-y-4">
                 {selectedTicket.responses?.map((response) => (
                   <div
@@ -602,7 +585,6 @@ export default function SupportTicketPanel({ isOpen, onClose }: SupportTicketPan
                 ))}
               </div>
 
-              {/* Reply Box (if not closed/resolved) */}
               {selectedTicket.status !== 'closed' && selectedTicket.status !== 'resolved' && (
                 <div className="mt-4">
                   <textarea

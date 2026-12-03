@@ -7,7 +7,6 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Hero */}
           <section className="tf-panel relative mb-4 sm:mb-6 overflow-hidden p-4 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-start gap-3">
@@ -21,7 +20,6 @@ export default function Loading() {
               <Skeleton className="h-10 w-36 rounded-lg" />
             </div>
           </section>
-          {/* API key cards */}
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="tf-panel p-4 sm:p-6">

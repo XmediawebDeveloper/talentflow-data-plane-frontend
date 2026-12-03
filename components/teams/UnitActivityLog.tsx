@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { MinusCircle, PlusCircle, Loader2, RefreshCw } from 'lucide-react';
 import teamService, { UnitActivityItem, UnitActivityKind } from '@/lib/services/teamService';
 import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * A member's unit activity: every unit deducted (e.g. a resume upload, 1 RU)
@@ -98,7 +99,6 @@ export default function UnitActivityLog({
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3'}>
-      {/* Header: title, period totals, filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="tf-eyebrow tracking-wide">Unit activity</p>
@@ -135,10 +135,18 @@ export default function UnitActivityLog({
         </div>
       </div>
 
-      {/* Body */}
       {loading ? (
-        <div className="flex items-center gap-2 py-3 tf-meta">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading unit activity…
+        <div className="space-y-1.5" aria-busy="true" aria-label="Loading unit activity">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+              <Skeleton className="mt-0.5 h-4 w-4 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-40 max-w-full" />
+                <Skeleton className="h-3 w-52 max-w-full" />
+              </div>
+              <Skeleton className="h-4 w-12 shrink-0" />
+            </div>
+          ))}
         </div>
       ) : error && items.length === 0 ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-2 tf-error">

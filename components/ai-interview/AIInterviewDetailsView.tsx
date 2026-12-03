@@ -51,6 +51,7 @@ import { modeFromConfig, modeFromDuration } from '@/lib/constants/aiInterviewMod
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import UnpublishedChangesChip, { hasUnpublishedChanges } from './UnpublishedChangesChip';
 import ArchiveAIInterviewModal from './ArchiveAIInterviewModal';
@@ -283,11 +284,9 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     toast.info('This AI Interview is currently Archived. Please unarchive it to continue.');
   }, [configureOnly, config.id, config.status]);
 
-  // Activity
   const [recentActivity, setRecentActivity] = useState<AIInterviewResponse[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
 
-  // Version History
   /* Version History — every interview version authored against this job
      version (the Assessments page's Version History, for interviews). The
      rows are `siblingConfigsByJdId`'s bucket; completed counts are asked for
@@ -340,7 +339,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
   const [siblingConfigsByJdId, setSiblingConfigsByJdId] = useState<Map<string, AIInterviewResponse[]>>(new Map());
   const siblingConfigsRequested = useRef(false);
 
-  // Candidate detail
   const [candidateDetail, setCandidateDetail] = useState<AIInterviewResponse | null>(null);
   const [candidateLoading, setCandidateLoading] = useState(false);
   // Ordered candidate ids of the list the detail was opened from (Invites /
@@ -348,7 +346,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
   // between candidates without returning to the list.
   const [candidateNavIds, setCandidateNavIds] = useState<string[]>([]);
 
-  // Confirmation dialog
   const [confirmAction, setConfirmAction] = useState<{ type: string; title: string; message: string; onConfirm: () => void } | null>(null);
 
   // The full JD record for the View JD tab — same lazy-on-open, cache-per-JD
@@ -361,7 +358,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     return config.rounds_config?.filter((r) => r.enabled !== false) || [];
   }, [config.rounds_config]);
 
-  // Parse clusters + interview mode from special_instructions
   const { mthClusters, nthClusters, interviewMode, perQuestionSeconds } = useMemo(() => {
     try {
       const si = JSON.parse(config.special_instructions || '{}');
@@ -386,7 +382,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     return `${mins} min`;
   }, [config.duration_minutes]);
 
-  // Preview-style derived values
   const mode = interviewMode as 'fixed' | 'flexible';
   const duration = config.duration_minutes;
   const mthRound = enabledRounds.find(r => r.type === 'must_have_skills' || r.type === 'must_to_have' || r.type === 'technical');
@@ -627,7 +622,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     return () => { cancelled = true; };
   }, [config.jd_id, activeTab, jdFullData]);
 
-  // Quick actions
   const handleCopyLink = async () => {
     if (jdDisabled) {
       toast.error(JD_DISABLED_ACTION_MESSAGE);
@@ -760,7 +754,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     writeClusters('Must-Have Skill Clusters', mthClusters, 'No clusters configured');
     writeClusters('Nice-to-Have Skill Clusters', nthClusters, 'No clusters configured or NTH disabled');
 
-    // ── HR Questions ──
     const hrQuestions = hrRound?.hr_questions ?? [];
     if (hrQuestions.length > 0) {
       hrQuestions.forEach((q, i) => {
@@ -860,7 +853,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
      picker's preview (`configureOnly`) can render exactly this section. */
   const configureDetailsContent = (
     <>
-              {/* Interview Mode */}
               <SectionCard title="Interview Mode" icon={Zap}>
                 <div className="flex items-center gap-3">
                   {mode === 'fixed' ? (
@@ -913,7 +905,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
               </SectionCard>
               )}
 
-              {/* Time Allocation Table (fixed mode only) */}
               {mode === 'fixed' && enabledRounds.length > 0 && (
                 <SectionCard title="Time Allocation" icon={Clock}>
                   {/* No .tf-table-shell — a fixed, at-most-3-row table that
@@ -997,7 +988,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                 </SectionCard>
               )}
 
-              {/* Skill Clusters */}
               {(mthClusters.length > 0 || nthClusters.length > 0) && (
                 <SectionCard
                   title="Skill Clusters"
@@ -1088,7 +1078,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                               diff -= 1;
                             }
 
-                            // STEP 2 — build per-Q rows
                             const bucketUsedLower = new Set<string>();
                             const out: DistRow[] = [];
                             let qNum = 0;
@@ -1282,7 +1271,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                 </SectionCard>
               )}
 
-              {/* HR Round */}
               {hrRound && (
                 <SectionCard title="HR Round" icon={Users}>
                   {mode === 'fixed' && (
@@ -1313,7 +1301,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                 </SectionCard>
               )}
 
-              {/* Settings */}
               <SectionCard title="Settings" icon={Settings}>
                 <div className="space-y-0 divide-y divide-gray-100">
                   <InfoRow
@@ -1358,7 +1345,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
     return <div className="space-y-5">{configureDetailsContent}</div>;
   }
 
-  // Show candidate detail view
   if (candidateDetail) {
     // Prev/Next between candidates in the list this detail was opened from.
     const navIdx = candidateNavIds.indexOf(candidateDetail.id);
@@ -1420,10 +1406,29 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
               />
             ) : undefined}
           />
-      {/* Loading overlay for candidate fetch */}
       {candidateLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+          {/* The candidate result screen it opens: identity banner, tabs, report blocks. */}
+          <div className="tf-page-sheet w-full max-w-5xl mx-3 max-h-[90dvh] overflow-hidden" aria-busy="true" aria-label="Loading candidate result">
+            <div className="mb-6 flex items-start gap-3 sm:gap-4 rounded-xl border border-brand-blue/15 bg-brand-blue/5 p-5">
+              <Skeleton className="w-16 h-16 sm:w-36 sm:h-28 rounded-xl sm:rounded-lg shrink-0" />
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <Skeleton className="h-6 w-44 max-w-full" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+            </div>
+            <div className="mb-5 flex gap-2 overflow-hidden">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
+              ))}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+              <Skeleton className="h-40 rounded-xl" />
+              <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+            </div>
+          </div>
         </div>
       )}
       {/* Header — the Assessment Details summary card
@@ -1555,9 +1560,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                         <div className="border-t border-gray-100 dark:border-slate-700/60" />
                         <div className="max-h-72 overflow-y-auto py-1">
                           {jobVersionsLoading ? (
-                            <div className="px-3 py-3 flex items-center gap-2 tf-meta">
-                              <Loader2 className="w-3 h-3 animate-spin text-brand-blue" /> Loading job versions…
-                            </div>
+                            <VersionMenuSkeleton label="Loading job versions" />
                           ) : jobVersions.length === 0 ? (
                             <div className="px-3 py-3 tf-meta">No versions available</div>
                           ) : (
@@ -1701,7 +1704,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
               </div>
             </div>
 
-            {/* Actions */}
             {/* Phones/tablets: the actions sit at the card's bottom-right. */}
             <div className="flex items-center gap-2 flex-shrink-0 self-start max-lg:self-end max-lg:justify-end flex-wrap">
               {/* Share — a dialog now, not a tab; same slot & styling the
@@ -1945,7 +1947,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                   Linked JD has changed since this interview was configured
                 </p>
                 <p className="mt-0.5 text-xs text-warning-strong">
-                  {config.jd_stale_reason ?? 'The underlying Job Description was updated after this config was created'}
+                  {config.jd_stale_reason ?? 'The job was updated after this config was created'}
                   .{' '}Candidates who take this interview will be evaluated against the snapshotted skills, not the current JD.
                 </p>
                 {config.status === 'draft' && config.jd_id && (
@@ -1964,7 +1966,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
             </div>
           )}
 
-          {/* Overview Tab */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
               <div className="flex items-start justify-between gap-3">
@@ -2057,9 +2058,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                       <p className="tf-body-secondary">Metadata from the job description used to configure this interview</p>
                     </div>
                     <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6">
-                      {/* Key Metadata Cards */}
                       <div className="tf-grid-3">
-                        {/* Experience Level */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2083,7 +2082,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           )}
                         </div>
 
-                        {/* Interview Mode */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-orange/10 ring-1 ring-brand-orange/20 flex items-center justify-center">
@@ -2096,7 +2094,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           </span>
                         </div>
 
-                        {/* Industry */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-cyan/10 ring-1 ring-brand-cyan/20 flex items-center justify-center">
@@ -2111,7 +2108,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           )}
                         </div>
 
-                        {/* Recording */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2124,7 +2120,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           </span>
                         </div>
 
-                        {/* Mobile Environment Verification */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2137,7 +2132,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           </span>
                         </div>
 
-                        {/* AI Voice Language */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-cyan/10 ring-1 ring-brand-cyan/20 flex items-center justify-center">
@@ -2148,7 +2142,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                           <span className="tf-row-name">{config.ai_voice_language || 'English (US)'}</span>
                         </div>
 
-                        {/* Candidate Languages */}
                         <div className="tf-card-soft p-4">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
@@ -2184,7 +2177,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                         </div>
                       )}
 
-                      {/* Nice-to-Have Skills */}
                       {nthSkills.length > 0 && (
                         <div>
                           <div className="flex items-center gap-2 mb-3">
@@ -2521,8 +2513,24 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                   <p className="text-sm text-destructive">{jdFullError}</p>
                 </div>
               ) : jdFullLoading || !jdFullData ? (
-                <div className="bg-white rounded-xl border border-gray-200 ring-1 ring-black/[0.02] shadow-sm shadow-brand-blue/5 px-3 sm:px-4 lg:px-6 py-12 flex items-center justify-center tf-loader-center">
-                  <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                /* The JD document: identity header, then the overview sections. */
+                <div className="space-y-4 sm:space-y-5" aria-busy="true" aria-label="Loading job description">
+                  <div className="tf-card-soft px-3 sm:px-4 lg:px-6 py-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-5 w-16 rounded-md" />
+                      <Skeleton className="h-6 w-56 max-w-full" />
+                      <Skeleton className="h-5 w-14 rounded-full" />
+                    </div>
+                    <Skeleton className="h-4 w-80 max-w-full" />
+                  </div>
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="tf-card-soft px-3 sm:px-4 lg:px-6 py-4 space-y-2.5">
+                      <Skeleton className="h-5 w-40 mb-1" />
+                      <Skeleton className="h-3.5 w-full" />
+                      <Skeleton className="h-3.5 w-11/12" />
+                      <Skeleton className="h-3.5 w-3/4" />
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <>
@@ -2546,7 +2554,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
             </div>
           )}
 
-          {/* Results Tab — embedded candidate results (stats + filters + table) */}
           {activeTab === 'results' && (
             <div>
               <TabHeading icon={BarChart} title="Results" />
@@ -2596,7 +2603,6 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
       </div>
       )}
 
-      {/* Confirmation Dialog */}
       {confirmAction && (
         <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-blue/30 backdrop-blur-sm p-4 sm:p-6 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] w-full max-w-[95vw] sm:max-w-md p-5 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

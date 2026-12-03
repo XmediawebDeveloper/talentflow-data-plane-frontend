@@ -132,7 +132,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     }
   };
 
-  // ── Header ─────────────────────────────────────────────────────────
   doc.setFont('helvetica', 'bold'); doc.setFontSize(16); txt(ink);
   doc.text('Assessment Evaluation Report', M, y + 4);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); txt(sub);
@@ -181,7 +180,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
       if (!scored) doc.setFontSize(12);
       doc.text(value, x + 5, y + 14.5);
       if (scored) {
-        // Pass / Fail pill beside the score.
         const vw = doc.getTextWidth(value);
         const label = pass ? 'PASS' : 'FAIL';
         doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
@@ -236,7 +234,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     y += boxH + 5;
   }
 
-  // ── Section-wise performance ───────────────────────────────────────
   const questionsOf = (r: RoundScore) => questions.filter((q) => (q.round_type || '').toLowerCase() === r.round_type.toLowerCase());
   const sectionTypes: string[] = [];
   [...rounds.map((r) => r.round_type), ...questions.map((q) => q.round_type || 'other')].forEach((t) => {
@@ -276,7 +273,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     y += 9;
   }
 
-  // ── Executive summary ──────────────────────────────────────────────
   {
     const scoredNames = rounds.map((r) => roundName(r.round_type)).join(', ');
     const points: string[] = [
@@ -308,7 +304,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     y += 3;
   }
 
-  // ── Strengths / Areas of concern ───────────────────────────────────
   {
     const strengths = str(insights.interview_strength) ? toInsightPoints(str(insights.interview_strength), 'sentences') : [];
     const concerns = str(insights.interview_weakness) ? toInsightPoints(str(insights.interview_weakness), 'sentences') : [];
@@ -338,7 +333,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     }
   }
 
-  // ── Recommended training ───────────────────────────────────────────
   {
     const modules = str(insights.interview_training_modules) ? toInsightPoints(str(insights.interview_training_modules), 'list') : [];
     const suggestion = str(insights.interview_training_suggestion);
@@ -366,7 +360,6 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     }
   }
 
-  // ── AI-assisted evaluation notice + link back ──────────────────────
   {
     const notice = 'AI-assisted evaluation. Text answers and coding were evaluated with AI support to assist, not replace, human judgement. The final hiring decision must be made by an authorized reviewer after checking the answers and proctoring record.';
     const ls = lines(notice, CW - 8, 7.5);
@@ -376,7 +369,7 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); txt(sub); doc.text(ls, M + 4, y + 4.5);
     if (opts.resultUrl) {
       doc.setFont('helvetica', 'bold'); txt(indigo);
-      doc.textWithLink('View the full result in TalentFlow (answers, recording, violations)', M + 4, y + 4.5 + ls.length * 3.6 + 0.6, { url: opts.resultUrl });
+      doc.textWithLink('View the full result in Talent72 (answers, recording, violations)', M + 4, y + 4.5 + ls.length * 3.6 + 0.6, { url: opts.resultUrl });
     }
     y += boxH + 4;
   }
@@ -465,12 +458,10 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
       doc.text(status.label, pageW - M, y + 3, { align: 'right' });
       y += 5;
 
-      // Question
       const qText = [coding && q.problem_title ? q.problem_title : '', q.question_text || ''].filter(Boolean).join(' — ');
       flow(lines(`Q: ${qText || 'Question'}`, CW, 8.5), M, 4, ink, 8.5);
       y += 0.8;
 
-      // Answer
       if (coding) {
         const anyQ = q as QuestionEvaluation & { language?: string; candidate_code_language?: string; programming_language?: string };
         const anyR = result as DetailedResultResponse & { chosen_coding_language?: string };

@@ -57,7 +57,6 @@ interface LandingScreenProps {
 }
 
 export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
-  // Scroll to top when component mounts
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -141,7 +140,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
     <div className={CANDIDATE_PAGE}>
       {/* Header + stepper: the shared pair, so the logo, the bar height and
           every dot match the screen before and after this one. */}
-      <div className="sticky top-0 z-50">
+      <div className="sticky top-0 z-50 short:static">
         <CandidateHeader />
         <CandidateStepper current={2} />
       </div>
@@ -168,14 +167,12 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                   <p className={`${T_PAGE_SUBTITLE} break-words`}>{assessmentInfo.jd_title}</p>
                 </div>
               </div>
-              {/* Duration, as the recruiter meta chip. */}
               <span className="inline-flex items-center gap-2 bg-brand-blue/5 text-brand-blue px-3 py-1.5 rounded-lg ring-1 ring-brand-blue/20 self-start shrink-0">
                 <Clock className={ICON_INLINE} />
                 <span className="text-sm font-medium whitespace-nowrap">{formatDuration(assessmentInfo.duration_minutes)}</span>
               </span>
             </div>
 
-            {/* Candidate */}
             <div className="mb-5">
               <h2 className={`${T_EYEBROW} mb-3`}>Candidate</h2>
               <div className={`${CARD_MUTED} flex items-center gap-3`}>
@@ -300,7 +297,6 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
               </div>
             )}
 
-            {/* Assessment Rounds */}
             <div className="mb-5">
               <h2 className={`${T_EYEBROW} mb-3`}>Assessment Rounds</h2>
               <div className="tf-grid-3">
@@ -315,7 +311,6 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
               </div>
             </div>
 
-            {/* System Requirements */}
             <div className="mb-5">
               <h2 className={`${T_EYEBROW} mb-3`}>System Requirements</h2>
               <div className="tf-grid-3">
@@ -361,7 +356,6 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
               </div>
             </div>
 
-            {/* Action row */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-gray-100">
               <div className="flex items-center gap-2 text-success min-w-0">
                 <CheckCircle className={ICON_INLINE} />
@@ -377,12 +371,11 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="w-full py-5 text-center bg-white border-t border-gray-200">
         <p className={T_HELP}>
           Having trouble? Contact us at{' '}
-          <a href="mailto:support@talentflow.com" className="text-brand-blue hover:underline font-medium break-all">
-            support@talentflow.com
+          <a href="mailto:support@talent72.ai" className="text-brand-blue hover:underline font-medium break-all">
+            support@talent72.ai
           </a>
         </p>
       </footer>

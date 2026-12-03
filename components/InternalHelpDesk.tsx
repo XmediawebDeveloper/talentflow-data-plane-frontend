@@ -84,10 +84,12 @@ export default function InternalHelpDesk() {
   const [pageSize, setPageSize] = useState(10);
   const [total, setTotal] = useState(0);
   const debouncedSearch = useDebounce(searchQuery.trim(), 350);
-  // A new filter or search starts again from page 1.
+  // A new filter or search starts again from page 1. Only once a typed search
+  // has settled, so the saved page restored with its filters (pagedFor is
+  // persisted with them) isn't wiped while the debounce catches up.
   const filterKey = `${filterStatus}|${filterPriority}|${debouncedSearch}`;
   const [pagedFor, setPagedFor] = useState(filterKey);
-  if (pagedFor !== filterKey) {
+  if (pagedFor !== filterKey && searchQuery.trim() === debouncedSearch) {
     setPagedFor(filterKey);
     setPage(1);
   }
@@ -96,13 +98,11 @@ export default function InternalHelpDesk() {
   const [replySending, setReplySending] = useState(false);
   const [newFiles, setNewFiles] = useState<File[]>([]);
 
-  // Form states
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<InternalTicketCategory>('general-inquiry');
   const [priority, setPriority] = useState<InternalTicketPriority>('medium');
 
-  // Data states
   const [tickets, setTickets] = useState<InternalTicket[]>([]);
   const [stats, setStats] = useState<InternalTicketStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -153,13 +153,16 @@ export default function InternalHelpDesk() {
   const rootRef = useScrollRestoration<HTMLElement>('help-desk', !loading);
   useListStatePersistence(
     'help-desk',
-    { tab, view, searchQuery, filterStatus, filterPriority },
+    { tab, view, searchQuery, filterStatus, filterPriority, page, pageSize, pagedFor },
     (s) => {
       if (s.tab === 'requests' || s.tab === 'unit-disputes') setTab(s.tab);
       if (s.view === 'overview' || s.view === 'tickets') setView(s.view);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.filterStatus === 'string') setFilterStatus(s.filterStatus);
       if (typeof s.filterPriority === 'string') setFilterPriority(s.filterPriority);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+      if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+      if (typeof s.pagedFor === 'string') setPagedFor(s.pagedFor);
     },
   );
 
@@ -188,17 +191,14 @@ export default function InternalHelpDesk() {
     fetchStats();
   }, []);
 
-  // Handle ticket ID from URL query parameter
   useEffect(() => {
     if (ticketIdFromUrl && !hasHandledUrlTicket.current) {
       hasHandledUrlTicket.current = true;
-      // Fetch and open the specific ticket
       const openTicketFromUrl = async () => {
         try {
           const ticket = await internalTicketService.getTicket(ticketIdFromUrl);
           setSelectedTicket(ticket);
           setView('detail');
-          // Clear the query parameter from URL
           router.replace('/help-desk', { scroll: false });
         } catch (error) {
           console.error('Error fetching ticket from URL:', error);
@@ -300,7 +300,6 @@ export default function InternalHelpDesk() {
       toast.success(`Ticket #${newTicket.ticket_number} created. Your administrator will respond soon.`);
       setNewFiles([]);
 
-      // Reset form
       setTitle('');
       setDescription('');
       setCategory('general-inquiry');
@@ -405,7 +404,6 @@ export default function InternalHelpDesk() {
           ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Desk', onClick: () => setTab('requests') }, { label: 'Unit Disputes' }]
           : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Desk' }]
       } />
-      {/* Header */}
       {/* No inner padding: the page panel already insets content 16/32px
           (px-8/p-8 here doubled it to 48px). */}
       <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
@@ -476,10 +474,8 @@ export default function InternalHelpDesk() {
         <div className="pt-4 sm:pt-6"><UnitDisputesView embedded /></div>
       )}
 
-      {/* Content */}
       {tab === 'requests' && (
       <div className="pt-4 sm:pt-6">
-        {/* Overview */}
         {view === 'overview' && (
           <div className="space-y-6">
             {/* Stats Cards — two a row on phones (tf-grid-stats), not one per row. */}
@@ -521,7 +517,6 @@ export default function InternalHelpDesk() {
               </div>
             </div>
 
-            {/* Quick Actions */}
             <div className="tf-grid-2">
               <button
                 onClick={() => setView('submit')}
@@ -546,7 +541,6 @@ export default function InternalHelpDesk() {
               </button>
             </div>
 
-            {/* Recent Tickets */}
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center justify-between mb-6">
                 <h3 className="font-semibold text-gray-900">Recent Requests</h3>
@@ -612,7 +606,6 @@ export default function InternalHelpDesk() {
               )}
             </div>
 
-            {/* Help Info */}
             <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100 rounded-xl p-6">
               <h3 className="font-semibold text-gray-900 mb-3">What can I request help with?</h3>
               <div className="tf-grid-3">
@@ -632,7 +625,6 @@ export default function InternalHelpDesk() {
           </div>
         )}
 
-        {/* Submit Ticket Form */}
         {view === 'submit' && (
           <div className="max-w-3xl mx-auto">
             <button
@@ -732,7 +724,6 @@ export default function InternalHelpDesk() {
           </div>
         )}
 
-        {/* All Tickets List */}
         {view === 'tickets' && (
           <div>
             <button
@@ -744,7 +735,6 @@ export default function InternalHelpDesk() {
             </button>
 
             <div className="tf-card-soft">
-              {/* Filters */}
               <div className="p-6 border-b border-gray-200">
                 <div className="flex flex-col md:flex-row gap-4">
                   <div className="flex-1 relative">
@@ -774,7 +764,6 @@ export default function InternalHelpDesk() {
                 </div>
               </div>
 
-              {/* Tickets Table */}
               {loading ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
@@ -889,7 +878,6 @@ export default function InternalHelpDesk() {
                 </MobileRecordList>
                 </>
               )}
-              {/* Pagination (server total, not just this page) */}
               {!loading && total > 0 && (
                 <ListPagination
                   currentPage={page}
@@ -904,7 +892,6 @@ export default function InternalHelpDesk() {
           </div>
         )}
 
-        {/* Ticket Detail View */}
         {view === 'detail' && selectedTicket && (
           <div className="max-w-5xl mx-auto">
             <button
@@ -916,9 +903,7 @@ export default function InternalHelpDesk() {
             </button>
 
             <div className="tf-grid-3">
-              {/* Main Content */}
               <div className="lg:col-span-2 space-y-6">
-                {/* Ticket Header */}
                 <div className="tf-card-soft p-6">
                   <div className="flex items-start justify-between mb-4">
                     <div>
@@ -942,7 +927,6 @@ export default function InternalHelpDesk() {
                   )}
                 </div>
 
-                {/* Conversation */}
                 <div className="tf-card-soft p-6">
                   <h3 className="font-semibold text-gray-900 mb-6">Conversation</h3>
 
@@ -980,13 +964,11 @@ export default function InternalHelpDesk() {
                     ))}
                   </div>
 
-                  {/* Attachments (incl. files platform support added after forwarding) */}
                   <div className="mt-6 pt-6 border-t border-gray-200">
                     <h4 className="tf-label mb-3">Attachments ({selectedTicket.attachments?.length || 0})</h4>
                     <AttachmentList files={selectedTicket.attachments || []} onDownload={handleDownload} />
                   </div>
 
-                  {/* Reply Box */}
                   {selectedTicket.status !== 'closed' && (
                     <div className="mt-6 pt-6 border-t border-gray-200">
                       <label className="block tf-label mb-2">Add Reply</label>
@@ -1021,9 +1003,7 @@ export default function InternalHelpDesk() {
                 </div>
               </div>
 
-              {/* Sidebar */}
               <div className="space-y-6">
-                {/* Ticket Info */}
                 <div className="tf-card-soft p-6">
                   <h4 className="tf-row-title mb-4">Request Information</h4>
 
@@ -1057,7 +1037,6 @@ export default function InternalHelpDesk() {
                   </div>
                 </div>
 
-                {/* Status Info */}
                 <div className="bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-100 rounded-xl p-6">
                   <h4 className="tf-row-title mb-3">Status Information</h4>
                   <p className="tf-body-secondary">

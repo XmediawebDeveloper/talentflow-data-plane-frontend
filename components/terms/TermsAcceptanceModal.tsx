@@ -53,13 +53,11 @@ export default function TermsAcceptanceModal() {
   const [checkboxAgreed, setCheckboxAgreed] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Reset scroll/checkbox state when the document changes
   useEffect(() => {
     if (showAcceptanceModal) {
       setHasScrolledToBottom(false);
       setCheckboxAgreed(false);
       setAccepting(false);
-      // Scroll content to top for new document
       if (contentRef.current) {
         contentRef.current.scrollTop = 0;
       }
@@ -113,7 +111,6 @@ export default function TermsAcceptanceModal() {
   return (
     <ModalA11y><div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden">
-        {/* Header */}
         <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 px-4 py-4 sm:px-7 sm:py-5 flex items-center justify-between gap-3 shrink-0">
           <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-white/10" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-20 h-44 w-72 rounded-full bg-indigo-400/20" />
@@ -161,13 +158,12 @@ export default function TermsAcceptanceModal() {
                 </li>
               ))}
             </ol>
-            <span className="text-sm text-blue-700 font-medium sm:border-l sm:border-gray-200 sm:pl-4">
+            <span className="text-sm text-blue-700 font-medium sm:border-l sm:border-gray-200 dark:sm:border-[var(--border)] sm:pl-4">
               Document {currentDocStep} of {totalDocsRequired}: {meta.label}
             </span>
           </div>
         )}
 
-        {/* Grace period info bar */}
         {isInGracePeriod && daysRemaining !== null && (
           <div className="mx-4 sm:mx-7 mt-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 flex items-center gap-2 shrink-0">
             <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
@@ -177,8 +173,7 @@ export default function TermsAcceptanceModal() {
           </div>
         )}
 
-        {/* What to do */}
-        <div className="mx-4 sm:mx-7 mt-4 rounded-2xl bg-blue-50/80 border border-blue-100 px-4 py-3 flex items-center gap-3 shrink-0">
+        <div className="mx-4 sm:mx-7 mt-4 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 px-4 py-3 flex items-center gap-3 shrink-0">
           <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-600/25">
             <ShieldCheck className="w-5 h-5 text-white" aria-hidden="true" />
           </div>
@@ -188,7 +183,6 @@ export default function TermsAcceptanceModal() {
           </div>
         </div>
 
-        {/* Scrollable content */}
         <div
           ref={contentRef}
           onScroll={handleScroll}
@@ -196,7 +190,6 @@ export default function TermsAcceptanceModal() {
           dangerouslySetInnerHTML={{ __html: sanitizeHtml(currentTerms.content_html) }}
         />
 
-        {/* Footer */}
         <div className="px-4 sm:px-7 pt-3 pb-4 space-y-3 shrink-0">
           {/* Checkbox fallback */}
           {!hasScrolledToBottom && (
@@ -256,10 +249,10 @@ export default function TermsAcceptanceModal() {
             <Headphones className="w-4 h-4 text-gray-500" aria-hidden="true" />
             Need help? Contact us at
             <a
-              href="mailto:support@talentflow.com?subject=Terms & Conditions - Support Request"
+              href="mailto:support@talent72.ai?subject=Terms & Conditions - Support Request"
               className="text-blue-600 hover:text-blue-700 font-medium underline inline-flex items-center gap-1"
             >
-              support@talentflow.com
+              support@talent72.ai
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </p>

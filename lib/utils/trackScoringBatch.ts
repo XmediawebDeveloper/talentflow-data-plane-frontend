@@ -86,7 +86,6 @@ export function trackScoringBatch(
       if (aggregate === 'completed' || aggregate === 'failed' || (status.queued === 0 && status.processing === 0)) {
         clearInterval(poll);
         clearTimeout(breaker);
-        // Refresh the header quota — RS deductions have landed.
         dispatchUnitsConsumed();
       }
     } catch (error) {

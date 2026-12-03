@@ -8,14 +8,12 @@ export default function Loading() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 flex items-center gap-2">
             <Skeleton className="h-3 w-20" />
             <Skeleton className="h-3 w-3" />
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Hero Header */}
           <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -27,9 +25,7 @@ export default function Loading() {
             </div>
           </section>
 
-          {/* Tabs + Content Layout */}
           <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
-            {/* Left Sidebar - Tabs */}
             <div className="w-full lg:w-64 flex-shrink-0">
               <div className="tf-card-soft p-2">
                 <nav className="flex lg:flex-col gap-1">
@@ -40,7 +36,6 @@ export default function Loading() {
                     </div>
                   ))}
                 </nav>
-                {/* Role Info */}
                 <div className="hidden lg:block mt-4 p-3 rounded-lg bg-brand-blue/5 border border-brand-blue/15 space-y-2">
                   <Skeleton className="h-2.5 w-10" />
                   <Skeleton className="h-4 w-24" />
@@ -49,15 +44,12 @@ export default function Loading() {
               </div>
             </div>
 
-            {/* Right Content Area */}
             <div className="flex-1">
               <div className="tf-card-soft p-4 sm:p-6 lg:p-8">
-                {/* Section heading */}
                 <div className="mb-6 space-y-2">
                   <Skeleton className="h-6 w-40" />
                   <Skeleton className="h-4 w-72 max-w-full" />
                 </div>
-                {/* Form fields */}
                 <div className="tf-grid-2">
                   {Array.from({ length: 6 }).map((_, i) => (
                     <div key={i} className="space-y-2">
@@ -66,7 +58,6 @@ export default function Loading() {
                     </div>
                   ))}
                 </div>
-                {/* Save row */}
                 <div className="mt-6 sm:mt-8 pt-4 sm:pt-6 border-t border-gray-200 dark:border-slate-700 flex justify-end">
                   <Skeleton className="h-9 w-32 rounded-lg" />
                 </div>

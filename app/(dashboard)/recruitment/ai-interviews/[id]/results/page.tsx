@@ -37,7 +37,6 @@ function AIInterviewResultsSkeleton() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <div className="mb-4 md:mb-6 flex items-center gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-3 w-3" />
@@ -46,7 +45,6 @@ function AIInterviewResultsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Header: icon + title + subtitle */}
           <div className="flex items-center gap-3 mb-6">
             <Skeleton className="h-10 w-10 rounded-xl shrink-0" />
             <div className="space-y-2">
@@ -55,7 +53,6 @@ function AIInterviewResultsSkeleton() {
             </div>
           </div>
 
-          {/* Stat cards */}
           <div className="tf-grid-stats mb-6">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="tf-panel p-4 sm:p-5">
@@ -102,6 +99,13 @@ function AIInterviewResultsSkeleton() {
 function AIInterviewResultsContent() {
   const params = useParams();
   const router = useRouter();
+
+  /* Landing here (the result page's own Back) means the recruiter left the
+     Track Invites popup's flow: drop its reopen marker so the popup does not
+     pop open on some later visit to AI Interviews. */
+  useEffect(() => {
+    try { sessionStorage.removeItem('reopenTrackInvites:ai-interviews'); } catch { /* ignore */ }
+  }, []);
   const searchParams = useSearchParams();
   const configId = params.id as string;
   // Set when opened from a JD's Job Details page ("AI Interview → Result"), so
@@ -198,7 +202,7 @@ function AIInterviewResultsContent() {
     fromJobDetails && jdId
       ? [
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: jdTitle || configTitle || 'Job Details', href: `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
           { label: 'AI Interview Results' },
         ]
@@ -239,7 +243,6 @@ function AIInterviewResultsContent() {
 }
 
 export default function AIInterviewResultsPage() {
-  // useSearchParams needs a Suspense boundary in the App Router.
   return (
     <Suspense fallback={<AIInterviewResultsSkeleton />}>
       <AIInterviewResultsContent />

@@ -19,7 +19,6 @@ export interface PhoneCountry {
   len?: number[];
 }
 
-// India first (the default), then alphabetical.
 export const PHONE_COUNTRIES: PhoneCountry[] = [
   { iso: 'IN', name: 'India', dial: '91', len: [10] },
   ...([

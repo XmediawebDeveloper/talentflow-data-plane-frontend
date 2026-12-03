@@ -2,7 +2,7 @@
 
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
-import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -14,13 +14,15 @@ import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggl
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { SortByControl, PhoneSortMenu } from '@/components/ui/select-all-menu';
-import { JOB_TAB_FILTER_GRID_CLASS, JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
+import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_CONTROL_CLASS } from '@/components/ScoredResumesTable';
 import FilterSelect from '@/components/ui/filter-select';
 
 /* FilterSelect trigger classes matching the filter bar's other controls:
    the job tab's 36px field, or the standalone bar's compact field. */
 const RESULTS_JOB_TAB_TRIGGER_CLASS = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 px-3 sm:px-3 rounded-lg sm:rounded-lg text-black dark:text-slate-50 hover:border-brand-blue/40';
 const RESULTS_FILTER_TRIGGER_CLASS = 'w-full sm:w-full px-3 sm:px-3 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg text-black';
+/* The levels the Proctoring Risk column prints (getProctoringRisk), highest first. */
+const PROCTORING_RISK_LEVELS = ['High', 'Medium', 'Low', 'None'];
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import TimelineStamps from '@/components/ui/timeline-stamps';
@@ -41,7 +43,7 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Eye, Loader2,
   Users, CheckCircle, Clock, Mail, XCircle, AlertTriangle,
   Ban, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, Download,
-  Play, MoreVertical, X, Shield,
+  Play, MoreVertical, X, Shield, RefreshCw,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -52,26 +54,28 @@ import {
 } from '@/components/ui/dropdown-menu';
 import RowInviteItems from '@/components/talent-match-invite/RowInviteItems';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
-import { ROW_ACTION_BUTTON_CLASS, ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
+import { ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
+import { exportRows } from '@/lib/utils/exportUtils';
 import type { AIInterviewResponse, AIInterviewInvitationListResponse } from '@/lib/services/aiInterviewService';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ColumnCustomizationModal from '@/components/ColumnCustomizationModal';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { INVITE_SOURCE_FILTER_OPTIONS, RESULT_FILTER_OPTIONS } from './ColumnFilterFields';
-import { InviteSourceValue, inviteSourceLabel, isRevocableInvite, isExpiredForActions, displayInviteScore, inviteResult, matchesInviteResultFilter, ResultBadge, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory } from '@/components/AIInterviewInviteTable';
+import { InviteSourceValue, inviteSourceLabel, isRevocableInvite, isExpiredForActions, displayInviteScore, inviteResult, matchesInviteResultFilter, ResultBadge, InviteTimelineLines, hasMoreTimelineHistory, loadInterviewHistory, canReshareInvite, ReshareSessionDialog } from '@/components/AIInterviewInviteTable';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
 import ResendLinkModal from '@/components/recruitment/ResendLinkModal';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
-import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -218,7 +222,7 @@ export function getStatusBadge(status: string) {
     case 'expired': return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
     case 'terminated': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
     case 'cancelled': return 'bg-destructive-subtle text-destructive ring-1 ring-destructive-line';
-    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300';
+    case 'revoked': return 'bg-slate-200 text-gray-700 ring-1 ring-gray-300 dark:ring-[var(--border)]';
     default: return 'bg-gray-100 text-gray-600 ring-1 ring-gray-200';
   }
 }
@@ -319,6 +323,13 @@ const SCORE_INPUT_CLASS = 'w-full min-w-0 h-9 px-3 text-sm text-black dark:text-
 const RESULT_STATUSES = new Set(['in_progress', 'completed', 'terminated']);
 const isResultStatus = (v: unknown) => RESULT_STATUS_OPTIONS.some((o) => o.value === v);
 
+const BELOW_LG_QUERY = '(max-width: 1023px)';
+const subscribeBelowLg = (onChange: () => void) => {
+  const mq = window.matchMedia(BELOW_LG_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+};
+
 export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -332,6 +343,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const canFileDispute = useCanFileDispute();
   const [disputeTarget, setDisputeTarget] = useState<DisputeTarget | null>(null);
   const canExport = isTenantAdmin || hasPermissionCode('ai_interview:export');
+  /* ⋮ › Re-share — a new invitation and a brand-new interview for a candidate who already started or finished. */
+  const canInviteRows = isTenantAdmin || hasPermissionCode('ai_interview:invite');
+  const [reshareTarget, setReshareTarget] = useState<AIInterviewResponse | null>(null);
   const EXPORT_DENIED = 'You do not have permission to export AI interviews';
   const [sessions, setSessions] = useState<AIInterviewResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -399,14 +413,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>('list');
   /* Below lg (phones / tablets) List view shows the cards, one per row, as
      Scored Resumes does — the table only fits from lg. */
-  const [belowLg, setBelowLg] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
-    const sync = () => setBelowLg(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
+  /* Read during render, so a phone gets the cards on the first frame (an effect
+     flashed the table first). */
+  const belowLg = useSyncExternalStore(subscribeBelowLg, () => window.matchMedia(BELOW_LG_QUERY).matches, () => false);
   /* Sort — the toolbar's Sort by control, matching the AI Talent Match
      reference. Default (date desc = newest first) mirrors the server's own
      order; any other choice is applied client-side over the full fetched set
@@ -415,7 +424,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [sortField, setSortField] = useState<'name' | 'score' | 'date'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   // With a Source filter the list is fetched whole and paged here (see
@@ -472,14 +480,13 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   // so `appliedQuery` matters twice over: it keeps one request per pause rather
   // than per keystroke, and it is what the request is built from.
   const search = useListSearch({
-    initialFilters: { status: DEFAULT_RESULT_STATUS, scoreMin: '', scoreMax: '', dateFrom: '', dateTo: '', jobVersion: '', interviewVersion: '', inviteSource: '', result: '' },
+    initialFilters: { status: DEFAULT_RESULT_STATUS, scoreMin: '', scoreMax: '', dateFrom: '', dateTo: '', jobVersion: '', interviewVersion: '', inviteSource: '', result: '', proctoringRisk: '' },
     onChange: () => setCurrentPage(1),
     // Score min/max is one logical range filter, and so is the date range.
     // Job Version has no control in Job Details (toolbarPortal), so a
     // restored value is neither counted nor applied there.
     countFilters: (f) =>
-      [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource,
-        /* Embedded, Status sits in More Filters. */
+      [f.scoreMin || f.scoreMax, f.dateFrom || f.dateTo, !toolbarPortal && f.jobVersion, f.interviewVersion, f.inviteSource, f.proctoringRisk,
         !!toolbarPortal && f.status !== DEFAULT_RESULT_STATUS].filter(Boolean).length,
   });
 
@@ -497,7 +504,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   }, []);
   useListStatePersistence(
     scoped ? `ai-interview-results:job:${configId}` : `ai-interview-results:${configId}`,
-    { currentPage, query: search.query, filters: search.filters, displayMode },
+    { currentPage, query: search.query, filters: search.filters, displayMode, sortField, sortDirection },
     (s) => {
       if (typeof s.query === 'string' && s.query) search.setQuery(s.query);
       if (s.filters && typeof s.filters === 'object') {
@@ -506,6 +513,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         search.setFilters(restored);
       }
       if ((s.displayMode === 'list' || s.displayMode === 'grid') && (portaled || !isPhoneWidth())) setDisplayMode(s.displayMode);
+      if (s.sortField === 'name' || s.sortField === 'score' || s.sortField === 'date') setSortField(s.sortField);
+      if (s.sortDirection === 'asc' || s.sortDirection === 'desc') setSortDirection(s.sortDirection);
       if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
     },
   );
@@ -519,28 +528,28 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     interviewVersion: interviewVersionFilter,
     inviteSource: sourceFilter,
     result: resultFilter,
+    proctoringRisk: proctoringRiskFilter,
   } = search.filters;
 
-  /* Score, Score Range and Result all follow the AI Interview rule — the
-     Must-Have Skills % (displayInviteScore), 60% or above is a Pass — the
-     same figures every other AI Interview list shows. The server's
-     score_min/max filters the legacy blended score instead, so Score Range
-     is applied here, like Source and Result, which have no server filter. */
+  /* Score and Result follow the AI Interview rule — the Must-Have Skills %
+     (displayInviteScore), 60% or above is a Pass. Score Range is filtered by
+     the server on that same figure (score_min / score_max); Source and Result
+     have no server filter, so they are applied here. */
   /* A non-default sort (anything but newest-first) is applied over the full
      fetched set, so it forces the client-paged path even when the server could
      otherwise page this list itself (a specific status, no other filter). */
   const sortActive = !(sortField === 'date' && sortDirection === 'desc');
   /* A job-wide list merges several interviews' rows, so it is always paged here. */
-  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || scoreMin !== '' || scoreMax !== '' || statusFilter === 'all' || sortActive);
+  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
   const matchesClientFilters = useCallback((s: AIInterviewResponse) => {
     if (statusFilter === 'all' && !RESULT_STATUSES.has(String(s.status))) return false;
     if (sourceFilter && (s as any).invite_source !== sourceFilter) return false;
     const score = displayInviteScore(s);
     if (!matchesInviteResultFilter(s, score, resultFilter)) return false;
-    if (scoreMin !== '' && (score == null || score < parseFloat(scoreMin))) return false;
-    if (scoreMax !== '' && (score == null || score > parseFloat(scoreMax))) return false;
+    // Proctoring Risk: the column shows a level only for completed sessions.
+    if (proctoringRiskFilter && (s.status !== 'completed' || getProctoringRisk(s).level !== proctoringRiskFilter)) return false;
     return true;
-  }, [sourceFilter, resultFilter, scoreMin, scoreMax, statusFilter]);
+  }, [sourceFilter, resultFilter, statusFilter, proctoringRiskFilter]);
 
   /* The Sort by control, over the full fetched set. Name A→Z, Must-Have
      Skills % (displayInviteScore), or date (completed, else started, else
@@ -573,13 +582,15 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     status: statusFilter !== 'all' ? statusFilter : undefined,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
+    score_min: scoreMin !== '' && Number.isFinite(parseFloat(scoreMin)) ? Math.min(100, Math.max(0, parseFloat(scoreMin))) : undefined,
+    score_max: scoreMax !== '' && Number.isFinite(parseFloat(scoreMax)) ? Math.min(100, Math.max(0, parseFloat(scoreMax))) : undefined,
     /* Source (email / resume) has no server-side filter, so with one set the
        whole matching list is fetched and filtered and paged here — see
        pageBySource. */
     page: needsClientFilter ? 1 : currentPage,
     page_size: needsClientFilter ? SOURCE_FETCH_LIMIT : PAGE_SIZE,
     compact: true,
-  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, currentPage, needsClientFilter]);
+  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter]);
 
   /* The interviews this list reads: the job's versions that pass the Job
      Version / Interview Version filters, or null for a single interview. */
@@ -742,9 +753,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   /* The Job Version / Interview Version filter choices: every version in a
      job-wide list, else this interview's single one. */
   const versionChoices = (pick: (entry: ResultsJobScopeEntry) => number, own: number | undefined) =>
-    scoped
+    (scoped
       ? Array.from(new Set(jobScope!.map(pick))).sort((a, b) => a - b)
-      : own != null ? [own] : [];
+      : own != null ? [own] : []).filter(isAllowedVersion);
   const jobVersionChoices = versionChoices((entry) => entry.jobVersion, jobVersion);
   const interviewVersionChoices = versionChoices((entry) => entry.interviewVersion, interviewVersion);
 
@@ -885,35 +896,16 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       const headers = exportHeaders(columnIds);
       const data = rows.map((row) => exportRow(row, columnIds));
       const baseName = `${(configTitle || jdTitle || 'AI_Interview').replace(/\s+/g, '_')}_Results_${new Date().toISOString().slice(0, 10)}`;
-      let blob: Blob;
-      let fileName: string;
-      if (exportFormat === 'csv') {
-        const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-        const csv = [headers.map(q).join(','), ...data.map((row) => row.map(q).join(','))].join('\n');
-        blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-        fileName = `${baseName}.csv`;
-      } else {
-        const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-        blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-        fileName = `${baseName}.xls`;
-      }
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      // Audit trail: the file is built here, so record the export server-side.
-      void aiInterviewService.logListExport({
+      // Server authorisation + audit trail BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await aiInterviewService.logListExport({
         format: exportFormat,
         recordCount: rows.length,
         tab: configId,
         ids: rows.map((row: any) => row.id),
         exportType: 'ai_interview_results',
-      });
+      }, { strict: true });
+      await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
       toast.success(`Exported ${rows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
       setShowExportModal(false);
       // Export done — clear the ticks, which also hides the bulk bar.
@@ -937,12 +929,13 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     ? selectedSessions.filter(isRevocableInvite) : [];
   const resendableSelected = showInviteActions && statusFilter === 'expired'
     ? selectedSessions.filter((s) => isExpiredForActions(s) && !s.started_at && !s.completed_at) : [];
+  const INVITE_ACTION_DENIED = "You can view invitations, but your role can't resend, edit or revoke them";
   const [bulkAction, setBulkAction] = useState<'revoke' | 'resend' | null>(null);
   const [isBulkWorking, setIsBulkWorking] = useState(false);
   const runBulkAction = async () => {
     const action = bulkAction;
     const targets = action === 'revoke' ? revocableSelected : resendableSelected;
-    if (!action || targets.length === 0) { setBulkAction(null); return; }
+    if (!action || targets.length === 0 || !canInviteRows) { setBulkAction(null); return; }
     setIsBulkWorking(true);
     let done = 0;
     let failed = 0;
@@ -1078,7 +1071,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${session.candidate_name || 'candidate'}`} tooltip="Actions"
           type="button"
-          className={portaled ? ROW_ACTION_BUTTON_CLASS : 'h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30'}
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -1131,14 +1124,27 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
-        {canFileDispute && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+        {canReshareInvite(session) && (
+          <DropdownMenuItem
+            className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+            aria-disabled={!canInviteRows}
+            title={!canInviteRows ? "You can view invitations, but your role can't re-share them" : 'Give this candidate a new invitation and a new interview'}
+            onClick={(e) => !canInviteRows ? e.preventDefault() : setReshareTarget(session)}
+          >
+            <RefreshCw className="w-4 h-4 text-menu-icon-share" />
+            <span>Re-share</span>
+          </DropdownMenuItem>
+        )}
+        {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <DropdownMenuItem
-              className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
-              title="Ask for the unit back if the interview failed because of a platform problem"
-              onClick={() => setDisputeTarget({
+              className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canFileDispute ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+              aria-disabled={!canFileDispute}
+              title={!canFileDispute ? NO_UNIT_REFUND_PERMISSION : 'Ask for the unit back if the interview failed because of a platform problem'}
+              onClick={(e) => !canFileDispute ? e.preventDefault() : setDisputeTarget({
                 unitType: 'AIU',
+                sessionId: session.id,
                 candidateEmail: session.candidate_email,
                 title: (session as { jd_title?: string }).jd_title || jdTitle || undefined,
                 label: session.candidate_name || session.candidate_email,
@@ -1160,6 +1166,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   /* Embedded, the More Filters labels take the Scored Resumes panel's class;
      standalone keeps its own. */
   const filterLabelClass = portaled ? JOB_TAB_FILTER_LABEL_CLASS : 'block text-sm text-gray-700 dark:text-slate-300 mb-1.5 font-medium';
+  // The More Filters popup's fields (as shown in each layout), read from the
+  // draft until Apply.
+  const draft = search.draftFilters;
+  const popupFilterKeys = (portaled
+    ? ['status', 'scoreMin', 'scoreMax', !hideVersionDetails && 'interviewVersion', 'inviteSource', 'proctoringRisk']
+    : ['scoreMin', 'scoreMax', 'dateFrom', 'dateTo', !hideVersionDetails && !hideJobVersion && 'jobVersion', !hideVersionDetails && 'interviewVersion', 'inviteSource', 'proctoringRisk']
+  ).filter(Boolean) as (keyof typeof draft)[];
+  const popupDraftActive = popupFilterKeys.some((key) => draft[key] !== (key === 'status' ? DEFAULT_RESULT_STATUS : ''));
   const body = (
     <>
       {/* Header — hidden when embedded as a tab (the details page already
@@ -1199,7 +1213,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   Interview Version filters in More Filters. */}
               {!hideVersionDetails && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-2 tf-body-muted">
-                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all JD versions'}</span>
+                  <span>{jobVersionFilter ? `Showing JD V${jobVersionFilter}` : 'Showing all job versions'}</span>
                   <span className="text-gray-300 dark:text-slate-600" aria-hidden>|</span>
                   <span>{interviewVersionFilter ? `Showing Interview V${interviewVersionFilter}` : 'Showing all Interview versions'}</span>
                 </p>
@@ -1271,6 +1285,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             value: INVITE_SOURCE_FILTER_OPTIONS.find((o) => o.value === cf.inviteSource)?.label ?? cf.inviteSource,
             onRemove: () => search.setFilter('inviteSource', ''),
           },
+          cf.proctoringRisk && { key: 'proctoringRisk', label: 'Proctoring Risk', value: cf.proctoringRisk, onRemove: () => search.setFilter('proctoringRisk', '') },
         ] as (FilterChip | false | '')[]).filter(Boolean) as FilterChip[];
         const toolbarBlock = (
         /* Standalone, phones (globals.css, `.tf-jobs-toolbar`): the Job Openings
@@ -1326,7 +1341,252 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           fitToContainer
           containerBreakpoint={portaled ? '5xl' : '4xl'}
           trailing={portaled ? <ListViewToggle value={displayMode} onChange={setDisplayMode} className="h-9 [&>button]:p-2 [&_svg]:w-4 [&_svg]:h-4" /> : undefined}
-          onToggleFilters={() => setShowFilters((v) => !v)}
+          /* More Filters opens a popup (a bottom sheet on phones). Its fields
+             edit a draft: Apply commits it, closing without Apply drops it.
+             Embedded in Job Details it keeps the AI Talent Match tab's labels
+             and 36px inputs; no completion dates. */
+          onFiltersOpenChange={(open) => {
+            if (!open) search.discardDraft();
+            setShowFilters(open);
+          }}
+          filtersPopover={
+            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+            {portaled ? (
+              <>
+              {/* Status — off the toolbar row, to make room for Invite there. */}
+              <div className={JOB_TAB_FILTER_FIELD_CLASS}>
+                <label className={filterLabelClass}>Status</label>
+                <FilterSelect
+                  value={draft.status}
+                  onChange={(v) => search.setDraftFilter('status', v)}
+                  ariaLabel="Status"
+                  className={RESULTS_JOB_TAB_TRIGGER_CLASS}
+                  options={RESULT_STATUS_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                />
+              </div>
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[240px]'}>
+                <label className={filterLabelClass}>Score Range (%)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Min"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMin}
+                    onChange={(e) => search.setDraftFilter('scoreMin', e.target.value)}
+                    className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
+                  />
+                  <span className="tf-body-muted">to</span>
+                  <input
+                    type="number"
+                    placeholder="Max"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMax}
+                    onChange={(e) => search.setDraftFilter('scoreMax', e.target.value)}
+                    className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
+                  />
+                </div>
+              </div>
+              {!portaled && (
+                <div className="flex-[1.4] min-w-0 basis-full sm:basis-[320px]">
+                  <label className={filterLabelClass}>Completion Date</label>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <DateField
+                      aria-label="Completion date from"
+                      value={draft.dateFrom}
+                      onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                      className="sm:flex-1 sm:min-w-0"
+                    />
+                    <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                    <DateField
+                      aria-label="Completion date to"
+                      value={draft.dateTo}
+                      onChange={(v) => search.setDraftFilter('dateTo', v)}
+                      className="sm:flex-1 sm:min-w-0"
+                    />
+                  </div>
+                </div>
+              )}
+              {!hideVersionDetails && (
+              <>
+              {!hideJobVersion && !portaled && (
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Job Version</label>
+                <FilterSelect
+                  value={draft.jobVersion}
+                  onChange={(v) => search.setDraftFilter('jobVersion', v)}
+                  ariaLabel="Job Version"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All job versions' }, ...jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
+                />
+              </div>
+              )}
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Interview Version</label>
+                <FilterSelect
+                  value={draft.interviewVersion}
+                  onChange={(v) => search.setDraftFilter('interviewVersion', v)}
+                  ariaLabel="Interview Version"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All interview versions' }, ...interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
+                />
+              </div>
+              </>
+              )}
+              <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
+                <label className={filterLabelClass}>Source</label>
+                <FilterSelect
+                  value={draft.inviteSource}
+                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
+                  ariaLabel="Source"
+                  className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
+                  options={[
+                    { value: '', label: 'All sources' },
+                    ...INVITE_SOURCE_FILTER_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
+                  ]}
+                />
+              </div>
+              <div className={JOB_TAB_FILTER_FIELD_CLASS}>
+                <label className={filterLabelClass}>Proctoring Risk</label>
+                <FilterSelect
+                  value={draft.proctoringRisk}
+                  onChange={(v) => search.setDraftFilter('proctoringRisk', v)}
+                  ariaLabel="Proctoring Risk"
+                  className={RESULTS_JOB_TAB_TRIGGER_CLASS}
+                  options={[{ value: '', label: 'All risk levels' }, ...PROCTORING_RISK_LEVELS.map((level) => ({ value: level, label: level }))]}
+                />
+              </div>
+              </>
+            ) : (
+              <>
+              <div>
+                <label className={filterLabelClass}>Score Range (%)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Min"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMin}
+                    onChange={(e) => search.setDraftFilter('scoreMin', e.target.value)}
+                    aria-label="Minimum score"
+                    className={SCORE_INPUT_CLASS}
+                  />
+                  <span className="tf-body-muted">to</span>
+                  <input
+                    type="number"
+                    placeholder="Max"
+                    min={0}
+                    max={100}
+                    value={draft.scoreMax}
+                    onChange={(e) => search.setDraftFilter('scoreMax', e.target.value)}
+                    aria-label="Maximum score"
+                    className={SCORE_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={filterLabelClass}>Completed From</label>
+                <DateField
+                  aria-label="Completed From"
+                  value={draft.dateFrom}
+                  max={draft.dateTo || undefined}
+                  onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Completed To</label>
+                <DateField
+                  aria-label="Completed To"
+                  value={draft.dateTo}
+                  min={draft.dateFrom || undefined}
+                  onChange={(v) => search.setDraftFilter('dateTo', v)}
+                />
+              </div>
+              {!hideVersionDetails && !hideJobVersion && !portaled && (
+                <div>
+                  <label className={filterLabelClass}>Job Version</label>
+                  <SearchableSelect
+                    value={draft.jobVersion}
+                    onChange={(v) => search.setDraftFilter('jobVersion', v)}
+                    options={jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
+                    allLabel="All job versions"
+                    placeholder="All job versions"
+                    searchPlaceholder="Search version..."
+                    ariaLabel="Job Version"
+                  />
+                </div>
+              )}
+              {!hideVersionDetails && (
+                <div>
+                  <label className={filterLabelClass}>Interview Version</label>
+                  <SearchableSelect
+                    value={draft.interviewVersion}
+                    onChange={(v) => search.setDraftFilter('interviewVersion', v)}
+                    options={interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
+                    allLabel="All interview versions"
+                    placeholder="All interview versions"
+                    searchPlaceholder="Search version..."
+                    ariaLabel="Interview Version"
+                  />
+                </div>
+              )}
+              <div>
+                <label className={filterLabelClass}>Source</label>
+                <SearchableSelect
+                  value={draft.inviteSource}
+                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
+                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+                  allLabel="All sources"
+                  placeholder="All sources"
+                  searchPlaceholder="Search source..."
+                  ariaLabel="Source"
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Proctoring Risk</label>
+                <SearchableSelect
+                  value={draft.proctoringRisk}
+                  onChange={(v) => search.setDraftFilter('proctoringRisk', v)}
+                  options={PROCTORING_RISK_LEVELS.map((level) => ({ value: level, label: level }))}
+                  allLabel="All risk levels"
+                  placeholder="All risk levels"
+                  searchPlaceholder="Search risk level..."
+                  ariaLabel="Proctoring Risk"
+                />
+              </div>
+              </>
+            )}
+            </div>
+            {/* Active filter tags — the popup's last line (phones / tablets). */}
+            <FilterChipsPanelLine chips={activeFilterChips} />
+            </>
+          }
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!popupDraftActive}
+                onClick={() => popupFilterKeys.forEach((key) => search.setDraftFilter(key, key === 'status' ? DEFAULT_RESULT_STATUS : ''))}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  search.applyFilters();
+                  setShowFilters(false);
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          }
           filtersOpen={showFilters}
           activeFilterCount={search.activeFilterCount}
           filtersApplied={search.filtersApplied}
@@ -1439,14 +1699,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Actions ({selected.size})
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selected.size.toLocaleString()} selected
                 </div>
@@ -1464,9 +1724,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 </DropdownMenuItem>
                 {revocableSelected.length > 0 && (
                   <DropdownMenuItem
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-destructive"
+                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer text-destructive' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                     disabled={isBulkWorking}
-                    onSelect={() => setBulkAction('revoke')}
+                    aria-disabled={!canInviteRows || undefined}
+                    title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                    onSelect={(e) => {
+                      if (!canInviteRows) { e.preventDefault(); return; }
+                      setBulkAction('revoke');
+                    }}
                   >
                     <Ban className="w-4 h-4" />
                     <span>Revoke ({revocableSelected.length})</span>
@@ -1474,9 +1739,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 )}
                 {resendableSelected.length > 0 && (
                   <DropdownMenuItem
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer"
+                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                     disabled={isBulkWorking}
-                    onSelect={() => setBulkAction('resend')}
+                    aria-disabled={!canInviteRows || undefined}
+                    title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                    onSelect={(e) => {
+                      if (!canInviteRows) { e.preventDefault(); return; }
+                      setBulkAction('resend');
+                    }}
                   >
                     <Mail className="w-4 h-4 text-menu-icon-score" />
                     <span>Resend ({resendableSelected.length})</span>
@@ -1529,211 +1799,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           isLoading={isBulkWorking}
         />
 
-        {/* Expanded filters — each field filters the list the moment it
-            changes (no Done step); Reset in the toolbar clears them all. */}
-        {showFilters && portaled && (
-          /* pb-4 when embedded — the reference panel's bottom inset, off the
-             tab card's border. Embedded it is the AI Talent Match tab's panel
-             (JOB_TAB_FILTER_*): its 1 / 2 / 4-column grid, labels and 36px
-             inputs; no completion dates. */
-          <div className={`mt-4 sm:mt-5 pt-4 sm:pt-5 border-t border-brand-blue/10${portaled ? ' pb-4' : ''}`}>
-          <div className={portaled ? JOB_TAB_FILTER_GRID_CLASS : 'flex flex-wrap gap-x-6 gap-y-4'}>
-            {/* Status — off the toolbar row, to make room for Invite there. */}
-            <div className={JOB_TAB_FILTER_FIELD_CLASS}>
-              <label className={filterLabelClass}>Status</label>
-              <FilterSelect
-                value={statusFilter}
-                onChange={(v) => search.setFilter('status', v)}
-                ariaLabel="Status"
-                className={RESULTS_JOB_TAB_TRIGGER_CLASS}
-                options={RESULT_STATUS_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
-              />
-            </div>
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[240px]'}>
-              <label className={filterLabelClass}>Score Range (%)</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  placeholder="Min"
-                  min={0}
-                  max={100}
-                  value={search.filters.scoreMin}
-                  onChange={(e) => search.setFilter('scoreMin', e.target.value)}
-                  className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
-                />
-                <span className="tf-body-muted">to</span>
-                <input
-                  type="number"
-                  placeholder="Max"
-                  min={0}
-                  max={100}
-                  value={search.filters.scoreMax}
-                  onChange={(e) => search.setFilter('scoreMax', e.target.value)}
-                  className={portaled ? `${JOB_TAB_FILTER_CONTROL_CLASS} min-w-0` : "w-full min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue"}
-                />
-              </div>
-            </div>
-            {!portaled && (
-              <div className="flex-[1.4] min-w-0 basis-full sm:basis-[320px]">
-                <label className={filterLabelClass}>Completion Date</label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <DateField
-                    aria-label="Completion date from"
-                    value={search.filters.dateFrom}
-                    onChange={(v) => search.setFilter('dateFrom', v)}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
-                  <DateField
-                    aria-label="Completion date to"
-                    value={search.filters.dateTo}
-                    onChange={(v) => search.setFilter('dateTo', v)}
-                    className="sm:flex-1 sm:min-w-0"
-                  />
-                </div>
-              </div>
-            )}
-            {!hideVersionDetails && (
-            <>
-            {!hideJobVersion && !portaled && (
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Job Version</label>
-              <FilterSelect
-                value={search.filters.jobVersion}
-                onChange={(v) => search.setFilter('jobVersion', v)}
-                ariaLabel="Job Version"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[{ value: '', label: 'All job versions' }, ...jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
-              />
-            </div>
-            )}
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Interview Version</label>
-              <FilterSelect
-                value={search.filters.interviewVersion}
-                onChange={(v) => search.setFilter('interviewVersion', v)}
-                ariaLabel="Interview Version"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[{ value: '', label: 'All interview versions' }, ...interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))]}
-              />
-            </div>
-            </>
-            )}
-            <div className={portaled ? JOB_TAB_FILTER_FIELD_CLASS : 'flex-1 min-w-0 basis-[180px]'}>
-              <label className={filterLabelClass}>Source</label>
-              <FilterSelect
-                value={search.filters.inviteSource}
-                onChange={(v) => search.setFilter('inviteSource', v)}
-                ariaLabel="Source"
-                className={portaled ? RESULTS_JOB_TAB_TRIGGER_CLASS : RESULTS_FILTER_TRIGGER_CLASS}
-                options={[
-                  { value: '', label: 'All sources' },
-                  ...INVITE_SOURCE_FILTER_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Active filter tags — the panel's last line (phones / tablets). */}
-          <FilterChipsPanelLine chips={activeFilterChips} />
-          </div>
-        )}
-        {/* Standalone: the Job Openings (JD) page's panel — a divider and a
-            1 / 2 / 4-column grid of its searchable selects and date fields,
-            between the two rows. Each field applies as it changes; the
-            toolbar's Reset clears them all. */}
-        {showFilters && !portaled && (
-          <div className="tf-jobs-filter-panel mt-3 pt-3 border-t border-brand-blue/10">
-            <div className="tf-grid-4 [&>div]:min-w-0">
-              <div>
-                <label className={filterLabelClass}>Score Range (%)</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    placeholder="Min"
-                    min={0}
-                    max={100}
-                    value={search.filters.scoreMin}
-                    onChange={(e) => search.setFilter('scoreMin', e.target.value)}
-                    aria-label="Minimum score"
-                    className={SCORE_INPUT_CLASS}
-                  />
-                  <span className="tf-body-muted">to</span>
-                  <input
-                    type="number"
-                    placeholder="Max"
-                    min={0}
-                    max={100}
-                    value={search.filters.scoreMax}
-                    onChange={(e) => search.setFilter('scoreMax', e.target.value)}
-                    aria-label="Maximum score"
-                    className={SCORE_INPUT_CLASS}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className={filterLabelClass}>Completed From</label>
-                <DateField
-                  aria-label="Completed From"
-                  value={search.filters.dateFrom}
-                  max={search.filters.dateTo || undefined}
-                  onChange={(v) => search.setFilter('dateFrom', v)}
-                />
-              </div>
-              <div>
-                <label className={filterLabelClass}>Completed To</label>
-                <DateField
-                  aria-label="Completed To"
-                  value={search.filters.dateTo}
-                  min={search.filters.dateFrom || undefined}
-                  onChange={(v) => search.setFilter('dateTo', v)}
-                />
-              </div>
-              {!hideVersionDetails && !hideJobVersion && !portaled && (
-                <div>
-                  <label className={filterLabelClass}>Job Version</label>
-                  <SearchableSelect
-                    value={search.filters.jobVersion}
-                    onChange={(v) => search.setFilter('jobVersion', v)}
-                    options={jobVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
-                    allLabel="All job versions"
-                    placeholder="All job versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Job Version"
-                  />
-                </div>
-              )}
-              {!hideVersionDetails && (
-                <div>
-                  <label className={filterLabelClass}>Interview Version</label>
-                  <SearchableSelect
-                    value={search.filters.interviewVersion}
-                    onChange={(v) => search.setFilter('interviewVersion', v)}
-                    options={interviewVersionChoices.map((v) => ({ value: String(v), label: `V${v}` }))}
-                    allLabel="All interview versions"
-                    placeholder="All interview versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Interview Version"
-                  />
-                </div>
-              )}
-              <div>
-                <label className={filterLabelClass}>Source</label>
-                <SearchableSelect
-                  value={search.filters.inviteSource}
-                  onChange={(v) => search.setFilter('inviteSource', v)}
-                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
-                  allLabel="All sources"
-                  placeholder="All sources"
-                  searchPlaceholder="Search source..."
-                  ariaLabel="Source"
-                />
-              </div>
-            </div>
-            <FilterChipsPanelLine chips={activeFilterChips} />
-          </div>
-        )}
-
         {/* Standalone row 2 — the Job Openings page's: Select All, the bulk
             Actions once a row is ticked, the status pills, then Sort by and
             List / Grid at the row's end. */}
@@ -1775,22 +1840,27 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   >
                     <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                       <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                     </span>
                     {isBulkWorking ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     Actions ({selected.size})
                     <ChevronDown className="w-4 h-4" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                   <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                     {selected.size.toLocaleString()} selected
                   </div>
                   {revocableSelected.length > 0 && (
                     <DropdownMenuItem
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-destructive"
+                      className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer text-destructive' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                       disabled={isBulkWorking}
-                      onSelect={() => setBulkAction('revoke')}
+                      aria-disabled={!canInviteRows || undefined}
+                      title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                      onSelect={(e) => {
+                        if (!canInviteRows) { e.preventDefault(); return; }
+                        setBulkAction('revoke');
+                      }}
                     >
                       <Ban className="w-4 h-4" />
                       <span>Revoke ({revocableSelected.length})</span>
@@ -1798,9 +1868,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   )}
                   {resendableSelected.length > 0 && (
                     <DropdownMenuItem
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer"
+                      className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                       disabled={isBulkWorking}
-                      onSelect={() => setBulkAction('resend')}
+                      aria-disabled={!canInviteRows || undefined}
+                      title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                      onSelect={(e) => {
+                        if (!canInviteRows) { e.preventDefault(); return; }
+                        setBulkAction('resend');
+                      }}
                     >
                       <Mail className="w-4 h-4 text-menu-icon-score" />
                       <span>Resend ({resendableSelected.length})</span>
@@ -1988,7 +2063,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                           </span>
                         )}
                       </div>
-                      {/* Mini skill coverage bar for live sessions */}
                       {sc && (
                         <div className="mt-1.5">
                           <div className="flex items-center gap-1 mb-0.5">
@@ -2100,7 +2174,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       )}
                     </>
                   }
-                  /* Labelled lines, as on the Assessment Results card. */
                   fields={[
                     { label: 'Email', value: session.candidate_email ? <span className="[overflow-wrap:anywhere]">{session.candidate_email}</span> : null },
                     { label: 'Started', value: session.started_at ? formatIST(session.started_at) : null },
@@ -2237,7 +2310,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                                 </span>
                               )}
                             </div>
-                            {/* Mini skill coverage bar for live sessions */}
                             {session.status === 'in_progress' && session.skill_coverage && (() => {
                               const sc = session.skill_coverage;
                               const total = sc.covered.length + sc.medium_covered.length + sc.low_covered.length + sc.uncovered.length;
@@ -2439,6 +2511,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         <TimelineHistoryDialog
           candidateName={showName(historyFor.candidate_name)}
           candidateEmail={historyFor.candidate_email}
+          candidateCid={historyFor.candidate_cid}
           load={() => loadInterviewHistory(historyFor)}
           onClose={() => setHistoryFor(null)}
         />
@@ -2472,7 +2545,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           recordCount={selected.size > 0 ? selected.size : versionMatches ? totalSessions : 0}
           formats={[
             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
           ]}
           format={exportFormat}
           onFormatChange={setExportFormat}
@@ -2484,6 +2557,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         />
       )}
       {resumePreview.modal}
+      <ReshareSessionDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        onDone={() => loadSessions()}
+      />
       <FileDisputeModal
         open={!!disputeTarget}
         target={disputeTarget}

@@ -90,7 +90,6 @@ export default function DemoPage() {
     return () => window.clearTimeout(id);
   }, [emailValue]);
 
-  // Check a field when the visitor leaves it
   const checkField = (key: keyof FormData) => () =>
     setFieldErrors((prev) => ({ ...prev, [key]: validateForm(formData)[key] }));
 
@@ -147,10 +146,9 @@ export default function DemoPage() {
         <div
           className={`${SHELL} relative grid grid-cols-1 items-center gap-10 pb-12 pt-9 sm:pb-24 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:pb-28`}
         >
-          {/* Pitch */}
           <div>
             <PageTitle
-              lines={["See TalentFlow", "in action"]}
+              lines={["See Talent72", "in action"]}
               className={`${DISPLAY} text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[1] tracking-[-0.045em] text-mkt-ink`}
             />
             <RevealGroup immediate delay={0.5} stagger={0.1}>
@@ -159,7 +157,7 @@ export default function DemoPage() {
                 data-pre
                 className={`${PRE} mt-4 max-w-xl text-[15px] leading-relaxed text-slate-600 dark:text-slate-300 sm:mt-6 sm:text-xl`}
               >
-                See how TalentFlow takes you from job description to final interview on one
+                See how Talent72 takes you from job description to final interview on one
                 platform, with AI at every step.
               </p>
               <ul className="mt-6 space-y-3 sm:mt-9 sm:space-y-4">
@@ -175,7 +173,6 @@ export default function DemoPage() {
             </RevealGroup>
           </div>
 
-          {/* Booking form */}
           <RevealGroup immediate delay={0.35} y={40}>
             <div
               data-reveal

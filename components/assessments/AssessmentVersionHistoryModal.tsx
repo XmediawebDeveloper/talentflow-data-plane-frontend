@@ -11,6 +11,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { assessmentService, type AssessmentResponse } from '@/lib/services/assessmentService';
 import { loadJobAssessmentHierarchy } from '@/lib/utils/jobAssessmentHierarchy';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
@@ -19,6 +20,7 @@ import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY 
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { VersionHistorySkeleton } from '@/components/ui/version-list-skeleton';
 
 /* ── Status palette for the results donut ─────────────────────────────
    Invited · Completed · In Progress · Revoked · Expired. Validated (dataviz
@@ -275,7 +277,6 @@ export default function AssessmentVersionHistoryModal({
           aria-labelledby="asmt-history-title"
           className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
         >
-          {/* Header */}
           <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-brand-cyan/10 text-brand-cyan ring-1 ring-brand-cyan/20 flex items-center justify-center shrink-0">
@@ -283,7 +284,6 @@ export default function AssessmentVersionHistoryModal({
               </div>
               <div className="min-w-0">
                 <h2 id="asmt-history-title" className="tf-section-title sm:text-lg tracking-tight">Assessment Version History</h2>
-                {/* JD ID · job name · job version */}
                 <div className="flex items-center gap-2 mt-0.5 min-w-0 flex-wrap">
                   {jobShortId && <JobIdBadge>{jobShortId}</JobIdBadge>}
                   <span className="tf-body-secondary truncate">{jobTitle || 'This job'}</span>
@@ -310,7 +310,6 @@ export default function AssessmentVersionHistoryModal({
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
-            {/* Stat cards */}
             <div className="tf-grid-stats">
               {[
                 { label: 'Assessment Versions', value: filtered.length === versions.length ? `${versions.length}` : `${filtered.length} / ${versions.length}`,
@@ -332,7 +331,6 @@ export default function AssessmentVersionHistoryModal({
               ))}
             </div>
 
-            {/* Filters — one row above the table */}
             <div className="tf-grid-4">
               <label className="block">
                 <span className="block tf-caption mb-1">Version</span>
@@ -342,7 +340,7 @@ export default function AssessmentVersionHistoryModal({
                   ariaLabel="Version"
                   options={[
                     { value: '', label: 'All Versions' },
-                    ...versions.map((c) => ({
+                    ...versions.filter((c) => isAllowedVersion(c.version ?? 1)).map((c) => ({
                       value: String(c.id),
                       label: `${labelOf(c)}${multiJobVersions ? ` · Job V${jobVersionOf(c)}` : ''} (${pillFor(c.status).label})`,
                     })),
@@ -387,7 +385,7 @@ export default function AssessmentVersionHistoryModal({
             </div>
 
             {(loading || !loaded) && versions.length === 0 ? (
-              <div className="py-16 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-blue" /></div>
+              <VersionHistorySkeleton tableClassName="h-[339px]" headerClassName="h-[72px]" />
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No assessment has been created for this job yet.</div>
             ) : (
@@ -606,7 +604,6 @@ export default function AssessmentVersionHistoryModal({
                 )}
                 </div>
 
-                {/* Version Wise Results */}
                 <div className="rounded-xl border border-gray-100 dark:border-slate-700/60 p-4 space-y-3 flex flex-col">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -619,7 +616,7 @@ export default function AssessmentVersionHistoryModal({
                       ariaLabel="Version"
                       options={[
                         { value: ALL_VERSIONS, label: 'All Versions' },
-                        ...versions.map((c) => ({ value: String(c.id), label: `${labelOf(c)} (${pillFor(c.status).label})` })),
+                        ...versions.filter((c) => isAllowedVersion(c.version ?? 1)).map((c) => ({ value: String(c.id), label: `${labelOf(c)} (${pillFor(c.status).label})` })),
                       ]}
                       className="w-auto sm:w-auto py-1.5 sm:py-1.5 pl-2 sm:pl-2 pr-2 sm:pr-2 gap-1 rounded-lg sm:rounded-lg text-xs text-gray-900 dark:text-slate-100"
                     />

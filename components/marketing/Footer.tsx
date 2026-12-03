@@ -18,7 +18,7 @@ function ClassicFooter() {
             >
              <img
               src="/logos/talent_flow_logo.png"
-              alt="TalentFlow"
+              alt="Talent72"
               className="h-10 w-auto"
             />
             </Link>
@@ -112,6 +112,15 @@ function ClassicFooter() {
                   className="text-gray-400 hover:text-white transition-colors"
                 >
                   Terms of Service
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/cookies"
+                  prefetch={false}
+                  className="text-gray-400 hover:text-white transition-colors"
+                >
+                  Cookies Policy
                 </Link>
               </li>
             </ul>

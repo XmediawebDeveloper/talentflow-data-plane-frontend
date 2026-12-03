@@ -211,7 +211,6 @@ export default function StyleGuidePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      {/* Sticky sub-nav */}
       <div className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-gray-200 dark:border-slate-700">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center gap-4">
           <div className="flex items-center gap-2 font-semibold text-gray-900 dark:text-slate-50 shrink-0">
@@ -242,13 +241,12 @@ export default function StyleGuidePage() {
 
       <PageContainer>
         <PageHeader
-          title="TalentFlow Design System"
+          title="Talent72 Design System"
           description="Live reference of every token, primitive, and layout pattern used in this app — toggle dark mode above to check both themes."
           icon={<Sparkles className="w-5 h-5" />}
         />
 
         <div className="flex flex-col gap-8">
-          {/* ── Colors ───────────────────────────────────────────── */}
           <Section
             id="colors"
             title="Colors"
@@ -331,7 +329,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Typography ───────────────────────────────────────── */}
           <Section id="typography" title="Typography" description="One font family (Inter). A fixed size scale — never text-[Npx].">
             <GuidelineNote>
               <strong>UI–UX Guidelines §11:</strong> "Only one font family. Clear hierarchy:
@@ -384,7 +381,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Buttons ──────────────────────────────────────────── */}
           <Section
             id="buttons"
             title="Buttons"
@@ -500,7 +496,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Badges ───────────────────────────────────────────── */}
           <Section id="badges" title="Badges" description="8 semantic variants. components/ui/badge.tsx">
             <div className="flex flex-wrap gap-2">
               <Badge>default</Badge>
@@ -520,7 +515,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Form controls ────────────────────────────────────── */}
           <Section id="forms" title="Form controls" description="Input, textarea, select, checkbox, switch, tabs.">
             <GuidelineNote>
               <strong>UI–UX Guidelines §5:</strong> "Short Forms Only — use sections with
@@ -632,7 +626,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Cards ────────────────────────────────────────────── */}
           <Section id="cards" title="Cards" description="shadcn Card (header/action/content/footer slots) vs. SurfaceCard (plain panel).">
             <div className="grid sm:grid-cols-2 gap-4">
               <Card>
@@ -663,7 +656,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Navigation & Layout ────────────────────────────────── */}
           <Section id="layout" title="Navigation & Layout" description="SaaS-first shell, max 2 levels of navigation, context always visible.">
             <GuidelineNote>
               <strong>UI–UX Guidelines §2/§3:</strong> "Persistent left sidebar for main modules.
@@ -745,7 +737,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Popups ───────────────────────────────────────────── */}
           <Section id="popups" title="Popups" description="Dialog, alert dialog, popover, dropdown menu, sheet — all Radix-based.">
             <GuidelineNote>
               <strong>UI–UX Guidelines §1/§3:</strong> "Most user actions must happen within the
@@ -835,7 +826,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Table ────────────────────────────────────────────── */}
           <Section id="table" title="Table" description=".tf-table-shell — sticky header, single scroll container, sticky-column helper.">
             <div className="tf-table-shell tf-table-shell--compact border border-gray-200 dark:border-slate-700 rounded-lg">
               <table className="w-full text-sm">
@@ -877,7 +867,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Module Patterns ──────────────────────────────────── */}
           <Section id="modules" title="Module Patterns" description="Resume Database, Resume Scoring, Assessment, Coding Assessment, Mobile — §6–§10.">
             <div className="space-y-8">
               <div>
@@ -991,7 +980,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Feedback & Performance ───────────────────────────── */}
           <Section id="feedback" title="Feedback & Performance" description="Toasts, progress, skeleton loaders — §12/§13.">
             <GuidelineNote>
               <strong>UI–UX Guidelines §12/§13:</strong> "Every Action Must Give Feedback — no
@@ -1051,7 +1039,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Accessibility ─────────────────────────────────────── */}
           <Section id="accessibility" title="Accessibility" description="Keyboard nav, focus, contrast, tooltips — §14.">
             <GuidelineNote>
               <strong>UI–UX Guidelines §14:</strong> "Keyboard navigable. Clear focus indicators.
@@ -1083,7 +1070,6 @@ export default function StyleGuidePage() {
             </div>
           </Section>
 
-          {/* ── Empty states ─────────────────────────────────────── */}
           <Section id="empty" title="Empty states" description="EmptyState (full block, with CTA) and SimpleEmptyState (inline, for tables/lists).">
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="rounded-lg border border-gray-200 dark:border-slate-700">

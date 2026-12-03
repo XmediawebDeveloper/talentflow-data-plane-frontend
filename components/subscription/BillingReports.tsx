@@ -9,6 +9,7 @@ import ListPagination from '@/components/ListPagination';
 import FilterSelect from '@/components/ui/filter-select';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 
 // Structural subset of the billing-history invoice — only what the reports read.
 export interface ReportInvoice {
@@ -116,6 +117,16 @@ export default function BillingReports<T extends ReportInvoice>({
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // Keep the report's grouping, filters, search and page across tab switches and navigation.
+  useListStatePersistence('sub-billing-reports', { groupBy, year, moduleFilter, statusFilter, search, page, pageSize }, (s) => {
+    if (s.groupBy === 'month' || s.groupBy === 'quarter') setGroupBy(s.groupBy);
+    if (typeof s.year === 'string') setYear(s.year);
+    if (typeof s.moduleFilter === 'string') setModuleFilter(s.moduleFilter);
+    if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
+    if (typeof s.search === 'string') setSearch(s.search);
+    if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+  });
 
   // Until the user picks one, show the most recent year that has invoices.
   const activeYear = year || (years.length ? String(years[0]) : "");
@@ -191,14 +202,12 @@ export default function BillingReports<T extends ReportInvoice>({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Report filters */}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Select label="Group by" value={groupBy} onChange={(v) => setGroupBy(v as 'month' | 'quarter')} options={[{ value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }]} />
         <Select label="Year" value={activeYear} onChange={changeYear} options={(years.length ? years : [new Date().getFullYear()]).map(y => ({ value: String(y), label: String(y) }))} />
         <Select label="Module" value={moduleFilter} onChange={changeModule} options={moduleOptions} />
       </div>
 
-      {/* Charts */}
       <div className="tf-grid-3">
         <div className={cardClass}>
           <h3 className="tf-row-title">{groupBy === 'month' ? 'Monthly' : 'Quarterly'} Billing Amount</h3>
@@ -206,15 +215,15 @@ export default function BillingReports<T extends ReportInvoice>({
             {paidScoped.length === 0 ? emptyChart : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={periodData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--raw-e5e7eb)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   {/* preserveStartEnd (not interval={0}): on a phone all 12 month
                       labels were forced in and ran together ("JanFebMarApr…");
                       now labels that would overlap are skipped. */}
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
-                  <YAxis tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={6} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={inrCompact} width={52} />
                   <ReTooltip
-                    cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }}
-                    contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }}
+                    cursor={{ fill: 'var(--border)', opacity: 0.4 }}
+                    contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
                     formatter={(v) => [inr(Number(v), 2), 'Billed']}
                   />
                   <Bar dataKey="amount" fill="var(--brand-blue)" radius={[3, 3, 0, 0]} maxBarSize={28} />
@@ -235,7 +244,7 @@ export default function BillingReports<T extends ReportInvoice>({
                       <Pie data={moduleData} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={1} stroke="none">
                         {moduleData.map(m => <Cell key={m.name} fill={m.color} />)}
                       </Pie>
-                      <ReTooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
+                      <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -269,12 +278,12 @@ export default function BillingReports<T extends ReportInvoice>({
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--raw-6b7280)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis hide allowDecimals={false} />
-                  <ReTooltip cursor={{ fill: 'var(--raw-e5e7eb)', opacity: 0.4 }} contentStyle={{ borderRadius: 8, border: '1px solid var(--raw-e5e7eb)', fontSize: 12 }} formatter={(v) => [String(v), 'Invoices']} />
+                  <ReTooltip cursor={{ fill: 'var(--border)', opacity: 0.4 }} contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v) => [String(v), 'Invoices']} />
                   <Bar dataKey="count" radius={[3, 3, 0, 0]} maxBarSize={44} minPointSize={3}>
                     {statusData.map(s => <Cell key={s.label} fill={s.color} />)}
-                    <LabelList dataKey="count" position="top" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--raw-6b7280)' }} />
+                    <LabelList dataKey="count" position="top" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--text-muted)' }} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -283,7 +292,6 @@ export default function BillingReports<T extends ReportInvoice>({
         </div>
       </div>
 
-      {/* Table filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -310,7 +318,6 @@ export default function BillingReports<T extends ReportInvoice>({
         </div>
       </div>
 
-      {/* Invoice table */}
       {tableRows.length === 0 ? (
         <div className="tf-card-soft p-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">

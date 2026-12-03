@@ -3,7 +3,7 @@
 // `Folder` is already taken by the type imported below, so the icon comes in
 // under an alias.
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
-import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical, Loader2 } from 'lucide-react';
+import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -35,19 +35,18 @@ import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 /* Loading placeholder that mirrors THIS table's real structure — the same
-   columns in the same order (checkbox, Candidate Name, Role, Email, Phone,
+   columns in the same order (checkbox, Candidate Name, CID, Role, Email, Phone,
    Skills, Experience, Source, Upload Date, Uploaded By, Files, Actions) and the
    same desktop-table / mobile-card split — so the skeleton lines up exactly
    with the rows that replace it instead of being a generic block. */
 export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
-  const headers = ['Candidate Name', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
-  const cellWidths = ['w-28', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
+  const headers = ['Candidate Name', 'CID', 'Role', 'Email', 'Phone', 'Skills', 'Experience', 'Source', 'Upload Date', 'Uploaded By', 'Files', 'Actions'];
+  const cellWidths = ['w-28', 'w-16', 'w-24', 'w-40', 'w-28', 'skills', 'w-14', 'chip', 'w-24', 'w-20', 'w-10', 'action'];
   return (
     <div>
-      {/* Desktop table — matches the real thead/tbody */}
       <div className="hidden lg:block overflow-hidden">
-        <table className="w-full min-w-[1200px] table-auto">
-          <thead className="[&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
+        <table className="w-full min-w-[1280px] table-auto">
+          <thead className="[&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-[var(--border)]">
             <tr>
               <th className="tf-th-cell w-10"><Skeleton className="h-4 w-4 rounded" /></th>
               {headers.map((h) => (
@@ -82,7 +81,6 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
         </table>
       </div>
 
-      {/* Mobile cards — matches the real card layout */}
       <div className="lg:hidden space-y-3 py-3">
         {Array.from({ length: Math.min(rows, 4) }).map((_, i) => (
           <div key={i} className="tf-panel p-4 space-y-2">
@@ -111,7 +109,6 @@ export function ResumeTableSkeleton({ rows = 8 }: { rows?: number }) {
    Disable Job / Delete Job treatment for Archive and Delete here. */
 const resumeActionMenuItemClass = 'group w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700';
 const resumeActionMenuItemRedClass = 'group w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive';
-// Drag item type for resumes
 const RESUME_DRAG_TYPE = 'RESUME';
 
 /* Geometry for the portalled ⋮ menu — mirrors FolderTree's folder-actions
@@ -149,7 +146,6 @@ interface DragItem {
   ids: string[];
 }
 
-// Draggable row component
 interface DraggableResumeRowProps {
   resume: Resume;
   selectedResumes: string[];
@@ -311,9 +307,15 @@ interface ResumeTableProps {
   /** Reports the ids of the rows on the current page, so a toolbar
    *  "Select all on this page" can act on exactly what is shown. */
   onPageItemsChange?: (ids: string[]) => void;
+  /** Page / page size to start on (a list kept across a round trip). Defaults
+   *  to page 1 and the style's default size. */
+  initialPage?: number;
+  initialItemsPerPage?: number;
+  /** Reports the page and page size whenever either changes (and on mount),
+   *  so a caller can save them. */
+  onPaginationChange?: (page: number, itemsPerPage: number) => void;
 }
 
-// Helper function to highlight matching text
 const highlightText = (text: string, query: string): React.ReactNode => {
   if (!query || !text) return text;
 
@@ -321,7 +323,6 @@ const highlightText = (text: string, query: string): React.ReactNode => {
   const keywords = query.toLowerCase().replace(/,/g, ' ').split(/\s+/).filter(k => k.length > 0);
   if (keywords.length === 0) return text;
 
-  // Create regex pattern for all keywords
   const escapedKeywords = keywords.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const pattern = new RegExp(`(${escapedKeywords.join('|')})`, 'gi');
 
@@ -383,6 +384,9 @@ export default function ResumeTable({
   tableFrom = 'lg',
   hideHeaderSelectAll = false,
   onPageItemsChange,
+  initialPage,
+  initialItemsPerPage,
+  onPaginationChange,
 }: ResumeTableProps) {
   const router = useRouter();
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
@@ -412,7 +416,6 @@ export default function ResumeTable({
   /** Set while the version history is being fetched for the Files column. */
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
 
-  // NEW: Modal states for complete workflows
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMoveToFolderModal, setShowMoveToFolderModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -588,7 +591,6 @@ export default function ResumeTable({
     }
   };
 
-  // Pagination (skipped when parent handles pagination server-side)
   const {
     paginatedItems: paginatedItemsFromHook,
     currentPage,
@@ -599,7 +601,14 @@ export default function ResumeTable({
     totalItems,
     startIndex,
     endIndex,
-  } = usePagination({ items: orderedResumes, initialItemsPerPage: paginationStyle === 'list' ? 20 : 25 });
+  } = usePagination({
+    items: orderedResumes,
+    initialItemsPerPage: initialItemsPerPage ?? (paginationStyle === 'list' ? 20 : 25),
+    initialPage,
+  });
+  // A restored start page is held until rows exist, so an empty first render
+  // (rows still loading) does not clamp it back to page 1.
+  const holdInitialPageRef = useRef((initialPage ?? 1) > 1);
 
   /* Keep the current page inside the row set. `usePagination` holds the page
      number on its own and never re-clamps it when `items` shrinks, so
@@ -608,11 +617,18 @@ export default function ResumeTable({
      table with no way back except the pager. No effect when the parent
      paginates server-side. */
   useEffect(() => {
+    if (holdInitialPageRef.current && totalPages === 0) return;
+    holdInitialPageRef.current = false;
     if (!disablePagination && currentPage > 1 && currentPage > totalPages) {
       goToPage(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disablePagination, currentPage, totalPages]);
+
+  useEffect(() => {
+    onPaginationChange?.(currentPage, itemsPerPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, itemsPerPage]);
 
   // When pagination is disabled (server-side pagination), render all passed items
   const paginatedItems = disablePagination ? orderedResumes : paginatedItemsFromHook;
@@ -643,7 +659,6 @@ export default function ResumeTable({
   const someSelected = !allSelected && selectableResumes.some(r => selectedResumes.includes(r.id));
 
 
-  // Handle showing version history - fetch versions from backend
   /* Always re-fetch, and keep the payload whole. The version comparison reads
      the parsed content of each version — skills, certifications, summary,
      title/company/location — and the row's own `versions` (plus the flattened
@@ -651,10 +666,14 @@ export default function ResumeTable({
      view with nothing to diff. */
   const handleShowVersionHistory = async (resume: Resume) => {
     setIsLoadingVersions(true);
+    // Open the dialog at once; it shows skeleton rows until the versions land.
+    setVersionHistoryResume(resume);
     try {
       const versions = await resumeService.getVersions(resume.id);
-      setVersionHistoryResume({ ...resume, versions });
+      // Closed while loading: don't reopen it.
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? { ...resume, versions } : prev));
     } catch (error) {
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? null : prev));
       console.error('Failed to fetch versions:', error);
       showErrorToast(error, "Couldn't load version history", { retry: () => handleShowVersionHistory(resume) });
     } finally {
@@ -690,7 +709,7 @@ export default function ResumeTable({
           to stick to, and the header scrolled away with the page. Capping the
           height makes the rows scroll inside it and pins the header. */}
       <div className={`hidden ${tableFrom === 'md' ? 'md:block' : 'lg:block'} overflow-auto max-h-[calc(100dvh-24rem)] tf-table-shell ${tableShellClassName}`}>
-        <table className="w-full min-w-[1200px] table-auto">
+        <table className="w-full min-w-[1280px] table-auto">
         {/* Background goes on the cells, not just <thead>: with separate cell
             backgrounds the rows would otherwise show through as they pass under. */}
         {/* Above the pinned column, whose cells sit at z-0: a pinned cell only
@@ -698,7 +717,7 @@ export default function ResumeTable({
             positioned cell already paints above those at the same z. Anything
             higher there raced this header on the way past and won, hiding the
             select-all box behind the first row's checkbox. */}
-        <thead className="sticky top-0 z-30 [&_th]:bg-white [&_th]:border-b [&_th]:border-gray-200">
+        <thead className="sticky top-0 z-30 [&_th]:bg-white dark:[&_th]:bg-[var(--surface)] [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-[var(--border)]">
           <tr>
             {/* Drag handle column — pinned too, so it stays beside the ticks.
                 Same hard 40px as the body cell. */}
@@ -744,6 +763,9 @@ export default function ResumeTable({
               Candidate Name
             </th>
             <th className="tf-th-cell text-left tf-th">
+              CID
+            </th>
+            <th className="tf-th-cell text-left tf-th">
               Role
             </th>
             <th className="tf-th-cell text-left tf-th">
@@ -783,7 +805,7 @@ export default function ResumeTable({
         {/* `divide-y` rules between rows only, which left the last row's lower
             edge open against the shell's reserved height. The last-child rule
             closes the table off. */}
-        <tbody className="bg-white divide-y divide-gray-200 [&>tr:last-child>td]:border-b [&>tr:last-child>td]:border-gray-200">
+        <tbody className="bg-white divide-y divide-gray-200 [&>tr:last-child>td]:border-b [&>tr:last-child>td]:border-gray-200 dark:[&>tr:last-child>td]:border-[var(--border)]">
           {paginatedItems.map((resume) => {
             const isBlocked = isBlockedResume(resume);
             return (
@@ -848,6 +870,12 @@ export default function ResumeTable({
                     </div>
                   </div>
                 </div>
+              </td>
+              <td className="tf-td whitespace-nowrap tf-body font-mono tabular-nums">
+                {resume.candidate_cid
+                  ? (highlightQuery ? highlightText(resume.candidate_cid, highlightQuery) : resume.candidate_cid)
+                  : <span className="text-gray-500">-</span>
+                }
               </td>
               <td className="tf-td whitespace-nowrap tf-body">
                 {resume.title
@@ -981,10 +1009,10 @@ export default function ResumeTable({
                 <div className="flex items-center justify-end gap-1">
                   {isBlocked ? (
                     <span
-                      className="h-7 w-7 flex items-center justify-center text-gray-300 cursor-not-allowed"
+                      className="tf-kebab-btn cursor-not-allowed opacity-50"
                       title="This email belongs to an existing team member — no actions are available."
                     >
-                      <MoreVertical className="w-3.5 h-3.5" />
+                      <MoreVertical className="w-4 h-4" />
                     </span>
                   ) : selectionMode ? (
                     <Button
@@ -1015,9 +1043,9 @@ export default function ResumeTable({
                               closeActionMenu();
                             }
                           }}
-                          className="h-7 w-7 flex items-center justify-center bg-white border border-gray-300 rounded-md hover:bg-gray-50 hover:border-gray-400 transition-all"
+                          className="tf-kebab-btn"
                         >
-                          <MoreVertical className="w-3.5 h-3.5 text-gray-600" />
+                          <MoreVertical className="w-4 h-4" />
                         </IconButton>
                         {openActionMenu === resume.id && typeof document !== 'undefined' && createPortal(
                           <div
@@ -1197,7 +1225,7 @@ export default function ResumeTable({
           <MobileRecordCard
             key={resume.id}
             /* A team member's email: greyed out, not selectable, no actions. */
-            className={isBlocked ? '!bg-gray-50 !border-gray-200 opacity-60 grayscale-[0.4]' : undefined}
+            className={isBlocked ? '!bg-gray-50 dark:!bg-[var(--surface)] !border-gray-200 dark:!border-[var(--border)] opacity-60 grayscale-[0.4]' : undefined}
             selected={!isBlocked && selectedResumes.includes(resume.id)}
             select={!hideCheckboxes ? (
               <input
@@ -1223,6 +1251,7 @@ export default function ResumeTable({
               { icon: <Briefcase className="w-3.5 h-3.5 flex-shrink-0" />, label: resume.title || null },
             ]}
             fields={[
+              { label: 'CID', value: resume.candidate_cid || null },
               { label: 'Email', value: resume.email && resume.email !== 'No email' ? <span className="[overflow-wrap:anywhere]">{resume.email}</span> : null },
               /* Already formatted with its units ("6 years 3 months", "N/A")
                  — shown as-is, as in the table cell. */
@@ -1308,6 +1337,7 @@ export default function ResumeTable({
             resumeId: versionHistoryResume.id,
           }}
           versions={(versionHistoryResume.versions as any[]) || []}
+          loading={isLoadingVersions}
           onClose={() => setVersionHistoryResume(null)}
           onApplyToJob={onApplyToJob ? () => {
             if (onApplyToJobDisabled) return;
@@ -1319,17 +1349,6 @@ export default function ResumeTable({
         />
       )}
 
-      {/* Loading indicator while the version history is fetched */}
-      {isLoadingVersions && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 flex items-center gap-3 shadow-xl shadow-brand-blue/20 ring-1 ring-brand-blue/10">
-            <Loader2 className="w-5 h-5 text-brand-blue animate-spin" />
-            <span className="text-gray-700">Loading versions...</span>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Details Modal */}
       {showEditModal && selectedResumeForAction && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-2xl w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
@@ -1442,7 +1461,6 @@ export default function ResumeTable({
       )}
 
 
-      {/* Archive Resume Modal */}
       {showArchiveModal && selectedResumeForAction && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

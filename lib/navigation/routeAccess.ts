@@ -46,7 +46,6 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/help-desk', allowAll: true },
   { prefix: '/help', allowAll: true },
 
-  // RECRUITMENT
   { prefix: '/recruitment/job-openings', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
   { prefix: '/recruitment/jd-creation', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
   { prefix: '/recruitment/jd-list', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
@@ -69,10 +68,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/recruitment/ai-interviews', permissions: ['canViewAIInterviews', 'canRunAiInterviews'] },
   { prefix: '/recruitment/hr-question-bank', permissions: ['canViewHRQuestionBank', 'canCreateHRQuestionBank', 'canUpdateHRQuestionBank', 'canDeleteHRQuestionBank'] },
 
-  // REPORTS / ANALYTICS
   { prefix: '/reports', permissions: ['canViewAnalytics'] },
 
-  // MASTER DATA (settings-adjacent configuration)
   { prefix: '/masters', permissions: ['canManageSettings'] },
 
   // AUDITS — tenant_admin only (mirrors menuSections adminOnly on Audit Trail)
@@ -97,7 +94,6 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/organization/role-management', permissions: ['canViewRoles', 'canManagePermissionsRoles', 'canManageUsers'] },
   { prefix: '/organization/usage', permissions: ['canViewUsage'] },
 
-  // SUBSCRIPTION & BILLING
   { prefix: '/subscription/current-plan', permissions: ['canViewCurrentPlan'] },
   { prefix: '/subscription/usage-quotas', permissions: ['canViewUsage'] },
   { prefix: '/subscription/payment-methods', permissions: ['canViewPaymentMethods'] },
@@ -108,7 +104,6 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/subscription/dispute-history', permissions: ['canViewDisputeHistory'] },
   { prefix: '/subscription/unit-disputes', permissions: ['canViewUsage'] },
 
-  // SETTINGS
   { prefix: '/settings/general-settings', allowAll: true },
   { prefix: '/settings/permissions', permissions: ['canViewRoles'] },
   { prefix: '/settings/api-management', permissions: ['canViewApiManagement'] },
@@ -119,7 +114,6 @@ export const ROUTE_RULES: RouteRule[] = [
   // configuration bucket as Legal & Compliance / Company Profile.
   { prefix: '/settings/integrations', permissions: ['canManageSettings'] },
 
-  // SUPPORT
   { prefix: '/support-tickets', permissions: ['canViewSupport'] },
 ];
 
@@ -166,4 +160,13 @@ export function isRouteAuthorized(pathname: string, ctx: AuthorizationContext): 
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );
   return !isDefaultAdminOnly;
+}
+
+/**
+ * Can the current user follow a notification's `action_url`? Only in-app
+ * paths ("/..."); query string and hash are ignored for the route match.
+ */
+export function canOpenActionUrl(url: string | null | undefined, ctx: AuthorizationContext): boolean {
+  if (!url || !url.startsWith('/') || url.startsWith('//')) return false;
+  return isRouteAuthorized(url.split(/[?#]/)[0], ctx);
 }

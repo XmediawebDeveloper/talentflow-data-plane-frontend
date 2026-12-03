@@ -5,10 +5,12 @@ import { useState, useMemo } from 'react';
 interface UsePaginationProps<T> {
   items: T[];
   initialItemsPerPage?: number;
+  /** Page to start on (e.g. one saved for a round trip). Defaults to 1. */
+  initialPage?: number;
 }
 
-export function usePagination<T>({ items, initialItemsPerPage = 25 }: UsePaginationProps<T>) {
-  const [currentPage, setCurrentPage] = useState(1);
+export function usePagination<T>({ items, initialItemsPerPage = 25, initialPage = 1 }: UsePaginationProps<T>) {
+  const [currentPage, setCurrentPage] = useState(initialPage);
   const [itemsPerPage, setItemsPerPage] = useState(initialItemsPerPage);
 
   const totalPages = Math.ceil(items.length / itemsPerPage);
@@ -42,7 +44,6 @@ export function usePagination<T>({ items, initialItemsPerPage = 25 }: UsePaginat
     setCurrentPage(1);
   };
 
-  // Reset to first page when items array changes
   const resetPagination = () => {
     setCurrentPage(1);
   };

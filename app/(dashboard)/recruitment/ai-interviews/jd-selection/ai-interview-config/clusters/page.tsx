@@ -6,7 +6,7 @@ import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoad
 
 export default function AIInterviewClustersPage() {
   return (
-    <Suspense fallback={<AIInterviewFlowLoader message="Loading clusters…" />}>
+    <Suspense fallback={<AIInterviewFlowLoader message="Loading clusters…" variant="clusters" />}>
       <AIInterviewClusters />
     </Suspense>
   );

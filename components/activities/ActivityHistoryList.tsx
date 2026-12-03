@@ -12,13 +12,14 @@
 
 import { useState } from 'react';
 import {
-  AlertTriangle, ChevronDown, ChevronRight, Eye, EyeOff, FileText, Loader2, MoreHorizontal, RotateCcw, Square, Users,
+  AlertTriangle, ChevronDown, ChevronRight, Eye, EyeOff, FileText, Loader2, MoreVertical, RotateCcw, Square, Users,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { ActivityKind, ActivityRow } from './ActivitiesOverviewModal';
 
 /** One candidate (invite) or resume (scoring) inside a send / run. */
@@ -119,8 +120,8 @@ export default function ActivityHistoryList({
     <DropdownMenu modal={false} mobileSheet>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={`Actions for the ${timeOf(r.startedAt)} ${runWord}`} title="Actions"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 data-[state=open]:bg-gray-100 dark:hover:bg-slate-800 dark:data-[state=open]:bg-slate-800">
-          <MoreHorizontal className="h-4 w-4" />
+          className="tf-kebab-btn">
+          <MoreVertical className="w-4 h-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
@@ -219,7 +220,11 @@ export default function ActivityHistoryList({
                             {rowOpen && (
                               <div className="bg-slate-50/60 px-3 pb-3 pl-16 dark:bg-slate-950/30">
                                 {data === 'loading' || data === undefined ? (
-                                  <p className="flex items-center gap-2 py-2 tf-meta"><Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading {noun}…</p>
+                                  <div aria-busy="true" aria-label={`Loading ${noun}`} className="space-y-2 py-2">
+                                    <Skeleton className="h-3.5 w-2/3" />
+                                    <Skeleton className="h-3.5 w-1/2" />
+                                    <Skeleton className="h-3.5 w-3/5" />
+                                  </div>
                                 ) : data === 'error' ? (
                                   <p className="py-2 text-xs text-destructive">Couldn’t load the {noun}. <button type="button" className="font-semibold underline" onClick={() => { setOpenRows(prev => toggle(prev, r.key)); expand(r); }}>Try again</button></p>
                                 ) : data.length === 0 ? (

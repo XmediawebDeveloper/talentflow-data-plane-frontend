@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { getLoginUrl } from '@/lib/services/authService';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
-import type { PlanChangeSummary } from '@/lib/types/planChanges';
+import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
+import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/planChanges';
 
 const QUOTA_LABELS: Record<string, string> = {
   RU: 'Resume Storage',
@@ -34,7 +35,7 @@ const QUOTA_LABELS: Record<string, string> = {
  * `number | null`, and .toLocaleString() on a null throws just as it did on undefined.
  * quota_changes entries are plain numbers, so they need no such guard.
  */
-function ChangeSummaryInline({ summary }: { summary: PlanChangeSummary }) {
+function ChangeSummaryInline({ summary, retentionRows = [] }: { summary: PlanChangeSummary; retentionRows?: PlanChangeRetentionRow[] }) {
   return (
     <div className="space-y-3">
       {summary.price_change && (
@@ -56,6 +57,23 @@ function ChangeSummaryInline({ summary }: { summary: PlanChangeSummary }) {
               </span>
               <span className="text-gray-700">
                 {change.old} → {change.new}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* New plan's recording availability (0 days = module off, hidden) */}
+      {retentionRows.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-orange-600 font-medium text-sm">Recording availability:</span>
+          {retentionRows.map((r) => (
+            <div key={r.label} className="flex items-center gap-2 text-sm pl-4">
+              <span className="text-gray-600">
+                {r.label}:
+              </span>
+              <span className="text-gray-700">
+                {r.old > 0 && r.old !== r.new ? `${formatRetentionDays(r.old)} → ${formatRetentionDays(r.new)}` : formatRetentionDays(r.new)}
               </span>
             </div>
           ))}
@@ -84,15 +102,13 @@ export default function PlanChangeSuspendedBlock() {
   };
 
   const handleContactSupport = () => {
-    window.location.href = 'mailto:support@talentflow.com?subject=Plan Change - Account Paused - Support Request';
+    window.location.href = 'mailto:support@talent72.ai?subject=Plan Change - Account Paused - Support Request';
   };
 
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50 flex items-center justify-center p-4">
       <div className="max-w-2xl w-full">
-        {/* Main Card */}
         <div className="bg-white rounded-2xl shadow-2xl border-2 border-orange-200 overflow-hidden">
-          {/* Header */}
           <div className="bg-gradient-to-r from-orange-500 to-amber-600 px-8 py-6">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
@@ -105,9 +121,7 @@ export default function PlanChangeSuspendedBlock() {
             </div>
           </div>
 
-          {/* Content */}
           <div className="px-8 py-8">
-            {/* Suspension Message */}
             <div className="bg-orange-50 border-l-4 border-orange-500 p-6 rounded-r-lg mb-8">
               <p className="text-orange-800 font-medium mb-2">
                 Your account has been paused because pending plan changes were not reviewed before the deadline.
@@ -117,18 +131,16 @@ export default function PlanChangeSuspendedBlock() {
               </p>
             </div>
 
-            {/* Change summary */}
             {currentChange?.change_summary && (
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
                 <h3 className="tf-row-title mb-3 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-orange-500" />
                   Pending Changes
                 </h3>
-                <ChangeSummaryInline summary={currentChange.change_summary} />
+                <ChangeSummaryInline summary={currentChange.change_summary} retentionRows={getPlanChangeRetentionRows(currentChange)} />
               </div>
             )}
 
-            {/* Information */}
             <div className="space-y-4 mb-8">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -155,7 +167,6 @@ export default function PlanChangeSuspendedBlock() {
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-4">
               <button
                 onClick={openReviewModal}
@@ -167,7 +178,7 @@ export default function PlanChangeSuspendedBlock() {
 
               <button
                 onClick={handleContactSupport}
-                className="flex-1 px-6 py-3 bg-blue-50 text-blue-700 rounded-lg font-semibold hover:bg-blue-100 transition-all flex items-center justify-center gap-2 border border-blue-200"
+                className="flex-1 px-6 py-3 bg-blue-50 text-blue-700 rounded-lg font-semibold hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-all flex items-center justify-center gap-2 border border-blue-200"
               >
                 <Mail className="w-5 h-5" />
                 Contact Support
@@ -183,22 +194,20 @@ export default function PlanChangeSuspendedBlock() {
               </button>
             </div>
 
-            {/* Support Info */}
             <div className="mt-8 pt-6 border-t border-gray-200">
               <p className="text-center tf-body-muted">
                 Need immediate assistance? Email us at{' '}
                 <a
-                  href="mailto:support@talentflow.com"
+                  href="mailto:support@talent72.ai"
                   className="text-blue-600 hover:text-blue-700 font-medium underline"
                 >
-                  support@talentflow.com
+                  support@talent72.ai
                 </a>
               </p>
             </div>
           </div>
         </div>
 
-        {/* Additional Info */}
         <div className="mt-6 text-center">
           <p className="tf-body-secondary">
             Your account data is safe and secure. Accepting the changes will restore full access immediately.

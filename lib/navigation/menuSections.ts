@@ -64,7 +64,6 @@ export interface NavSection {
  */
 export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
   return [
-    // ADMINISTRATION
     {
       id: 'administration',
       label: 'ADMINISTRATION',
@@ -73,18 +72,16 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // RECRUITMENT
     {
       id: 'recruitment',
       label: 'RECRUITMENT',
       items: [
-        { id: 'job-openings', label: 'Job Descriptions', icon: FileSignature, href: '/recruitment/job-openings', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
+        { id: 'job-openings', label: 'Jobs', icon: FileSignature, href: '/recruitment/job-openings', permissions: ['canReadJD', 'canCreateJD', 'canUpdateJD', 'canDeleteJD'] },
         { id: 'resume-scoring', label: 'Resume Scoring', icon: ResumeScoringIcon, href: '/recruitment/resume-scoring', permissions: ['canViewScoring'], planFeature: 'resume_scoring' },
         { id: 'ai-talent-match', label: 'AI Talent Match', icon: TalentMatchIcon, href: '/recruitment/ai-talent-match', permissions: ['canViewAiMatch'], planFeature: 'ai_talent_match' },
       ],
     },
 
-    // EVALUATION
     {
       id: 'evaluation',
       label: 'EVALUATION',
@@ -95,7 +92,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // RESUME MANAGEMENT
     {
       id: 'resume-management',
       label: 'RESUME MANAGEMENT',
@@ -111,7 +107,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // USER MANAGEMENT
     {
       id: 'user-management-section',
       label: 'USER MANAGEMENT',
@@ -133,7 +128,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // ORGANIZATION
     {
       id: 'organization',
       label: 'ORGANIZATION',
@@ -142,7 +136,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // SETTINGS - Permission-based access
     {
       id: 'settings',
       label: 'SETTINGS',
@@ -153,7 +146,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // AUDITS & TRAIL - Tenant Admin Only
     {
       id: 'audits',
       label: 'AUDITS & TRAIL',
@@ -163,7 +155,6 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       ],
     },
 
-    // SUPPORT
     {
       id: 'support',
       label: 'SUPPORT',

@@ -8,7 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ROW_ACTION_BUTTON_CLASS } from '@/components/ResultRowDetails';
 import { toast } from '@/components/ui/enhanced-toast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -104,7 +103,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  // Form state
   const [formData, setFormData] = useState({
     code: '',
     label: '',
@@ -132,7 +130,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
      agree on which page of it you are looking at. */
   const rootRef = useScrollRestoration<HTMLElement>(persistenceKey, !loading && !embedded);
 
-  // Fetch data
   useEffect(() => {
     fetchData();
     setCurrentPage(1);
@@ -389,7 +386,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         className="mb-4 md:mb-6"
         items={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           /* These three now hang off the Configuration page rather than off a
              dropdown, so the trail says so — Back from here lands on the hub
              that lists all three, not on the job list. */
@@ -397,7 +394,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
           { label: type === 'experience' ? 'Experience Levels' : type === 'education' ? 'Education Levels' : 'Industry Types' },
         ]}
       />
-      {/* SaaS Hero Header */}
       <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
         <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
@@ -440,7 +436,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const body = (
     <>
       {header}
-      {/* Table (phones: cards below, once there are rows) */}
       <div className={`tf-card overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
         {loading ? (
           <div className="overflow-x-auto tf-table-shell">
@@ -587,11 +582,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         <div className="lg:hidden flex justify-center">
                         <DropdownMenu mobileSheet>
                           <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
-                            <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
+                            <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                               {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
                             </IconButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                          <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                             <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => openEditModal(item)}>
                               <Edit2 className="h-4 w-4 text-menu-icon-edit" />
                               <span>Edit</span>
@@ -659,11 +654,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 ) : (
                   <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
-                      <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
+                      <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                         {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
                       </IconButton>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                    <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                       <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => openEditModal(item)}>
                         <Edit2 className="h-4 w-4 text-menu-icon-edit" />
                         <span>Edit</span>
@@ -706,7 +701,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         itemLabel={itemLabel}
       />
 
-      {/* Create/Edit Modal */}
       {showModal && (
         <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm max-sm:items-end max-sm:p-0">
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-[95vw] sm:max-w-md rounded-3xl border border-white/40 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">

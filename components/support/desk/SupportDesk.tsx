@@ -1,11 +1,11 @@
 'use client';
 
 /* Support Tickets (/support-tickets) — one page for every role:
-     tenant admin  My Support Tickets (to TalentFlow) · Team Support Tickets · Unit Disputes
+     tenant admin  My Support Tickets (to Talent72) · Team Support Tickets · Unit Disputes
      others        My Requests (to their administrator) · Unit Disputes (with canViewUsage)
    Two views of the same tickets — Table (default) and Kanban — and the
    ticket in a resizable right-side drawer. A user's ticket goes ONLY to Team
-   Support Tickets (their tenant admin) and reaches TalentFlow only when the
+   Support Tickets (their tenant admin) and reaches Talent72 only when the
    admin forwards it.
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
@@ -21,6 +21,7 @@ import { TicketDrawer } from './ui';
 import TableView from './TableView';
 import KanbanView from './KanbanView';
 import CreateTicketDialog from './CreateTicketDialog';
+import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
 type Tab = Scope | 'disputes';
 const VIEW_KEY = 'support-tickets:view';
@@ -41,7 +42,7 @@ const readStored = <T extends string>(key: string, allowed: readonly T[], fallba
 };
 const store = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* private mode */ } };
 
-/** One area's tickets (keyed by area, so filters start fresh on each). */
+/** One area's tickets (keyed by area; each area restores its own saved filters, search and page — see useDesk). */
 function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: ViewMode; userId?: string; openTicketId: string | null }) {
   const desk = useDesk(scope, userId, view);
   const [creating, setCreating] = useState(false);
@@ -71,6 +72,7 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
           onClose={() => setCreating(false)}
           userId={userId}
           recent={desk.rows}
+          searchTickets={q => desk.svc.list({ page: 1, pageSize: 10, status: 'all', priority: 'all', category: 'all', assignment: 'all', search: q, sort: 'default' }).then(r => r.items)}
           onCreate={desk.create}
           onOpenTicket={t => { setCreating(false); void desk.open(t.id, t); }}
         />
@@ -97,7 +99,8 @@ export default function SupportDesk() {
       ]
     : [
         { key: 'requests', label: 'My Requests', icon: <ListChecks className="h-4 w-4" /> },
-        ...(canViewDisputes ? [{ key: 'disputes' as Tab, label: 'Unit Disputes', icon: <Scale className="h-4 w-4" /> }] : []),
+        // Greyed with a tooltip without billing access — never hidden (RBAC rule).
+        { key: 'disputes', label: 'Unit Disputes', icon: <Scale className="h-4 w-4" />, locked: !canViewDisputes },
       ];
   const allowed = tabs.filter(t => !t.locked).map(t => t.key);
 
@@ -129,23 +132,27 @@ export default function SupportDesk() {
   const tab: Tab = tabChoice && allowed.includes(tabChoice) ? tabChoice : allowed[0];
   const setTab = (next: Tab) => { setTabChoice(next); store(TAB_KEY, next); };
   const setView = (next: ViewMode) => { setViewState(next); store(VIEW_KEY, next); };
-  const subtitle = tab === 'support' ? 'Get help from the TalentFlow support team.'
+  const subtitle = tab === 'support' ? 'Get help from the Talent72 support team.'
     : tab === 'team' ? 'Manage help requests from your team in one place.'
       : tab === 'requests' ? 'Raise a request to your administrator and follow it to resolution.'
         : 'Ask for units back when a session failed because of a platform problem.';
 
   return (
-    <div className="tf-page">
+    // Same Info-blue palette as Chat: CHAT_THEME re-points brand-blue inside this page (the ticket drawer too).
+    <div className="tf-page" style={CHAT_THEME}>
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]} />
+          <PageBreadcrumb className="mb-4 md:mb-6" items={
+            tab === 'disputes'
+              ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets', onClick: () => setTab(allowed[0]) }, { label: 'Unit Disputes' }]
+              : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]
+          } />
 
           <div className="mb-5">
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">Support Tickets</h1>
             <p className="mt-1 tf-body-secondary">{subtitle}</p>
           </div>
 
-          {/* Areas · view switch */}
           {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
           <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
             <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
@@ -178,7 +185,6 @@ export default function SupportDesk() {
             <>
               <DeskArea key={tab} scope={tab} view={view} userId={user.id} openTicketId={ticketLink} />
 
-              {/* Help — Knowledge Base + contact details */}
               {tab === 'support' && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900 md:flex-row md:items-center">
                   <span className="flex items-center gap-2 font-medium text-gray-800 dark:text-slate-200"><BookOpen className="h-4 w-4 text-brand-blue" />Knowledge base <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold uppercase text-gray-600 dark:bg-slate-700 dark:text-slate-300">Coming soon</span></span>

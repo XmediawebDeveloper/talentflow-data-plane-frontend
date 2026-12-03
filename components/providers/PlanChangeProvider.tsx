@@ -72,7 +72,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
       const dismissed = sessionStorage.getItem(DISMISS_KEY);
       if (dismissed === 'true') setReminderDismissed(true);
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 
@@ -98,7 +97,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
 
       // If there are pending changes and we got here from a 403, mark as suspended
       if (pending.length > 0 && isSuspendedDueToPlanChange) {
-        // Keep the suspended state
       } else if (pending.length === 0) {
         setIsSuspendedDueToPlanChange(false);
       }
@@ -117,7 +115,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
     }
   }, [isSuspendedDueToPlanChange]);
 
-  // Initial fetch
   useEffect(() => {
     fetchPendingChanges();
   }, [fetchPendingChanges]);
@@ -187,9 +184,8 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
   const acceptChange = useCallback(async (): Promise<boolean> => {
     if (!currentChange) return false;
     try {
-      await planChangeService.acceptChange(currentChange.id);
+      const accepted = await planChangeService.acceptChange(currentChange.id);
 
-      // Remove accepted change from list
       setPendingChanges((prev) => {
         const updated = prev.filter((c) => c.id !== currentChange.id);
         if (updated.length === 0) {
@@ -199,12 +195,21 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
         return updated;
       });
 
-      // Dispatch event so QuotaContext refreshes
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('planChanged'));
       }
 
-      toast.success('Plan changes accepted. Your subscription continues with the updated terms.');
+      // CP wraps the payload in `data` (success_response); accept both shapes.
+      const acceptedData = ((accepted as unknown as { data?: typeof accepted })?.data ?? accepted);
+      const effectiveFrom = acceptedData?.effective_from || acceptedData?.new_billing_cycle_start;
+      const effectiveLabel = effectiveFrom
+        ? new Date(effectiveFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+        : null;
+      toast.success(
+        acceptedData?.applies === 'next_billing_cycle'
+          ? `Plan changes accepted. They take effect from your next billing cycle${effectiveLabel ? ` (${effectiveLabel})` : ''}.`
+          : 'Plan changes accepted. Your subscription continues with the updated terms.'
+      );
       return true;
     } catch (error) {
       console.error('[PlanChange] Failed to accept change:', error);
@@ -241,7 +246,6 @@ export function PlanChangeProvider({ children }: { children: React.ReactNode }) 
     try {
       sessionStorage.setItem(DISMISS_KEY, 'true');
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 

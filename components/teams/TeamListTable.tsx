@@ -2,6 +2,7 @@
 
 import { Crown, ChevronRight } from 'lucide-react';
 import { Team } from '@/lib/services/teamService';
+import { inactiveSuffix } from './teamHelpText';
 import { SortableHeader, ariaSort, type SortDir, type TableSort } from '@/components/ui/sortable-header';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { MemberStack, TeamActionHandlers, formatTeamDateTime, AttentionChip, TeamSizeBar, TeamUnitsSummary, formatTeamUnits } from './TeamCard';
@@ -55,7 +56,7 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
             ]}
             footer={
               <>
-                <MobileStatChip tone="info">{team.member_count} members</MobileStatChip>
+                <MobileStatChip tone="info">{team.member_count} members{inactiveSuffix(team)}</MobileStatChip>
                 {unitsByTeam?.[team.id] && (
                   <MobileStatChip tone="neutral">{formatTeamUnits(unitsByTeam[team.id].total)} units ({unitsPeriod})</MobileStatChip>
                 )}

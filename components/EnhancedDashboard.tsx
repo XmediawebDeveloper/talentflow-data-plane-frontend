@@ -129,18 +129,15 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
   const hasFetchedQuotaStatus = useRef(false);
   const hasFetchedActivity = useRef(false);
 
-  // Permission checks
   const canCreateJD = hasPermission('canCreateJD') || isTenantAdminRole;
   const canUpdateJD = hasPermission('canUpdateJD') || isTenantAdminRole;
   const canUploadResumes = hasPermission('canUploadResumes') || isTenantAdminRole;
   const canViewResumes = hasPermission('canViewResumes') || isTenantAdminRole;
 
 
-  // Fetch JDs and calculate stats
   useEffect(() => {
     // Skip if already fetched (check both ref and module cache)
     if (hasFetchedDashboardData.current || dashboardCache.dashboardFetched) {
-      // Restore from cache if available
       if (dashboardCache.dashboardData) {
         setPublishedJDs(dashboardCache.dashboardData.publishedJDs || []);
         setDraftJDs(dashboardCache.dashboardData.draftJDs || []);
@@ -154,7 +151,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
     const controller = new AbortController();
 
     const fetchDashboardData = async () => {
-      // Double-check before making API calls
       if (hasFetchedDashboardData.current || dashboardCache.dashboardFetched) return;
       hasFetchedDashboardData.current = true;
       dashboardCache.dashboardFetched = true;
@@ -215,7 +211,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           }
         }
 
-        // Calculate JD status counts
         const statusCounts = {
           published: 0,
           draft: 0,
@@ -233,13 +228,11 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
 
         setJdStatusCounts(statusCounts);
 
-        // Calculate total scored resumes
         const totalScored = allJDs.reduce(
           (sum, jd) => sum + (jd.scored_resumes_count || 0),
           0
         );
 
-        // Calculate total assessments
         const totalAssessments = allJDs.reduce(
           (sum, jd) => sum + (jd.assessments_count || 0),
           0
@@ -259,7 +252,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         };
         setStats(newStats);
 
-        // Save to cache
         dashboardCache.dashboardData = {
           publishedJDs: publishedResponse.items || [],
           draftJDs: draftResponse.items || [],
@@ -337,7 +329,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           const data = responseData.data || responseData;
           const quotasMap = data.quotas || {};
 
-          // Map quota_type to display names
           const quotaTypeToModule: Record<string, string> = {
             'RU': 'Resume Storage',
             'RS': 'Resume Scoring',
@@ -348,13 +339,10 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
             'max_seats': 'Max Users',
           };
 
-          // Preferred order for display
           const preferredOrder = ['max_jobs', 'RU', 'AS', 'AIU'];
 
-          // Get all quota types from API response
           const allQuotaTypes = Object.keys(quotasMap);
 
-          // Sort: preferred order first, then any remaining
           const sortedQuotaTypes = [
             ...preferredOrder.filter(qt => allQuotaTypes.includes(qt)),
             ...allQuotaTypes.filter(qt => !preferredOrder.includes(qt))
@@ -401,7 +389,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               quotas: quotasList,
             };
             setQuotaStatusData(quotaData);
-            // Save to cache
             dashboardCache.quotaData = quotaData;
           }
         } else {
@@ -533,10 +520,8 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
   return (
     <div className="tf-page">
       <div className="tf-page-pad space-y-6 w-full max-w-[1400px] mx-auto">
-      {/* Welcome Banner */}
       <WelcomeBanner user={user} tenant={tenant} />
 
-      {/* JD Status Boxes */}
       <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -545,7 +530,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                 <Briefcase className="h-4.5 w-4.5 text-brand-blue" />
               </div>
               <div>
-                <CardTitle className="tf-section-title">Job Description Status</CardTitle>
+                <CardTitle className="tf-section-title">Job Status</CardTitle>
                 <CardDescription className="text-gray-600 dark:text-slate-400">
                   Overview of all job descriptions by status
                 </CardDescription>
@@ -564,7 +549,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </CardHeader>
         <CardContent>
           <div className="tf-grid-4">
-            {/* Published JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-success-line bg-gradient-to-br from-green-50 to-green-50/40 hover:border-success-line hover:shadow-md hover:shadow-green-100 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=published')}
@@ -583,7 +567,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Draft JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-brand-orange/20 bg-gradient-to-br from-brand-orange/10 to-brand-orange/5 hover:border-brand-orange/40 hover:shadow-md hover:shadow-brand-orange/10 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=draft')}
@@ -602,7 +585,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Disabled JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-destructive-line bg-gradient-to-br from-red-50 to-red-50/40 hover:border-destructive-line hover:shadow-md hover:shadow-red-100 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=disabled')}
@@ -621,7 +603,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             </div>
 
-            {/* Archived JDs */}
             <div {...clickableLinkProps}
               className="group p-4 rounded-xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white hover:border-gray-300 hover:shadow-md hover:shadow-gray-100 dark:bg-gray-800 dark:border-gray-700 dark:hover:border-gray-600 transition-all cursor-pointer"
               onClick={() => router.push('/recruitment/job-openings?status=archived')}
@@ -643,7 +624,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </CardContent>
       </Card>
 
-      {/* Insights — line + bar charts */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Activity trend (last 7 days) */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
@@ -688,13 +668,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                         <stop offset="100%" stopColor="var(--raw-079cc4)" />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid stroke="var(--raw-e5e7eb)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="label"
                       stroke="var(--raw-9ca3af)"
                       fontSize={12}
                       tickLine={false}
-                      axisLine={{ stroke: 'var(--raw-e5e7eb)' }}
+                      axisLine={{ stroke: 'var(--border)' }}
                     />
                     <YAxis
                       stroke="var(--raw-9ca3af)"
@@ -707,13 +687,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     <ReTooltip
                       cursor={{ stroke: 'var(--raw-0f3c99)', strokeOpacity: 0.15, strokeWidth: 2 }}
                       contentStyle={{
-                        background: 'var(--raw-ffffff)',
-                        border: '1px solid var(--raw-e5e7eb)',
+                        background: 'var(--popover)',
+                        border: '1px solid var(--border)',
                         borderRadius: 8,
                         fontSize: 12,
                         boxShadow: '0 4px 14px -2px var(--raw-rgba-15-23-42-0p06)',
                       }}
-                      labelStyle={{ color: 'var(--raw-0f172a)', fontWeight: 600 }}
+                      labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
                       formatter={(v: number) => [`${v}`, 'Actions']}
                     />
                     <Line
@@ -731,7 +711,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           </CardContent>
         </Card>
 
-        {/* Jobs by status */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -768,13 +747,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               <div className="h-64" aria-label="Bar chart of job descriptions grouped by status">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={jdStatusBars} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--raw-e5e7eb)" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="name"
                       stroke="var(--raw-9ca3af)"
                       fontSize={12}
                       tickLine={false}
-                      axisLine={{ stroke: 'var(--raw-e5e7eb)' }}
+                      axisLine={{ stroke: 'var(--border)' }}
                     />
                     <YAxis
                       stroke="var(--raw-9ca3af)"
@@ -787,13 +766,13 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     <ReTooltip
                       cursor={{ fill: 'var(--raw-0f3c99)', fillOpacity: 0.06 }}
                       contentStyle={{
-                        background: 'var(--raw-ffffff)',
-                        border: '1px solid var(--raw-e5e7eb)',
+                        background: 'var(--popover)',
+                        border: '1px solid var(--border)',
                         borderRadius: 8,
                         fontSize: 12,
                         boxShadow: '0 4px 14px -2px var(--raw-rgba-15-23-42-0p06)',
                       }}
-                      labelStyle={{ color: 'var(--raw-0f172a)', fontWeight: 600 }}
+                      labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
                       formatter={(v: number) => [`${v}`, 'Jobs']}
                     />
                     <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56}>
@@ -809,9 +788,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </Card>
       </div>
 
-      {/* Main Content Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Published Jobs */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2.5 tf-section-title">
@@ -912,7 +889,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
           </CardContent>
         </Card>
 
-        {/* Draft Jobs */}
         <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2.5 tf-section-title">
@@ -1063,7 +1039,6 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
         </Card>
       )}
 
-      {/* Recent Activity */}
       <Card className="border-gray-100 dark:border-slate-700/60 dark:bg-slate-900 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] overflow-hidden">
         <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50">
           <div className="min-w-0">
@@ -1119,7 +1094,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                     className="group flex items-start gap-4 px-5 py-4 hover:bg-gray-50/70 dark:hover:bg-slate-800 transition-colors"
                   >
                     <div
-                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white ${getActivityAccent(activity.action)} flex-shrink-0`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full ring-4 ring-white dark:ring-[var(--surface)] ${getActivityAccent(activity.action)} flex-shrink-0`}
                     >
                       {getActivityIcon(activity.action)}
                     </div>

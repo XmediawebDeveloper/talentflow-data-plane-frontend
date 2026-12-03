@@ -18,11 +18,11 @@ export default function ChatLayout({ children }: { children: React.ReactNode }) 
   return (
     <main className="flex h-full min-h-0 flex-1 flex-col overflow-x-clip bg-white xl:bg-slate-50 dark:bg-slate-900 xl:dark:bg-slate-950 [@media(max-height:700px)]:h-auto [@media(max-height:700px)]:flex-none">
       <div className={`mx-auto w-full max-w-[1400px] ${fill}`}>
-        {/* Standard page panel: 16px inset on phones, 32px from md. */}
-        <div className={`my-0 xl:my-5 w-full rounded-none xl:rounded-2xl bg-white shadow-none xl:shadow-2xl md:p-8 dark:bg-slate-900 p-4 ${fill}`}>
+        {/* Page panel, much tighter than the standard one so the chat window gets the room: 6px on phones, 8px from sm. */}
+        <div className={`my-0 xl:my-2 w-full rounded-none xl:rounded-2xl bg-white shadow-none xl:shadow-2xl p-1.5 sm:p-2 dark:bg-slate-900 ${fill}`}>
           <PageBreadcrumb
-            className="mb-4 shrink-0 md:mb-6"
-            items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Chat' }]}
+            className="mb-1.5 shrink-0 sm:mb-2"
+            items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Team Chats' }]}
           />
           {/* The chat window is the panel, edge to edge; the border frames it. */}
           <div className={`overflow-hidden rounded-xl border border-gray-200 bg-white p-0 dark:border-slate-700 dark:bg-slate-900 ${fill}`}>

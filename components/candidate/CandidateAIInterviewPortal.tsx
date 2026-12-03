@@ -11,7 +11,7 @@ import { requestFullscreen, isFullscreen, getFullscreenChangeEvent, exitFullscre
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { openFrameSource, targetSize, grabFreshFrame, type CaptureMeta } from '@/lib/utils/shareBarCapture';
-import { candidateAIInterviewService, getAiClientSessionId } from '@/lib/services/candidateAIInterviewService';
+import { candidateAIInterviewService, candidateErrorMessage, candidateErrorStatus, getAiClientSessionId } from '@/lib/services/candidateAIInterviewService';
 import type { CandidateInterviewInfo } from '@/lib/services/candidateAIInterviewService';
 import dynamic from 'next/dynamic';
 import type { InterviewTimerSnapshot } from '@/components/ai-interview/InterviewUI';
@@ -30,7 +30,6 @@ import {
 import { useScreenRecordingDefense } from '@/components/ai-interview/proctoring/useScreenRecordingDefense';
 import { ScreenRecordingBlockedModal } from '@/components/ai-interview/proctoring/ScreenRecordingBlockedModal';
 
-// Pre-interview step components
 import PreInterviewLayout from '@/components/candidate/PreInterviewLayout';
 import StepConsent from '@/components/candidate/StepConsent';
 import StepIdentity from '@/components/candidate/StepIdentity';
@@ -284,7 +283,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const [isExpiredError, setIsExpiredError] = useState(false);
   const [isRevokedError, setIsRevokedError] = useState(false);
 
-  // Submitting states
   const [consentSubmitting, setConsentSubmitting] = useState(false);
   const [identitySubmitting, setIdentitySubmitting] = useState(false);
   const [languageSubmitting, setLanguageSubmitting] = useState(false);
@@ -357,7 +355,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // diverge). This drives a resume-specific "re-share your screen" overlay.
   const [screenReshareOnResume, setScreenReshareOnResume] = useState(false);
 
-  // Language state
   const [availableLanguages, setAvailableLanguages] = useState<string[]>(['English']);
   const [selectedLanguage, setSelectedLanguage] = useState<string>('English');
 
@@ -429,7 +426,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     return () => { if (candidatePhotoUrl) URL.revokeObjectURL(candidatePhotoUrl); };
   }, [candidatePhotoUrl]);
 
-  // Screen recording
   const screenRecorderRef = useRef<MediaRecorder | null>(null);
   const screenChunksRef = useRef<Blob[]>([]);
   // Incremented after each successful upload. segment 0 = first upload
@@ -475,7 +471,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // Pending self-heal retry for a mic leg whose track ended (headset unplugged).
   const recordingMicRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Face & voice verification — callbacks emit events via InterviewEventBus
   const faceVerification = useInterviewFaceVerification({
     onFaceMismatch: (distance) => {
       InterviewEventBus.emit('face_mismatch', { distance: distance.toFixed(3) });
@@ -553,7 +548,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // session-lease heartbeat (see the step-persistence effect).
   const resumeStepRef = useRef<Step | null>(null);
 
-  // State for the reauth (OTP re-verification) gate
   const [reauthTargetStep, setReauthTargetStep] = useState<Step>('system_check');
   const [reauthOtpSent, setReauthOtpSent] = useState(false);
   const [reauthOtpCode, setReauthOtpCode] = useState('');
@@ -567,7 +561,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const [reauthLockoutSeconds, setReauthLockoutSeconds] = useState(0);
   const reauthLockoutRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Load interview info and determine initial step
   const loadInterview = useCallback(async () => {
     if (stepRef.current === 'interview') return;
     // Proctoring termination is sticky: once the candidate was terminated for
@@ -596,7 +589,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         return;
       }
 
-      // Populate available languages from interview config
       if (info.available_languages?.length) {
         setAvailableLanguages(info.available_languages);
         setSelectedLanguage(info.selected_language || info.available_languages[0]);
@@ -705,7 +697,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         setStep('reauth');
         return;
       }
-      // ────────────────────────────────────────────────────────────────────────
 
       // ── 3. Post-check step restore takes PRIORITY over the system-check gate ──
       // A saved post-check step (intro_video / language_select / sample_practice
@@ -718,7 +709,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       // security. (sessionStorage first, localStorage mirror as tab-close fallback.)
       const savedStep = (readInterviewStep(token) || info.resume_step || null) as Step | null;
       if (savedStep && POST_CHECK_STEPS.includes(savedStep)) {
-        // Skip language_select if language already confirmed
         if (savedStep === 'language_select' && info.selected_language) {
           setStep(info.introduction_video_url ? 'intro_video' : 'sample_practice');
           return;
@@ -794,7 +784,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
   }, [step, token]);
 
-  // Scroll to top on every step transition
   useEffect(() => {
     if (step !== 'loading' && step !== 'interview' && step !== 'completed' && step !== 'error') {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -954,7 +943,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     return () => clearInterval(iv);
   }, [countdownActive]);
 
-  // Preload avatar assets when reaching system check
   useEffect(() => {
     // 3D switched off for everyone (NEXT_PUBLIC_BINA_3D_AVATAR=false) → don't download it.
     if (step === 'system_check' && isBina3DAvatarEnabled()) {
@@ -1125,7 +1113,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           }
         }
       }
-      // Cleanup always runs, whether or not we uploaded.
       unregisterAppOwnedStream(screenStreamRef.current);
       screenStreamRef.current?.getTracks().forEach(t => t.stop());
       screenStreamRef.current = null;
@@ -1192,7 +1179,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     setStep('terminated');
   }, [token, stopAndUploadScreenRecording]);
 
-  // ========== RECORDING AUDIO HELPERS ==========
 
   /**
    * Open the candidate mic for the recording mix and connect it to the boost
@@ -1428,6 +1414,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     'video/webm;codecs=vp8,opus',
     'video/webm;codecs=vp9,opus',
     'video/webm',
+    'video/mp4',
   ];
 
   /** Enter fullscreen after the screen-share picker's Share click. That click
@@ -1516,7 +1503,31 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     return screenStream;
   }, []);
 
-  // ========== HANDLERS ==========
+
+  // Gate failures shared by consent / OTP / identity / start. Returns true when
+  // handled: an expired link ends on the expired screen; a 403 "verify first"
+  // message goes back to the identity step; a 402 shows its user message.
+  const handleGateError = (err: unknown): boolean => {
+    const status = candidateErrorStatus(err);
+    const msg = candidateErrorMessage(err);
+    if (status === 410) {
+      setIsExpiredError(true);
+      setErrorMessage(msg || 'This interview link has expired.');
+      setStep('error');
+      return true;
+    }
+    if (status === 403 && msg && /verify (the code sent to your email|your identity)/i.test(msg)) {
+      clearInterviewStep(token);
+      toast.error(msg, { id: 'ai-interview-gate-error', duration: 8000 });
+      setStep('identity');
+      return true;
+    }
+    if (status === 402 && msg) {
+      toast.error(msg, { id: 'ai-interview-start-error', duration: 8000 });
+      return true;
+    }
+    return false;
+  };
 
   const handleConsentAccept = async (consents: {
     consent_video: boolean;
@@ -1532,6 +1543,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       setInterview(result);
       setStep('identity');
     } catch (err: any) {
+      if (handleGateError(err)) return;
       showErrorToast(err, "Couldn't record your consent", { id: 'ai-interview-consent-error' });
     } finally {
       setConsentSubmitting(false);
@@ -1564,9 +1576,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         void ensureFaceBaselineFromIdentityPhoto();
       }
 
-      // Advance immediately once backend identity verification succeeds.
       setStep('system_check');
     } catch (err: any) {
+      if (handleGateError(err)) return;
       showErrorToast(err, "Couldn't verify your identity", { id: 'ai-interview-identity-error' });
     } finally {
       setIdentitySubmitting(false);
@@ -1591,13 +1603,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     } catch (err) {
       console.warn('[Portal] Device capability detection failed (using defaults):', err);
     }
-    // Record system check (fire-and-forget)
-    candidateAIInterviewService.recordSystemCheck(token, {
-      camera: 'granted',
-      microphone: 'granted',
-      network: 'stable',
-      ai_engine: 'ready',
-    }).catch(() => {});
+    // The system check result is saved once, with the real readings, by
+    // StepSystemCheck before it calls this. Do not post it again here: a second,
+    // partial post (no lighting/noise) overwrote the pass and the server then
+    // refused to start the interview.
     // Skip intro_video step entirely if no video is configured
     if (interview?.introduction_video_url) {
       setStep('intro_video');
@@ -1614,7 +1623,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     try {
       await candidateAIInterviewService.selectLanguage(token, selectedLanguage);
     } catch {
-      // Non-blocking — proceed regardless
     } finally {
       setLanguageSubmitting(false);
     }
@@ -1637,7 +1645,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     try {
       await candidateAIInterviewService.selectLanguage(token, selectedLanguage);
     } catch {
-      // Non-blocking — proceed regardless
     } finally {
       setLanguageSubmitting(false);
     }
@@ -1864,7 +1871,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         if (!recorder || recorder.state !== 'recording') return;
         screenCheckpointInProgressRef.current = true;
         try {
-          // Force ondataavailable to flush pending frames now.
           await new Promise<void>((resolve) => {
             let done = false;
             const original = recorder.ondataavailable;
@@ -1940,9 +1946,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         // Only show the blocking overlay when the interview is actually running
         if (stepRef.current === 'interview') {
           setScreenShareStopped(true);
-          // Emit as severe proctoring event
           InterviewEventBus.emit('screen_share_stopped');
-          // Report to backend
           candidateAIInterviewService.reportProctorEvent(token, {
             event_type: 'screen_share_stopped',
             severity: 'severe',
@@ -2001,7 +2005,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       if (dpr > baselineDprRef.current) baselineDprRef.current = dpr;
     };
     sync();
-    // devicePixelRatio changes fire a resize event.
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
   }, []);
@@ -2172,9 +2175,17 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       setIsFullscreenActive(isFullscreen());
       setStep('interview');
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || 'Failed to start interview';
+      if (handleGateError(err)) return;
+      const rawDetail = err?.response?.data?.detail;
+      const detail: string = typeof rawDetail === 'string' && rawDetail ? rawDetail : (candidateErrorMessage(err) || 'Failed to start interview');
       if (detail.includes('completed') || detail.includes('cancelled') || detail.includes('expired')) {
         await loadInterview();
+      } else if (detail.includes('system check')) {
+        // The server has no passed check for this interview: run it again. The
+        // saved step is dropped so a refresh does not skip back past it.
+        clearInterviewStep(token);
+        setStep('system_check');
+        toast.error(detail, { id: 'ai-interview-start-error', duration: 8000 });
       } else {
         // A 409 means the job behind this interview is disabled — the backend's
         // reason is shown as the description, and there is no Retry button.
@@ -2234,7 +2245,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       // for the event round-trip to notice.
       markFullscreenBanner();
     }
-    // Resume audio (Bina TTS) on this gesture too.
     try {
       const ctx = (window as any).__interviewAudioContext || new AudioContext({ sampleRate: 24000 });
       ctx.resume?.().catch(() => { /* ignore */ });
@@ -2730,7 +2740,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const shareActionRef = useRef<HTMLDivElement>(null);
   const meetingBannerRef = useRef<HTMLDivElement>(null);
   const shareBarErrorRef = useRef<HTMLDivElement>(null);
-  // Re-auth: a wrong / expired code — show the error.
   useEffect(() => {
     if (reauthOtpError) revealAfterPaint(() => reauthErrorRef.current, 'nearest');
   }, [reauthOtpError]);
@@ -2837,7 +2846,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== LOADING ==========
   if (step === 'loading') {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
@@ -2849,7 +2857,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== COMPLETED ==========
   if (step === 'completed') {
     return (
       // A simple full page (not a floating card): the candidate header, then a
@@ -2879,7 +2886,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== ERROR ==========
   if (step === 'error') {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
@@ -2900,7 +2906,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           <p className="text-gray-600 mb-6">
             {isRevokedError
               ? 'Please reach out to the interviewer for further assistance.'
-              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : 'An error occurred while loading your interview.')}
+              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
           </p>
           {!isExpiredError && !isRevokedError && (
             <button
@@ -2919,10 +2925,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== REAUTH (OTP re-verification on fresh browser session) ==========
   if (step === 'reauth') {
     const candidateEmail = interview?.candidate_email || '';
-    const maskedEmail = candidateEmail.replace(/(.{2})[^@]+(@.+)/, '$1***$2');
+    // Already masked by the server - shown as is, never re-masked or edited.
+    const maskedEmail = candidateEmail;
 
     const startReauthCooldown = () => {
       setReauthCooldown(60);
@@ -2949,6 +2955,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           if (prev <= 1) {
             clearInterval(reauthLockoutRef.current!);
             reauthLockoutRef.current = null;
+            // The lockout message goes away with the lock.
+            setReauthOtpError(null);
             return 0;
           }
           return prev - 1;
@@ -2991,7 +2999,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     };
 
     const handleReauthVerifyOtp = async () => {
-      if (!reauthOtpCode.trim() || reauthOtpVerifying || reauthLockoutSeconds > 0) return;
+      if (reauthOtpCode.trim().length !== 6 || reauthOtpVerifying || reauthLockoutSeconds > 0) return;
       setReauthOtpVerifying(true);
       setReauthOtpError(null);
       try {
@@ -3080,7 +3088,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                   maxLength={6}
                   value={reauthOtpCode}
                   onChange={(e) => setReauthOtpCode(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && reauthOtpCode.length >= 4) handleReauthVerifyOtp(); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && reauthOtpCode.length === 6) handleReauthVerifyOtp(); }}
                   // Mounts when the OTP is sent — put the cursor straight in it.
                   autoFocus
                   placeholder="6-digit code"
@@ -3095,7 +3103,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               )}
               <button
                 onClick={handleReauthVerifyOtp}
-                disabled={reauthOtpVerifying || reauthOtpCode.length < 4 || reauthLockoutSeconds > 0}
+                disabled={reauthOtpVerifying || reauthOtpCode.length < 6 || reauthLockoutSeconds > 0}
                 className="w-full flex items-center justify-center gap-2 bg-brand-blue hover:bg-brand-blue-2 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all"
               >
                 {reauthLockoutSeconds > 0
@@ -3122,7 +3130,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== FULLSCREEN PROMPT ==========
   if (step === 'fullscreen_prompt') {
     return (
       <div className="min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
@@ -3132,7 +3139,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         <div className={`bg-white rounded-2xl shadow-2xl w-full my-auto ${screenShareDeclined ? 'max-w-2xl p-6 md:p-8' : 'max-w-6xl overflow-clip'}`}>
 
           {screenShareDeclined ? (
-            /* ── Screen share declined — block the interview ── */
             <>
               <div className="w-20 h-20 bg-destructive-subtle rounded-full flex items-center justify-center mx-auto mb-6">
                 <AlertTriangle className="w-10 h-10 text-destructive" />
@@ -3173,7 +3179,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                allowed as centred tiles; consent + action bar below. */
             <>
               <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] gap-4 p-4 md:p-5">
-                {/* ═══ LEFT: what this is ═══ */}
                 <div className="rounded-2xl bg-gradient-to-b from-brand-sky/70 dark:from-brand-blue/10 to-brand-sky/20 dark:to-brand-blue/10 p-4 flex flex-col min-w-0">
                   <div className="flex items-center justify-center lg:justify-start gap-2 flex-wrap">
                     <span className="inline-flex items-center gap-1.5 tf-row-title">
@@ -3228,9 +3233,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                   </div>
                 </div>
 
-                {/* ═══ RIGHT: what to do + what's not allowed ═══ */}
                 <div className="flex flex-col gap-4 min-w-0">
-                  {/* ── What you need to do ── */}
                   <section className="tf-panel p-4">
                     <div className="flex items-center gap-3">
                       <span className="w-9 h-9 rounded-full bg-success text-white flex items-center justify-center flex-shrink-0">
@@ -3395,7 +3398,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }
 
 
-  // ========== FINAL CONSENT (shown in fullscreen, right before the interview starts) ==========
   if (step === 'final_consent') {
     // Not in fullscreen on arrival is normal: Chrome refuses the automatic
     // request after the share picker (verified, Chrome 157). The Start click is
@@ -3458,7 +3460,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               in reach. -mx/-mb cancel the card's padding so the bar spans the
               card edge to edge; the tagline's 17px inset is unchanged. */}
           <div className="sticky bottom-0 z-10 -mx-5 md:-mx-7 -mb-4 md:-mb-5 px-5 md:px-7 py-3 rounded-b-2xl border-t border-gray-100 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-5">
-            {/* Two lines: the headline, then the consequence. */}
             <p className="flex items-start gap-3 sm:pl-[17px] tf-meta leading-relaxed">
               <span className="w-7 flex justify-center flex-shrink-0 pt-px">
                 <Info className="w-4 h-4 text-gray-500" />
@@ -3485,7 +3486,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== HIDE SCREEN-SHARE BAR (vision-LLM verified, pre-start) ==========
   if (step === 'hide_share_bar') {
     return (
       <div ref={shareBarPageRef} className="min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
@@ -3520,7 +3520,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                 <div aria-hidden className="absolute -left-10 top-10 w-72 h-72 rounded-full bg-white/15 dark:bg-slate-900/15 blur-2xl" />
                 <div aria-hidden className="absolute right-0 -top-10 w-60 h-60 rounded-full bg-brand-cyan/30 blur-3xl" />
 
-                {/* The sharing bar */}
                 <div className="absolute left-1/2 -translate-x-1/2 bottom-14 w-[96%] max-w-sm flex items-center gap-2 bg-white rounded-lg shadow-lg px-2.5 py-2">
                   <span className="w-4 h-4 rounded-sm bg-brand-blue shrink-0" />
                   <span className="tf-meta flex-1 truncate">This site is sharing your screen.</span>
@@ -3531,7 +3530,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                   </span>
                 </div>
 
-                {/* Taskbar */}
                 <div className="absolute inset-x-0 bottom-0 h-9 bg-gray-900/90 flex items-center gap-3.5 px-3">
                   <span className="grid grid-cols-2 gap-0.5 w-4 h-4">
                     <span className="bg-brand-cyan rounded-[1px]" /><span className="bg-brand-cyan rounded-[1px]" />
@@ -3545,7 +3543,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               </div>
             </div>
 
-            {/* Steps + notes */}
             <div className="flex flex-col gap-1.5 min-w-0">
               {([
                 { icon: Eye, title: 'Look at the bottom of your screen', text: <>You&apos;ll see a bar that says <b>&ldquo;…is sharing your screen&rdquo;</b>.</> },
@@ -3567,7 +3564,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                 </div>
               ))}
 
-              {/* Before continuing — only this interview open. */}
               <div className="rounded-lg border border-brand-orange/25 bg-brand-orange/[0.07] px-3 py-2">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-brand-orange-deep">
                   <CircleAlert data-capture-decor className="w-4 h-4 shrink-0" />
@@ -3653,7 +3649,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // ========== INTERVIEW (live AI interview) ==========
   if (step === 'interview' && interview) {
     // Re-share screen handler — called from screen-share-stopped overlay
     const handleReshareScreen = async () => {
@@ -3700,7 +3695,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         // triggered the re-share.
         setScreenReshareOnResume(false);
       } catch (e: any) {
-        // User cancelled re-share — report as additional malpractice
         const cancelled = e?.name === 'NotAllowedError' || e?.name === 'AbortError';
         const invalidSelection = e?.name === 'InvalidScreenSelectionError';
         if (invalidSelection) {
@@ -3729,7 +3723,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     if (screenReshareOnResume) {
       return (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[9999] bg-black flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+          <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="w-16 h-16 bg-blue-100 dark:bg-blue-500/15 rounded-full flex items-center justify-center mx-auto mb-5">
               <Monitor className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             </div>
@@ -3778,7 +3772,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         {/* Screen share stopped — blocking overlay (higher z-index than fullscreen overlay) */}
         {screenShareStopped && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <div className="w-16 h-16 bg-destructive-subtle rounded-full flex items-center justify-center mx-auto mb-5">
                 <AlertTriangle className="w-8 h-8 text-destructive" />
               </div>
@@ -3810,7 +3804,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             before the hard-pause overlay kicks in. Silent otherwise. */}
         {!IS_PRODUCTION_ENV && !screenShareStopped && fullscreenGraceRemaining !== null && isFullscreenActive && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[999] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <Maximize2 className="w-12 h-12 text-warning mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-900 mb-2">Return to Fullscreen</h2>
               <p className="tf-body-secondary mb-4">
@@ -3839,14 +3833,13 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             Production uses the unified "return to the interview" pause below. */}
         {!IS_PRODUCTION_ENV && !screenShareStopped && !isFullscreenActive && (
           <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[999] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl">
+            <div className="bg-white border-2 border-warning rounded-2xl p-8 max-w-[95vw] sm:max-w-md w-full text-center shadow-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <Maximize2 className="w-12 h-12 text-warning mx-auto mb-4" />
               <h2 className="text-xl font-bold text-gray-900 mb-2">Fullscreen Required</h2>
               <p className="tf-body-secondary mb-4">
                 Please return to fullscreen mode to continue your AI interview.
               </p>
 
-              {/* Timer display */}
               {timerSnapshot && (
                 <div className="mb-6">
                   <div className="flex flex-col items-center gap-1 rounded-xl bg-gray-50 border border-gray-200 px-3 py-3">
@@ -3947,7 +3940,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     if (idx < PRE_STEPS.length - 1) setStep(PRE_STEPS[idx + 1]);
   };
 
-  // Determine layout props based on current step
   const layoutProps = {
     currentStep: currentStepNumber,
     totalSteps,
@@ -3958,7 +3950,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     onBack: goBack,
   };
 
-  // Step 1: Job Details & Consent (merged)
   if (step === 'consent' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
@@ -3991,7 +3982,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // Step 2: Identity Verification
   if (step === 'identity' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
@@ -4003,12 +3993,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           submitting={identitySubmitting}
           position={interview.position}
           onBack={goBack}
+          onGateError={handleGateError}
         />
       </PreInterviewLayout>
     );
   }
 
-  // Step 3: System Check
   if (step === 'system_check' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
@@ -4077,7 +4067,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // Step 5: Introduction Video
   if (step === 'intro_video' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
@@ -4099,7 +4088,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // Step 6: Language Selection
   if (step === 'language_select' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
@@ -4114,7 +4102,6 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     );
   }
 
-  // Step 7: Sample Practice & Start
   if (step === 'sample_practice' && interview) {
     return (
       <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, Users, Brain, Code, Sparkles, Shield, Layers, Info, Loader2, Star } from 'lucide-react';
+import { Clock, Users, Brain, Code, Sparkles, Shield, Layers, Info, Star } from 'lucide-react';
 import { AppModalFooterButtons } from '@/components/ui/app-modal';
 import { assessmentService } from '@/lib/services/assessmentService';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
@@ -7,6 +7,7 @@ import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { parseAssessmentTitle } from '@/lib/utils/assessmentUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface AssessmentPreviewModalProps {
   isOpen: boolean;
@@ -80,7 +81,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
 
   if (!isOpen || !assessment) return null;
 
-  // Extract section data from assessment
   const getSections = () => {
     const sections = [];
 
@@ -162,9 +162,18 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
     </div>
   );
   const skillsBlock = jdSkills === undefined ? (
-    <p className="mt-2 pl-[2.375rem] flex items-center gap-1.5 tf-micro-hint">
-      <Loader2 className="w-3 h-3 animate-spin" /> Loading skills…
-    </p>
+    <div aria-busy="true" aria-label="Loading skills" className="mt-2 pl-[2.375rem] space-y-2">
+      {[['w-16', 'w-20', 'w-14', 'w-24'], ['w-20', 'w-14']].map((chips, g) => (
+        <div key={g}>
+          <Skeleton className="h-3 w-28 mb-1" />
+          <div className="flex flex-wrap gap-1">
+            {chips.map((w, i) => (
+              <Skeleton key={i} className={`h-5 rounded ${w}`} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   ) : jdSkills ? (
     <div className="mt-2 pl-[2.375rem] space-y-2">
       {jdSkills.mustHave.length > 0 && (
@@ -220,7 +229,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
           </div>
         </div>
 
-        {/* At a glance: one row of chips */}
         <div className="px-4 sm:px-5 pb-3 flex flex-wrap items-center gap-1.5 flex-shrink-0 border-b border-gray-100 dark:border-slate-700/60">
           <span className={`${chip} bg-slate-50 dark:bg-slate-800 text-gray-700 dark:text-slate-200 ring-gray-200 dark:ring-slate-700`}>
             <Clock className="w-3.5 h-3.5 text-gray-500 dark:text-slate-400" />
@@ -242,7 +250,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
           )}
         </div>
 
-        {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3 space-y-3">
           {/* Which rounds the saved record turns on — read from its
               `*_enabled` flags, so a coding round is never assumed. */}
@@ -267,7 +274,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
             </div>
           )}
 
-          {/* Weightage: one bar, a slice per section */}
           {sections.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -287,7 +293,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
             </div>
           )}
 
-          {/* Sections */}
           <div className="rounded-lg border border-gray-200 dark:border-slate-700 divide-y divide-gray-100 dark:divide-slate-700/60">
             {sections.length === 0 && (
               <p className="px-3 py-4 text-center tf-body-muted">No sections configured.</p>
@@ -328,7 +333,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
                     </div>
                   )}
 
-                  {/* Coding Languages */}
                   {section.name === 'Coding' && section.languages && section.languages.length > 0 && (
                     <div className="mt-1.5 pl-[2.375rem] flex flex-wrap gap-1">
                       {section.languages.map((lang: string, lidx: number) => (
@@ -350,7 +354,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
             </div>
           )}
 
-          {/* How it is scored */}
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-2.5">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-gray-900 dark:text-slate-100 mb-1">
               <Info className="w-3.5 h-3.5 text-brand-blue" />
@@ -368,7 +371,6 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
           </div>
         </div>
 
-        {/* Footer: Cancel */}
         <div className="flex shrink-0 border-t border-gray-100 bg-slate-50/50 px-4 py-3 dark:border-slate-700/60 dark:bg-slate-800/50 sm:px-5">
           <AppModalFooterButtons onCancel={onClose} compactFooter />
         </div>

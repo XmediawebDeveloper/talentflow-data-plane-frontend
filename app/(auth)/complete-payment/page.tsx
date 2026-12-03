@@ -8,7 +8,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CreditCard, AlertCircle, Loader2, CheckCircle, ShieldCheck, ArrowLeft, ArrowRight, Check, Lock,
-  Package, Star, BarChart3, FileText, Database, Bot, Briefcase, Users, UserRound, Smartphone, Landmark, Wallet
+  Package, Star, BarChart3, FileText, Database, Bot, Briefcase, Users, UserRound, Smartphone, Landmark, Wallet, Clock
 } from 'lucide-react';
 import type { IconComponent } from '@/lib/types/icon';
 import { toast } from 'sonner';
@@ -17,6 +17,7 @@ import Cookies from 'js-cookie';
 import { decodeParam, decodePlanId } from '@/lib/utils/planEncoder';
 import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { useTheme } from 'next-themes';
+import { Skeleton } from '@/components/ui/skeleton';
 // Auto-login support after paid signup payment — see post-payment redirect.
 import { setTokens } from '@/lib/services/api';
 
@@ -61,6 +62,9 @@ interface PlanDetails {
     AIU?: number;
     api_rate_limit?: number;
   };
+  // Plan recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 function CompletePaymentContent() {
@@ -88,7 +92,6 @@ function CompletePaymentContent() {
         return { user_id: user.id, user_email: user.email };
       }
     } catch {
-      // Ignore parse errors
     }
     return {};
   };
@@ -106,7 +109,6 @@ function CompletePaymentContent() {
   const [paymentStep, setPaymentStep] = useState<string>('');
   const { openCheckout, isProcessing: razorpayProcessing } = useRazorpay();
 
-  // Fetch plan details
   useEffect(() => {
     const fetchPlanDetails = async () => {
       if (!planId) {
@@ -122,7 +124,6 @@ function CompletePaymentContent() {
           const result = await response.json();
           const plansArray = result.data?.plans || result.plans || [];
 
-          // Find the plan with matching ID
           const parsedPlanId = parseInt(planId);
           for (const groupedPlan of plansArray) {
             const monthly = groupedPlan.billing_options?.monthly;
@@ -133,7 +134,6 @@ function CompletePaymentContent() {
               const isAnnualPlan = annual?.id === parsedPlanId;
               const detectedInterval = isAnnualPlan ? 'ANNUAL' : 'MONTHLY';
 
-              // Update billing interval to match the actual plan
               if (detectedInterval !== billingInterval) {
                 setBillingInterval(detectedInterval);
               }
@@ -154,6 +154,8 @@ function CompletePaymentContent() {
                   discount_percentage: (groupedPlan as any).discount_percentage ?? planVariant.discount_percentage,
                   features: planVariant.features,
                   quotas: planVariant.quotas,
+                  ai_interview_retention_days: planVariant.ai_interview_retention_days ?? 0,
+                  assessment_retention_days: planVariant.assessment_retention_days ?? 0,
                 });
                 found = true;
               }
@@ -191,6 +193,8 @@ function CompletePaymentContent() {
                 discount_percentage: plan.discount_percentage ?? undefined,
                 features: plan.features,
                 quotas: plan.quotas,
+                ai_interview_retention_days: plan.ai_interview_retention_days ?? 0,
+                assessment_retention_days: plan.assessment_retention_days ?? 0,
               });
               if (pending.total_amount != null && pending.amount_due != null) {
                 setInvoiceAmounts({
@@ -213,7 +217,6 @@ function CompletePaymentContent() {
     fetchPlanDetails();
   }, [planId]);
 
-  // Handle payment submission via Razorpay
   const handlePaymentSubmit = async () => {
     if (!tenantId || !planDetails) {
       setError('Missing tenant or plan information');
@@ -224,7 +227,6 @@ function CompletePaymentContent() {
     setError('');
 
     try {
-      // Step 1: Create Razorpay order
       setPaymentStep('Creating order...');
       const orderResponse = await fetch(`${API_URL}/signup/create-order`, {
         method: 'POST',
@@ -241,7 +243,6 @@ function CompletePaymentContent() {
         throw new Error(orderData.detail || 'Failed to create payment order');
       }
 
-      // Step 2: Open Razorpay checkout modal
       setPaymentStep('Opening payment gateway...');
       const userInfo = getUserInfo();
       let razorpayResult: RazorpayResponse;
@@ -255,7 +256,6 @@ function CompletePaymentContent() {
           userEmail: userInfo.user_email,
         });
       } catch (rzpErr: any) {
-        // User cancelled or payment failed in modal
         if (rzpErr.message?.includes('cancelled')) {
           toast.info('Payment cancelled', { description: 'You can try again anytime.' });
         } else {
@@ -266,7 +266,6 @@ function CompletePaymentContent() {
         return;
       }
 
-      // Step 3: Verify payment with backend
       setPaymentStep('Verifying payment...');
       const response = await fetch(`${API_URL}/signup/process-payment`, {
         method: 'POST',
@@ -288,10 +287,8 @@ function CompletePaymentContent() {
         throw new Error(data.detail || 'Payment verification failed');
       }
 
-      // Payment successful
       toast.success('Payment successful!', { description: 'Your plan is now active.' });
 
-      // Queue audit verification (non-blocking)
       try {
         const mod = await import('@/lib/services/auditVerificationService');
         mod.auditVerificationService.storePendingVerification({
@@ -355,7 +352,6 @@ function CompletePaymentContent() {
     return `${symbol}${formatted}`;
   };
 
-  // Helper to get quota label
   const getQuotaLabel = (key: string): string => {
     const labels: Record<string, string> = {
       max_seats: 'Max Users',
@@ -369,7 +365,6 @@ function CompletePaymentContent() {
     return labels[key] || key;
   };
 
-  // Helper to format quota value
   const formatQuotaValue = (key: string, value: number | string | undefined): string => {
     if (value === undefined || value === null) return 'Unlimited';
     if (value === -1) return 'Unlimited';
@@ -377,7 +372,6 @@ function CompletePaymentContent() {
     return Number(value).toLocaleString();
   };
 
-  // --- Styles (matching SignUp.tsx payment step) ---
   const containerStyle: React.CSSProperties = {
     minHeight: '100vh',
     background: isDark
@@ -417,22 +411,14 @@ function CompletePaymentContent() {
     transition: 'all 0.2s',
   };
 
-  // Loading state
   if (isLoading) {
     return (
       <div style={containerStyle}>
-        <div style={formCardStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>
-            <Loader2 style={{ width: 24, height: 24, animation: 'spin 1s linear infinite' }} />
-            <span>Loading plan details...</span>
-          </div>
-        </div>
-        <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+        <PlanDetailsSkeleton />
       </div>
     );
   }
 
-  // Error state - no tenant or plan
   if (!tenantId || !planDetails) {
     return (
       <div style={containerStyle}>
@@ -467,18 +453,21 @@ function CompletePaymentContent() {
   const busy = paymentProcessing || razorpayProcessing;
   const quotaEntries = Object.entries(planDetails.quotas ?? {})
     .filter(([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined);
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = [
+    { label: 'AI Interview Recording Availability', days: planDetails.ai_interview_retention_days ?? 0 },
+    { label: 'Assessment Recording Availability', days: planDetails.assessment_retention_days ?? 0 },
+  ].filter(r => r.days > 0);
   const enabledFeatures = (planDetails.features ?? []).filter(f => f.is_enabled);
   const sectionTitle = 'flex items-center gap-2 text-[0.9375rem] font-semibold text-gray-900 dark:text-gray-100 mb-2.5';
   const panel = 'rounded-2xl border border-gray-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50';
 
   return (
     <div style={containerStyle}>
-      {/* Background Blobs */}
       <div style={{ position: 'absolute', top: 80, left: 40, width: 288, height: 288, backgroundColor: 'var(--raw-93c5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
       <div style={{ position: 'absolute', top: 160, right: 40, width: 288, height: 288, backgroundColor: 'var(--raw-c4b5fd)', borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3 }}></div>
 
       <div className="relative mx-auto w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-blue-900/10 p-4 sm:p-8">
-        {/* Header */}
         <div className="flex items-center gap-3 sm:gap-5 mb-5 sm:mb-6">
           <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-blue-600/30">
             <CreditCard className="w-6 h-6 sm:w-7 sm:h-7 text-white" aria-hidden="true" />
@@ -496,16 +485,13 @@ function CompletePaymentContent() {
           </div>
         )}
 
-        {/* Plan Summary Card */}
         <div className="mb-6 rounded-2xl border border-gray-200 dark:border-slate-700 p-2.5 sm:p-3 grid gap-3 sm:gap-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-          {/* Plan tile */}
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100/70 dark:from-slate-800 dark:to-indigo-950/60 p-4 sm:min-h-[12rem]">
             <span className="inline-block rounded-full bg-blue-100 dark:bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
               {planDetails.plan_tier}
             </span>
             <p className="mt-2 text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-50 break-words">{planDetails.plan_name}</p>
             {planDetails.description && <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{planDetails.description}</p>}
-            {/* Profile card illustration */}
             <div aria-hidden="true" className="max-sm:hidden absolute -bottom-6 -right-6 h-24 w-36 rounded-full bg-white/50 dark:bg-white/5" />
             <div aria-hidden="true" className="max-sm:hidden absolute bottom-4 left-1/2 -translate-x-1/2 w-32 rounded-lg bg-white dark:bg-slate-700 shadow-md shadow-blue-900/10 p-2.5 flex items-center gap-2">
               <div className="h-7 w-7 shrink-0 rounded-full bg-blue-600 flex items-center justify-center">
@@ -521,7 +507,6 @@ function CompletePaymentContent() {
             </div>
           </div>
 
-          {/* Price breakdown */}
           <div className="px-1.5 sm:px-0 sm:pr-2 pb-1 sm:py-1 flex flex-col justify-center">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pb-3 border-b border-gray-200 dark:border-slate-700">
               <div className="text-sm">
@@ -533,7 +518,6 @@ function CompletePaymentContent() {
                   {formatCurrency(planDetails.base_price, planDetails.currency)}
                 </span>
                 <span className="ml-1 text-sm text-gray-500 dark:text-gray-400">/{billingInterval === 'ANNUAL' ? 'year' : 'month'}</span>
-                {/* Strikethrough price and Save badge for annual plans */}
                 {billingInterval === 'ANNUAL' && planDetails.monthly_price && (planDetails.monthly_price * 12) > planDetails.base_price && (
                   <div className="flex items-center justify-end gap-2 mt-1">
                     <span className="text-sm text-gray-500 line-through">
@@ -565,7 +549,6 @@ function CompletePaymentContent() {
               </div>
             </dl>
 
-            {/* Included Seats */}
             {planDetails.included_seats && (
               <div className="mt-2.5 flex items-center justify-between rounded-xl bg-indigo-50 dark:bg-indigo-500/15 px-3.5 py-2 text-indigo-700 dark:text-indigo-300">
                 <span className="text-sm font-medium">Included Team Seats</span>
@@ -575,8 +558,7 @@ function CompletePaymentContent() {
           </div>
         </div>
 
-        {/* Plan Quotas */}
-        {quotaEntries.length > 0 && (
+        {(quotaEntries.length > 0 || retentionRows.length > 0) && (
           <div className="mb-6">
             <h4 className={sectionTitle}><Package className="w-5 h-5 text-blue-600" aria-hidden="true" />Plan Quotas</h4>
             <div className={`${panel} p-2.5 grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2.5`}>
@@ -592,11 +574,19 @@ function CompletePaymentContent() {
                   </div>
                 );
               })}
+              {retentionRows.map(r => (
+                <div key={r.label} className="flex items-center gap-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2">
+                  <span className="h-8 w-8 shrink-0 rounded-lg bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center">
+                    <Clock className="h-4 w-4 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-gray-600 dark:text-gray-400" title={r.label}>{r.label}</span>
+                  <span className="shrink-0 text-sm font-bold text-gray-900 dark:text-gray-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                </div>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Features List */}
         {enabledFeatures.length > 0 && (
           <div className="mb-6">
             <h4 className={sectionTitle}><Star className="w-5 h-5 text-blue-600" aria-hidden="true" />Included Features</h4>
@@ -611,19 +601,17 @@ function CompletePaymentContent() {
           </div>
         )}
 
-        {/* Account Status */}
         <div className="relative overflow-hidden mb-5 rounded-2xl border border-green-200 dark:border-emerald-500/30 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-emerald-500/10 dark:to-emerald-500/5 p-4 flex items-start gap-3">
           <CheckCircle className="w-6 h-6 shrink-0 text-white fill-green-600" aria-hidden="true" />
           <div className="min-w-0 sm:pr-16">
             <p className="text-[0.9375rem] font-semibold text-green-700 dark:text-emerald-300">Account Created — Payment Pending</p>
             <p className="mt-1 text-sm text-green-800 dark:text-emerald-200/80">
-              Your account has been set up. Complete payment below to activate your plan and start using TalentFlow.
+              Your account has been set up. Complete payment below to activate your plan and start using Talent72.
             </p>
           </div>
           <ShieldCheck aria-hidden="true" className="max-sm:hidden absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300/70 dark:text-emerald-400/30" />
         </div>
 
-        {/* Complete Purchase Button */}
         <button
           onClick={handlePaymentSubmit}
           disabled={busy}
@@ -664,7 +652,6 @@ function CompletePaymentContent() {
           <span>Secure payment via Razorpay</span>
         </div>
 
-        {/* Logout and Back to Login */}
         <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700 text-center">
           <a
             href="/login"
@@ -705,25 +692,51 @@ function LoadingFallback() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
+      padding: '16px',
     }}>
-      <div style={{
-        backgroundColor: isDark ? 'var(--raw-1f2937)' : 'var(--raw-ffffff)',
-        borderRadius: '24px',
-        boxShadow: '0 25px 50px -12px var(--raw-rgba-0-0-0-0p15)',
-        padding: '40px',
-        border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-f3f4f6)'}`,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>
-          <Loader2 style={{ width: 24, height: 24, animation: 'spin 1s linear infinite' }} />
-          <span>Loading...</span>
-        </div>
-      </div>
-      <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+      <PlanDetailsSkeleton />
     </div>
   );
 }
 
-// Default export with Suspense wrapper
+// Placeholder shaped like the plan-details card (header, plan summary, quotas, pay button).
+function PlanDetailsSkeleton() {
+  return (
+    <div
+      className="relative mx-auto w-full max-w-3xl rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-blue-900/10 p-4 sm:p-8"
+      aria-busy="true"
+      aria-label="Loading plan details"
+    >
+      <div className="flex items-center gap-3 sm:gap-5 mb-5 sm:mb-6">
+        <Skeleton className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-6 w-56 max-w-full" />
+          <Skeleton className="h-3.5 w-72 max-w-full" />
+        </div>
+      </div>
+      <div className="mb-6 rounded-2xl border border-gray-200 dark:border-slate-700 p-2.5 sm:p-3 grid gap-3 sm:gap-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        <Skeleton className="h-28 rounded-xl sm:h-auto sm:min-h-[12rem]" />
+        <div className="px-1.5 sm:px-0 sm:pr-2 pb-1 sm:py-1 flex flex-col justify-center gap-3">
+          <div className="flex items-end justify-between gap-4 pb-3 border-b border-gray-200 dark:border-slate-700">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+        </div>
+      </div>
+      <Skeleton className="h-5 w-32 mb-2.5" />
+      <div className="mb-6 grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2.5">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-12 rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-12 w-full rounded-xl" />
+    </div>
+  );
+}
+
 export default function CompletePaymentPage() {
   return (
     <Suspense fallback={<LoadingFallback />}>

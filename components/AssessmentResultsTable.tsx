@@ -25,6 +25,7 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import ScoringStatusChip from '@/components/ScoringStatusChip';
 
 // AS-24: localStorage key for column preferences (v2 with new columns)
 // v3: Result Status split into Score + Result, Completed became Status —
@@ -100,16 +101,17 @@ interface AssessmentResultsTableProps {
    * only includes it once an assessment exists to invite people to.
    */
   emptyStateAction?: React.ReactNode;
+  /** Called after a scoring retry was accepted, so the owner can refetch the results. */
+  onScoringRetried?: (resultId: string) => void;
 }
 
-export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-1', onViewResultDetail, canDownloadPDF = false, canBatchDownload = false, toolbarActions, emptyStateAction }: AssessmentResultsTableProps) {
+export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-1', onViewResultDetail, canDownloadPDF = false, canBatchDownload = false, toolbarActions, emptyStateAction, onScoringRetried }: AssessmentResultsTableProps) {
   const router = useRouter();
   const dialog = useGlobalDialog();
   const [searchTerm, setSearchTerm] = useState('');
   const [showColumnSelector, setShowColumnSelector] = useState(false);
   const [selectedResults, setSelectedResults] = useState<string[]>([]);
 
-  // Filters (inline dropdowns matching AssessmentResults.tsx)
   const [statusFilter, setStatusFilter] = useState<'all' | 'Complete' | 'In Progress' | 'Terminated' | 'Pending'>('all');
   const [filterPassFail, setFilterPassFail] = useState<'all' | 'Pass' | 'Fail'>('all');
   const [roundFilters, setRoundFilters] = useState<{
@@ -121,7 +123,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>('list');
 
-  // Detect if any results have technical/coding rounds
   const hasTechnicalRound = results.some(r => r.roundScores.some(rs => rs.roundName === 'Technical'));
   const hasCodingRound = results.some(r => r.roundScores.some(rs => rs.roundName === 'Coding'));
 
@@ -182,13 +183,11 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
   const enabledColumns = columns.filter(col => col.enabled);
 
-  // Helper: extract round score percentage from roundScores array
   const getRoundScore = (result: AssessmentResult, roundName: string): number | undefined => {
     const round = result.roundScores.find(r => r.roundName === roundName);
     return round ? (round.maxScore > 0 ? (round.score / round.maxScore) * 100 : 0) : undefined;
   };
 
-  // Helper: check if score falls in range
   const matchesScoreRange = (score: number | undefined, range: string): boolean => {
     if (score === undefined) return false;
     if (range === '50-70') return score >= 50 && score < 70;
@@ -197,7 +196,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     return true;
   };
 
-  // Helper: determine display status from result
   const getResultStatus = (result: AssessmentResult): string => {
     // The Result Status column = candidate's submission state, NOT AI
     // scoring state. completed_at OR status='completed' means the
@@ -235,14 +233,12 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     }
   };
 
-  // Helper: format timeline date
   const formatTimelineDate = (dateStr: string | undefined) => {
     if (!dateStr) return '';
     // Timeline shows precise event times (incl. seconds) for assessment timing.
     return formatISTWithSeconds(dateStr);
   };
 
-  // Handle delete result with timeout
   const handleDeleteResult = async (result: AssessmentResult) => {
     if (!result.assessmentId) {
       toast.error('Assessment ID not found for this result.');
@@ -260,7 +256,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
     if (!confirmed) return;
 
-    console.log('[DELETE] Starting delete:', { assessmentId: result.assessmentId, resultId: result.id });
     setIsDeleting(result.id);
 
     try {
@@ -279,7 +274,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     }
   };
 
-  // Filter results
   const filteredResults = results.filter(result => {
     const matchesSearch =
       result.candidateName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -287,16 +281,13 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
     const matchesPassFail = filterPassFail === 'all' || result.passFail === filterPassFail;
 
-    // Status filter
     const matchesStatus = statusFilter === 'all' || getResultStatus(result) === statusFilter;
 
-    // Tech score range filter
     let matchesTech = true;
     if (roundFilters.technical && roundFilters.technical !== 'all') {
       matchesTech = matchesScoreRange(getRoundScore(result, 'Technical'), roundFilters.technical);
     }
 
-    // Coding score range filter
     let matchesCoding = true;
     if (roundFilters.coding && roundFilters.coding !== 'all') {
       matchesCoding = matchesScoreRange(getRoundScore(result, 'Coding'), roundFilters.coding);
@@ -340,13 +331,11 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     ));
   };
 
-  // Check if columns are customized (some unchecked)
   const areColumnsCustomized = () => {
     if (columns.length === 0) return false;
     return columns.some(col => !col.enabled);
   };
 
-  // Export format modal state
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportStep, setExportStep] = useState<'format' | 'scope'>('format');
   const [selectedFormat, setSelectedFormat] = useState<'csv' | 'excel'>('excel');
@@ -356,6 +345,29 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
      greyed, with this reason. */
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   const canExportAssessments = isTenantAdmin || hasPermissionCode('assessments:export');
+  /* Retry scoring re-dispatches a result's scoring job — a mutating action, so
+     it needs the same Edit permission as the other result changes. */
+  const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  /* Rows whose retry was accepted: shown as "Scoring…" until the owner's own
+     refresh brings back a fresh scoring_status. */
+  const [retriedScoring, setRetriedScoring] = useState<Set<string>>(() => new Set());
+  const renderScoringState = (result: AssessmentResult): React.ReactNode => {
+    if (getResultStatus(result) !== 'Complete') return null;
+    const st = result.scoring_status === 'error' && retriedScoring.has(result.id) ? 'processing' : result.scoring_status;
+    if (st === 'completed') return null;
+    return (
+      <ScoringStatusChip
+        status={st ?? 'pending'}
+        assessmentId={result.assessmentId}
+        resultId={result.id}
+        canRetry={canRetryScoring}
+        onRetried={() => {
+          setRetriedScoring(prev => new Set(prev).add(result.id));
+          onScoringRetried?.(result.id);
+        }}
+      />
+    );
+  };
   const EXPORT_DENIED_REASON = 'You do not have permission to export assessments';
   const showExportError = (error: unknown, retry: () => unknown) => {
     const msg = error instanceof Error ? error.message : '';
@@ -371,13 +383,11 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     setShowExportModal(true);
   };
 
-  // Handle format selection - move to scope selection
   const handleFormatSelect = (format: 'csv' | 'excel') => {
     setSelectedFormat(format);
     setExportStep('scope');
   };
 
-  // Build filters object for export
   const buildExportFilters = () => {
     const filters: any = {};
     if (searchTerm.trim()) filters.search = searchTerm.trim();
@@ -387,7 +397,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     return filters;
   };
 
-  // Export current page only
   const exportCurrentPage = async () => {
     try {
       // The JD details page hosts results from N assessments under one
@@ -421,7 +430,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     }
   };
 
-  // Export all filtered results
   const exportAllFiltered = async () => {
     try {
       // JD-level endpoint — see exportCurrentPage for why.
@@ -476,7 +484,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
   const handleDownloadPDF = async (resultId: string) => {
     if (downloadingPDF) return;
 
-    // Find the result to get assessmentId
     const result = results.find(r => r.id === resultId);
     if (!result || !canDownloadResultPdf(result)) {
       toast.error('PDF is available only after scoring is completed.');
@@ -484,7 +491,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     }
     const assessmentId = result?.assessmentId || jobId;
 
-    console.log('[PDF] Starting download:', { assessmentId, resultId, hasAssessmentId: !!result?.assessmentId });
     toast.info('Generating PDF report... Please wait.');
     setDownloadingPDF(resultId);
 
@@ -495,7 +501,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         'PDF generation timed out after 60 seconds. The server may be busy. Please try again.'
       );
 
-      // Create download link
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -505,7 +510,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      console.log('[PDF] Download complete:', safeIdentifier);
       toast.success('PDF downloaded successfully!');
     } catch (error: any) {
       console.error('[PDF] Failed to download:', error);
@@ -529,7 +533,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
       toast.info(`${selectedResults.length - eligibleResults.length} result(s) were skipped because scoring is not completed yet.`);
     }
 
-    // Get assessmentId from first selected result
     const firstResult = eligibleResults[0];
     const assessmentId = firstResult?.assessmentId || jobId;
 
@@ -537,7 +540,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     try {
       const blob = await assessmentService.exportResultsBulkPDFs(assessmentId, eligibleResults.map(r => r.id));
 
-      // Create download link
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -616,7 +618,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
   return (
     <div className="tf-card-soft overflow-hidden">
-      {/* Header */}
       <div className="p-3 sm:p-4 md:p-6 border-b border-gray-100">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-0 mb-3 sm:mb-4">
           <div>
@@ -631,7 +632,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
           <div className="flex flex-wrap items-center gap-2">
             {toolbarActions}
 
-            {/* Column Selector */}
             <div className="relative">
               <button
                 onClick={() => setShowColumnSelector(!showColumnSelector)}
@@ -673,7 +673,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
               )}
             </div>
 
-            {/* Export Excel */}
             {selectedResults.length === 0 && (
               <Button
                 variant="primary"
@@ -688,7 +687,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
               </Button>
             )}
 
-            {/* Bulk Actions - When items are selected */}
             {selectedResults.length > 0 && (
               <>
                 {canBatchDownload && (
@@ -722,7 +720,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
           </div>
         </div>
 
-        {/* Search and Inline Filter Bar */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex-1 basis-full sm:basis-[260px] min-w-[180px] sm:max-w-sm relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
@@ -735,7 +732,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
             />
           </div>
 
-          {/* Status Filter */}
           <div className="flex items-center gap-2">
             <label className="tf-body-secondary whitespace-nowrap">Status:</label>
             <FilterSelect
@@ -753,7 +749,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
             />
           </div>
 
-          {/* Result (Pass/Fail) Filter */}
           <div className="flex items-center gap-2">
             <label className="tf-body-secondary whitespace-nowrap">Result:</label>
             <FilterSelect
@@ -813,7 +808,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
             </div>
           )}
 
-          {/* Clear Filters */}
           {activeFiltersCount > 0 && (
             <Button
               variant="secondary"
@@ -829,7 +823,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         </div>
       </div>
 
-      {/* Desktop Table View */}
       <div className={displayMode === 'grid' ? 'hidden' : 'hidden lg:block'}>
         {/* Header + data cells stay on one line; the shell below is the single
             scroll container handling both axes. The expanded detail row and the
@@ -989,7 +982,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                             <td key={col.id} className="tf-td text-center">
                               <div className="flex flex-col items-center gap-1">
                                 <span className={`${SCORE_CELL_TEXT} ${scoringDone && techPct !== null ? (techPct >= 70 ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                                  {scoringDone && techPct !== null ? `${Math.round(techPct)}%` : '—'}
+                                  {scoringDone && techPct !== null ? `${Math.round(techPct)}%` : (renderScoringState(result) ?? '—')}
                                 </span>
                                 {scoringDone && techPct !== null && (
                                   <span className={`text-xs font-medium ${techPct >= 70 ? 'text-success' : 'text-destructive'}`}>
@@ -1008,7 +1001,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                             <td key={col.id} className="tf-td text-center">
                               <div className="flex flex-col items-center gap-1">
                                 <span className={`${SCORE_CELL_TEXT} ${scoringDone && codingPct !== null ? (codingPct >= 70 ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                                  {scoringDone && codingPct !== null ? `${Math.round(codingPct)}%` : '—'}
+                                  {scoringDone && codingPct !== null ? `${Math.round(codingPct)}%` : (renderScoringState(result) ?? '—')}
                                 </span>
                                 {scoringDone && codingPct !== null && (
                                   <span className={`text-xs font-medium ${codingPct >= 70 ? 'text-success' : 'text-destructive'}`}>
@@ -1133,13 +1126,11 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       </td>
                     </tr>
   
-                    {/* Expanded Detail Row */}
                     {selectedResultDetail === result.id && (
                       <tr className="bg-brand-blue/[0.03] border-b border-brand-blue/10">
                         <td colSpan={enabledColumns.length + 2} className="tf-td whitespace-normal">
                           <div className="max-w-4xl">
                             <div className="grid grid-cols-2 gap-6">
-                              {/* Left Column - Round Scores */}
                               <div>
                                 <h4 className="tf-body mb-3">Round-wise Scores</h4>
                                 <div className="space-y-2">
@@ -1169,7 +1160,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                                 </div>
                               </div>
   
-                              {/* Right Column - AI Summary */}
                               <div>
                                 <h4 className="tf-body mb-3">AI Summary</h4>
                                 <div className="bg-brand-blue/5 rounded-lg p-4 border border-brand-blue/15">
@@ -1178,7 +1168,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                                   </p>
                                 </div>
   
-                                {/* Additional Info */}
                                 <div className="mt-4 space-y-2">
                                   <div className="flex items-center justify-between text-sm">
                                     <span className="text-gray-600">Invited By:</span>
@@ -1207,7 +1196,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         </div>
       </div>
 
-      {/* Desktop Grid View */}
       {displayMode === 'grid' && (
         <div className="hidden md:grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4">
           {paginatedResults.length === 0 ? (
@@ -1270,6 +1258,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                         {result.passFail}
                       </span>
                     )}
+                    {!scoringDone && renderScoringState(result)}
                   </div>
 
                   {scoringDone && (
@@ -1308,7 +1297,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         </div>
       )}
 
-      {/* Mobile Card View */}
       <div className="lg:hidden tf-record-list p-3">
         {filteredResults.length === 0 ? (
           <div className="py-12 text-center">
@@ -1372,8 +1360,9 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                   label: result.duration || (result.completionTime ? `${result.completionTime} min` : '-'),
                 }] : []),
               ]}
-              footer={showTech || showCoding ? (
+              footer={showTech || showCoding || (!scoringDone && getResultStatus(result) === 'Complete') ? (
                 <>
+                  {!scoringDone && renderScoringState(result)}
                   {showTech && techPct !== null && (
                     <MobileStatChip tone={techPct >= 70 ? 'success' : 'danger'} icon={<BarChart3 />}>
                       Tech {Math.round(techPct)}%
@@ -1386,7 +1375,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                   )}
                 </>
               ) : undefined}
-              /* Actions — always-visible (old-code behavior). */
               actions={
                 <>
                   <Button
@@ -1420,10 +1408,8 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                   </Button>
                 </>
               }
-              /* Expanded Details */
               expanded={selectedResultDetail === result.id && (
                     <div className="mt-4 pt-4 border-t border-gray-200 space-y-4">
-                      {/* Round Scores */}
                       <div>
                         <h4 className="text-xs text-gray-900 mb-2">Round-wise Scores</h4>
                         <div className="space-y-2">
@@ -1446,7 +1432,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                         </div>
                       </div>
 
-                      {/* AI Summary */}
                       <div>
                         <h4 className="text-xs text-gray-900 mb-2">AI Summary</h4>
                         <div className="bg-brand-blue/5 rounded-lg p-3 border border-brand-blue/15">
@@ -1463,7 +1448,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         )}
       </div>
 
-      {/* Footer with selection info */}
       {selectedResults.length > 0 && (
         <div className="p-4 bg-brand-blue/5 border-t border-brand-blue/15">
           <div className="flex items-center justify-between">
@@ -1491,11 +1475,9 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         />
       )}
 
-      {/* Export Format & Scope Selection Modal */}
       {showExportModal && (
         <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
           <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-[95vw] sm:max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto">
-            {/* Step 1: Format Selection */}
             {exportStep === 'format' && (
               <>
                 <div className="flex items-center justify-between p-3 sm:p-5 border-b border-gray-200">
@@ -1550,7 +1532,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
               </>
             )}
 
-            {/* Step 2: Scope Selection */}
             {exportStep === 'scope' && (
               <>
                 <div className="flex items-center justify-between p-5 border-b border-gray-200">
@@ -1581,10 +1562,9 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
                   <div className="space-y-3">
                     {selectedResults.length > 0 ? (
-                      /* Candidates selected via checkbox → export only selected */
                       <button
                         onClick={exportAllFiltered}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
                           <Download className="w-6 h-6 text-indigo-700" />
@@ -1602,7 +1582,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       /* No selection + columns customized → "All Filtered Results" with column count */
                       <button
                         onClick={exportAllFiltered}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-indigo-500 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center group-hover:bg-indigo-200 transition-colors">
                           <Download className="w-6 h-6 text-indigo-700" />
@@ -1621,7 +1601,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                       /* No selection + all columns → "Current Page" */
                       <button
                         onClick={exportCurrentPage}
-                        className="w-full flex items-center gap-4 p-4 border-2 border-purple-500 rounded-lg hover:bg-purple-50 transition-all group"
+                        className="w-full flex items-center gap-4 p-4 border-2 border-purple-500 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-500/10 transition-all group"
                       >
                         <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center group-hover:bg-purple-200 transition-colors">
                           <FileDown className="w-6 h-6 text-purple-700" />

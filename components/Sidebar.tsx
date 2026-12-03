@@ -75,7 +75,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
     billing_manager: 'bg-brand-teal/10 text-brand-teal',
   };
 
-  // RBAC role checks
   const isTenantAdmin = user?.role === 'tenant_admin';
   const isRecruiter = user?.role === 'recruiter';
   const isViewer = user?.role === 'viewer';
@@ -87,7 +86,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
     if (isTenantAdmin) return true;
     if (!user?.permissions) return false;
 
-    // Check the specific permission
     const hasSpecificPerm = user.permissions[permission as keyof typeof user.permissions] === true;
 
     // Fallback checks for common permission patterns
@@ -120,11 +118,9 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
     if (!feature) return true;
     if (isTenantAdmin) return true;  // Admin has all features
     if (isViewer) return false;       // Viewer has no features
-    // Check feature flags
     if (user?.featureFlags) {
       return user.featureFlags[feature] ?? false;
     }
-    // Check enabled features list
     if (user?.enabledFeatures) {
       return user.enabledFeatures.includes(feature);
     }
@@ -133,7 +129,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
 
   // Define all menu items with RBAC01-07 support
   const allNavItems: NavItem[] = [
-    // Dashboard - Everyone sees
     {
       id: 'dashboard',
       label: 'Dashboard',
@@ -147,28 +142,21 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
       label: 'Recruitment Tools',
       icon: FileText,
       children: [
-        // JD Creation - requires create permission
         { id: 'jd-creation', label: 'JD Creation', icon: FileText, permission: 'canCreateJD', feature: 'jd_create' },
         // Job Openings - requires view permission (will show if user can view JDs)
         { id: 'job-openings', label: 'Job Openings', icon: FileSignature, permission: 'canViewJD', feature: 'jd_manage' },
-        // Resume Scoring - requires scoring view permission
         { id: 'resume-scoring', label: 'Resume Scoring', icon: FileSearch, permission: 'canViewScoring', feature: 'resume_scoring' },
-        // AI Talent Match - requires AI match view permission
         { id: 'ai-talent-match', label: 'AI Talent Match', icon: BrainCircuit, permission: 'canViewAiMatch', feature: 'ai_talent_match' },
         // Assessments - requires create assessment permission (or view for viewing results)
         { id: 'assessments', label: 'Assessments', icon: ClipboardList, permission: 'canViewAssessments', feature: 'assessment' },
-        // AI Interviews - requires AI interview view permission
         { id: 'ai-interviews', label: 'AI Interviews', icon: Video, permission: 'canViewAIInterviews', feature: 'ai_interview' },
-        // HR Question Bank - separate evaluation page
         { id: 'hr-question-bank', label: 'HR Question Bank', icon: ClipboardList, permission: 'canViewHRQuestionBank', feature: 'assessment' },
         // My Resumes - requires resume view permission (upload button hidden separately inside the page)
         { id: 'my-resumes', label: 'My Resumes', icon: FolderOpen, permission: 'canViewResumes', feature: 'resume_upload' },
-        // Internal Resume Database - requires internal DB access
         { id: 'resume-database', label: 'Internal Resume Database', icon: Database, permission: 'canViewInternalDB', feature: 'resume_database_access' },
       ]
     },
 
-    // Organization - Admin only
     {
       id: 'organization',
       label: 'Organization',
@@ -179,7 +167,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
       ]
     },
 
-    // User Management
     {
       id: 'user-management-section',
       label: 'User Management',
@@ -188,7 +175,7 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
         { id: 'user-management', label: 'User Management', icon: Users, adminOnly: true },
         { id: 'role-management', label: 'Roles & Permissions', icon: Shield, adminOnly: true },
         { id: 'team-management', label: 'Teams', icon: Users, permission: 'canViewTeams' },
-        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // ✅ Available to ALL users
+        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // Available to ALL users
       ]
     },
 
@@ -208,7 +195,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
       ]
     },
 
-    // Settings - Admin only
     {
       id: 'settings',
       label: 'Settings',
@@ -237,7 +223,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
     //   ]
     // },
 
-    // Support Tickets - Everyone
     {
       id: 'support-tickets',
       label: 'Support Tickets',
@@ -252,7 +237,6 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
   // Filter nav items based on RBAC01-07 roles, permissions, and features
   const filterNavItems = (items: NavItem[]): NavItem[] => {
     return items.filter(item => {
-      // Owner has access to everything
       if (isTenantAdmin) return true;
 
       // RBAC03: Billing Manager access check
@@ -332,11 +316,10 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
           <div className="w-10 h-10 bg-brand-blue rounded-lg flex items-center justify-center">
             <Sparkles className="w-6 h-6 text-white" />
           </div>
-          <span className="text-xl font-bold text-gray-900">TalentFlow</span>
+          <span className="text-xl font-bold text-gray-900">Talent72</span>
         </div>
       </div>
 
-      {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-4">
         {visibleNavItems.map((item) => (
           <div key={item.id} className="mb-1 px-2">
@@ -395,10 +378,9 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
         ))}
       </nav>
 
-      {/* Footer */}
       <div className="p-4 border-t border-gray-200">
         <p className="tf-hint text-center">
-          {tenant?.name || 'TalentFlow'} v1.0
+          {tenant?.name || 'Talent72'} v1.0
         </p>
       </div>
     </aside>

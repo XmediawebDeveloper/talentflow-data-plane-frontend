@@ -26,10 +26,8 @@ function SecuritySkeleton() {
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          {/* Breadcrumb */}
           <Skeleton className="h-4 w-64 mb-4 md:mb-6" />
 
-          {/* Hero */}
           <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
             <div className="flex items-start gap-3">
               <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -40,7 +38,6 @@ function SecuritySkeleton() {
             </div>
           </section>
 
-          {/* Password card */}
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <Skeleton className="h-5 w-24 mb-4" />
             <div className="space-y-4">
@@ -54,7 +51,6 @@ function SecuritySkeleton() {
             </div>
           </div>
 
-          {/* Two-Factor Authentication card */}
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -68,7 +64,6 @@ function SecuritySkeleton() {
             </div>
           </div>
 
-          {/* Session Timeout card */}
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center gap-3 mb-4">
               <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
@@ -80,7 +75,6 @@ function SecuritySkeleton() {
             <Skeleton className="h-10 w-full rounded-lg" />
           </div>
 
-          {/* Active Sessions card */}
           <div className="tf-card-soft p-4 sm:p-6">
             <Skeleton className="h-5 w-36 mb-4" />
             <div className="space-y-3">
@@ -104,7 +98,6 @@ function SecuritySkeleton() {
   );
 }
 
-// Password strength validation
 const getPasswordStrength = (password: string) => {
   let strength = 0;
   const checks = {
@@ -143,7 +136,6 @@ export default function SecurityPage() {
     session_timeout_minutes: 30,
   });
 
-  // Password change state
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -154,7 +146,6 @@ export default function SecurityPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Password strength validation (live feedback)
   const { strength: passwordStrength, checks: passwordChecks } = useMemo(
     () => getPasswordStrength(passwordForm.newPassword),
     [passwordForm.newPassword]
@@ -183,10 +174,8 @@ export default function SecurityPage() {
   const [showDisable2FADialog, setShowDisable2FADialog] = useState(false);
   const [disable2FACode, setDisable2FACode] = useState('');
 
-  // Session timeout state
   const [isSavingTimeout, setIsSavingTimeout] = useState(false);
 
-  // Session revoke state
   const [isRevokingSession, setIsRevokingSession] = useState(false);
   const [showRevokeAllDialog, setShowRevokeAllDialog] = useState(false);
   const [confirmRevokeSession, setConfirmRevokeSession] = useState<Session | null>(null);
@@ -196,16 +185,13 @@ export default function SecurityPage() {
   const sessionsFrom = (Math.min(sessionsPage, sessionsTotalPages) - 1) * SESSIONS_PER_PAGE;
   const pagedSessions = sessions.slice(sessionsFrom, sessionsFrom + SESSIONS_PER_PAGE);
 
-  // Load data on mount
   useEffect(() => {
     const loadData = async () => {
       setIsLoading(true);
       try {
-        // Load sessions
         const sessionsData = await sessionsApi.list();
         setSessions(sessionsData.sessions || []);
 
-        // Load settings
         const settingsData = await userSettingsApi.getSettings();
         setSettings({
           two_factor_enabled: settingsData.two_factor_enabled,
@@ -233,7 +219,6 @@ export default function SecurityPage() {
       return;
     }
 
-    // Validate password strength
     const { strength, checks } = getPasswordStrength(passwordForm.newPassword);
     if (strength < 3) {
       toast.error('Password is too weak. Please meet at least 3 requirements.');
@@ -253,12 +238,10 @@ export default function SecurityPage() {
       );
       toast.success('Password changed successfully. Please login with your new password.');
 
-      // Clear tokens and redirect to login
       clearTokens();
       localStorage.removeItem('user');
       sessionStorage.clear();
 
-      // Short delay to show toast before redirect
       setTimeout(() => {
         router.push('/login');
       }, 1500);
@@ -309,7 +292,6 @@ export default function SecurityPage() {
   };
 
   const handleDisable2FA = () => {
-    // Show dialog to enter OTP code
     setDisable2FACode('');
     setShowDisable2FADialog(true);
   };
@@ -410,7 +392,6 @@ export default function SecurityPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Security Settings' }]} />
 
-        {/* SaaS Hero Header */}
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex items-start gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -423,7 +404,6 @@ export default function SecurityPage() {
           </div>
         </section>
 
-        {/* Password Section */}
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
           <h2 className="tf-section-title mb-4">Password</h2>
           <div className="space-y-3 sm:space-y-4">
@@ -517,7 +497,6 @@ export default function SecurityPage() {
               </div>
             </div>
 
-            {/* Password Requirements - Live Validation */}
             {(passwordForm.newPassword || passwordForm.confirmPassword) && (
               <div className="p-2.5 sm:p-3 md:p-4 bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-lg">
                 <p className="tf-row-title">Password Requirements:</p>
@@ -539,7 +518,6 @@ export default function SecurityPage() {
                     </div>
                   ))}
                 </div>
-                {/* Strength Bar */}
                 <div className="mt-3">
                   <div className="flex justify-between items-center mb-1">
                     <span className="tf-meta">Password Strength</span>
@@ -581,7 +559,6 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        {/* Two-Factor Authentication */}
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-4">
             <div className="flex items-center gap-2 sm:gap-3">
@@ -852,7 +829,6 @@ export default function SecurityPage() {
           )}
         </div>
 
-        {/* Session Timeout */}
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
           <div className="flex items-center gap-2 sm:gap-3 mb-4">
             <div className="w-10 h-10 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -884,14 +860,14 @@ export default function SecurityPage() {
                   <div>
                     <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What it does</h4>
                     <p>
-                      If you don&apos;t use TalentFlow for the time you choose here, you are signed out automatically.
+                      If you don&apos;t use Talent72 for the time you choose here, you are signed out automatically.
                       This protects your account if you walk away from an unlocked or shared computer.
                     </p>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What counts as activity</h4>
                     <p>
-                      Moving the mouse, clicking, typing, scrolling or touching the screen in TalentFlow. Just leaving the page open
+                      Moving the mouse, clicking, typing, scrolling or touching the screen in Talent72. Just leaving the page open
                       does not count — an open tab you aren&apos;t using still times out.
                     </p>
                   </div>
@@ -957,7 +933,6 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        {/* SSO (Single Sign-On) */}
         <FeatureGate feature="sso" mode="section">
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
             <div className="flex items-center gap-2 sm:gap-3 mb-4">
@@ -990,15 +965,15 @@ export default function SecurityPage() {
                     <div>
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What it is</h4>
                       <p>
-                        Single sign-on lets your team sign in to TalentFlow with the work account your company already uses —
-                        for example Microsoft (Entra ID / Azure AD), Google Workspace or Okta — instead of a separate TalentFlow password.
+                        Single sign-on lets your team sign in to Talent72 with the work account your company already uses —
+                        for example Microsoft (Entra ID / Azure AD), Google Workspace or Okta — instead of a separate Talent72 password.
                       </p>
                     </div>
                     <div>
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">Why companies use it</h4>
                       <ul className="list-disc pl-5 space-y-1">
                         <li>One password to remember, managed by your IT team.</li>
-                        <li>Your company&apos;s own security rules (such as its sign-in checks) apply to TalentFlow too.</li>
+                        <li>Your company&apos;s own security rules (such as its sign-in checks) apply to Talent72 too.</li>
                         <li>When someone leaves and IT disables their work account, their access goes with it.</li>
                       </ul>
                     </div>
@@ -1013,7 +988,7 @@ export default function SecurityPage() {
                       <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">Setting it up</h4>
                       <p>
                         SSO is included in your plan, but it can&apos;t be switched on from this page. It is set up once for the whole
-                        organization: ask your TalentFlow administrator to contact TalentFlow support, with your IT team&apos;s details ready.
+                        organization: ask your Talent72 administrator to contact Talent72 support, with your IT team&apos;s details ready.
                       </p>
                     </div>
                     <div className="flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 p-2.5">
@@ -1033,7 +1008,6 @@ export default function SecurityPage() {
           </div>
         </FeatureGate>
 
-        {/* Active Sessions */}
         <div className="tf-card-soft p-4 sm:p-6 overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-4">
             {/* Same hover ⓘ as the cards above. Keep it truthful: DELETE /sessions/{id} only
@@ -1176,7 +1150,6 @@ export default function SecurityPage() {
 
         </div>
 
-        {/* Revoke one session — confirm first */}
         <AppModal
           open={!!confirmRevokeSession}
           onCancel={() => { if (!revokingSessionId) setConfirmRevokeSession(null); }}
@@ -1198,7 +1171,6 @@ export default function SecurityPage() {
           </p>
         </AppModal>
 
-        {/* Revoke All Other Sessions Popup Modal */}
         <AppModal
           open={showRevokeAllDialog}
           onCancel={() => { if (!isRevokingSession) setShowRevokeAllDialog(false); }}

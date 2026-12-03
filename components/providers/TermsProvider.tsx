@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { termsService } from '@/lib/services/termsService';
+import { TERMS_REQUIRED_EVENT } from '@/lib/services/api';
 import type { DocumentType } from '@/lib/services/termsService';
 import type { TermsAndConditions, TermsAcceptanceStatus, TermsUrgency } from '@/lib/types/terms';
 
@@ -91,16 +92,14 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
       const dismissed = sessionStorage.getItem(DISMISS_KEY);
       if (dismissed === 'true') setReminderDismissed(true);
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (forceRefresh = false) => {
     try {
       const results = await Promise.allSettled(
         ALL_DOCUMENT_TYPES.map(async (docType) => {
-          const status = await termsService.getAcceptanceStatus(false, docType);
-          // Only fetch content if acceptance is actually needed
+          const status = await termsService.getAcceptanceStatus(forceRefresh, docType);
           if (!status.has_accepted_current && status.current_terms_id) {
             const content = await termsService.getCurrentTerms(docType);
             return { documentType: docType, status, content };
@@ -133,12 +132,23 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
     fetchStatus();
   }, [fetchStatus]);
 
+  // The API refused a request because a document is overdue: the cached
+  // status is stale (new version published since it was cached), so reload it.
+  useEffect(() => {
+    const handleTermsRequired = () => { fetchStatus(true); };
+    window.addEventListener(TERMS_REQUIRED_EVENT, handleTermsRequired);
+    return () => window.removeEventListener(TERMS_REQUIRED_EVENT, handleTermsRequired);
+  }, [fetchStatus]);
+
   const needsAcceptance = pendingDocuments.length > 0;
 
-  // Blocked if ANY pending document has no grace period or its grace period has expired
+  // Blocked if ANY pending document is overdue. The Control Plane's verdict
+  // (acceptance_overdue, per-tenant grace) wins; older responses fall back to
+  // "no grace period, or the grace period has ended".
   const isBlocked = useMemo(() => {
     if (!needsAcceptance) return false;
     return pendingDocuments.some((doc) => {
+      if (typeof doc.status.acceptance_overdue === 'boolean') return doc.status.acceptance_overdue;
       if (!doc.status.grace_period_end) return true;
       return new Date(doc.status.grace_period_end) <= new Date();
     });
@@ -163,7 +173,6 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
 
   const urgency = deriveUrgency(daysRemaining);
 
-  // Always show the first pending document
   const currentDoc = pendingDocuments[0] ?? null;
   const currentTerms = currentDoc?.content ?? null;
   const currentDocumentType = currentDoc?.documentType ?? null;
@@ -178,30 +187,32 @@ export function TermsProvider({ children }: { children: React.ReactNode }) {
     if (!currentDoc) return false;
     try {
       await termsService.acceptTerms(currentDoc.content.id, currentDoc.documentType);
-      // Invalidate cache for this doc type
       await termsService.getAcceptanceStatus(true, currentDoc.documentType);
 
-      setPendingDocuments((prev) => {
-        const updated = prev.filter((d) => d.documentType !== currentDoc.documentType);
-        if (updated.length === 0) {
-          setShowAcceptanceModal(false);
+      const remaining = pendingDocuments.filter((d) => d.documentType !== currentDoc.documentType);
+      setPendingDocuments(remaining);
+      if (remaining.length === 0) {
+        setShowAcceptanceModal(false);
+        // Access was blocked (or the tenant was suspended for this): the
+        // Control Plane has now re-activated it, and requests that failed while
+        // blocked need to run again - reload so the whole app starts clean.
+        if (isBlocked) {
+          window.location.reload();
         }
-        return updated;
-      });
+      }
 
       return true;
     } catch (error) {
       console.error('[Terms] Failed to accept document:', error);
       return false;
     }
-  }, [currentDoc]);
+  }, [currentDoc, pendingDocuments, isBlocked]);
 
   const dismissReminder = useCallback(() => {
     setReminderDismissed(true);
     try {
       sessionStorage.setItem(DISMISS_KEY, 'true');
     } catch {
-      // sessionStorage unavailable
     }
   }, []);
 

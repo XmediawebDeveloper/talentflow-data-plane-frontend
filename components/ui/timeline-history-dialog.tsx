@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
-import { Clock, History, Loader2, MailCheck, User, X } from 'lucide-react';
+import { Clock, History, MailCheck, User, X } from 'lucide-react';
 import { IconButton } from '@/components/ui/icon-button';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** How many timeline events a results row shows before "View History" —
  *  the Job Details Assessment Result and AI Interview Result tabs. */
@@ -89,12 +90,15 @@ const formatGap = (fromAt: string, toAt: string): string | null => {
 export function TimelineHistoryDialog({
   candidateName,
   candidateEmail,
+  candidateCid,
   load,
   onClose,
   subject = 'Interview',
 }: {
   candidateName?: string | null;
   candidateEmail?: string | null;
+  /** The candidate's ID (CID), shown as a pill beside the name when sent. */
+  candidateCid?: string | null;
   /** Resolves the full trail, oldest first. */
   load: () => Promise<TimelineHistoryRow[]>;
   onClose: () => void;
@@ -136,9 +140,9 @@ export function TimelineHistoryDialog({
 
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <ModalA11y innerDialog closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-6" onClick={onClose}>
+    <ModalA11y innerDialog closeOnEscape={false}><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-3 sm:p-6 max-sm:items-end max-sm:p-0" onClick={onClose}>
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none"
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -157,6 +161,11 @@ export function TimelineHistoryDialog({
                 {candidateName || 'Candidate'}
                 {candidateEmail && <> · {candidateEmail}</>}
               </span>
+              {candidateCid && (
+                <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
+                  {candidateCid}
+                </span>
+              )}
             </p>
           </div>
           <IconButton label="Close" variant="secondary" size="sm" onClick={onClose} className="h-8 w-8 px-0 shrink-0">
@@ -168,9 +177,25 @@ export function TimelineHistoryDialog({
             each card is taller there); older events scroll. */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 sm:px-5 sm:pb-5 pt-1 max-h-[31.5rem] sm:max-h-[22rem]">
           {!rows && !error ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="w-6 h-6 text-brand-blue animate-spin motion-reduce:animate-none" />
-            </div>
+            <ol className="space-y-2.5" aria-busy="true" aria-label="Loading invitation history">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <li key={i} className="flex items-stretch gap-3">
+                  <div className="w-4 shrink-0 flex justify-center" aria-hidden>
+                    <Skeleton className="self-center w-3 h-3 rounded-full" />
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5">
+                    <Skeleton className="w-9 h-9 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-4 w-32 max-w-full" />
+                      <Skeleton className="h-3 w-40 max-w-full" />
+                    </div>
+                    <div className="shrink-0 max-sm:basis-full max-sm:pl-12">
+                      <Skeleton className="h-5 w-24 rounded-md" />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
           ) : error ? (
             <p className="text-sm text-destructive py-6 text-center">{error}</p>
           ) : rows && rows.length > 0 ? (

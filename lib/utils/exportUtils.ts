@@ -11,6 +11,19 @@ export interface ExportColumn {
 }
 
 /**
+ * CSV cell text with spreadsheet-formula injection neutralised: a string that
+ * starts with = + - @ tab or CR gets a leading ' so Excel/Sheets read it as
+ * text. Real numbers (and plain numeric strings) are left untouched.
+ */
+export function sanitizeSpreadsheetCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return String(value);
+  const text = String(value);
+  if (/^[+-]?\d+(\.\d+)?$/.test(text)) return text;
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+/**
  * Export data to CSV format
  */
 export function exportToCSV<T extends Record<string, any>>(
@@ -23,10 +36,8 @@ export function exportToCSV<T extends Record<string, any>>(
     return;
   }
 
-  // Build header row
-  const headers = columns.map((col) => `"${col.header}"`).join(',');
+  const headers = columns.map((col) => `"${sanitizeSpreadsheetCell(col.header).replace(/"/g, '""')}"`).join(',');
 
-  // Build data rows
   const rows = data.map((item) => {
     return columns
       .map((col) => {
@@ -34,11 +45,10 @@ export function exportToCSV<T extends Record<string, any>>(
         if (col.formatter) {
           value = col.formatter(value);
         }
-        // Escape quotes and wrap in quotes
         if (value === null || value === undefined) {
           return '""';
         }
-        return `"${String(value).replace(/"/g, '""')}"`;
+        return `"${sanitizeSpreadsheetCell(value).replace(/"/g, '""')}"`;
       })
       .join(',');
   });
@@ -113,7 +123,7 @@ export async function exportRowsToExcel(
 /** Header row + value rows as a CSV download (quoted, BOM so Excel reads UTF-8). */
 export function exportRowsToCSV(headers: string[], rows: unknown[][], filename: string): void {
   const quote = (value: unknown) =>
-    value === null || value === undefined ? '""' : `"${String(value).replace(/"/g, '""')}"`;
+    value === null || value === undefined ? '""' : `"${sanitizeSpreadsheetCell(value).replace(/"/g, '""')}"`;
   const csv = [headers, ...rows].map(row => row.map(quote).join(',')).join('\n');
   downloadFile('﻿' + csv, `${stripExtension(filename)}.csv`, 'text/csv;charset=utf-8;');
 }

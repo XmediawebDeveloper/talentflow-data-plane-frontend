@@ -532,7 +532,7 @@ const addButtonState = (versionNumber: number | undefined, published: boolean, c
  * so the column keeps its shape whatever the row's status. Only the fill
  * changes, which is what makes "you cannot use this one" readable at a glance.
  */
-const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 shadow-none cursor-not-allowed';
+const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 dark:ring-[var(--border)] shadow-none cursor-not-allowed';
 
 // Dynamic import to break circular dependency chain that causes TDZ error
 // when navigating to Assessment Results (AssessmentCreation → JDCreation creates
@@ -540,8 +540,21 @@ const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 shado
 const JDCreation = dynamic(() => import('@/components/JDCreation'), {
   ssr: false,
   loading: () => (
-    <div className="flex items-center justify-center h-full">
-      <Loader2 className="h-8 w-8 text-brand-blue animate-spin" />
+    <div aria-busy="true" aria-label="Loading job creation" className="h-full overflow-hidden p-4 sm:p-6">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="space-y-2">
+          <Skeleton className="h-3.5 w-24" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-3.5 w-32" />
+          <Skeleton className="h-56 w-full rounded-lg" />
+        </div>
+        <div className="flex justify-end gap-3">
+          <Skeleton className="h-10 w-24 rounded-lg" />
+          <Skeleton className="h-10 w-36 rounded-lg" />
+        </div>
+      </div>
     </div>
   ),
 });
@@ -832,7 +845,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   } | null>(null);
   // What "leave" means for the click that opened the dialog — `onBack` (the
   // root "Assessments" crumb, the popup's own close button) by default, or a
-  // different destination (e.g. the "Select Job Description" crumb going
+  // different destination (e.g. the "Select Job" crumb going
   // back a step instead of exiting the flow). Read once by the dialog's
   // Discard button, then cleared.
   const pendingLeaveActionRef = useRef<(() => void) | null>(null);
@@ -907,7 +920,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   const [startingAssessmentFor, setStartingAssessmentFor] = useState<string | null>(null);
   const startingAssessmentRef = useRef<string | null>(null);
 
-  // Helper function to update step and URL
   const setStep = (newStep: 'select-jd' | 'configure' | 'publish' | 'preview', jobId?: string) => {
     setStepState(newStep);
     /* Back on the picker, so the + buttons are live again — including after a
@@ -1007,7 +1019,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
    * differently from the page under it is a crumb the reader has to translate.
    */
   const STEP_CRUMB_LABEL: Record<'select-jd' | 'configure' | 'publish' | 'preview', string> = {
-    'select-jd': 'Select Job Description',
+    'select-jd': 'Select Job',
     configure: 'Configure Assessment',
     publish: 'Publish Assessment',
     preview: 'Assessment Saved',
@@ -1021,8 +1033,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
    * screen, and advancing from the picker to Configure changed nothing in it.
    * Each step now names itself, and the steps before it are the path back:
    *
-   *   Dashboard › Assessments › Select Job Description
-   *   Dashboard › Assessments › Select Job Description › Configure Assessment
+   *   Dashboard › Assessments › Select Job
+   *   Dashboard › Assessments › Select Job › Configure Assessment
    *   Dashboard › Assessments › <the published assessment>
    *
    * The earlier crumbs are `onClick`, not `href`: every step of this flow
@@ -1064,7 +1076,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     }
     /* Configure: the picker behind it is a real path back, since nothing is
        committed yet and changing the JD is a thing recruiters do.
-         … › Select Job Description › Configure Assessment */
+         … › Select Job › Configure Assessment */
     return [
       { label: STEP_CRUMB_LABEL['select-jd'], onClick: () => attemptStepChange(() => setStep('select-jd')) },
       { label: STEP_CRUMB_LABEL[step] },
@@ -1100,12 +1112,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         // onClick, not href: a plain Link navigates immediately and skips
         // PageBreadcrumb's onClick path entirely, so this crumb bypassed the
         // Unsaved Changes prompt every other exit from Configure goes through
-        // (the "Assessments" crumb below, "Select Job Description" in
+        // (the "Assessments" crumb below, "Select Job" in
         // buildStepCrumbs). `attemptStepChange` runs the same isDirty check;
         // Discard performs this navigation, Save routes through
         // handleGenerateAssessment same as every other guarded exit.
         { label: 'Dashboard', onClick: () => attemptStepChange(() => router.push('/dashboard')) },
-        { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+        { label: 'Jobs', href: '/recruitment/job-openings' },
         // urlJdTitle before the fetched title: identical text, but available on
         // the very first paint, so the crumb never changes under the user.
         { label: urlJdTitle || selectedJob?.title || 'Job Details', href: returnUrl || `/recruitment/job-details?id=${encodeURIComponent(jdId)}` },
@@ -1159,7 +1171,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     const { min: expMin, max: expMax } = getExperienceRange(job);
     const avgExp = expMax != null ? (expMin + expMax) / 2 : expMin;
 
-    // Determine experience level
     let expLevel: 'entry' | 'junior' | 'mid' | 'senior' | 'expert' = 'mid';
     if (avgExp <= 2) expLevel = 'entry';
     else if (avgExp <= 4) expLevel = 'junior';
@@ -1211,7 +1222,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     );
   };
 
-  // Load assessment data when in edit mode
   useEffect(() => {
     const loadAssessmentForEdit = async () => {
       if (!editAssessmentId) return;
@@ -1228,7 +1238,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         setDuration(30);
         setProctoringEnabled(assessment.proctoring_enabled ?? true);
 
-        // Update sections with existing data
         setSections([
           {
             name: 'HR',
@@ -1368,14 +1377,11 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   const [jobsLoadError, setJobsLoadError] = useState<'jobs' | 'eligibility' | null>(null);
   const [jobsReloadToken, setJobsReloadToken] = useState(0);
 
-  // Auto-save draft state
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [draftSavedId, setDraftSavedId] = useState<string | null>(null);
 
-  // Full-screen JD Creation modal state
   const [showJDCreation, setShowJDCreation] = useState(false);
 
-  // Coding confirmation popup state
   const [showCodingConfirm, setShowCodingConfirm] = useState(false);
   /* The selection as it stood when the picker was opened in 'edit' mode, so
      Cancel can put it back. The picker's buttons write straight to
@@ -1633,7 +1639,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     coding: number;
   } | null>(null);
 
-  // Minimum round validation popup state
   const [showMinRoundPopup, setShowMinRoundPopup] = useState(false);
 
   // Store JD-extracted languages separately so we can restore them when re-enabling coding
@@ -1696,7 +1701,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           live = items.some((x) => ['published', 'active'].includes(String(x?.status || '').toLowerCase()));
           draft = items.find((x) => String(x?.status || '').toLowerCase() === 'draft') ?? null;
         } catch {
-          /* fall through to going back */
         }
         if (!live && draft?.id && jdForLookup) {
           toast.info('This job has a draft assessment — finish and publish it to invite.');
@@ -1818,7 +1822,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       return;
     }
 
-    // Configure sections properly based on JD coding requirements
     const jdRequiresCoding = job.coding_required === true;
     const hasLanguages = job.supported_languages && job.supported_languages.length > 0;
     let codingLanguages: string[] = hasLanguages ? job.supported_languages! : [];
@@ -1875,7 +1878,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       }
     }
 
-    // Check for dynamic detection from skills
     let shouldEnableCoding = jdRequiresCoding;
     if (!jdRequiresCoding && detectionInput.length > 0) {
       const detectedLangs = detectLanguages(detectionInput);
@@ -1968,9 +1970,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     hasLoadedAssessmentEligibility,
   ]);
 
-  // Handle when JD is published from the modal
   const handleJDPublished = async (publishedJob: Job) => {
-    // Close the modal
     setShowJDCreation(false);
 
     // Refresh the jobs list to include the new JD
@@ -1989,7 +1989,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         }));
         setLocalJobs(mappedJobs);
 
-        // Find and auto-select the newly created JD
         const newJob = mappedJobs.find(j => j.id === publishedJob.id);
         if (newJob) {
           handleJobSelect(newJob);
@@ -1999,7 +1998,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       console.error('Failed to refresh JDs:', error);
     }
 
-    // Notify parent to refresh if needed
     if (onJobsRefresh) {
       onJobsRefresh();
     }
@@ -2186,7 +2184,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       detectedLanguages.add('JavaScript');
     }
 
-    // ============ TYPESCRIPT ============
     if (/\b(typescript|ts)\b/i.test(skillsText)) {
       detectedLanguages.add('TypeScript');
     }
@@ -2285,7 +2282,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       detectedLanguages.add('Dart');
     }
 
-    // ============ PERL ============
     if (/\b(perl|perl\s*scripting)\b/i.test(skillsText)) {
       detectedLanguages.add('Perl');
     }
@@ -2305,7 +2301,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     return Array.from(detectedLanguages);
   };
 
-  // Check if job title/description indicates a coding role
   /**
    * The assessments already created against a job's JD versions.
    *
@@ -2435,7 +2430,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         return;
       }
     } catch {
-      /* fall through to the create */
     }
 
     const detail = jdLineage.versionDetails[versionJob.id];
@@ -2530,7 +2524,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     const jdRequiresCoding = job.coding_required === true;
     const hasLanguages = job.supported_languages && job.supported_languages.length > 0;
 
-    // Start with JD-specified languages
     let codingLanguages: string[] = hasLanguages ? job.supported_languages! : [];
 
     // Include title + description so JDs like "Junior C++ Developer" are
@@ -2718,7 +2711,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     return sections.filter(s => s.enabled && s.name !== 'HR').reduce((sum, s) => sum + s.percentage, 0);
   };
 
-  // Handle coding section toggle with confirmation popups
   const handleCodingToggle = () => {
     const codingSection = sections.find(s => s.name === 'Coding');
     const isCurrentlyEnabled = codingSection?.enabled || false;
@@ -2766,7 +2758,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     }
 
     if (codingPopupMode === 'enable') {
-      // Enabling coding - require language selection
       if (selectedCodingLanguages.length === 0) {
         toast.warning('Please select at least one programming language');
         return;
@@ -2793,19 +2784,16 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       }
       setCodingEnabledSource('manual');
     } else {
-      // Disabling coding - save current percentages, redistribute, clear languages
       const hrSection = sections.find(s => s.name === 'HR');
       const technicalSection = sections.find(s => s.name === 'Technical');
       const codingSection = sections.find(s => s.name === 'Coding');
 
-      // Save current percentages before disabling
       setSavedPercentagesBeforeCodingDisable({
         hr: hrSection?.percentage || 0,
         technical: technicalSection?.percentage || 0,
         coding: codingSection?.percentage || 0,
       });
 
-      // Redistribute coding percentage to other enabled rounds
       const codingPct = codingSection?.percentage || 0;
       const hrEnabled = hrSection?.enabled || false;
       const techEnabled = technicalSection?.enabled || false;
@@ -2814,7 +2802,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       let newTechPct = technicalSection?.percentage || 0;
 
       if (hrEnabled && techEnabled && codingPct > 0) {
-        // Both HR and Technical enabled - split coding % proportionally
         const totalOther = newHrPct + newTechPct;
         if (totalOther > 0) {
           const hrRatio = newHrPct / totalOther;
@@ -2827,10 +2814,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           newTechPct = 50;
         }
       } else if (hrEnabled && codingPct > 0) {
-        // Only HR enabled - give all coding % to HR
         newHrPct = 100;
       } else if (techEnabled && codingPct > 0) {
-        // Only Technical enabled - give all coding % to Technical
         newTechPct = 100;
       }
 
@@ -2870,7 +2855,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     setShowCodingConfirm(false);
   };
 
-  // Handle HR round toggle with validation
   const handleHRToggle = () => {
     setHasConfigureEdits(true);
     const hrSection = sections.find(s => s.name === 'HR');
@@ -2897,7 +2881,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     ));
   };
 
-  // Handle Technical round toggle with validation
   const handleTechnicalToggle = () => {
     setHasConfigureEdits(true);
     const techSection = sections.find(s => s.name === 'Technical');
@@ -2919,7 +2902,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         return s;
       }));
     } else {
-      // Enabling Technical — split with Coding if enabled
       const codingSection = sections.find(s => s.name === 'Coding');
       const split = selectedJob ? calculateTimeSplit(selectedJob, codingSection?.enabled || false) : { technical: 80, coding: 20 };
 
@@ -2932,7 +2914,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     }
   };
 
-  // Toggle a language in the selection
   /**
    * Add or remove ONE language, capped at MAX_CODING_LANGUAGES.
    *
@@ -3007,7 +2988,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   };
 
   // The same dirty-check for exits that DON'T leave the flow — e.g. the
-  // "Select Job Description" crumb, which steps back to job selection
+  // "Select Job" crumb, which steps back to job selection
   // rather than closing the create/edit view. `target` is called directly
   // (build the closure at the call site, e.g. `() => setStep('select-jd')`)
   // once there is nothing unsaved, or stashed for the dialog's Discard
@@ -3054,7 +3035,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     setGeneratingAction(saveAsDraft ? 'draft' : 'publish');
 
     try {
-      // Call the real API to create/update assessment
       const hrSection = sections.find(s => s.name === 'HR');
       const technicalSection = sections.find(s => s.name === 'Technical');
       const codingSection = sections.find(s => s.name === 'Coding');
@@ -3086,7 +3066,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         proctoring_enabled: proctoringEnabled,
       };
 
-      // 🔍 DEBUG: Log topics being sent to backend
       console.log('[ASSESSMENT-CREATE] 🔍 Topics being sent to backend:');
       console.log('  HR topics:', assessmentData.hr_topics);
       console.log('  Technical topics:', assessmentData.technical_topics);
@@ -3145,7 +3124,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         }
       }
 
-      // Map API response to local format
       const assessmentDefinition = {
         id: resultAssessment.id,
         title: resultAssessment.title,
@@ -3243,7 +3221,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
       return;
     }
 
-    // If already saved as draft, just navigate
     if (draftSavedId) {
       navigateCallback();
       return;
@@ -3302,7 +3279,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         setDraftSavedId(existingAssessment.id);
         console.log('[TalentFlow] Assessment updated as draft:', existingAssessment.id);
       } else {
-        // No existing assessment - create new one
         const createdAssessment = await assessmentService.create(assessmentData);
         setDraftSavedId(createdAssessment.id);
         console.log('[TalentFlow] Assessment auto-saved as draft:', createdAssessment.id);
@@ -3313,12 +3289,10 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     } catch (error) {
       console.error('Failed to auto-save draft:', error);
       setIsAutoSaving(false);
-      // Still navigate even if save fails
       navigateCallback();
     }
   };
 
-  // Handle browser close/refresh - save draft
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       // A forced sign-out redirect (session timeout / logout / 401) must not
@@ -3329,14 +3303,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
          open over the details view would be asking about the wrong thing. */
       if (embedded) return;
       if (step === 'configure' && selectedJob && !draftSavedId) {
-        // Check if percentages are valid before auto-saving
         const totalPct = sections.filter(s => s.enabled).reduce((sum, s) => sum + s.percentage, 0);
         if (totalPct !== 100) {
           console.log('[TalentFlow] Skipping beforeunload auto-save: percentages do not sum to 100%');
           return;
         }
 
-        // Trigger auto-save synchronously (best effort)
         const hrSection = sections.find(s => s.name === 'HR');
         const technicalSection = sections.find(s => s.name === 'Technical');
         const codingSection = sections.find(s => s.name === 'Coding');
@@ -3367,7 +3339,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           proctoring_enabled: proctoringEnabled,
         };
 
-        // Use sendBeacon for reliable save on page unload
         const blob = new Blob([JSON.stringify(createData)], { type: 'application/json' });
         navigator.sendBeacon?.('/api/assessments/draft', blob);
 
@@ -3539,7 +3510,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
   // which lands on ?step=configure&jd_id=…). The auto-select effect can only run
   // once the JD list AND the assessment-eligibility set have resolved, and it is
   // what sets `selectedJob` and/or redirects to an existing assessment. Rendering
-  // normally through that window shows either the "Select Job Description" picker
+  // normally through that window shows either the "Select Job" picker
   // or a Configure form with no JD behind it, then swaps — the route/breadcrumb
   // glitch. Hold on a loader instead, whichever step the URL asked for.
   //
@@ -3596,9 +3567,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 </div>
               )}
 
-              {/* Two Column Layout */}
               <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
-                {/* Left Column - Main Content cards */}
                 <div className="flex-1 min-w-0 space-y-4 sm:space-y-6">
                   {Array.from({ length: 2 }).map((_, i) => (
                     <div key={i} className="tf-card-soft p-4 sm:p-6">
@@ -3630,7 +3599,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                   ))}
                 </div>
 
-                {/* Right Column - Sidebar cards */}
                 <div className="w-full lg:w-80 lg:flex-shrink-0 space-y-4">
                   {Array.from({ length: 2 }).map((_, i) => (
                     <div key={i} className="tf-card-soft p-3 sm:p-4">
@@ -3657,7 +3625,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     );
   }
 
-  // Step 1: Select JD
   if (step === 'select-jd') {
     return (
       <div className="tf-page">
@@ -3701,7 +3668,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           {/* Score Resumes' card: Job Eligibility on top, then one row with
               "Select a Job Opening" + count on the left and Search Jobs on the
               right, then the list. */}
-          <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job Description">
+          <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job">
             <div className="px-3 pt-3 sm:px-4 sm:pt-4">
               {/* The list's rule, in the Job Eligibility note the Score Resume
                   lists use, worded for this list. */}
@@ -3716,16 +3683,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             <div className="px-3 pb-3 sm:px-4 sm:pb-4">
               {isLoadingJobs ? (
                 <div className="space-y-3">
-                  {/* Search Jobs field */}
                   <div className="mb-4 space-y-2">
                     <Skeleton className="h-3.5 w-24" />
                     <Skeleton className="h-10 w-full rounded-lg" />
                   </div>
-                  {/* Count row */}
                   <div className="mb-3 flex items-center justify-between">
                     <Skeleton className="h-4 w-40" />
                   </div>
-                  {/* JD cards — radio + title/meta + action icons */}
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="rounded-lg border-2 border-gray-200 bg-white p-3 sm:p-4">
                       <div className="flex flex-wrap sm:flex-nowrap items-start gap-2 sm:gap-4">
@@ -3771,7 +3735,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                     stacked on phones. */}
                 <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                   {filteredAvailableJobs.length > 0 && !isLoadingMoreJobs && (
                     <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                       {filteredAvailableJobs.length} available
@@ -4020,7 +3984,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                             checked={isPicked}
                             disabled={!latestSelectable}
                             onChange={() => latestSelectable && pickJdVersion(job, versionKey)}
-                            /* Clicking the ticked one lets go of it. */
                             onClick={() => isPicked && pickJdVersion(job, versionKey)}
                             className="tf-radio focus:ring-brand-blue/40"
                           />
@@ -4527,11 +4490,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           />
         )}
 
-        {/* Full-screen JD Creation Modal */}
         {showJDCreation && (
           <ModalA11y><div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
             <div className="bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] w-full max-w-[95vw] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-              {/* Modal Header */}
               <div className="bg-brand-blue px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3 flex-shrink-0 rounded-t-xl sm:rounded-t-2xl">
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                   <div className="w-8 h-8 sm:w-10 sm:h-10 bg-white/20 ring-1 ring-white/10 rounded-xl flex items-center justify-center flex-shrink-0">
@@ -4550,7 +4511,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 </IconButton>
               </div>
 
-              {/* JDCreation Component */}
               <div className="flex-1 min-h-0 overflow-auto">
                 <JDCreation
                   onBack={() => setShowJDCreation(false)}
@@ -4564,7 +4524,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     );
   }
 
-  // Step 2: Configure Assessment
   if (step === 'configure') {
     const hrSection = sections.find(section => section.name === 'HR');
     const hrEnabled = hrSection?.enabled || false;
@@ -4784,7 +4743,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             );
           })()}
 
-          {/* Percentage Allocation */}
           <div className="mb-3 sm:mb-4">
             <label className="tf-meta mb-2 block">
               Percentage Allocation
@@ -4960,7 +4918,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
 
     return (
       <div className={stepShellClass}>
-        {/* Auto-saving overlay */}
         {isAutoSaving && (
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
             <div className="bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] p-4 sm:p-5 flex items-center gap-3">
@@ -4974,7 +4931,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
           <div className={stepCardClass}>
             {/* Every step builds the same trail — see `buildStepCrumbs`. Here
                 that is
-                  Dashboard › Assessments › Select Job Description › Configure Assessment
+                  Dashboard › Assessments › Select Job › Configure Assessment
                 with the picker crumb clickable, so the step behind this one is
                 the way back to it.
 
@@ -5032,7 +4989,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </div>
           )}
 
-          {/* Two Column Layout */}
           {/* READ-ONLY, in one place rather than a `disabled` on each control.
               A disabled <fieldset> disables every form control inside it —
               inputs, the percentage sliders, the round toggles, every button —
@@ -5394,7 +5350,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       {/* </div>
                     </div> */}
 
-                    {/* Toggle Switch */}
                     {/* <div className="flex flex-col items-center gap-1 ml-4">
                       <button
                         onClick={handleProctoringToggle}
@@ -5470,7 +5425,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       )}
                       {selectedJob.versionNumber != null && (
                         <div className="px-3 py-2 flex items-start justify-between gap-2">
-                          <span className="tf-meta flex-shrink-0">JD Version</span>
+                          <span className="tf-meta flex-shrink-0">Job Version</span>
                           <span className="tf-caption text-right">v{selectedJob.versionNumber}</span>
                         </div>
                       )}
@@ -5849,7 +5804,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 </div>
               </div>
 
-              {/* Content */}
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
                 <p className="tf-body-secondary sm:text-base mb-4">
                   Are you sure you want to disable the coding round? The following languages will be removed:
@@ -5865,7 +5819,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 </div>
               </div>
 
-              {/* Actions */}
               <div className="flex-shrink-0 bg-slate-50 px-4 sm:px-6 py-3 rounded-b-xl flex flex-col sm:flex-row gap-2 sm:gap-3">
                 <Button
                   variant="secondary"
@@ -5890,7 +5843,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         {showMinRoundPopup && (
           <ModalA11y><div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
             <div className="bg-white rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-              {/* Header */}
               <div className="flex-shrink-0 bg-warning-subtle border-b border-warning-line px-4 sm:px-6 py-3 sm:py-4 rounded-t-xl">
                 <div className="flex items-center gap-2 sm:gap-3">
                   <div className="w-8 h-8 sm:w-10 sm:h-10 bg-warning-subtle rounded-xl flex items-center justify-center flex-shrink-0">
@@ -5903,14 +5855,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 </div>
               </div>
 
-              {/* Content */}
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
                 <p className="tf-body-secondary sm:text-base">
                   At least one assessment round must be enabled. Please enable another round before disabling this one.
                 </p>
               </div>
 
-              {/* Actions */}
               <div className="flex-shrink-0 bg-slate-50 px-4 sm:px-6 py-3 rounded-b-xl">
                 <Button
                   variant="primary"
@@ -5939,7 +5889,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             jdTitle={jdFullViewFor.title}
             onClose={() => setJdFullViewFor(null)}
             /* `from=assessment` keeps the JD page's breadcrumb on this flow —
-               Dashboard › Assessments › Select Job Description › Configure
+               Dashboard › Assessments › Select Job › Configure
                Assessment › <JD> — instead of resetting to the Job Descriptions
                trail, which would name a path the recruiter never took.
 
@@ -6129,7 +6079,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     );
   }
 
-  // Step 3: Preview Generated Assessment
   if (step === 'preview') {
     if (isGenerating) {
       return (
@@ -6164,7 +6113,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </p>
           </div>
 
-          {/* Unique Question Generation Highlight */}
           <div className="bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-success-line rounded-xl p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="p-2 sm:p-3 bg-success rounded-xl flex-shrink-0">
@@ -6198,7 +6146,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </div>
           </div>
 
-          {/* Assessment Summary */}
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 mb-4">
               <h2 className="tf-row-title sm:text-base lg:text-lg truncate tracking-tight min-w-0 max-w-full">{generatedAssessment?.title}</h2>
@@ -6222,7 +6169,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </div>
           </div>
 
-          {/* Scoring Rules Summary */}
           <div className="bg-gray-50 border border-brand-blue/15 ring-1 ring-brand-blue/10 shadow-sm shadow-brand-blue/10 rounded-xl p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-start gap-2 sm:gap-3 mb-3 sm:mb-4">
               <BarChart className="w-5 h-5 sm:w-6 sm:h-6 text-brand-blue flex-shrink-0" />
@@ -6235,7 +6181,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </div>
 
             <div className="tf-grid-2">
-              {/* Technical + Coding Info */}
               <div className="bg-white rounded-xl p-3 sm:p-4 border border-success-line ring-1 ring-success-line">
                 <div className="flex items-center gap-2 mb-2 flex-wrap">
                   <Brain className="w-4 h-4 text-brand-cyan" />
@@ -6262,7 +6207,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             </div>
           </div>
 
-          {/* Section Breakdown */}
           <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
             {generatedAssessment?.sections.map((section: any, idx: number) => (
               <div key={idx} className="tf-card-soft p-4 sm:p-6">
@@ -6320,7 +6264,6 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             ))}
           </div>
 
-          {/* Actions */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="tf-body-secondary">
               Status: <span className={`font-medium ${generatedAssessment?.status === 'Active' ? 'text-success' : 'text-warning'}`}>

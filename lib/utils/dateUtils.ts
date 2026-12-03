@@ -1,5 +1,5 @@
 /**
- * Centralized date/time formatting utility for TalentFlow.
+ * Centralized date/time formatting utility for Talent72.
  *
  * The backend stores all datetimes as naive IST strings (e.g. "2026-03-05T14:30:00")
  * via tz_now() in app/utils/tz.py (ZoneInfo("Asia/Kolkata")).
@@ -23,7 +23,6 @@
  */
 export function parseIST(dateString: unknown): Date {
   if (!dateString) return new Date(NaN);
-  // If already a Date object, return it directly
   if (dateString instanceof Date) return dateString;
   // Coerce to string to handle numbers or other primitives
   const s = String(dateString);
@@ -173,6 +172,24 @@ export function formatISTTime(dateString: string | Date | null | undefined): str
     minute: '2-digit',
     hour12: true,
   }).format(date);
+}
+
+/**
+ * Short relative time for live lists: "Just now", "5m ago", "3h ago", "2d ago",
+ * then the date. Computed on the client so it stays current while a list is
+ * open (the backend's `time_ago` is fixed at fetch time). Returns `fallback`
+ * when the date can't be parsed.
+ */
+export function formatISTAgo(dateString: string | Date | null | undefined, fallback = ''): string {
+  const date = parseIST(dateString);
+  if (isNaN(date.getTime())) return fallback;
+
+  const diffMins = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60000));
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
+  if (diffMins < 10080) return `${Math.floor(diffMins / 1440)}d ago`;
+  return formatISTDate(date);
 }
 
 /**

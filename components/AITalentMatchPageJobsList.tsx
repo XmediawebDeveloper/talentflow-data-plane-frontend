@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
+import { HelpHint } from '@/components/ui/help-hint';
 import JobOpeningPickerList, { type JobSelection } from '@/components/jobs/JobOpeningPickerList';
 import JobEligibilityNote, { MATCH_ELIGIBILITY } from '@/components/jobs/JobEligibilityNote';
 
@@ -84,14 +85,14 @@ export default function AITalentMatchPageJobsList({
             items={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Talent Match', onClick: onViewHistory },
-              { label: 'Select Job Description' },
+              { label: 'Select Job' },
             ]}
           />
       {/* Header — the shared PageHeader, same as Resume Scoring's Score Resumes. */}
       <PageHeader
         icon={<Sparkles className="h-5 w-5" />}
         title="AI Talent Match"
-        description="Select a job and let AI find the best matching candidates."
+        description={<>Select a job and let AI find the best matching candidates.{' '}<HelpHint topic="AI Talent Match" article="ai-talent-match" text="AI reads the job and ranks the resumes in your database by how well they fit. Running a match is free." /></>}
         actions={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
             {onBack && (
@@ -125,7 +126,7 @@ export default function AITalentMatchPageJobsList({
 
       {/* Job list — Score Resumes' card: Job Eligibility (with the status
           chips) on top, then the picker. */}
-      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job Description">
+      <section className="tf-card mb-5 overflow-hidden" aria-label="Select Job">
         <div className="p-3 sm:p-4">
         <JobEligibilityNote className="mb-4" showLegend description={MATCH_ELIGIBILITY} />
         {/* Running a match is free — said up front, before a job is picked.

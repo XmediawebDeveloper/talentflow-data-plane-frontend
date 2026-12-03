@@ -96,7 +96,6 @@ export default function ActivityLogsPage() {
           onExport={handleExportLogs}
         />
 
-        {/* Header */}
         <div className="mb-5 sm:mb-6 lg:mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-3">
@@ -125,7 +124,6 @@ export default function ActivityLogsPage() {
           </div>
         </div>
 
-        {/* Filters */}
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-5 sm:mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-500 dark:text-slate-500" />
@@ -146,7 +144,6 @@ export default function ActivityLogsPage() {
           />
         </div>
 
-        {/* Activity Timeline */}
         <div className="tf-card">
           <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
             {filteredLogs.map((log) => (

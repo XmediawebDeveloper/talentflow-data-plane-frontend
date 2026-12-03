@@ -357,12 +357,12 @@ export default function AIMatchVersionHistoryTable({
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
                         type="button"
-                        className="p-1.5 bg-white dark:bg-slate-900 rounded-md border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-3.5 h-3.5 text-gray-600 dark:text-slate-300" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                    <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                       <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => onViewSession(session)}>
                         <Eye className="w-4 h-4 text-menu-icon-view" />
                         <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
@@ -467,12 +467,12 @@ export default function AIMatchVersionHistoryTable({
                 <DropdownMenuTrigger asChild>
                   <IconButton bare label="Actions"
                     type="button"
-                    className="tf-icon-btn-outline"
+                    className="tf-kebab-btn"
                   >
                     <MoreVertical />
                   </IconButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl">
+                <DropdownMenuContent align="end" className="w-48 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
                   <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => onViewSession(session)}>
                     <Eye className="w-4 h-4 text-menu-icon-view" />
                     <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>

@@ -11,6 +11,7 @@ import { useScoringProgress } from '@/contexts/ScoringProgressContext';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { FROM_RESUME_DATABASE } from '@/lib/utils/resumeActivityTrail';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
 import { UnitsCost, UnitsNotice } from '@/components/ui/units';
 
 export interface ScoringStartRequest {
@@ -137,10 +138,14 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
               {error}
             </p>
           ) : !check ? (
-            <p className="flex items-center gap-2 tf-body-muted">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Checking the selected resumes…
-            </p>
+            <div aria-busy="true" aria-label="Loading resume check" className="space-y-3">
+              {['w-44', 'w-56', 'w-48'].map((w) => (
+                <div key={w} className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-4 rounded-full flex-shrink-0" />
+                  <Skeleton className={`h-4 ${w}`} />
+                </div>
+              ))}
+            </div>
           ) : (
             <>
               <p className="flex items-center gap-2 tf-body">
@@ -180,7 +185,6 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
                 </div>
               )}
 
-              {/* Units: what this takes, against what is left. */}
               {check.unitsLeft !== null ? (
                 <UnitsCost module="Resume Scoring" uses={check.toScore.length} available={check.unitsLeft} />
               ) : (

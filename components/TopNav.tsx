@@ -5,7 +5,7 @@ export default function TopNav() {
     <nav className="h-16 bg-white border-b border-gray-200 flex items-center px-8">
       <div className="flex items-center">
         <div className="text-gray-800 mr-12">
-          <span className="text-xl">TalentFlow</span>
+          <span className="text-xl">Talent72</span>
         </div>
         
         <div className="flex items-center gap-8">

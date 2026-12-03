@@ -69,7 +69,7 @@ function metaFor(tier: string): GroupMeta {
   return (
     TIER_META[tier] ?? {
       label: tier.charAt(0) + tier.slice(1).toLowerCase(),
-      blurb: "More ways to buy TalentFlow.",
+      blurb: "More ways to buy Talent72.",
       icon: LayoutGrid,
       tone: "bg-slate-900/[0.07] text-mkt-ink dark:bg-white/10",
     }
@@ -84,7 +84,6 @@ const GRID_COLS = "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 const plural = (n: number) => `${n} ${n === 1 ? "plan" : "plans"}`;
 
-/* ------------------------------------------------------------------ */
 
 function GroupHeader({ meta, count, swapIn }: { meta: GroupMeta; count: number; swapIn: boolean }) {
   const Icon = meta.icon;
@@ -130,7 +129,6 @@ function CardGrid({ plans, isYearly, swapIn }: { plans: MarketingPlan[]; isYearl
   );
 }
 
-/* ------------------------------------------------------------------ */
 
 /**
  * Plans separated by type: a sticky switcher shows one tier at a time.
@@ -245,7 +243,7 @@ export function PlanGroups({ plans, isYearly }: { plans: MarketingPlan[]; isYear
   return (
     <div ref={rootRef}>
       {/* Type switcher — sticks under the header while the list scrolls. */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 bg-mkt-canvas/85 px-4 py-3 backdrop-blur-xl sm:top-16 sm:mx-0 sm:mb-10 sm:rounded-full sm:px-0 sm:py-2 sm:bg-transparent sm:backdrop-blur-none">
+      <div className="sticky top-14 z-20 -mx-4 mb-6 bg-mkt-canvas/85 px-4 py-3 backdrop-blur-xl sm:top-16 sm:mx-0 sm:mb-10 sm:rounded-full sm:px-0 sm:py-2 sm:bg-transparent sm:backdrop-blur-none short:static">
         <div
           ref={tabsRef}
           role="group"

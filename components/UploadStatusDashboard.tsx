@@ -20,9 +20,8 @@ const DuplicateResolutionModal = dynamic(() => import('./DuplicateResolutionModa
   // Skeleton mirrors the modal shell: overlay → dialog → header (icon + title)
   // → body (candidate card + two-column existing/new comparison).
   loading: () => (
-    <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-4xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col">
-        {/* Header */}
+    <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-4xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
         <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-6 py-5 flex-shrink-0">
           <div className="flex items-start gap-4">
             <Skeleton className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg flex-shrink-0" />
@@ -32,7 +31,6 @@ const DuplicateResolutionModal = dynamic(() => import('./DuplicateResolutionModa
             </div>
           </div>
         </div>
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 bg-gray-50 dark:bg-slate-950">
           <div className="tf-card-soft p-5 mb-6">
             <div className="flex items-center gap-3 mb-4">
@@ -252,7 +250,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
   return (
     <ModalA11y><div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-6xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-        {/* Header */}
         <div className="bg-gradient-to-r from-blue-50 to-white border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
           <div className="flex items-start justify-between mb-3 sm:mb-4">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -281,7 +278,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
             </IconButton>
           </div>
 
-          {/* Summary Cards (Clickable Filters) */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
             <div {...clickableProps}
               onClick={() => setActiveFilter(activeFilter === 'completed' ? null : 'completed')}
@@ -369,7 +365,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
             </div>
           </div>
 
-          {/* Active Filter Indicator */}
           {activeFilter && (
             <div className="tf-panel flex items-center gap-2 mt-3 px-3 py-2">
               <span className="tf-meta">Filtering by:</span>
@@ -395,9 +390,7 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
           )}
         </div>
 
-        {/* Detailed Status List */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-gray-50">
-          {/* Estimated Time Remaining */}
           {pending.length > 0 && (() => {
             const elapsed = Date.now() - new Date(uploadDate).getTime();
             const processedCount = completed.length + updated.length + duplicated.length + versioned.length + errors.length;
@@ -444,7 +437,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
           </div>
 
           <div className="space-y-6">
-            {/* Completed Section */}
             {completed.length > 0 && (!activeFilter || activeFilter === 'completed') && (
               <div>
                 <div className="flex items-center gap-2 mb-3">
@@ -492,7 +484,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
               </div>
             )}
 
-            {/* Duplicated Section */}
             {duplicated.length > 0 && (!activeFilter || activeFilter === 'duplicated') && (
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -556,7 +547,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
               </div>
             )}
 
-            {/* Versioned Section */}
             {versioned.length > 0 && (!activeFilter || activeFilter === 'versioned') && (
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -625,7 +615,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
               </div>
             )}
 
-            {/* Errors Section */}
             {errors.length > 0 && (!activeFilter || activeFilter === 'error') && (
               <div>
                 <div className="flex items-center gap-2 mb-3">
@@ -668,7 +657,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
               </div>
             )}
 
-            {/* Pending Section */}
             {pending.length > 0 && (!activeFilter || activeFilter === 'pending') && (
               <div>
                 <div className="flex items-center gap-2 mb-3">
@@ -733,7 +721,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
                 </div>
 
                 <div className="tf-grid-2">
-                  {/* Select All Failed */}
                   {errors.length > 0 && (
                     <Button
                       variant="secondary"
@@ -744,7 +731,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
                     </Button>
                   )}
 
-                  {/* Select All Pending */}
                   {pending.length > 0 && (
                     <Button
                       variant="secondary"
@@ -866,7 +852,6 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
           </div>
         </div>
 
-        {/* Footer */}
         <div className="border-t border-gray-200 px-4 sm:px-6 lg:px-8 py-3 sm:py-5 bg-white">
           <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 sm:gap-0">
             <p className="tf-body-secondary text-center sm:text-left">

@@ -10,8 +10,9 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/hooks/useAuth';
 import api from '@/lib/services/api';
 
-import VersionList, { STATUS_PILL, VersionTitle, VersionUsage } from './VersionList';
-import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerSelection } from './ServerCandidatePicker';
+import VersionList, { STATUS_PILL, VersionListSkeleton, VersionTitle, VersionUsage } from './VersionList';
+import { Skeleton } from '@/components/ui/skeleton';
+import ServerCandidatePicker, { EMPTY_SELECTION, TAB_LABEL, selectionCount, toRequestSelection, type PickReveal, type PickerListState, type PickerSelection } from './ServerCandidatePicker';
 import ExtraCandidatesInput, { MAX_EXTRA_CANDIDATES, type EmailCheck, type ExistingCandidateMatch, type ExtraCounts, type ExtraMode, type PickedPerson } from './ExtraCandidatesInput';
 import InviteQuotaBar, { isUnlimitedQuota } from './InviteQuotaBar';
 import InviteReviewStep, { type LeftOut, type ReviewCounts } from './InviteReviewStep';
@@ -291,7 +292,6 @@ export default function VersionInviteDialog({
   const [quotaUnlimited, setQuotaUnlimited] = useState(false);
   /* Pick from lists: the picked rows or the filter — never the rows themselves. */
   const [serverSelection, setServerSelection] = useState<PickerSelection>(restore?.selection ?? pagePicks);
-  /* Added by email (typed / Excel). */
   const [extras, setExtras] = useState<BulkExtraCandidate[]>(restore?.extras ?? []);
   const [extraCounts, setExtraCounts] = useState<ExtraCounts>(() => {
     const excel = (restore?.extras ?? []).filter((x) => x.invite_source === 'Excel upload').length;
@@ -530,7 +530,6 @@ export default function VersionInviteDialog({
       createdBy: (detail as { created_by_name?: string } | undefined)?.created_by_name,
     };
   };
-  /* One JD version: the cards as before. */
   const cardsSpanJob = !showJobVerPicker && !jdId && !!jobWideVersions;
   const cardVersions = cardsSpanJob ? jobWideVersions! : listedVersions(kind, versions);
 
@@ -863,6 +862,8 @@ export default function VersionInviteDialog({
   ];
   /* Manual's View: the pick shown in its own tab. */
   const revealPick = useRef<((r: PickReveal) => void) | null>(null);
+  /* The candidate list's tab / search / filters, saved by Add units. */
+  const pickerList = useRef<PickerListState | null>(null);
   const viewPicked = (p: PickedPerson) => {
     if (!p.resumeId || !p.sourceKey) return;
     revealPick.current?.({ source: p.sourceKey as InviteCandidateSourceTab, resumeId: p.resumeId, email: p.email });
@@ -897,6 +898,7 @@ export default function VersionInviteDialog({
         selection: serverSelection,
         extras,
         addTab,
+        ...(pickerList.current ? { list: pickerList.current } : {}),
         ...(messageTouched.current ? { message, expiryDays } : {}),
       },
       noun: unitsNoun,
@@ -1311,8 +1313,8 @@ export default function VersionInviteDialog({
                 /* Add-ons (more units), always at hand — not only once they run out. */
                 action={canAddUnits ? (
                   /* Phones: icon only (the label stays for screen readers and the tooltip). */
-                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add-ons" title="Add-ons — get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
-                    <span className="max-sm:sr-only">Add-ons</span>
+                  <Button variant="primary" size="sm" onClick={addUnits} icon={<Plus className="w-3 h-3" />} aria-label="Add units" title="Get more units" className="h-6 px-2 gap-1 text-2xs whitespace-nowrap max-sm:h-7 max-sm:w-7 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+                    <span className="max-sm:sr-only">Add units</span>
                   </Button>
                 ) : undefined}
                 onStats={(s) => {
@@ -1369,7 +1371,6 @@ export default function VersionInviteDialog({
                 </p>
               </nav>
 
-              {/* The version being sent, pinned under the steps. */}
               {selected && (
                 <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-6 py-2.5 bg-brand-blue/[0.03] dark:bg-slate-800/40 border-b border-brand-blue/10 dark:border-slate-700/60">
                   <span className="min-w-0 flex flex-wrap items-center gap-2">
@@ -1424,8 +1425,9 @@ export default function VersionInviteDialog({
               /* No job given: every published one, any job — the pick names
                  the job and the version. */
               jobPickList === null ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center tf-loader-center--compact">
-                  <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                <div className="space-y-3" aria-busy="true" aria-label={`Loading ${kind === 'assessment' ? 'assessments' : 'AI interviews'}`}>
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                  {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
                 </div>
               ) : kind === 'interview' ? (
                 <div className="flex flex-col min-h-full">
@@ -1451,8 +1453,18 @@ export default function VersionInviteDialog({
                  widget keeps following it after this popup closes. */
               <BulkInviteProgressPanel jobId={bulkJob.job_id} initialJob={bulkJob} compact onJobChange={onBulkJobChange} />
             ) : !loaded ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-56 max-w-full" />
+                  <Skeleton className="h-4 w-80 max-w-full" />
+                </div>
+                <div className={`${BLOCK} space-y-4`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-4 w-20" />
+                  </div>
+                  <VersionListSkeleton label={`Loading ${singularInText} versions`} />
+                </div>
               </div>
             ) : current === 'version' ? (
               <div className="space-y-4">
@@ -1495,7 +1507,7 @@ export default function VersionInviteDialog({
                               className="w-full flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 text-left rounded-xl hover:bg-brand-blue/[0.03]"
                             >
                               <ChevronDown className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
-                              <span className="text-sm font-semibold text-gray-900 dark:text-slate-50">JD Version</span>
+                              <span className="text-sm font-semibold text-gray-900 dark:text-slate-50">Job Version</span>
                               <VersionPill kind="job" version={n} />
                               {n === jobVerGroups[0] && (
                                 <span className="shrink-0 px-1.5 py-0.5 rounded-md text-2xs font-semibold uppercase tracking-wide text-white bg-brand-blue ring-1 ring-white/10">Latest</span>
@@ -1667,6 +1679,8 @@ export default function VersionInviteDialog({
                   room={unitsRoom}
                   addedEmails={addedEmails}
                   revealRef={revealPick}
+                  initialList={restore?.list}
+                  listStateRef={pickerList}
                   noUnitsNoun={noUnits ? label.singular : null}
                   noUnitsAction={addUnitsAction}
                   addPanel={(
@@ -1765,13 +1779,13 @@ export default function VersionInviteDialog({
             /* Phones: the dialog panel is the scroll container there, so an
                absolute overlay would sit at the top of the scrolled content
                (popup clipped, half the page undimmed). Fixed covers the screen
-               the user is actually looking at; sm+ keeps the in-panel overlay. */
-            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-start justify-center max-sm:overflow-y-auto overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6">
+               the user is actually looking at; sm+ keeps the in-panel overlay.
+               Phones show the confirm as a bottom sheet, like every AlertDialog. */
+            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
               {confirm.discard ? (
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
-                <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" aria-describedby="version-invite-confirm-desc" className="w-full max-w-md max-sm:my-auto rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6 text-left">
-                  {/* Icon and title on one line. */}
+                <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" aria-describedby="version-invite-confirm-desc" className="w-full max-w-md rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6 text-left max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                   <div className="flex items-center gap-3">
                     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 ring-1 ring-red-100 dark:ring-red-500/20">
                       <Trash2 className="h-5 w-5 text-red-600 dark:text-red-400" />
@@ -1790,7 +1804,7 @@ export default function VersionInviteDialog({
                       You are about to discard <span className="font-bold text-red-600 dark:text-red-400 tabular-nums">{confirm.discard.count.toLocaleString()}</span> {confirm.discard.count === 1 ? 'candidate' : 'candidates'}.
                     </p>
                   </div>
-                  <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="mt-5 grid grid-cols-2 gap-3 max-sm:flex max-sm:flex-col-reverse">
                     <Button variant="secondary" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">
                       {confirm.cancelText ?? 'Cancel'}
                     </Button>
@@ -1807,10 +1821,10 @@ export default function VersionInviteDialog({
                   </div>
                 </div>
               ) : (
-              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" className="w-full max-w-md rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5">
+              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-confirm" className="w-full max-w-md rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
                 <h3 id="version-invite-confirm" className="tf-section-title">{confirm.title}</h3>
                 <p className="mt-1.5 tf-body-secondary">{confirm.message}</p>
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 max-sm:flex max-sm:flex-col-reverse">
                   <Button variant="secondary" size="sm" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
                   <Button
                     variant={confirm.destructive ? 'destructive' : 'primary'}

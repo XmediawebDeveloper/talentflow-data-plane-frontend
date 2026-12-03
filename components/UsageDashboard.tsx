@@ -24,12 +24,14 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import PermissionLockedOverlay from '@/components/shared/PermissionLockedOverlay';
 import { useRouter } from 'next/navigation';
 import { inviteUnitsReturnUrl, useInviteUnitsHandoff } from '@/lib/utils/inviteUnitsHandoff';
+import { scoringUnitsReturnUrl, useScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import { getAccessToken } from '@/lib/services/api';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState, type UnitState } from '@/components/ui/units';
+import { HelpHint } from '@/components/ui/help-hint';
+import { useBillingOriginCrumb } from '@/lib/navigation/billingOrigin';
 
-// Addon interface
 interface Addon {
   id: number;
   name: string;
@@ -212,7 +214,7 @@ const QUOTA_THEME: Record<string, { icon: LucideIcon; tile: string; bar: string;
 // Display name for an add-on card/modal. The CP catalog still calls the RU
 // pack "Resume Upload Credits"; RU is "Resume Storage" everywhere else in the
 // app. Display only — the raw name is still sent to /addons/purchase.
-function addonDisplayName(addon: { name?: string; addon_name?: string }, fallback = 'Credit Pack'): string {
+function addonDisplayName(addon: { name?: string; addon_name?: string }, fallback = 'Unit Pack'): string {
   return (addon.name || addon.addon_name || fallback)
     .replace(/\s*-?\s*Pro$/i, '')
     .replace(/resume\s+upload/i, 'Resume Storage')
@@ -249,7 +251,6 @@ const QUOTA_STATE_LOOK: Record<UnitState, { pill: string; bar: string; text: str
 export default function UsageDashboard({ onBack, hideSubscriptionSummary = false }: UsageDashboardProps) {
   // Use shared QuotaContext instead of making duplicate API calls
   const { quotaData: contextQuotaData, loading: quotaLoading, error: quotaError, hasPermission, refetch: refetchQuota } = useQuota();
-  // Get user from AuthContext (already fetched during login)
   const { user, hasPermission: authHasPermission } = useAuth();
   const canUpgradePlan = authHasPermission('canUpgradePlan');
   const canExportUsage = authHasPermission('canExportUsage');
@@ -260,17 +261,27 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
      that page's own, then Usage & Quotas, and a banner leads back to the
      popup — "Continue to invite" once units were bought here. */
   const router = useRouter();
-  const inviteHandoff = useInviteUnitsHandoff();
+  const invitePopupHandoff = useInviteUnitsHandoff();
+  /* The Resume Scoring popup's Add-ons (?from=scoring) takes the same round
+     trip — same trail and banner, in scoring's words. */
+  const scoringHandoff = useScoringUnitsHandoff();
+  const inviteHandoff = invitePopupHandoff
+    ?? (scoringHandoff ? { noun: 'Resume Scoring', crumbs: scoringHandoff.crumbs, candidateCount: scoringHandoff.candidateCount } : null);
+  const forScoring = !invitePopupHandoff && !!scoringHandoff;
+  const originCrumb = useBillingOriginCrumb();
   const [boughtForInvite, setBoughtForInvite] = useState(false);
-  const inviteBackUrl = inviteHandoff ? inviteUnitsReturnUrl(inviteHandoff) : null;
+  const inviteBackUrl = invitePopupHandoff ? inviteUnitsReturnUrl(invitePopupHandoff)
+    : scoringHandoff ? scoringUnitsReturnUrl(scoringHandoff) : null;
   const breadcrumbItems = inviteHandoff && inviteBackUrl
     ? [
         ...(inviteHandoff.crumbs.length
           ? inviteHandoff.crumbs.map((c, i, all) => (i === all.length - 1 ? { label: c.label, href: inviteBackUrl } : c))
-          : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Back to invite', href: inviteBackUrl }]),
+          : [{ label: 'Dashboard', href: '/dashboard' }, { label: forScoring ? 'Back to scoring' : 'Back to invite', href: inviteBackUrl }]),
         { label: 'Usage & Quotas' },
       ]
-    : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Usage & Quotas' }];
+    : originCrumb
+      ? [{ label: 'Dashboard', href: '/dashboard' }, originCrumb, { label: 'Usage & Quotas' }]
+      : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Usage & Quotas' }];
 
   // "Is this feature in the PLAN at all?" — read from the raw is_enabled flags,
   // NOT hasPlanFeature(), which also turns false when the feature's quota is
@@ -293,7 +304,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     return null; // seats, jobs and other generic addons
   };
 
-  // Map quota types to plan features for gating
   const quotaFeatureMap: Record<string, PlanFeatureKey> = {
     'RU': 'resume_upload',
     'RS': 'resume_scoring',
@@ -314,7 +324,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     resource_id: '',
   });
 
-  // Addon states
   const [addons, setAddons] = useState<Addon[]>([]);
   // Starts true: add-ons are fetched on mount, so the first paint shows the
   // skeleton rather than "No add-ons available".
@@ -335,7 +344,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   const [expiredPlanCredits, setExpiredPlanCredits] = useState<Record<string, number> | null>(null);
   const [expiredPlanName, setExpiredPlanName] = useState<string | null>(null);
 
-  // Fetch previous-plan data when plan is expired
   useEffect(() => {
     const tenantId = contextQuotaData?.tenant_id;
     const status = (contextQuotaData?.subscription_status || '').toLowerCase();
@@ -355,12 +363,10 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       .catch(err => console.warn('[UsageDashboard] Could not load previous-plan:', err));
   }, [contextQuotaData?.tenant_id, contextQuotaData?.subscription_status]);
 
-  // Fetch addons on mount
   useEffect(() => {
     fetchAddons();
   }, []);
 
-  // Fetch available addons
   const fetchAddons = async () => {
     setAddonsLoading(true);
     try {
@@ -377,7 +383,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     }
   };
 
-  // Get API Key for usage tracking
   const getApiKey = (): string => {
     if (typeof window === 'undefined') return '';
     return localStorage.getItem('tenantApiKey') || localStorage.getItem('apiKey') || '';
@@ -407,7 +412,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     }
 
     try {
-      // Call backend endpoint which proxies to admin API
       const response = await fetch(`${API_BASE}/usage/record`, {
         method: 'POST',
         headers: {
@@ -451,14 +455,12 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     setRecordingUsage(false);
   };
 
-  // Derive quotaSummary from context data
   const quotaSummary = useMemo(() => {
     if (!contextQuotaData) return null;
 
     const quotasMap = contextQuotaData.quotas || {};
     const quotasList: QuotaInfo[] = [];
 
-    // Preferred order for display
     const preferredOrder = ['RU', 'RS', 'AS', 'AIU', 'storage_gb', 'max_seats'];
     const excludedQuotaTypes = ['max_jobs'];
     const allQuotaTypes = Object.keys(quotasMap).filter(qt => !excludedQuotaTypes.includes(qt));
@@ -497,10 +499,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
         const isUnlimited = effectiveLimit === 'unlimited' || effectiveLimit === -1;
 
-        // Subscription breakdown values
         const subLimit = isUnlimited ? -1 : (typeof effectiveLimit === 'number' ? effectiveLimit : 0);
         const subUsed = sub.used || 0;
-        // sub.remaining removed from API — derive it
         const subRemaining = isUnlimited ? -1 : Math.max(0, subLimit - subUsed);
 
         // Addon breakdown values — addon.remaining removed from API, derive from purchased - consumed
@@ -508,7 +508,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
         const addonConsumed = typeof addon.total_consumed === 'number' ? addon.total_consumed : 0;
         const addonRemaining = Math.max(0, addonPurchased - addonConsumed);
 
-        // Combined totals
         const limit = isUnlimited ? -1 : (subLimit + addonPurchased);
         // total_remaining is now the single source of truth from the backend (unified pool)
         const remaining = isUnlimited ? -1 : (
@@ -555,7 +554,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     const hasLowQuotas = quotasList.some(q => q.is_low || q.is_exhausted || q.is_exceeded);
     const lowQuotaTypes = quotasList.filter(q => q.is_low || q.is_exhausted || q.is_exceeded).map(q => q.name);
 
-    // Debug: log quota status
     console.log('[UsageDashboard] Quota summary:', quotasList.map(q => ({
       name: q.name,
       used: q.used,
@@ -576,7 +574,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     };
   }, [contextQuotaData, expiredPlanCredits]);
 
-  // Derive subscriptionSummary from context data
   const subscriptionSummary = useMemo((): SubscriptionSummary | null => {
     void expiredPlanName; // reactive dependency
     if (!contextQuotaData) return null;
@@ -595,7 +592,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       daysRemaining = contextQuotaData.trial_info?.days_remaining ?? null;
       endDate = contextQuotaData.trial_info?.trial_end_date;
     } else {
-      // Use billing_period for paid plans
       endDate = contextQuotaData.billing_period?.end;
       daysRemaining = endDate
         ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
@@ -631,7 +627,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     };
   }, [contextQuotaData, expiredPlanName]);
 
-  // Derive usageData from context
   const usageData = useMemo(() => {
     if (!contextQuotaData?.quotas) return null;
     const quotasMap = contextQuotaData.quotas;
@@ -650,7 +645,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     };
   }, [contextQuotaData]);
 
-  // Derive quotaData from quotaSummary
   const quotaData = useMemo(() => {
     if (!quotaSummary) return null;
     return { quotas: quotaSummary.quotas };
@@ -698,7 +692,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     return () => locked.forEach(({ el, overflow }) => { el.style.overflowY = overflow; });
   }, [showAddonModal]);
 
-  // Calculate statistics - use API data
   const getQuotaValue = (type: string, field: 'used' | 'limit' | 'remaining') => {
     if (quotaData?.quotas) {
       const quota = quotaData.quotas.find((q: any) => q.quota_type === type);
@@ -730,7 +723,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       <main className="flex-1 bg-white dark:bg-slate-950">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
-            {/* Breadcrumb */}
+            {/* Breadcrumb — none when embedded: Upgrade Plans shows its own */}
+            {!hideSubscriptionSummary && (
             <div className="mb-4 md:mb-6 flex items-center gap-2">
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-3" />
@@ -738,9 +732,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               <Skeleton className="h-3 w-3" />
               <Skeleton className="h-3 w-28" />
             </div>
+            )}
 
             <div className="space-y-6">
-              {/* Subscription Summary Card */}
               <div className="tf-card-soft overflow-hidden">
                 <div className="px-4 sm:px-6 pt-4 sm:pt-6">
                   <Skeleton className="h-4 w-40" />
@@ -763,7 +757,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 </div>
               </div>
 
-              {/* Quota Overview */}
               <div className="tf-card-soft overflow-hidden">
                 <div className="px-4 sm:px-6 pt-4 sm:pt-6">
                   <div className="flex items-center gap-2.5">
@@ -799,7 +792,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 </div>
               </div>
 
-              {/* Add-ons */}
               <div className="tf-card-soft overflow-hidden">
                 <div className="px-4 sm:px-6 pt-4 sm:pt-6">
                   <div className="flex items-center gap-2.5">
@@ -896,7 +888,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   });
   const unitAlertOut = unitAlertQuotas.some((q: QuotaInfo) => quotaUnitState(q) === 'out');
 
-  // Handle addon buy click
   const handleBuyAddon = (addon: Addon) => {
     setSelectedAddon(addon);
     setAddonQuantity(1);
@@ -928,7 +919,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
         return;
       }
 
-      // Step 1: Create Razorpay order
       const orderRes = await fetch(`${API_BASE}/addons/create-order`, {
         method: 'POST',
         headers: {
@@ -950,7 +940,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       const orderData = await orderRes.json();
       console.log('[UsageDashboard] Razorpay order created:', orderData);
 
-      // Step 2: Open Razorpay checkout modal
       const cleanName = addonDisplayName(selectedAddon, 'Addon');
       let paymentResponse;
       try {
@@ -1013,7 +1002,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       console.log('[UsageDashboard] Addon purchase result:', result);
 
       if (result.status === 'pending') {
-        setAddonPurchaseSuccess('Payment received! Your credits are being activated in the background and will appear shortly.');
+        setAddonPurchaseSuccess('Payment received! Your units are being added in the background and will appear shortly.');
         setBoughtForInvite(true);
         return;
       }
@@ -1021,7 +1010,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       setAddonPurchaseSuccess(`Successfully added ${totalCredits} Units to your ${cleanName}!`);
       setBoughtForInvite(true);
 
-      // Queue audit verification for addon purchase (non-blocking)
       try {
         const mod = await import('@/lib/services/auditVerificationService');
         mod.auditVerificationService.storePendingVerification({
@@ -1055,7 +1043,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     <main ref={rootRef} className="flex-1 bg-white dark:bg-slate-950">
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
-        <PageBreadcrumb className="mb-4 md:mb-6" items={breadcrumbItems} />
+        {/* Embedded in Upgrade Plans (hideSubscriptionSummary): that page's breadcrumb is the only one. */}
+        {!hideSubscriptionSummary && <PageBreadcrumb className="mb-4 md:mb-6" items={breadcrumbItems} />}
 
         {inviteHandoff && inviteBackUrl && (
           <div
@@ -1070,12 +1059,14 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 : <Info className="h-5 w-5 shrink-0" aria-hidden="true" />}
               <span className="min-w-0">
                 <span className="block font-semibold">
-                  {boughtForInvite ? 'Units added — continue your invite' : `Adding ${inviteHandoff.noun} units for your invite`}
+                  {forScoring
+                    ? (boughtForInvite ? 'Units added — continue scoring' : `Adding ${inviteHandoff.noun} units for your scoring`)
+                    : (boughtForInvite ? 'Units added — continue your invite' : `Adding ${inviteHandoff.noun} units for your invite`)}
                 </span>
                 <span className="block font-medium text-foreground">
                   {boughtForInvite
-                    ? 'The invite popup reopens where you left it.'
-                    : `${inviteHandoff.candidateCount > 0 ? `${inviteHandoff.candidateCount.toLocaleString()} candidate${inviteHandoff.candidateCount === 1 ? '' : 's'} selected. ` : ''}Buy ${inviteHandoff.noun} units below, then go back — the invite popup reopens where you left it.`}
+                    ? `The ${forScoring ? 'Resume Scoring' : 'invite'} popup reopens where you left it.`
+                    : `${inviteHandoff.candidateCount > 0 ? `${inviteHandoff.candidateCount.toLocaleString()} candidate${inviteHandoff.candidateCount === 1 ? '' : 's'} selected. ` : ''}Buy ${inviteHandoff.noun} units below, then go back — the ${forScoring ? 'Resume Scoring' : 'invite'} popup reopens where you left it.`}
                 </span>
               </span>
             </span>
@@ -1085,13 +1076,14 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               onClick={() => router.push(inviteBackUrl)}
               className="shrink-0 w-full sm:w-auto"
             >
-              {boughtForInvite ? 'Continue to invite' : 'Back to invite'}
+              {forScoring
+                ? (boughtForInvite ? 'Continue scoring' : 'Back to scoring')
+                : (boughtForInvite ? 'Continue to invite' : 'Back to invite')}
             </Button>
           </div>
         )}
 
         <div className="space-y-5">
-        {/* Subscription Summary Card */}
         {subscriptionSummary && !hideSubscriptionSummary && (
           <div className="tf-card-soft flex flex-col gap-4 p-4 sm:p-6">
             <div className="flex items-center gap-1.5 tf-eyebrow">
@@ -1151,7 +1143,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
               <div className="flex flex-col rounded-lg bg-gray-50 p-3 dark:bg-slate-800/50 lg:items-end lg:bg-transparent lg:p-0 lg:text-right dark:lg:bg-transparent">
                 {subscriptionSummary.is_trial ? (
-                  /* Free Trial - show expiry with proper time calculation */
                   (() => {
                     const remaining = calculateRemainingTime(subscriptionSummary.subscription?.current_period_end);
                     return (
@@ -1204,7 +1195,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               </div>
             </div>
 
-            {/* Plan Features */}
             {subscriptionSummary.plan?.features && Object.keys(subscriptionSummary.plan.features).length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-4 dark:border-slate-700/60">
                 <h4 className="mr-1 tf-eyebrow">Plan Features:</h4>
@@ -1229,7 +1219,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 <PieChart className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <h2 className="tf-section-title tracking-tight">Usage &amp; Quotas</h2>
+                <h2 className="tf-section-title tracking-tight">Usage &amp; Quotas{' '}<HelpHint topic="Units" article="subscription-billing" text="Each AI action uses 1 unit: a resume uploaded, a resume scored, a candidate starting an assessment or an AI interview. AI Talent Match is free." /></h2>
                 <p className="tf-meta sm:text-sm">Track your plan units and add-on units usage.</p>
               </div>
             </div>
@@ -1278,7 +1268,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         };
                         const addonPattern = quotaToAddonMap[quota.quota_type] || '';
 
-                        // Find matching addon
                         const matchingAddon = addons.find(addon =>
                           (addon.name || addon.addon_name || '').toLowerCase().includes(addonPattern)
                         );
@@ -1309,9 +1298,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                             title={!canPurchaseAddons ? 'You do not have permission to purchase add-ons' : isAddonPurchaseBlocked ? addonBlockedMessage : ""}
                             className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 ring-1 ${
                               !canPurchaseAddons
-                                ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
+                                ? 'bg-gray-200 text-gray-500 ring-gray-300 dark:ring-[var(--border)] cursor-not-allowed'
                                 : isAddonPurchaseBlocked
-                                ? 'bg-gray-200 text-gray-500 ring-gray-300 cursor-not-allowed'
+                                ? 'bg-gray-200 text-gray-500 ring-gray-300 dark:ring-[var(--border)] cursor-not-allowed'
                                 : quotaOut
                                   ? 'bg-brand-blue text-white ring-white/10 shadow-sm shadow-brand-blue/25 hover:bg-brand-blue-2'
                                   : 'bg-white text-gray-800 ring-gray-200 shadow-sm hover:bg-brand-blue/5 hover:text-brand-blue hover:ring-brand-blue/30'
@@ -1336,12 +1325,10 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
           )}
         </div>
 
-        {/* Quota Summary Cards */}
         {/* id anchors the header plan-arrow deep link (?focus=quota-overview);
             scroll-mt keeps the card clear of the sticky breadcrumb band. */}
         {quotaSummary && (
           <div id="quota-overview" className="tf-card-soft scroll-mt-24 flex flex-col gap-4 p-4 sm:p-5">
-            {/* Section Header + legend */}
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue">
@@ -1360,7 +1347,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               </div>
             </div>
 
-            {/* Quota Cards Grid - Dynamic */}
             <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
               {quotaSummary.quotas?.filter((quota: QuotaInfo) => {
                 if (quota.quota_type === 'storage_gb') return false;
@@ -1416,7 +1402,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     key={quota.quota_type}
                     className={`flex flex-col rounded-xl border p-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${look.card}`}
                   >
-                    {/* Header: name + status chip */}
                     <div className="flex min-h-[22px] items-center gap-2.5">
                       <span className="min-w-0 flex-1 truncate tf-row-title" title={quota.name}>{quota.name}</span>
                       <span className={`tf-badge shrink-0 whitespace-nowrap tabular-nums ring-1 ${look.pill}`}>
@@ -1424,7 +1409,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </span>
                     </div>
 
-                    {/* Used / total + % used */}
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="flex min-w-0 items-baseline gap-1">
                         <span className={`text-xl font-bold tabular-nums tracking-tight ${unitSt === 'out' ? 'text-red-700' : 'text-gray-900 dark:text-slate-50'}`}>
@@ -1442,7 +1426,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       )}
                     </div>
 
-                    {/* Progress bar */}
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${look.bar}`}
@@ -1450,7 +1433,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       />
                     </div>
 
-                    {/* Plan / add-on / total breakdown */}
                     {!isUnlimited && (
                       <div className="mt-3 rounded-lg bg-gray-50 px-2.5 py-2 text-xs dark:bg-slate-800/60">
                         <div className="flex items-center justify-between gap-2 py-0.5">
@@ -1468,7 +1450,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </div>
                     )}
 
-                    {/* Remaining footer */}
                     <p className={`mt-2.5 text-xs font-medium ${look.text}`}>
                       {isUnlimited ? 'Unlimited usage' : `${formatNum(Math.max(quota.remaining, 0))} left`}
                     </p>
@@ -1479,11 +1460,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
           </div>
         )}
 
-        {/* Add-ons Section */}
         {/* Never hidden for missing permission — greyed with a hover tooltip. */}
         <PermissionLockedOverlay locked={!canPurchaseAddons} message="You do not have permission to purchase add-ons">
         <div className="tf-card-soft flex flex-col gap-4 p-4 sm:p-5" data-section="addons">
-          {/* Section Header */}
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue">
@@ -1500,7 +1479,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
           </div>
 
-          {/* Trial banner */}
           {isAddonPurchaseBlocked && subscriptionSummary?.is_trial && (
             <div className="flex items-start gap-3 rounded-xl border border-warning-line bg-warning-subtle px-4 py-3.5">
               <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
@@ -1521,7 +1499,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
           )}
 
-          {/* Expired plan banner */}
           {isAddonPurchaseBlocked && !subscriptionSummary?.is_trial && (subscriptionSummary?.status?.toLowerCase() === 'expired' || subscriptionSummary?.status?.toLowerCase() === 'inactive') && (
             <div className="flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle px-4 py-3.5">
               <AlertTriangle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
@@ -1613,7 +1590,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                           : 'border-gray-200 bg-white hover:-translate-y-0.5 hover:shadow-md hover:shadow-brand-blue/10 dark:border-slate-700 dark:bg-slate-900'
                       }`}
                     >
-                      {/* Header: name + pack size */}
                       <div className="flex items-start gap-2.5">
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate tf-row-title" title={displayName}>{displayName}</h3>
@@ -1621,7 +1597,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         </div>
                       </div>
 
-                      {/* Price */}
                       <div className="mt-2 text-right">
                         <span className="tf-section-title tabular-nums">
                           ₹{(addon.price || addon.unit_price || 0).toLocaleString()}
@@ -1629,7 +1604,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         <span className="block tf-meta leading-none">per pack</span>
                       </div>
 
-                      {/* What you get */}
                       <ul className="mt-2 space-y-1 tf-meta">
                         {[theme.blurb, 'Instant activation', 'Valid till plan expiry'].map(line => (
                           <li key={line} className="flex items-start gap-1.5">
@@ -1641,7 +1615,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
                       <div className="flex-grow" />
 
-                      {/* Pack count — pre-fills the purchase modal */}
                       <div className="mt-3 flex items-center justify-between gap-2">
                         <div className={`flex items-center rounded-lg border border-gray-200 dark:border-slate-700 ${disabled ? 'opacity-50' : ''}`}>
                           <IconButton bare label={`Decrease ${displayName} packs`}
@@ -1665,7 +1638,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         <span className="tf-meta tabular-nums">{(packUnits * qty).toLocaleString()} units</span>
                       </div>
 
-                      {/* Purchase button */}
                       <Button
                         variant="primary"
                         size="sm"
@@ -1688,7 +1660,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             )}
           </div>
 
-          {/* Footer Info */}
           {!addonsLoading && addons.length > 0 && (
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-gray-100 pt-3 tf-caption dark:border-slate-700/60">
               <span className="flex items-center gap-1.5">
@@ -1707,7 +1678,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       </div>
       </div>
 
-      {/* Record Usage Modal */}
       {showRecordModal && (
         <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
@@ -1738,7 +1708,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
             </div>
 
             <div className="p-6 space-y-4 flex-1 overflow-y-auto">
-              {/* Success Message */}
               {recordSuccess && (
                 <div className="p-3 bg-success-subtle border border-success-line rounded-lg flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />
@@ -1746,7 +1715,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 </div>
               )}
 
-              {/* Error Message */}
               {recordError && (
                 <div className="p-3 bg-destructive-subtle border border-destructive-line rounded-lg flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0" />
@@ -1754,7 +1722,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 </div>
               )}
 
-              {/* Quota Type */}
               <div>
                 <label className="block tf-label mb-2">
                   Quota Type *
@@ -1774,7 +1741,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 />
               </div>
 
-              {/* Amount */}
               <div>
                 <label className="block tf-label mb-2">
                   Amount (units)
@@ -1788,7 +1754,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 />
               </div>
 
-              {/* Operation Type */}
               <div>
                 <label className="block tf-label mb-2">
                   Operation Type (optional)
@@ -1802,7 +1767,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 />
               </div>
 
-              {/* Resource ID */}
               <div>
                 <label className="block tf-label mb-2">
                   Resource ID (optional)
@@ -1816,7 +1780,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 />
               </div>
 
-              {/* API Info */}
               <div className="bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-xl p-4">
                 <p className="text-xs text-gray-900 dark:text-slate-50">
                   <strong>API:</strong> POST /api/v1/usage/record<br />
@@ -1865,7 +1828,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
         <div ref={addonModalRef} role="dialog" aria-modal="true" tabIndex={-1} data-modal-a11y="" className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 backdrop-blur-sm sm:items-center sm:p-6">
           <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-gray-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-300 dark:border-slate-700 dark:bg-slate-900 sm:max-h-[calc(100dvh-3rem)] sm:max-w-xl sm:rounded-2xl">
 
-            {/* Modal Header */}
             <div className="flex flex-shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-slate-700/60 sm:px-5">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue">
@@ -1887,11 +1849,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               </IconButton>
             </div>
 
-            {/* Body — scrolls only on short screens, scrollbar hidden */}
             <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="space-y-3 px-4 py-3 sm:px-5 sm:py-4">
 
-                {/* Success Message */}
                 {addonPurchaseSuccess && (
                   <div className="flex items-start gap-3 rounded-xl border border-success-line bg-success-subtle p-3 animate-in slide-in-from-top duration-200">
                     <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-success" />
@@ -1902,7 +1862,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 )}
 
-                {/* Error Message */}
                 {addonPurchaseError && (
                   <div className="flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle p-3 animate-in slide-in-from-top duration-200">
                     <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-destructive" />
@@ -1920,7 +1879,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 )}
 
-                {/* Addon Details Card */}
                 <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-3 py-2.5 dark:border-slate-700">
                   <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center tf-panel text-gray-800 dark:text-slate-200">
                     <Zap className="h-5 w-5" />
@@ -1935,7 +1893,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 </div>
 
-                {/* Quantity Selector */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="tf-row-title">Select Quantity</label>
@@ -1967,7 +1924,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         +
                       </button>
                     </div>
-                    {/* Units highlight */}
                     <div className="flex flex-1 items-center justify-between rounded-xl bg-brand-blue/[0.06] px-4 py-2 dark:bg-brand-blue/15">
                       <span className="tf-body-secondary">Total units</span>
                       <div className="flex items-center gap-1.5 text-brand-blue dark:text-brand-cyan">
@@ -1998,7 +1954,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 )}
 
-                {/* Order Summary */}
                 <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700">
                   <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-4 py-2 dark:border-slate-700 dark:bg-slate-800/50">
                     <h4 className="tf-row-title">Order Summary</h4>
@@ -2021,7 +1976,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       <span className="text-gray-500 dark:text-slate-400">GST (18%)</span>
                       <span className="font-medium tabular-nums text-gray-900 dark:text-slate-100">₹{(packPrice * addonQuantity * 0.18).toFixed(2)}</span>
                     </div>
-                    {/* Total row */}
                     <div className="mt-1 flex items-center justify-between border-t border-gray-200 pt-2 dark:border-slate-700">
                       <div>
                         <p className="tf-row-title">Total Amount</p>
@@ -2037,7 +1991,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex-shrink-0 border-t border-gray-100 bg-white px-4 py-3 dark:border-slate-700/60 dark:bg-slate-900 sm:px-5">
               <Button
                 variant="primary"

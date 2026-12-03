@@ -303,7 +303,6 @@ export interface DashboardData {
    *  unanswered — but never `not_asked` / coverage-bypassed padding). */
   questionsAsked: number;
 
-  // ── Timed-mode doc-spec fields (simplified evaluation) ──────────────────
   /** Pass/Fail result driven by MHS section_question_avg ≥ mhsThreshold.
    *  null when MHS data unavailable (e.g. incomplete interview). */
   finalResult: 'Pass' | 'Fail' | null;

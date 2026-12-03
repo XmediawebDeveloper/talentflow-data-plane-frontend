@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import type { OpenInviteRequest } from '@/components/talent-match-invite/InviteDialogProvider';
-import type { PickerSelection } from '@/components/talent-match-invite/ServerCandidatePicker';
+import type { PickerListState, PickerSelection } from '@/components/talent-match-invite/ServerCandidatePicker';
 import type { ExtraMode } from '@/components/talent-match-invite/ExtraCandidatesInput';
 import type { BulkExtraCandidate } from '@/lib/services/bulkInviteService';
 
@@ -29,6 +29,8 @@ export interface InviteUnitsRestore {
   selection: PickerSelection;
   extras: BulkExtraCandidate[];
   addTab: ExtraMode | null;
+  /** The candidate list's tab, search and filters, as left. */
+  list?: PickerListState;
   /** Only when the recruiter had typed in it. */
   message?: string;
   expiryDays?: number;
@@ -59,8 +61,9 @@ export const INVITE_UNITS_PARAM = 'invite_units';
 export const USAGE_QUOTAS_FROM_INVITE_URL = '/subscription/usage-quotas?from=invite';
 
 /* The page's breadcrumb as it is drawn (PageBreadcrumb → nav[data-slot]):
-   each crumb's text and link. The last one is the page itself. */
-const readPageCrumbs = (): BreadcrumbCrumb[] => {
+   each crumb's text and link. The last one is the page itself. Also used by
+   the Resume Scoring popup's hand-off (scoringUnitsHandoff). */
+export const readPageCrumbs = (): BreadcrumbCrumb[] => {
   const nav = document.querySelector('nav[data-slot="breadcrumb"]');
   if (!nav) return [];
   return Array.from(nav.querySelectorAll('[data-slot="breadcrumb-item"]'))
@@ -94,7 +97,6 @@ export function readInviteUnitsHandoff(): InviteUnitsHandoff | null {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const h = JSON.parse(raw) as InviteUnitsHandoff;
-    // Only a same-app path is followed back.
     if (!h?.request?.kind || !h.returnUrl?.startsWith('/') || h.returnUrl.startsWith('//')
       || Date.now() - (h.createdAt || 0) > MAX_AGE_MS) {
       sessionStorage.removeItem(KEY);
@@ -110,7 +112,6 @@ export function clearInviteUnitsHandoff(): void {
   try {
     sessionStorage.removeItem(KEY);
   } catch {
-    /* ignore */
   }
 }
 

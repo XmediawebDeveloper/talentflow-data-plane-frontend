@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { ArrowRight, Ban, BellRing, Coins, Infinity as InfinityIcon, Info, Lock, Plus, TrendingDown, X, XCircle } from 'lucide-react';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /**
  * THE units-message system — one state model, one vocabulary, a few building
@@ -58,6 +59,7 @@ export function UnitsActions({ upgrade = false, onAddUnits, size = 'sm' }: {
   size?: 'sm' | 'xs';
 }) {
   const canBuy = useCanBuyUnits();
+  const billingHref = useBillingHref();
   if (!canBuy) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-slate-400">
@@ -72,10 +74,10 @@ export function UnitsActions({ upgrade = false, onAddUnits, size = 'sm' }: {
       {onAddUnits ? (
         <button type="button" onClick={onAddUnits} className={primary}><Plus className="h-3.5 w-3.5" aria-hidden />Add units</button>
       ) : (
-        <Link href={USAGE_QUOTAS_URL} className={primary}><Plus className="h-3.5 w-3.5" aria-hidden />Add units</Link>
+        <Link href={billingHref(USAGE_QUOTAS_URL)} className={primary}><Plus className="h-3.5 w-3.5" aria-hidden />Add units</Link>
       )}
       {upgrade && (
-        <Link href={CURRENT_PLAN_URL} className={`inline-flex items-center rounded-lg border border-gray-200 bg-white font-medium text-gray-700 hover:border-brand-blue/30 hover:text-brand-blue transition-colors ${h}`}>
+        <Link href={billingHref(CURRENT_PLAN_URL)} className={`inline-flex items-center rounded-lg border border-gray-200 bg-white font-medium text-gray-700 hover:border-brand-blue/30 hover:text-brand-blue transition-colors ${h}`}>
           Upgrade plan
         </Link>
       )}
@@ -119,6 +121,52 @@ export function UnitsBadge({ module, available, total, unlimited = false, classN
 }
 
 /** B · Units meter — a quota's card: left of total, a bar, used / held / add-on. */
+/** A2 · Units pill — a popup header's compact units: "{n} / {total} left" and a
+ *  short bar of what is left, in the state's colours; total and used in the tooltip. */
+export function UnitsPill({ module, available, total, unlimited = false, className = '' }: {
+  module: string;
+  /** null while loading. */
+  available: number | null;
+  total: number;
+  unlimited?: boolean;
+  className?: string;
+}) {
+  if (available === null && !unlimited) {
+    return (
+      <span role="status" className={`inline-flex h-8 items-center gap-1.5 rounded-full bg-gray-100 px-3 text-xs text-gray-500 ring-1 ring-gray-200 ${className}`}>
+        <Coins className="h-3.5 w-3.5 animate-pulse motion-reduce:animate-none" aria-hidden /> Checking units…
+      </span>
+    );
+  }
+  const avail = available ?? 0;
+  const st = unitState(avail, total, unlimited);
+  const s = STATE[st];
+  const left = total > 0 ? Math.min(100, Math.max(0, Math.round((avail / total) * 100))) : 0;
+  const tip = st === 'unlimited'
+    ? `${module} units: Unlimited`
+    : `${module} units: ${fmt(Math.max(avail, 0))} of ${fmt(total)} left · ${fmt(Math.max(total - avail, 0))} used`;
+  return (
+    <span role="status" title={tip} aria-label={tip}
+      className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 ring-1 ${s.pill} ${className}`}>
+      <s.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {st === 'unlimited' ? (
+        <span className="text-xs font-semibold">Unlimited</span>
+      ) : st === 'out' ? (
+        <span className="text-xs font-semibold">{avail < 0 ? `No units left · ${fmt(-avail)} over` : 'No units left'}</span>
+      ) : (
+        <>
+          <span className="text-sm font-semibold tabular-nums">
+            {fmt(avail)}<span className="text-xs font-medium opacity-80"> / {fmt(total)} left</span>
+          </span>
+          <span className="h-1.5 w-12 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700" aria-hidden>
+            <span className={`block h-full rounded-full ${s.bar}`} style={{ width: `${left}%` }} />
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
 export function UnitsMeter({ module, code, available, total, held = 0, addOn = 0, unlimited = false, onAddUnits }: {
   module: string; code?: string; available: number; total: number; held?: number; addOn?: number; unlimited?: boolean; onAddUnits?: () => void;
 }) {
@@ -212,7 +260,7 @@ export function UnitsNotice({ kind, module, available = 0, total = 0, need = 0, 
         )}
       </div>
       {kind === 'low' && (
-        <button type="button" onClick={dismiss} aria-label="Dismiss reminder" className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-white/60 hover:text-gray-700">
+        <button type="button" onClick={dismiss} aria-label="Dismiss reminder" className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-white/60 dark:hover:bg-[var(--surface-hover)] hover:text-gray-700">
           <X className="h-4 w-4" aria-hidden />
         </button>
       )}
@@ -252,7 +300,7 @@ export const unitsToast = {
     toast.error('Not enough units', {
       id: opts?.id,
       description: text,
-      action: { label: 'Add units', onClick: () => { if (opts?.navigate) opts.navigate(USAGE_QUOTAS_URL); else window.location.assign(USAGE_QUOTAS_URL); } },
+      action: { label: 'Add units', onClick: () => { const url = withBillingOrigin(USAGE_QUOTAS_URL, window.location.pathname); if (opts?.navigate) opts.navigate(url); else window.location.assign(url); } },
     }),
 };
 

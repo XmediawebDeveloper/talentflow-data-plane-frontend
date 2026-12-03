@@ -278,7 +278,7 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
       icon: Mail,
       title: "Email Us",
       description: "Send us an email anytime",
-      link: "hello@talentflow.com",
+      link: "hello@talent72.ai",
       gradient: "linear-gradient(135deg, var(--raw-3b82f6), var(--raw-8b5cf6))",
     },
     {
@@ -306,7 +306,6 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
-        {/* Header */}
         <div style={headerStyle}>
           <div style={badgeStyle}>
             <MessageSquare style={{ width: 16, height: 16 }} />
@@ -318,9 +317,7 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
           </p>
         </div>
 
-        {/* Contact Grid */}
         <div style={gridStyle}>
-          {/* Contact Info */}
           <div style={contactInfoStyle}>
             {contacts.map((contact, index) => {
               const Icon = contact.icon;
@@ -338,7 +335,6 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
               );
             })}
 
-            {/* Response Time */}
             <div style={{
               padding: '24px',
               borderRadius: '16px',
@@ -355,7 +351,6 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
             </div>
           </div>
 
-          {/* Contact Form */}
           <div style={formStyle}>
             {isSubmitted ? (
               <div style={successStyle}>
@@ -442,7 +437,6 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
           </div>
         </div>
 
-        {/* Offices */}
         <h2 style={{ fontSize: '32px', fontWeight: 700, color: isDark ? 'var(--raw-ffffff)' : 'var(--raw-111827)', textAlign: 'center', marginBottom: '32px' }}>
           Our Offices
         </h2>
@@ -460,7 +454,6 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
           ))}
         </div>
 
-        {/* FAQ */}
         <div style={faqSectionStyle}>
           <h2 style={{ fontSize: '28px', fontWeight: 700, color: isDark ? 'var(--raw-ffffff)' : 'var(--raw-111827)', marginBottom: '16px' }}>
             Need quick answers?

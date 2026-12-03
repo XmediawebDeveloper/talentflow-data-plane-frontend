@@ -20,6 +20,13 @@ export default function AssessmentResultsPage() {
   const searchParams = useSearchParams();
   const { user, isTenantAdmin, hasPermissionCode } = useAuth();
   const assessmentId = params.id as string;
+
+  /* Landing here (the result page's own Back) means the recruiter left the
+     Track Invites popup's flow: drop its reopen marker so the popup does not
+     pop open on some later visit to Assessments. */
+  useEffect(() => {
+    try { sessionStorage.removeItem('reopenTrackInvites:assessments'); } catch { /* ignore */ }
+  }, []);
   // Source-aware back nav: when the page is opened from a JD's Track
   // Invites popup ( ?from=jd&jd_id=… ) the Back button must return to
   // that JD detail view instead of dropping the user on the global

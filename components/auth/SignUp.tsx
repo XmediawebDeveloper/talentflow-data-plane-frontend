@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, ArrowLeft,
   Building2, User, CheckCircle, Loader2, Phone, CreditCard, Check, Sparkles,
-  FileText, Shield, X, Briefcase
+  FileText, Shield, X, Briefcase, Cookie
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { decodePlanId } from '@/lib/utils/planEncoder';
@@ -26,10 +26,10 @@ import type { TermsAndConditions } from '@/lib/types/terms';
 import { setTokens, clearTokens } from '@/lib/services/api';
 import { sanitizeHtml } from '@/lib/utils/sanitizeHtml';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
-// List of blocked personal email domains
 const BLOCKED_EMAIL_DOMAINS = [
   'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com',
   'aol.com', 'icloud.com', 'mail.com', 'protonmail.com', 'zoho.com',
@@ -38,7 +38,6 @@ const BLOCKED_EMAIL_DOMAINS = [
   'rediffmail.com', 'yahoo.co.in', 'yahoo.co.uk', 'googlemail.com'
 ];
 
-// Validate that email is a business email (not personal)
 const validateBusinessEmail = (email: string): boolean => {
   if (!email) return false;
   const domain = email.split('@')[1]?.toLowerCase();
@@ -90,6 +89,9 @@ interface PlanDetails {
     AIU?: number;
     api_rate_limit?: number;
   };
+  // Plan recording availability in days (0 / missing = module off, row hidden)
+  ai_interview_retention_days?: number;
+  assessment_retention_days?: number;
 }
 
 // onSwitchToLogin stays in SignUpProps for callers; the in-card "Sign in" link was removed.
@@ -153,7 +155,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   // Get encoded plan from URL query params (e.g., /signup?plan=ENCODED_ID)
   const encodedPlanFromUrl = searchParams.get('plan');
 
-  // Check if user explicitly selected free trial
   const isExplicitFreeTrial = encodedPlanFromUrl === 'free_trial';
 
   // State for plan selection modal - show when no plan in URL
@@ -180,7 +181,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [trialDays, setTrialDays] = useState<number>(14);
 
-  // OTP state (inline, not popup)
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState(['', '', '', '', '', '']);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
@@ -188,10 +188,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [otpVerified, setOtpVerified] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
 
-  // Success state
   const [step, setStep] = useState<SignUpStep>('form');
 
-  // Payment step state (for plan purchase during signup)
   const billingIntervalFromUrl = searchParams.get('billing');
   const [billingInterval, setBillingInterval] = useState<'MONTHLY' | 'ANNUAL'>(
     billingIntervalFromUrl === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY'
@@ -215,15 +213,17 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [createdSubdomain, setCreatedSubdomain] = useState<string | null>(null);
   const { openCheckout, isProcessing: razorpayProcessing } = useRazorpay();
 
-  // Terms & Conditions state for signup flow
-  const [acceptedTermsId, setAcceptedTermsId] = useState<string | null>(null);
-  const [termsConsentContent, setTermsConsentContent] = useState<{ terms: TermsAndConditions | null; privacy: TermsAndConditions | null }>({ terms: null, privacy: null });
+  // Legal documents the user was shown and ticked: document_type -> terms_id.
+  // Sent to /complete-registration, which records exactly these versions.
+  const [acceptedDocuments, setAcceptedDocuments] = useState<Record<string, string>>({});
+  const [termsConsentContent, setTermsConsentContent] = useState<{ terms: TermsAndConditions | null; privacy: TermsAndConditions | null; cookies: TermsAndConditions | null }>({ terms: null, privacy: null, cookies: null });
   const [termsConsentLoading, setTermsConsentLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [agreedToPrivacy, setAgreedToPrivacy] = useState(false);
-  const [activeTermsTab, setActiveTermsTab] = useState<'terms' | 'privacy'>('terms');
+  const [agreedToCookies, setAgreedToCookies] = useState(false);
+  const [activeTermsTab, setActiveTermsTab] = useState<'terms' | 'privacy' | 'cookies'>('terms');
   // Tracks which tabs the user has actually opened — checkbox only enabled after viewing
-  const [visitedTabs, setVisitedTabs] = useState<Set<'terms' | 'privacy'>>(new Set(['terms']));
+  const [visitedTabs, setVisitedTabs] = useState<Set<'terms' | 'privacy' | 'cookies'>>(new Set(['terms']));
 
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -232,36 +232,42 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setStep('terms');
     setAgreedToTerms(false);
     setAgreedToPrivacy(false);
+    setAgreedToCookies(false);
     setActiveTermsTab('terms');
     setVisitedTabs(new Set(['terms']));
     setTermsConsentLoading(true);
     try {
-      const [termsRes, privacyRes] = await Promise.allSettled([
-        fetch(`${API_URL}/public/terms-and-conditions/current?document_type=TERMS_AND_CONDITIONS`),
-        fetch(`${API_URL}/public/terms-and-conditions/current?document_type=PRIVACY_POLICY`),
+      const loadDoc = async (documentType: string): Promise<TermsAndConditions | null> => {
+        const res = await fetch(`${API_URL}/public/terms-and-conditions/current?document_type=${documentType}`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        const doc = json?.data || json;
+        return doc?.id ? doc : null;
+      };
+      const [termsRes, privacyRes, cookiesRes] = await Promise.allSettled([
+        loadDoc('TERMS_AND_CONDITIONS'),
+        loadDoc('PRIVACY_POLICY'),
+        loadDoc('COOKIES_POLICY'),
       ]);
-      let termsData: TermsAndConditions | null = null;
-      let privacyData: TermsAndConditions | null = null;
-      if (termsRes.status === 'fulfilled' && termsRes.value.ok) {
-        const json = await termsRes.value.json();
-        termsData = json?.data || json;
-      }
-      if (privacyRes.status === 'fulfilled' && privacyRes.value.ok) {
-        const json = await privacyRes.value.json();
-        privacyData = json?.data || json;
-      }
-      setTermsConsentContent({ terms: termsData, privacy: privacyData });
+      setTermsConsentContent({
+        terms: termsRes.status === 'fulfilled' ? termsRes.value : null,
+        privacy: privacyRes.status === 'fulfilled' ? privacyRes.value : null,
+        cookies: cookiesRes.status === 'fulfilled' ? cookiesRes.value : null,
+      });
     } catch {
-      setTermsConsentContent({ terms: null, privacy: null });
+      setTermsConsentContent({ terms: null, privacy: null, cookies: null });
     } finally {
       setTermsConsentLoading(false);
     }
   };
 
   const handleCreateAccount = async () => {
-    const termsId = termsConsentContent.terms?.id || null;
-    setAcceptedTermsId(termsId);
-    await completeRegistration(termsId);
+    const accepted: Record<string, string> = {};
+    if (agreedToTerms && termsConsentContent.terms?.id) accepted.TERMS_AND_CONDITIONS = termsConsentContent.terms.id;
+    if (agreedToPrivacy && termsConsentContent.privacy?.id) accepted.PRIVACY_POLICY = termsConsentContent.privacy.id;
+    if (agreedToCookies && termsConsentContent.cookies?.id) accepted.COOKIES_POLICY = termsConsentContent.cookies.id;
+    setAcceptedDocuments(accepted);
+    await completeRegistration(accepted);
   };
 
   // Fetch trial days from API
@@ -281,7 +287,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     fetchTrialDays();
   }, []);
 
-  // Resend timer countdown
   useEffect(() => {
     if (resendTimer > 0) {
       const timer = setTimeout(() => setResendTimer(resendTimer - 1), 1000);
@@ -340,6 +345,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   discount_percentage: (groupedPlan as any).discount_percentage ?? planVariant.discount_percentage,
                   features: planVariant.features,
                   quotas: planVariant.quotas,
+                  ai_interview_retention_days: planVariant.ai_interview_retention_days ?? 0,
+                  assessment_retention_days: planVariant.assessment_retention_days ?? 0,
                 });
               }
               break;
@@ -379,28 +386,22 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return '';
   };
 
-  // Comprehensive email validation
   const validateEmail = (email: string): { isValid: boolean; error: string } => {
-    // Check if email is empty
     if (!email || !email.trim()) {
       return { isValid: false, error: 'Email is required' };
     }
 
-    // Convert to lowercase for validation
     const lowerEmail = email.toLowerCase().trim();
 
-    // Check basic email format
     const emailRegex = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
     if (!emailRegex.test(lowerEmail)) {
       return { isValid: false, error: 'Invalid email format. Email must be lowercase and follow standard format (e.g., name@company.com)' };
     }
 
-    // Check for uppercase letters (not allowed)
     if (email !== lowerEmail) {
       return { isValid: false, error: 'Email must be in lowercase only' };
     }
 
-    // Extract domain
     const domain = lowerEmail.split('@')[1];
     if (!domain) {
       return { isValid: false, error: 'Invalid email domain' };
@@ -411,7 +412,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return { isValid: false, error: `Personal email domains (${domain}) are not allowed. Please use your company email address.` };
     }
 
-    // Additional validation checks
     if (lowerEmail.length > 254) {
       return { isValid: false, error: 'Email address is too long' };
     }
@@ -421,12 +421,10 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return { isValid: false, error: 'Email username is too long' };
     }
 
-    // Check for consecutive dots
     if (lowerEmail.includes('..')) {
       return { isValid: false, error: 'Email cannot contain consecutive dots' };
     }
 
-    // Check if starts or ends with dot
     if (localPart.startsWith('.') || localPart.endsWith('.')) {
       return { isValid: false, error: 'Email cannot start or end with a dot' };
     }
@@ -437,7 +435,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const handleChange = (field: keyof SignUpForm) => (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value;
 
-    // Auto-convert email to lowercase
     if (field === 'adminEmail') {
       value = value.toLowerCase().trim();
     }
@@ -445,7 +442,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setForm(prev => ({ ...prev, [field]: value }));
     setError('');
 
-    // Validate email in real-time
     if (field === 'adminEmail' && value) {
       const validation = validateEmail(value);
       setEmailError(validation.error);
@@ -453,18 +449,15 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       setEmailError('');
     }
 
-    // Validate company name in real-time
     if (field === 'companyName') {
       setCompanyNameError(validateCompanyName(value));
     }
 
-    // Validate admin name in real-time
     if (field === 'adminName') {
       setAdminNameError(validateName(value));
     }
   };
 
-  // Password strength validation (live feedback)
   const getPasswordStrength = (password: string) => {
     let strength = 0;
     const checks = {
@@ -514,26 +507,21 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Please select a plan to continue';
     }
 
-    // Company name validation
     const companyErr = validateCompanyName(form.companyName);
     if (companyErr) return companyErr;
 
-    // Email validation
     const emailValidation = validateEmail(form.adminEmail);
     if (!emailValidation.isValid) {
       return emailValidation.error;
     }
 
-    // OTP verification
     if (!otpVerified) {
       return 'Please verify your email with OTP first';
     }
 
-    // Admin name validation
     const nameErr = validateName(form.adminName);
     if (nameErr) return nameErr;
 
-    // Phone number validation
     if (!form.phoneNumber.trim()) {
       return 'Phone number is required';
     }
@@ -542,7 +530,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Please enter a valid phone number (at least 10 digits)';
     }
 
-    // Password validation
     if (!form.password) {
       return 'Password is required';
     }
@@ -562,7 +549,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       return 'Password must contain at least one special character';
     }
 
-    // Confirm password validation
     if (!form.confirmPassword) {
       return 'Please confirm your password';
     }
@@ -587,11 +573,10 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   };
 
   // Complete registration - calls API with plan_id if selected
-  const completeRegistration = async (overrideTermsId?: string | null) => {
+  const completeRegistration = async (overrideAcceptedDocuments?: Record<string, string>) => {
     setIsLoading(true);
 
     try {
-      // Call complete-registration endpoint to create tenant
       const requestBody: any = {
         email: form.adminEmail,
         password: form.password,
@@ -607,11 +592,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         requestBody.billing_interval = billingInterval;
       }
 
-      // Include accepted terms ID if user accepted T&C during signup
-      const termsId = overrideTermsId !== undefined ? overrideTermsId : acceptedTermsId;
-      if (termsId) {
-        requestBody.terms_id = termsId;
-      }
+      // The exact legal document versions the user read and ticked
+      requestBody.accepted_documents = overrideAcceptedDocuments ?? acceptedDocuments;
 
       // Note: If freeTrialAcknowledged is true and no plan_id, backend handles as trial
       // The key difference is user has now EXPLICITLY acknowledged they want free trial
@@ -634,7 +616,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Registration failed. Please try again.';
 
         if (data.detail) {
@@ -716,7 +697,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setError('');
 
     try {
-      // Step 1: Create Razorpay order
       const orderRes = await fetch(`${API_URL}/signup/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -733,9 +713,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       }
 
       const orderData = await orderRes.json();
-      // order details are not logged
 
-      // Step 2: Open Razorpay checkout modal
       let paymentResponse;
       try {
         paymentResponse = await openCheckout({
@@ -757,7 +735,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         return;
       }
 
-      // Step 3: Verify payment with backend
       const response = await fetch(`${API_URL}/signup/process-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -815,7 +792,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Check if email is valid for OTP
   const isEmailValidForOtp = () => {
     if (!form.adminEmail.trim()) return false;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail)) return false;
@@ -824,7 +800,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return true;
   };
 
-  // Send OTP to email
   const handleGetOtp = async () => {
     if (!isEmailValidForOtp()) {
       setEmailError('Please enter a valid business email first');
@@ -835,7 +810,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     setError('');
 
     try {
-      // Generate subdomain from company name (not email domain)
       let subdomain = '';
       if (form.companyName) {
         subdomain = form.companyName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
@@ -870,17 +844,17 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
           full_name: form.adminName || 'Pending',
           phone_number: form.phoneNumber || '',
           password: 'PLACEHOLDER_PENDING',  // Actual password sent in complete-registration
-          terms_accepted: true,
-          privacy_accepted: true,
+          // Not consent: the documents are shown on the next step and the
+          // accepted versions are sent with /complete-registration.
+          terms_accepted: false,
+          privacy_accepted: false,
           plan_id: (encodedPlanFromUrl && encodedPlanFromUrl !== 'free_trial') ? parseInt(decodePlanId(encodedPlanFromUrl) || '0') : null,
         }),
       });
 
       const data = await response.json();
-      // response body is not logged (account data)
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Failed to send OTP. Please try again.';
 
         if (data.detail) {
@@ -894,7 +868,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               return field ? `${field}: ${msg}` : msg;
             }).join(', ');
           } else if (typeof data.detail === 'object') {
-            // Handle nested error object with errors array
             if (data.detail.errors && Array.isArray(data.detail.errors) && data.detail.errors.length > 0) {
               errorMessage = data.detail.errors.join(', ');
             } else if (data.detail.message) {
@@ -911,7 +884,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       setOtpSent(true);
       setResendTimer(60);
       setEmailError('');
-      // Focus first OTP input
       setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
 
     } catch (err: any) {
@@ -932,10 +904,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Handle OTP input
   const handleOtpChange = (index: number, value: string) => {
     if (value.length > 1) {
-      // Handle paste
       const digits = value.replace(/\D/g, '').slice(0, 6).split('');
       const newCode = [...otpCode];
       digits.forEach((digit, i) => {
@@ -945,7 +915,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const nextIndex = Math.min(index + digits.length, 5);
       otpInputRefs.current[nextIndex]?.focus();
 
-      // Auto verify if complete
       if (newCode.join('').length === 6) {
         verifyOtpCode(newCode.join(''));
       }
@@ -958,7 +927,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         otpInputRefs.current[index + 1]?.focus();
       }
 
-      // Auto verify if complete
       if (newCode.join('').length === 6) {
         verifyOtpCode(newCode.join(''));
       }
@@ -971,7 +939,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Verify OTP code
   const verifyOtpCode = async (code: string) => {
     if (code.length !== 6) return;
 
@@ -993,7 +960,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Invalid OTP code. Please try again.';
 
         if (data.detail) {
@@ -1032,7 +998,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
-  // Resend OTP
   const handleResendOtp = async () => {
     if (resendTimer > 0) return;
 
@@ -1053,7 +1018,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
       const data = await response.json();
 
       if (!response.ok) {
-        // Handle different error formats from backend
         let errorMessage = 'Failed to resend OTP. Please try again.';
 
         if (data.detail) {
@@ -1091,14 +1055,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   };
 
   const handleChangeEmail = () => {
-    // Reset OTP-related states to allow email change
     setOtpSent(false);
     setOtpVerified(false);
     setOtpCode(['', '', '', '', '', '']);
     setResendTimer(0);
     setError('');
     setEmailError('');
-    // Clear the email field focus
     setTimeout(() => {
       const emailInput = document.querySelector('input[type="email"]') as HTMLInputElement;
       if (emailInput) {
@@ -1107,14 +1069,11 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }, 100);
   };
 
-  // Handle plan selection from modal
   const handlePlanSelected = (planParam: string, billingInterval?: 'MONTHLY' | 'ANNUAL') => {
     setShowPlanModal(false);
 
     if (planParam === 'free_trial') {
-      // User explicitly acknowledged free trial
       setFreeTrialAcknowledged(true);
-      // Update URL to reflect the choice
       const newUrl = new URL(window.location.href);
       newUrl.searchParams.set('plan', 'free_trial');
       window.history.replaceState({}, '', newUrl.toString());
@@ -1155,7 +1114,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   /* ── Payment, success and terms render as panels inside the one signup
      card (no separate screens), so the stepper and the left-hand art stay
      in place while the visitor moves through the steps. ── */
-  // Helper to get quota label
   const getQuotaLabel = (key: string): string => {
     const labels: Record<string, string> = {
       max_seats: 'Max Users',
@@ -1169,7 +1127,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     return labels[key] || key;
   };
 
-  // Helper to format quota value
   const formatQuotaValue = (key: string, value: number | string | undefined): string => {
     if (value === undefined || value === null) return 'Unlimited';
     if (value === -1) return 'Unlimited';
@@ -1434,7 +1391,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               </div>
             )}
 
-            {/* Tabs */}
             <div style={{
               display: 'flex',
               border: '1px solid var(--tf-border)',
@@ -1446,6 +1402,10 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               {([
                 { key: 'terms' as const, label: 'Terms & Conditions', Icon: FileText, agreed: agreedToTerms },
                 { key: 'privacy' as const, label: 'Privacy Policy', Icon: Shield, agreed: agreedToPrivacy },
+                // Cookies Policy tab only when one is published
+                ...(termsConsentContent.cookies
+                  ? [{ key: 'cookies' as const, label: 'Cookies Policy', Icon: Cookie, agreed: agreedToCookies }]
+                  : []),
               ]).map(({ key, label, Icon, agreed }) => (
                 <button
                   key={key}
@@ -1477,12 +1437,13 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               ))}
             </div>
 
-            {/* Document Content */}
             <div style={{ maxHeight: 300, overflowY: 'auto', padding: '16px 18px', border: '1px solid var(--tf-border)', borderTop: 'none', borderRadius: '0 0 var(--tf-radius-sm) var(--tf-radius-sm)', marginBottom: 16 }}>
               {termsConsentLoading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 60, gap: 14 }}>
-                  <Loader2 className="tf-auth-spin" style={{ width: 28, height: 28, color: 'var(--tf-brand-ink)' }} />
-                  <p style={{ fontSize: 13.5, color: 'var(--tf-ink-subtle)', margin: 0 }}>Loading documents…</p>
+                <div className="space-y-2.5" aria-busy="true" aria-label="Loading documents">
+                  <Skeleton className="h-4 w-1/2 mb-4" />
+                  {['w-full', 'w-full', 'w-11/12', 'w-full', 'w-4/5', 'w-full', 'w-full', 'w-2/3'].map((w, i) => (
+                    <Skeleton key={i} className={`h-3 ${w}`} />
+                  ))}
                 </div>
               ) : activeTermsTab === 'terms' ? (
                 termsConsentContent.terms ? (
@@ -1490,6 +1451,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 ) : (
                   <p style={{ fontSize: 13.5, color: 'var(--tf-ink-subtle)', textAlign: 'center', padding: 40 }}>Terms &amp; Conditions content is currently unavailable. You may still proceed.</p>
                 )
+              ) : activeTermsTab === 'cookies' && termsConsentContent.cookies ? (
+                <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(termsConsentContent.cookies.content_html) }} style={{ fontSize: 13.5, color: 'var(--tf-ink-muted)', lineHeight: 1.7 }} />
               ) : (
                 termsConsentContent.privacy ? (
                   <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(termsConsentContent.privacy.content_html) }} style={{ fontSize: 13.5, color: 'var(--tf-ink-muted)', lineHeight: 1.7 }} />
@@ -1499,7 +1462,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               )}
             </div>
 
-              {/* Acceptance Checkboxes */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
                 {/* Terms & Conditions checkbox — enabled only after content has loaded */}
                 <label
@@ -1578,15 +1540,58 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   </span>
                   {agreedToPrivacy && <CheckCircle style={{ width: 16, height: 16, color: 'var(--tf-success)', flexShrink: 0, marginLeft: 'auto' }} />}
                 </label>
+
+                {/* Cookies Policy checkbox — only when one is published; enabled after the tab is opened */}
+                {termsConsentContent.cookies && (
+                  <label
+                    className="tf-auth-check"
+                    title={!visitedTabs.has('cookies') ? 'Please read the Cookies Policy tab first' : undefined}
+                    style={{
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      padding: '10px 12px',
+                      background: agreedToCookies ? 'var(--tf-brand-tint)' : 'var(--tf-surface)',
+                      border: `1px solid ${agreedToCookies ? 'var(--tf-brand-border)' : 'var(--tf-border)'}`,
+                      borderRadius: 'var(--tf-radius-sm)',
+                      cursor: !visitedTabs.has('cookies') ? 'not-allowed' : 'pointer',
+                      opacity: !visitedTabs.has('cookies') ? 0.6 : 1,
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={agreedToCookies}
+                      disabled={!visitedTabs.has('cookies')}
+                      onChange={(e) => setAgreedToCookies(e.target.checked)}
+                      style={{ marginTop: 1 }}
+                    />
+                    <span style={{ lineHeight: 1.5 }}>
+                      I have read and agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); setActiveTermsTab('cookies'); setVisitedTabs(prev => new Set([...prev, 'cookies' as const])); }}
+                        className="tf-auth-link"
+                        style={{ textDecoration: 'underline', textUnderlineOffset: 2 }}
+                      >
+                        Cookies Policy
+                      </button>
+                      {!visitedTabs.has('cookies') && (
+                        <span style={{ fontSize: 12, color: 'var(--tf-warning)', marginLeft: 6, fontWeight: 500 }}>
+                          Read this tab first
+                        </span>
+                      )}
+                    </span>
+                    {agreedToCookies && <CheckCircle style={{ width: 16, height: 16, color: 'var(--tf-success)', flexShrink: 0, marginLeft: 'auto' }} />}
+                  </label>
+                )}
               </div>
 
-              {/* Cancel + Create account, bottom-right */}
               <div className={`tf-su-btnrow ${SU_BTNROW_RESPONSIVE}`}>
               {cancelButton}
               <button
                 type="button"
                 onClick={handleCreateAccount}
-                disabled={!agreedToTerms || !agreedToPrivacy || isLoading || termsConsentLoading}
+                disabled={!agreedToTerms || !agreedToPrivacy || (!!termsConsentContent.cookies && !agreedToCookies) || isLoading || termsConsentLoading}
                 className={`tf-auth-btn tf-auth-btn--auto${isLoading ? ' tf-auth-btn--busy' : ''}`}
               >
                 {isLoading ? (
@@ -1645,9 +1650,16 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         ([key, value]) => !['storage_gb', 'support_level', 'api_rate_limit'].includes(key) && value !== 0 && value !== null && value !== undefined
       )
     : [];
+  // Plan recording availability, same rule as the Upgrade Plan modal (0 days = module off, hidden)
+  const retentionRows = selectedPlanDetails
+    ? [
+        { label: 'AI Interview Recording Availability', days: selectedPlanDetails.ai_interview_retention_days ?? 0 },
+        { label: 'Assessment Recording Availability', days: selectedPlanDetails.assessment_retention_days ?? 0 },
+      ].filter((r) => r.days > 0)
+    : [];
 
   const planDescription = freeTrialAcknowledged
-    ? 'Try TalentFlow before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
+    ? 'Try Talent72 before you pick a plan. The trial comes with its own limits for users, jobs and AI usage.'
     : selectedPlanDetails?.description?.trim() || '';
   const enabledFeatures = (selectedPlanDetails?.features || []).filter((f) => f.is_enabled).map((f) => f.feature_name);
   const currentStepLabel = stepItems[stepIndex]?.label ?? '';
@@ -1667,7 +1679,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         <span className="tf-su-chip">{summaryCurrency}</span>
       </div>
 
-      {/* Plan — always shown */}
       {freeTrialAcknowledged || selectedPlanDetails ? (
         <div className="tf-su-plan">
           <div className="tf-su-plan-top max-auth-480:!flex-wrap">
@@ -1727,6 +1738,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                         <div key={key}>
                           <dt>{getQuotaLabel(key)}</dt>
                           <dd>{formatQuotaValue(key, value as number | string | undefined)}</dd>
+                        </div>
+                      ))}
+                      {retentionRows.map((r) => (
+                        <div key={r.label}>
+                          <dt>{r.label}</dt>
+                          <dd>{r.days} {r.days === 1 ? 'day' : 'days'}</dd>
                         </div>
                       ))}
                     </dl>
@@ -1869,13 +1886,12 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         variant="warning"
       />
 
-      {/* Top bar */}
       <header className="tf-su-top">
         <div className="tf-su-top-inner max-sm:![gap:12px]">
-          <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="TalentFlow home">
-            <Image src="/logos/talent_flow_logo.png" alt="BION TalentFlow" width={157} height={35} priority />
+          <button type="button" onClick={onBackToPublic} className="tf-su-logo max-sm:[&_img]:![height:26px]" aria-label="Talent72 home">
+            <Image src="/logos/talent_flow_logo.png" alt="Talent72" width={157} height={35} priority />
           </button>
-          <h1 className="tf-su-sr-only">Sign up for TalentFlow</h1>
+          <h1 className="tf-su-sr-only">Sign up for Talent72</h1>
           <a href="/pricing" className="tf-su-backlink max-sm:![font-size:13px]">
             <ArrowLeft style={{ width: 15, height: 15 }} />
             Back to pricing
@@ -1928,7 +1944,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(1, 'Workspace', 'Your company details', !!form.companyName.trim() && !!form.companyType && !companyNameError)}
               <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
-              {/* Company Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company">Company name</label>
                 <div className="tf-auth-control">
@@ -1954,7 +1969,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Company Type */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company-type">Company type</label>
                 <div className="tf-auth-control">
@@ -1983,7 +1997,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(2, 'Contact & verification', 'Who will manage it — we send a 6-digit code to your work email', !!form.adminName.trim() && !adminNameError && otpVerified && !!form.phoneNumber.trim() && !phoneInvalid)}
               <div className={`tf-su-sec-body is-contact ${SU_SEC_BODY_RESPONSIVE} ${SU_CONTACT_RESPONSIVE}`}>
-              {/* Admin Name */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-name">Your name</label>
                 <div className="tf-auth-control">
@@ -2009,7 +2022,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Work Email with OTP */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-email">
                   Work email <span className="tf-auth-label-note">(business email only)</span>
@@ -2063,7 +2075,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                   </p>
                 )}
 
-                {/* OTP Verified Success */}
                 {otpVerified && (
                   <p className="tf-auth-field-success">
                     <CheckCircle style={{ width: 13, height: 13 }} />
@@ -2072,7 +2083,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                 )}
               </div>
 
-              {/* Phone Number */}
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-phone">Phone number</label>
                 <div className="tf-auth-control">
@@ -2161,7 +2171,6 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
               {sectionHead(3, 'Security', 'Choose a strong password for the admin account', passwordStrength === 5 && passwordsMatch)}
               <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
-              {/* Passwords */}
               <div className="tf-auth-grid-2">
                 <div className="tf-auth-field">
                   <label className="tf-auth-label" htmlFor="tf-signup-password">Password</label>
@@ -2293,7 +2302,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
         {orderSummary}
 
         {/* After the summary, so on stacked (phone/tablet) layouts it is the last line. */}
-        <div className="tf-auth-legal">© 2026 TalentFlow. All rights reserved.</div>
+        <div className="tf-auth-legal">© 2026 Talent72. All rights reserved.</div>
       </div>
     </div>
   );

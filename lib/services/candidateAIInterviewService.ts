@@ -95,7 +95,6 @@ export interface CandidateInterviewInfo {
   identity_name?: string | null;
   // Interview mode: 'fixed' (per-question 2-min timer) | 'flexible' (global timer only)
   interview_mode?: string | null;
-  // Proctoring
   copy_paste_blocking?: boolean | null;
   // True once the interview was terminated for a proctoring violation
   // (candidate left the interview screen). Sticky — routes to the terminated page.
@@ -106,7 +105,6 @@ export interface CandidateInterviewInfo {
   // When true, show the "hide the screen-share bar" (vision-LLM verified) step
   // between the final consent and interview start.
   verify_share_bar_hidden?: boolean | null;
-  // Expiry timestamp for client-side expiry checks
   expires_at?: string | null;
 }
 
@@ -172,6 +170,37 @@ export function getAiClientSessionId(token: string): string {
   } catch {
     return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
+}
+
+type CandidateApiError = { response?: { status?: number; data?: { detail?: unknown } } } | null | undefined;
+
+/** HTTP status of a candidate-API error, if it has one. */
+export function candidateErrorStatus(err: unknown): number | undefined {
+  return (err as CandidateApiError)?.response?.status;
+}
+
+/** The readable message in a candidate-API error. `detail` is either a string
+ *  or an object ({ message, user_message, ... }) - user_message wins. */
+export function candidateErrorMessage(err: unknown): string | null {
+  const detail = (err as CandidateApiError)?.response?.data?.detail;
+  if (typeof detail === 'string') return detail || null;
+  if (detail && typeof detail === 'object') {
+    const d = detail as { user_message?: unknown; message?: unknown };
+    const m = d.user_message || d.message;
+    if (typeof m === 'string' && m) return m;
+  }
+  return null;
+}
+
+/** Lockout from a 429 (OTP_LOCKED / OTP_SEND_RATE_LIMITED): the error code and
+ *  seconds to wait, or null when this was not a lockout response. */
+export function candidateOtpLock(err: unknown): { code: string; seconds: number } | null {
+  if (candidateErrorStatus(err) !== 429) return null;
+  const detail = (err as CandidateApiError)?.response?.data?.detail as { retry_after_seconds?: unknown; error?: unknown; code?: unknown } | undefined;
+  if (!detail || typeof detail !== 'object') return null;
+  const seconds = Number(detail.retry_after_seconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return { code: String(detail.error || detail.code || ''), seconds: Math.ceil(seconds) };
 }
 
 export const candidateAIInterviewService = {
@@ -385,7 +414,7 @@ export const candidateAIInterviewService = {
     // Non-final segments must be >= 5 MiB; the final segment (isFinal) triggers
     // CompleteMultipartUpload on the backend, assembling the single object.
     const formData = new FormData();
-    formData.append('file', blob, 'screen.webm');
+    formData.append('file', blob, `screen.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
     formData.append('segment_index', String(segmentIndex));
     formData.append('is_final', isFinal ? 'true' : 'false');
     const uploadUrl = `${API_BASE_URL}/candidate/ai-interview/${token}/upload-screen-recording`;
@@ -404,7 +433,7 @@ export const candidateAIInterviewService = {
     isFinal = false,
   ): Promise<{ message: string; path: string | null; completed?: boolean }> {
     const formData = new FormData();
-    formData.append('file', blob, 'recording.webm');
+    formData.append('file', blob, `recording.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
     formData.append('segment_index', String(segmentIndex));
     formData.append('is_final', isFinal ? 'true' : 'false');
     // Use native fetch (not axios) for video upload:
@@ -559,7 +588,6 @@ export const candidateAIInterviewService = {
 
   async endProctorFrames(token: string): Promise<void> {
     try {
-      // keepalive: this also runs from unmount / page teardown.
       await fetch(
         `${API_BASE_URL}/candidate/ai-interview/${token}/proctor-frame/end?ts=${Date.now()}`,
         { method: 'POST', keepalive: true },

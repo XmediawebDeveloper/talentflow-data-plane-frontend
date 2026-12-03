@@ -63,6 +63,23 @@ async function copyText(text: string, what: string) {
   }
 }
 
+/** The candidate rows' loading placeholder (`<li>`s, for inside the rows' `<ul>`) —
+ *  also the Invite progress popup's first load, so both look the same. */
+export const BulkInviteRowsSkeleton = () => (
+  <>
+    {Array.from({ length: 4 }).map((_, i) => (
+      <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
+        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <Skeleton className="h-3.5 w-40 max-w-full" />
+          <Skeleton className="h-3 w-56 max-w-full" />
+        </div>
+        <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
+      </li>
+    ))}
+  </>
+);
+
 export const bulkInviteStatusLine = (job: BulkInviteJob) => {
   switch (job.status) {
     case 'queued': return 'Waiting to start…';
@@ -257,7 +274,6 @@ export default function BulkInviteProgressPanel({
 
   const copyAllLinks = async () => {
     if (!job) return;
-    // Every sent row with a link, across pages.
     const all: string[] = [];
     for (let p = 1; p <= 200; p += 1) {
       const res = await bulkInviteService.results(job.job_id, { status: 'sent', page: p, page_size: 200 });
@@ -269,9 +285,16 @@ export default function BulkInviteProgressPanel({
   };
 
   if (!job) {
+    if (!loadError) {
+      return (
+        <ul aria-busy="true" aria-label="Loading invite progress">
+          <BulkInviteRowsSkeleton />
+        </ul>
+      );
+    }
     return (
       <div className="flex items-center justify-center py-10 tf-body-secondary">
-        {loadError ? loadError : <><Loader2 className="w-4 h-4 animate-spin mr-2 text-brand-blue" /> Loading…</>}
+        {loadError}
       </div>
     );
   }
@@ -375,7 +398,6 @@ export default function BulkInviteProgressPanel({
 
   return (
     <div className={compact ? 'space-y-3' : 'space-y-4'}>
-      {/* Status + progress */}
       <div className="rounded-xl border border-gray-200 dark:border-slate-700 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -490,7 +512,6 @@ export default function BulkInviteProgressPanel({
         onSearchChange={onSearch}
         searchDebounceMs={300}
         searchPlaceholder="Search by candidate name or email..."
-        className="!mb-0"
         beforeSearch={canSelect ? (
           <div
             className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border pl-3 pr-1 transition-colors ${
@@ -572,7 +593,6 @@ export default function BulkInviteProgressPanel({
         ) : undefined}
       />
 
-      {/* Table */}
       {/* A whole page shows at once (no scroll box of its own); the popup
           around it scrolls, and a page change brings the table's top back. */}
       <div ref={listRef} className="rounded-xl border border-gray-200 dark:border-slate-700 overflow-x-auto overflow-y-hidden scroll-mt-4">
@@ -602,16 +622,7 @@ export default function BulkInviteProgressPanel({
             <span className="text-right">Actions</span>
           </li>
         )}
-        {rows.length === 0 && (loadingRows || !rowsLoaded) && Array.from({ length: 4 }).map((_, i) => (
-          <li key={`sk-${i}`} aria-hidden="true" className="flex items-center gap-2.5 px-3 py-2.5">
-            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className="h-3.5 w-40 max-w-full" />
-              <Skeleton className="h-3 w-56 max-w-full" />
-            </div>
-            <Skeleton className="h-5 w-16 shrink-0 rounded-md" />
-          </li>
-        ))}
+        {rows.length === 0 && (loadingRows || !rowsLoaded) && <BulkInviteRowsSkeleton />}
         {rows.length === 0 && !loadingRows && rowsLoaded && (
           <li className="px-3 py-6 text-center tf-body-muted">
             {tab === 'all' ? 'No candidates in this send.' : `No ${tab === 'remaining' ? 'queued' : tab} candidates${search ? ' match' : ''}.`}
@@ -630,8 +641,13 @@ export default function BulkInviteProgressPanel({
             : r.status === 'skipped' ? 'text-brand-orange-deep'
             : r.status === 'cancelled' ? 'text-warning-strong'
             : 'text-gray-700 dark:text-slate-300';
+          /* Phones: the row is a card whose lines all start under the name text —
+             the name block is pulled back over the indent by the checkbox + avatar width. */
+          const phoneBox = canSelect && r.can_retry;
+          // Phones: the copy-link icon sits in the top-right corner, the status badge just left of it.
+          const phoneCopy = isSent && !!r.link;
           return (
-            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
+            <li key={r.id} className={`grid grid-cols-1 ${GRID} gap-x-3 gap-y-1.5 px-3 py-2.5 sm:items-center max-sm:relative max-sm:flex max-sm:flex-wrap max-sm:items-center ${phoneBox ? 'max-sm:pl-[5rem]' : 'max-sm:pl-[3.375rem]'} ${isPicked ? 'bg-brand-blue/[0.04]' : ''}`}>
               {canSelect && (
                 <span className="hidden sm:flex items-center">
                   {r.can_retry && (
@@ -646,7 +662,7 @@ export default function BulkInviteProgressPanel({
                 </span>
               )}
               <span className="hidden sm:block text-sm tabular-nums text-gray-500 dark:text-slate-400">{(page - 1) * pageSize + i + 1}</span>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`flex items-center gap-2.5 min-w-0 max-sm:basis-full ${phoneCopy ? 'max-sm:pr-[8rem]' : 'max-sm:pr-20'} ${phoneBox ? 'max-sm:-ml-[4.25rem]' : 'max-sm:-ml-[2.625rem]'}`}>
                 {/* Phones: the checkbox sits in front of the name. */}
                 {canSelect && r.can_retry && (
                   <input
@@ -668,8 +684,8 @@ export default function BulkInviteProgressPanel({
                   )}
                 </span>
               </div>
-              <span className="min-w-0">
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 ${chip.className}`}>
+              <span className="min-w-0 max-sm:basis-full">
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium ring-1 max-sm:absolute max-sm:top-2.5 ${phoneCopy ? 'max-sm:right-[3.25rem]' : 'max-sm:right-3'} ${chip.className}`}>
                   {isSent ? <CheckCircle2 className="w-3.5 h-3.5" />
                     : r.status === 'skipped' ? <SkipForward className="w-3.5 h-3.5" />
                     : r.status === 'cancelled' ? <XCircle className="w-3.5 h-3.5" />
@@ -678,9 +694,8 @@ export default function BulkInviteProgressPanel({
                     : <Clock className="w-3.5 h-3.5" />}
                   {chip.label}
                 </span>
-                <span className={`mt-1 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
+                <span className={`mt-1 max-sm:mt-0 block text-xs [overflow-wrap:anywhere] ${reasonColor}`}>{reasonText(r)}</span>
               </span>
-              {/* Send For — what this send invites to */}
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
                 {isInterviewSend
                   ? <Video className="w-3.5 h-3.5 shrink-0 text-brand-cyan" aria-hidden="true" />
@@ -701,7 +716,6 @@ export default function BulkInviteProgressPanel({
                   <InviteSourceValue inv={{ invite_source: r.resume_id ? 'resume' : 'email' }} iconClassName="w-3.5 h-3.5" />
                 </span>
               </span>
-              {/* Sent Date — when this candidate was processed */}
               <span className="text-xs">
                 {(() => {
                   const w = sentWhen(r.processed_at);
@@ -713,20 +727,19 @@ export default function BulkInviteProgressPanel({
                   ) : <span className="text-gray-400">—</span>;
                 })()}
               </span>
-              {/* Actions */}
-              <div className="flex items-center gap-1.5 sm:justify-end">
+              <div className={`flex items-center gap-1.5 sm:justify-end ${phoneCopy ? 'max-sm:absolute max-sm:top-2 max-sm:right-3' : 'max-sm:ml-auto'}`}>
                 {isSent ? (
                   r.link ? (
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="!h-8 text-xs"
+                      className="!h-8 text-xs max-sm:!w-8 max-sm:!px-0"
                       onClick={async () => { await copyText(r.link as string, `Link for ${r.name || r.email}`); setCopiedId(r.id); }}
                       aria-label={`Copy invitation link for ${r.name || r.email}`}
                       title="Copy the candidate's invitation link"
                       icon={copiedId === r.id ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5 text-menu-icon-download" />}
                     >
-                      {copiedId === r.id ? 'Copied' : 'Copy Link'}
+                      <span className="max-sm:sr-only">{copiedId === r.id ? 'Copied' : 'Copy Link'}</span>
                     </Button>
                   ) : (
                     <span className="hidden sm:inline tf-meta">—</span>
@@ -797,7 +810,6 @@ export default function BulkInviteProgressPanel({
         />
       </div>
 
-      {/* Send again confirm — how many, and the units. */}
       {(() => {
         const n = confirmSendAgain?.n ?? 0;
         const available = units.availableUnits;

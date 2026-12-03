@@ -155,12 +155,10 @@ export default function ScoringJobProgressModal({
     : 0;
   const isAllComplete = !isScoringInProgress;
 
-  // Get all resume items from all jobs
   const allItems: ResumeProgressItem[] = stableJobProgressData.flatMap(job => job.items || []);
   const alreadyScoredCount = allItems.filter(item => item.status === 'already_scored').length;
   const jobTitle = stableJobProgressData[0]?.jobTitle || 'Job';
 
-  // Minimized floating indicator
   if (isMinimized) {
     return (
       <div {...clickableProps}
@@ -247,7 +245,6 @@ export default function ScoringJobProgressModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6">
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-2xl overflow-hidden max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col">
-        {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="h-9 w-9 sm:h-10 sm:w-10 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -259,7 +256,6 @@ export default function ScoringJobProgressModal({
             </div>
           </div>
 
-          {/* Progress indicator and controls */}
           <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
             {/* Elapsed Time - only show when scoring is in progress */}
             {isScoringInProgress && (
@@ -269,7 +265,6 @@ export default function ScoringJobProgressModal({
               </div>
             )}
 
-            {/* Progress bar - hidden on mobile */}
             <div className="hidden md:flex items-center gap-2">
               <div className="w-24 h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
                 <div
@@ -305,7 +300,6 @@ export default function ScoringJobProgressModal({
           </div>
         </div>
 
-        {/* Stats Row - Responsive */}
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 flex-shrink-0">
           {/* Mobile: Show elapsed time here - only when scoring is in progress */}
           {isScoringInProgress && (
@@ -315,7 +309,6 @@ export default function ScoringJobProgressModal({
             </div>
           )}
 
-          {/* Mobile: Progress bar */}
           <div className="flex md:hidden items-center gap-2 w-full sm:w-auto">
             <div className="flex-1 h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
               <div
@@ -326,7 +319,6 @@ export default function ScoringJobProgressModal({
             <span className="tf-row-title">{overallPercentage}%</span>
           </div>
 
-          {/* Stats */}
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             {alreadyScoredCount > 0 && (
               <div className="flex items-center gap-1.5">
@@ -360,7 +352,6 @@ export default function ScoringJobProgressModal({
           )}
         </div>
 
-        {/* Resume List - Scrollable */}
         <div className="flex-1 overflow-y-auto min-h-0">
           {allItems.length > 0 ? (
             <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
@@ -375,7 +366,6 @@ export default function ScoringJobProgressModal({
                     'border-l-gray-200 dark:border-l-slate-700'
                   }`}
                 >
-                  {/* Resume Icon */}
                   <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
                     item.status === 'processing' ? 'bg-brand-blue/10 ring-1 ring-brand-blue/15' :
                     item.status === 'completed' ? 'bg-brand-cyan/10 ring-1 ring-brand-cyan/20' :
@@ -392,7 +382,6 @@ export default function ScoringJobProgressModal({
                     }`} />
                   </div>
 
-                  {/* Candidate Name */}
                   <div className="flex-1 min-w-0">
                     <p className="tf-row-name truncate">
                       {item.candidateName || 'Unknown Candidate'}
@@ -402,7 +391,6 @@ export default function ScoringJobProgressModal({
                     )}
                   </div>
 
-                  {/* Status */}
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     {getStatusIcon(item.status)}
                     <span className={`text-sm font-medium ${

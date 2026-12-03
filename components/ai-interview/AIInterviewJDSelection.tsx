@@ -17,6 +17,7 @@ import JobOpeningSummary from '@/components/jobs/JobOpeningSummary';
 import ListPagination from '@/components/ListPagination';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { lineageKey, isSelectableVersion, mapJDToJob, jobSearchMatcher, sortJobs, buildAssessmentJobList, needsVersionPicker, newerVersionsNote, groupByLineage } from '@/lib/utils/jobOpeningDisplay';
 import type { Job } from '@/lib/types/types';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
@@ -80,7 +81,7 @@ async function loadVersionsWithInterviewFromConfigs(): Promise<Set<string>> {
   const items = [...first.items, ...rest.flatMap((page) => page.items)];
   return new Set(items.map((c) => c.jd_id).filter((id): id is string => !!id));
 }
-const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 shadow-none cursor-not-allowed';
+const ADD_BUTTON_DISABLED = 'bg-slate-200 text-slate-400 ring-slate-300/60 dark:ring-[var(--border)] shadow-none cursor-not-allowed';
 
 /** Created / Not Created — the Assessments picker's per-version label. */
 function InterviewCreatedLabel({ created }: { created: boolean }) {
@@ -110,6 +111,17 @@ export default function AIInterviewJDSelection() {
   const [jdSearch, setJdSearch] = useState('');
   const [jdPage, setJdPage] = useState(1);
   const [jdItemsPerPage, setJdItemsPerPage] = useState(10);
+  /* Search, page and page size come back as left after picking a job and
+     returning through the "Select Job" breadcrumb or browser Back. */
+  useListStatePersistence(
+    'ai-interview-jd-selection',
+    { jdSearch, jdPage, jdItemsPerPage },
+    (s) => {
+      if (typeof s.jdSearch === 'string') setJdSearch(s.jdSearch);
+      if (typeof s.jdItemsPerPage === 'number' && s.jdItemsPerPage > 0) setJdItemsPerPage(s.jdItemsPerPage);
+      if (typeof s.jdPage === 'number' && s.jdPage >= 1) setJdPage(s.jdPage);
+    },
+  );
   const [versionHistoryFor, setVersionHistoryFor] = useState<{ id: string; title: string } | null>(null);
   const [versionHistoryVersion, setVersionHistoryVersion] = useState<number | null>(null);
   const jdLineage = useJobVersionLineage();
@@ -289,7 +301,7 @@ export default function AIInterviewJDSelection() {
             items={[
               { label: 'Dashboard', href: '/dashboard' },
               { label: 'AI Interviews', href: '/recruitment/ai-interviews' },
-              { label: 'Select Job Description' },
+              { label: 'Select Job' },
             ]}
           />
           <AIInterviewStepIndicator currentStep={1} topOffset={breadcrumbHeight} />
@@ -328,7 +340,7 @@ export default function AIInterviewJDSelection() {
             {/* Score Resumes' card: Job Eligibility on top, then one row with
                 "Select a Job Opening" + count on the left and Search Jobs on
                 the right, then the list. */}
-            <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job Description">
+            <div className="tf-card mb-5 overflow-hidden" role="region" aria-label="Select Job">
               <div className="px-3 pt-3 sm:px-4 sm:pt-4">
                 <JobEligibilityNote
                   className="mb-4"
@@ -390,7 +402,7 @@ export default function AIInterviewJDSelection() {
                         md, stacked on phones. */}
                     <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                         {lineageJobs.length > 0 && (
                           <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                             {lineageJobs.filter(job => !isJobDisabled(job) && !isJobArchived(job)).length} available

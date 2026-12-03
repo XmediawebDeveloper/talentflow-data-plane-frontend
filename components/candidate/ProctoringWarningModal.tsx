@@ -24,7 +24,6 @@ interface WarningItem {
 
 const AUTO_DISMISS_MS = 2000;
 
-// Icon mapping
 const EVENT_ICONS: Record<ProctoringEventType, React.ReactNode> = {
   tab_switch: <Monitor className="w-6 h-6" />,
   copy_attempt: <Copy className="w-6 h-6" />,
@@ -173,7 +172,6 @@ export function ProctoringWarningModal() {
     appendWarnings(queued);
   }, [appendWarnings]);
 
-  // Subscribe to event bus on mount
   useEffect(() => {
     const unsubscribe = ProctoringEventBus.subscribe((event: ProctoringEvent) => {
       const warning: WarningItem = {

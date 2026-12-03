@@ -36,7 +36,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
   const [matchFilter, setMatchFilter] = useState<string>('all');
   const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(null);
 
-  // Add match status to applicants based on score
   const applicantsWithMatch = applicants.map(app => ({
     ...app,
     matchStatus: app.score >= 85 ? 'exact' as const : app.score >= 70 ? 'partial' as const : 'low' as const
@@ -137,7 +136,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
 
   return (
     <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto bg-gray-50">
-      {/* Header */}
       <div className="mb-8">
         <button
           onClick={onBack}
@@ -164,7 +162,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
           </div>
         </div>
 
-        {/* Stats Cards */}
         <div className="tf-grid-stats-5">
           <div className="tf-card-soft p-4 sm:p-6">
             <div className="flex items-center justify-between mb-3">
@@ -223,11 +220,9 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
         </div>
       </div>
 
-      {/* Filters */}
       <div className="tf-card-soft mb-6">
         <div className="p-4 sm:p-5">
           <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
-            {/* Search */}
             <div className="flex-1 relative">
               <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500" />
               <input
@@ -239,7 +234,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
               />
             </div>
 
-            {/* Status Filter */}
             <FilterSelect
               value={statusFilter}
               onChange={(v) => setStatusFilter(v)}
@@ -255,7 +249,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
               ]}
             />
 
-            {/* Score Filter */}
             <FilterSelect
               value={scoreFilter}
               onChange={(v) => setScoreFilter(v)}
@@ -269,7 +262,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
               ]}
             />
 
-            {/* Match Filter */}
             <FilterSelect
               value={matchFilter}
               onChange={(v) => setMatchFilter(v)}
@@ -293,7 +285,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
         </div>
       </div>
 
-      {/* Applicants List */}
       <div className="space-y-3">
         {filteredApplicants.map((applicant) => {
           const statusConfig = getStatusConfig(applicant.status);
@@ -307,12 +298,10 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
               className="tf-card-soft hover:shadow-lg hover:border-gray-300 transition-all overflow-hidden cursor-pointer group"
             >
               <div className="flex">
-                {/* Left Color Bar */}
                 <div className={`w-2 ${applicant.score >= 85 ? 'bg-success' : applicant.score >= 70 ? 'bg-gray-700' : 'bg-warning'}`}></div>
 
                 <div className="flex-1 p-5">
                   <div className="flex items-center justify-between gap-6">
-                    {/* Candidate Info */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-4 mb-3">
                         <div className="flex-1 min-w-0">
@@ -360,7 +349,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
                         </div>
                       </div>
 
-                      {/* Skills */}
                       <div className="flex flex-wrap gap-2 mt-3">
                         <SkillsList
                           skills={applicant.skills}
@@ -370,7 +358,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
                       </div>
                     </div>
 
-                    {/* Score Section */}
                     <div className="flex items-center gap-4 px-6 border-l border-gray-200">
                       <div className="text-center">
                         <div className={`inline-flex items-center justify-center w-16 h-16 rounded-full ${getScoreColor(applicant.score)}`}>
@@ -383,7 +370,6 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
                       </div>
                     </div>
 
-                    {/* Actions */}
                     <div className="flex items-center gap-2">
                       <Button
                         variant="secondary"
@@ -405,9 +391,9 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
                       </Button>
                       <IconButton bare label="More actions" 
                         onClick={(e) => e.stopPropagation()}
-                        className="p-2.5 hover:bg-gray-100 rounded-lg transition-colors"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-5 h-5 text-gray-500" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </div>
                   </div>

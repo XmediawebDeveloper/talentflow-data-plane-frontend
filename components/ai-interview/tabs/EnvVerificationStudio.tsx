@@ -24,6 +24,7 @@ import {
   Mic, Monitor, Pause, Play, Smartphone, Users, X,
 } from 'lucide-react';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export type EnvVerificationRecordLike = {
   verification_id: string;
@@ -203,7 +204,6 @@ export default function EnvVerificationStudio({
     if (!el) return;
     if (el.paused) el.play().catch(() => { /* blocked */ }); else el.pause();
   };
-  // Seconds under a mouse x position on the track.
   const timeAt = (clientX: number) => {
     const r = trackRef.current?.getBoundingClientRect();
     if (!r || r.width === 0) return 0;
@@ -276,7 +276,6 @@ export default function EnvVerificationStudio({
       .map((r, n) => ({ ...r, n: n + 1 }));
   }, [v, frames]);
 
-  // Which issue numbers each snapshot belongs to.
   const issuesByFrame = useMemo(() => {
     const m = new Map<number, number[]>();
     rows.forEach(r => r.matchedFrames.forEach(f => m.set(f.index, [...(m.get(f.index) || []), r.n])));
@@ -449,15 +448,12 @@ export default function EnvVerificationStudio({
       </div>
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] gap-5 p-4 sm:p-5 items-start">
-        {/* 2. Video + bar */}
         <section className="rounded-xl border border-gray-200 overflow-hidden min-w-0 lg:col-start-1 lg:row-start-1">
           <div className="bg-gray-900">
             {!v.video_uploaded ? (
               <div className="aspect-video grid place-items-center text-sm text-gray-300 px-6 text-center">{notUploadedMessage}</div>
             ) : videoStillLoading ? (
-              <div className="aspect-video grid place-items-center text-sm text-gray-300">
-                <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading video…</span>
-              </div>
+              <Skeleton className="w-full aspect-video rounded-none" aria-busy="true" aria-label="Loading video" />
             ) : !videoSrc ? (
               <div className="aspect-video grid place-items-center text-sm text-gray-300">The video is not available.</div>
             ) : (
@@ -482,7 +478,6 @@ export default function EnvVerificationStudio({
           </div>
 
           <div className="px-4 pt-3 pb-3 space-y-2 bg-white">
-            {/* Controls — play, time, next issue */}
             <div className="flex items-center gap-3">
               <IconButton bare label={playing ? 'Pause' : 'Play'}
                 type="button"
@@ -506,7 +501,6 @@ export default function EnvVerificationStudio({
               )}
             </div>
 
-            {/* Track — neutral, numbered markers, playhead */}
             <div
               ref={trackRef}
               className="relative pt-6 cursor-pointer select-none"
@@ -524,7 +518,7 @@ export default function EnvVerificationStudio({
                     type="button"
                     onClick={(ev) => { ev.stopPropagation(); selectIssue(r); }}
                     title={`Issue ${r.n}: ${r.label} · ${fmtSec(r.seekSeconds as number)}`}
-                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 grid place-items-center w-5 h-5 rounded-full text-[10px] font-bold text-white ring-2 ring-white ${
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 grid place-items-center w-5 h-5 rounded-full text-[10px] font-bold text-white ring-2 ring-white dark:ring-[var(--surface)] ${
                       selected === r.i ? 'bg-brand-blue' : 'bg-gray-800'
                     }`}
                     style={{ left: pct(r.seekSeconds as number) }}
@@ -536,7 +530,6 @@ export default function EnvVerificationStudio({
                   <div className="pointer-events-none absolute inset-y-0 w-px bg-gray-400" style={{ left: pct(hoverT) }} />
                 )}
               </div>
-              {/* Playhead + time bubble */}
               <div className="pointer-events-none absolute top-0 bottom-0 transition-[left] duration-150" style={{ left: pct(currentTime) }}>
                 <span className="absolute top-0 -translate-x-1/2 rounded bg-brand-blue px-1.5 py-0.5 text-[10px] font-mono font-semibold text-white whitespace-nowrap">
                   {fmtClock(currentTime)}
@@ -551,7 +544,6 @@ export default function EnvVerificationStudio({
                   {fmtClock(hoverT)}
                 </span>
               )}
-              {/* Ruler: a timestamp every second */}
               <div className="relative h-4 mt-1">
                 {ticks.map(t => (
                   <span key={t} className="absolute top-0 -translate-x-1/2 text-[10px] font-mono tabular-nums text-gray-500" style={{ left: pct(t) }}>
@@ -566,7 +558,6 @@ export default function EnvVerificationStudio({
           </div>
         </section>
 
-        {/* 3. Side panel — checks, then issues */}
         <aside className="space-y-4 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-3">
           <section className="rounded-xl border border-gray-200 px-4 py-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">What we checked</h4>
@@ -717,7 +708,6 @@ export default function EnvVerificationStudio({
           )}
         </section>
 
-        {/* Technical details — collapsed */}
         <section className="rounded-xl border border-gray-200 overflow-hidden min-w-0 lg:col-start-1 lg:row-start-3">
           <button
             type="button"
@@ -772,10 +762,10 @@ export default function EnvVerificationStudio({
                             {f?.url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={f.url} alt={`Camera frame at ${r.second - 0.5}s`} className="w-full h-full object-cover" loading="lazy" />
+                            ) : framesLoading ? (
+                              <Skeleton className="w-full h-full rounded-none" aria-busy="true" aria-label="Loading frame" />
                             ) : (
-                              <span className="flex w-full h-full items-center justify-center text-2xs text-gray-500">
-                                {framesLoading ? 'Loading…' : 'No frame'}
-                              </span>
+                              <span className="flex w-full h-full items-center justify-center text-2xs text-gray-500">No frame</span>
                             )}
                           </button>
                           <div className="px-2 py-1.5 space-y-0.5">
@@ -815,7 +805,6 @@ export default function EnvVerificationStudio({
         </section>
       </div>
 
-      {/* Footer — interview reference + recording time */}
       <div className="px-4 sm:px-5 py-2.5 border-t border-gray-100 bg-gray-50/60 text-2xs text-gray-500 break-words">
         {interviewRef && (
           <>

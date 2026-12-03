@@ -16,7 +16,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
   });
 
   useEffect(() => {
-    // Simulate performance metrics
     const updateMetrics = () => {
       setMetrics({
         loadTime: Math.random() * 300 + 100, // 100-400ms
@@ -39,7 +38,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
     'bottom-left': 'bottom-4 left-4',
   };
 
-  // Only show in development
   if (process.env.NODE_ENV === 'production') {
     return null;
   }
@@ -48,7 +46,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
     <div className={`fixed ${positionClasses[position]} z-[100]`}>
       {isExpanded ? (
         <div className="bg-white rounded-lg shadow-xl border border-gray-200 p-4 w-72 animate-scale-in">
-          {/* Header */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-gray-800" />
@@ -62,9 +59,7 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
             </button>
           </div>
 
-          {/* Metrics */}
           <div className="space-y-3">
-            {/* Load Time */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Clock className="w-3.5 h-3.5 text-green-600" />
@@ -75,7 +70,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
               </span>
             </div>
 
-            {/* Memory Usage */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Database className="w-3.5 h-3.5 text-gray-800" />
@@ -86,7 +80,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
               </span>
             </div>
 
-            {/* Active Requests */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Zap className="w-3.5 h-3.5 text-yellow-600" />
@@ -95,7 +88,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
               <span className="text-xs text-gray-900">{metrics.activeRequests}</span>
             </div>
 
-            {/* Cache Hit Rate */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className="tf-meta">Cache Hit Rate</span>
@@ -110,7 +102,6 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
             </div>
           </div>
 
-          {/* Status */}
           <div className="mt-4 pt-3 border-t border-gray-200">
             <div className="flex items-center justify-between">
               <span className="tf-meta">Status</span>

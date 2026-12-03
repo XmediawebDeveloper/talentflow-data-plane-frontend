@@ -20,7 +20,7 @@
  */
 
 import * as React from "react";
-import { MoreHorizontal, Loader2 } from "lucide-react";
+import { MoreVertical, Loader2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -63,7 +63,6 @@ export function RowActions({
 
   return (
     <>
-      {/* ≥ sm — inline buttons (unchanged desktop/tablet layout) */}
       <div className="hidden items-center justify-end gap-1.5 sm:flex">
         {actions.map((a) => {
           const Icon = a.loading ? Loader2 : a.icon;
@@ -104,9 +103,9 @@ export function RowActions({
           <DropdownMenuTrigger asChild>
             <IconButton bare label={menuLabel}
               type="button"
-              className="tf-btn tf-btn-secondary h-8 w-8 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-400 transition-colors hover:border-brand-blue/25 hover:bg-brand-blue/[0.04] hover:text-brand-blue focus:ring-2 focus:ring-brand-blue/30 whitespace-normal gap-0 font-normal"
+              className="tf-kebab-btn"
             >
-              <MoreHorizontal className="h-4 w-4" />
+              <MoreVertical className="w-4 h-4" />
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent

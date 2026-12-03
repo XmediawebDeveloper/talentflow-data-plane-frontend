@@ -34,11 +34,12 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     links: [
       { label: "Privacy policy", href: "/privacy" },
       { label: "Terms of service", href: "/terms" },
+      { label: "Cookies policy", href: "/cookies" },
     ],
   },
 ];
 
-const WORDMARK = "TalentFlow";
+const WORDMARK = "Talent72";
 
 /** A footer link: brightens on hover while a small arrow slides in. */
 function FooterLink({ label, href }: { label: string; href: string }) {
@@ -106,7 +107,6 @@ export function SiteFooter() {
       />
 
       <div className="mx-auto w-full max-w-[1200px] xl:max-w-[1320px] 2xl:max-w-[1480px] px-4 sm:px-6 lg:px-8">
-        {/* Closing pitch + links */}
         <div className="grid grid-cols-1 gap-10 pb-10 pt-12 sm:gap-14 sm:pb-14 sm:pt-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20 lg:pb-20">
           <div>
             <RevealHeading
@@ -153,7 +153,6 @@ export function SiteFooter() {
           </RevealGroup>
         </div>
 
-        {/* Brand row */}
         <div className="flex flex-col gap-6 border-t border-white/10 py-6 sm:py-8 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
             <Link
@@ -162,7 +161,7 @@ export function SiteFooter() {
               className="inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
             >
               {/* The colour logo disappears on navy; shown as a white mark here. */}
-              <img src="/logos/talent_flow_logo.png" alt="TalentFlow" className="h-7 w-auto brightness-0 invert sm:h-8" />
+              <img src="/logos/talent_flow_logo.png" alt="Talent72" className="h-7 w-auto brightness-0 invert sm:h-8" />
             </Link>
             <p className="max-w-sm text-[13px] text-white/50 sm:text-sm">
               From JD to hire, all with AI. Any industry, any role.
@@ -186,7 +185,6 @@ export function SiteFooter() {
         </div>
       </div>
 
-      {/* Wordmark rising out of the bottom edge. */}
       <div data-wordmark aria-hidden="true" className="relative select-none overflow-hidden">
         <p
           className={`${DISPLAY} flex justify-center whitespace-nowrap px-2 text-[18vw] font-extrabold leading-[0.95] tracking-[-0.06em] xl:text-[17rem]`}

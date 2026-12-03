@@ -118,7 +118,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
   },
 };
 
-/* ── Per-event metadata ───────────────────────────────────────────────────── */
 interface EventMeta {
   category: CategoryKey;
   label: string;          // plain, recruiter-facing
@@ -146,7 +145,6 @@ export const ADVISORY_TYPES = new Set<string>([
 ]);
 
 export const EVENT_META: Record<string, EventMeta> = {
-  // Someone else — identity & extra people
   multiple_voices:        { category: 'someone_else', label: 'Another voice in the room' },
   voice_identity_changed: { category: 'someone_else', label: 'A different voice than the candidate', confidence: 'high' },
   voice_mismatch:         { category: 'someone_else', label: 'A different voice than the candidate', confidence: 'possible' },
@@ -164,7 +162,6 @@ export const EVENT_META: Record<string, EventMeta> = {
   phone_detected:      { category: 'prohibited_item', label: 'Mobile phone in view', confidence: 'high' },
   unauthorized_object: { category: 'prohibited_item', label: 'Prohibited item in view', confidence: 'possible' },
 
-  // Device — camera / mic
   face_missing:           { category: 'device', label: 'Face not visible' },
   camera_obstructed:      { category: 'device', label: 'Camera blocked or too dark' },
   // Label says "disconnected" because in practice these fire far more often for
@@ -179,7 +176,6 @@ export const EVENT_META: Record<string, EventMeta> = {
   // pauses it (see the proctoring monitor's device_swapped branch).
   microphone_switched:    { category: 'device', label: 'Microphone switched device' },
 
-  // Capture / exfiltration
   copy_attempt:             { category: 'capture', label: 'Copied text' },
   paste_attempt:            { category: 'capture', label: 'Pasted text' },
   screenshot_attempt:       { category: 'capture', label: 'Took a screenshot' },
@@ -187,7 +183,6 @@ export const EVENT_META: Record<string, EventMeta> = {
   screen_share_stopped:     { category: 'capture', label: 'Stopped sharing their screen' },
   picture_in_picture_detected: { category: 'capture', label: 'Used Picture-in-Picture' },
 
-  // Attention
   gaze_away:       { category: 'attention', label: 'Looked away from the screen' },
   window_blur:     { category: 'attention', label: 'Clicked away from the window' },
   tab_switch:      { category: 'attention', label: 'Switched browser tab or app' },
@@ -195,16 +190,13 @@ export const EVENT_META: Record<string, EventMeta> = {
   // Came back within the 10 s grace period (InterviewUI) — logged as minor.
   fullscreen_exit_recovered: { category: 'attention', label: 'Returned to fullscreen quickly' },
 
-  // Mobile environment verification
   environment_verification_flagged:         { category: 'environment', label: 'Environment check flagged something', confidence: 'possible' },
   environment_verification_clear:           { category: 'environment', label: 'Environment check passed' },
   environment_verification_timed_out:       { category: 'environment', label: 'Environment check not completed' },
   environment_verification_analysis_failed: { category: 'environment', label: 'Environment check analysis unavailable' },
 
-  // Terminal
   interview_terminated: { category: 'ended', label: 'Interview ended — candidate left the screen' },
 
-  // Advisory / timeline markers
   background_noise: { category: 'advisory', label: 'Background noise' },
   object_detection_unavailable: { category: 'advisory', label: 'Phone / item detection did not run' },
   voice_detected:   { category: 'advisory', label: 'Voice activity' },
@@ -318,7 +310,6 @@ export function groupKeyOf(v: ViolationRecord): string {
   return v.event_type;
 }
 
-/* ── Summary ──────────────────────────────────────────────────────────────── */
 export interface ViolationSummary {
   raw: number;        // every recorded event
   advisory: number;   // background noise etc. — excluded from `counted`

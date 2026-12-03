@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import Login from '@/components/auth/Login';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import AuthCardSkeleton from '@/components/auth/AuthCardSkeleton';
 import { AUTH_PAGE_PADDING_RESPONSIVE, AUTH_ROOT_RESPONSIVE, AUTH_THEME_CSS } from '@/components/auth/authTheme';
 
 function LoginContent() {
@@ -23,7 +23,7 @@ export default function LoginPage() {
       // fallback to form is a single flat surface with no colour shift.
       <div className={`tf-auth tf-auth--login ${AUTH_ROOT_RESPONSIVE} ${AUTH_PAGE_PADDING_RESPONSIVE}`}>
         <style>{AUTH_THEME_CSS}</style>
-        <Loader2 className="tf-auth-spin" style={{ width: 26, height: 26, color: 'var(--tf-brand-ink)' }} />
+        <AuthCardSkeleton label="Loading sign in" />
       </div>
     }>
       <LoginContent />

@@ -25,6 +25,8 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import ExtractedDataSummary from '@/components/jobs/ExtractedDataSummary';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
+import SearchableSelect from '@/components/ui/searchable-select';
+import { DateField } from '@/components/ui/date-field';
 import { SortByControl } from '@/components/ui/select-all-menu';
 import ListPagination from '@/components/ListPagination';
 import TabEmptyState from '@/components/ui/tab-empty-state';
@@ -74,6 +76,8 @@ import AIInterviewVersionHistoryModal from './ai-interview/AIInterviewVersionHis
 import AssessmentVersionHistoryModal from './assessments/AssessmentVersionHistoryModal';
 import type { Resume as ResumeRecord } from '@/lib/types/types';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
+import { useScoringUnitsReturn, type ScoringUnitsHandoff, type ScoringUnitsRestore } from '@/lib/utils/scoringUnitsHandoff';
+import type { SelectSourceUnitsPayload } from './SelectSourceModal';
 import AIInterviewResults from './ai-interview/AIInterviewResults';
 import CandidateResultsView from './ai-interview/CandidateResultsView';
 import { aiInterviewService, AIInterviewResponse, AIInterviewVersionHistoryItem, isInterviewConfigArchived } from '@/lib/services/aiInterviewService';
@@ -82,10 +86,12 @@ import { formatSalaryRange } from '@/lib/utils/salary';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { usePlanFeature, usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useScoringProgress, toMatchResult } from '@/contexts/ScoringProgressContext';
-import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { formatIST, formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { exportData, type ExportColumn } from '@/lib/utils/exportUtils';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -93,9 +99,11 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import RecordPager from '@/components/RecordPager';
 import { criterionScoringLabel, requirementBadge } from '@/lib/utils/scoringCriteria';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
+import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
 import { TABLE_EMPTY_PANEL_CLASS } from '@/lib/constants/tableEmptyPanel';
 import { formatCandidateFirstName } from '@/lib/utils/candidateNameDisplay';
 import { toOneDecimalScore } from '@/lib/utils/score';
+import { readInviteUnitsHandoff } from '@/lib/utils/inviteUnitsHandoff';
 import NameAvatar from '@/components/ui/name-avatar';
 import { AssessmentIllustration, InterviewIllustration, ScoredResumesIllustration, TalentMatchIllustration } from '@/components/jobs/JobResultsIllustrations';
 import { RESUME_DELETED_ROW_MESSAGE, RESUME_DELETED_BADGE_LABEL, RESUME_DELETED_BADGE_CLASS } from '@/lib/permissions/resumeDelete';
@@ -106,6 +114,10 @@ import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
+/** Session key set when a result is opened from inside a Track Invites popup:
+ *  which popup (and job) to reopen when that result is closed — or when the
+ *  page reloads on it. Cleared when this page unmounts. */
+const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:job-details';
 const formatISTDateTime = formatIST;
 type ScoredResumesMatchFilter = 'all' | 'Exact Match' | 'Partial Match' | 'No Match';
 
@@ -468,7 +480,6 @@ function QuickActionTile({
   );
 }
 
-// Extended Job interface with additional fields
 interface ExtendedJob extends Job {
   niceToHaveSkills?: string[];
   salaryMin?: number;
@@ -672,7 +683,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
   const { startScoringJob, updateItemStatus } = useScoringProgress();
 
-  // ---- Read-only label helpers for the Extracted Data Summary dropdown ----
   const prettifyCode = (value?: string): string =>
     (value || '')
       .replace(/[_-]+/g, ' ')
@@ -738,7 +748,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
   const jobBreadcrumbItems = breadcrumbItems ?? [
     { label: 'Dashboard', href: '/dashboard' },
-    { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+    { label: 'Jobs', href: '/recruitment/job-openings' },
     { label: job.title || 'Job Details' },
   ];
   const hasAnyExtractedData =
@@ -800,7 +810,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      late reply for the version just left can never set this one's state. */
   const [assessmentVersionCount, setAssessmentVersionCount] = useState<number | null>(null);
   const assessmentCountJdId = useRef<string | null>(null);
-  // Same pair for AI Interview.
   const [resolvingAIInterviewTarget, setResolvingAIInterviewTarget] = useState(false);
   const [draftAIInterview, setDraftAIInterview] = useState<any>(null);
   const [publishingAIDraft, setPublishingAIDraft] = useState(false);
@@ -831,7 +840,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     [lineageVersions]
   );
 
-  // Scored resumes state
   const [scoredResumes, setScoredResumes] = useState<any[]>([]);
   const [loadingScoredResumes, setLoadingScoredResumes] = useState(false);
   /* `loadingScoredResumes` starts false and only goes true once the fetch is
@@ -846,21 +854,17 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     noMatch: 0
   });
 
-  // Resume quick view modal state
   const [viewingResume, setViewingResume] = useState<Resume | null>(null);
 
-  // Scored resume detail modal state
   const [viewingScoredResume, setViewingScoredResume] = useState<any | null>(null);
   const [loadingScoredDetail, setLoadingScoredDetail] = useState(false);
 
-  // AI Talent Match panel state
   const [showAIMatchPanel, setShowAIMatchPanel] = useState(false);
   // Asked before the panel mounts. A match run scans the whole resume database
   // and consumes units, and the panel starts the moment it renders — so there is
   // no way back out once it is up. Every entry point routes through here.
   const [showAIMatchConfirm, setShowAIMatchConfirm] = useState(false);
 
-  // Assessment results state
   const [assessmentResults, setAssessmentResults] = useState<any[]>([]);
   const [assessmentInviteCount, setAssessmentInviteCount] = useState(0);
   /* The Assessments Results tab's BADGE: the table's own record count while
@@ -882,12 +886,27 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      candidate's result. */
   const [jdAssessments, setJdAssessments] = useState<any[]>([]);
 
-  // AI Talent Match state
   const [aiMatchSessions, setAiMatchSessions] = useState<AIMatchSessionResponse[]>([]);
   const [aiMatchCandidates, setAiMatchCandidates] = useState<MatchedCandidate[]>([]);
   // AI Talent Match tab's Score Selected / Score All: reviewed in the shared
   // Candidates Selected dialog (this job fixed) before the batch starts.
   const [aiMatchScoreReview, setAiMatchScoreReview] = useState<MatchedCandidate[] | null>(null);
+  /* Back from Usage & Quotas (a Resume Scoring popup's Add-ons): reopen the
+     popup it came from — the AI Talent Match review, or Score Resumes (Select
+     Source) on its review — as far as it had got. Only for this job. */
+  const [scoreReviewRestore, setScoreReviewRestore] = useState<ScoringUnitsRestore | undefined>(undefined);
+  useScoringUnitsReturn('job-details-match', (h) => {
+    const saved = h.payload as { jobId?: string; candidates?: MatchedCandidate[] } | undefined;
+    if (saved?.jobId !== job.id || !saved.candidates?.length) return;
+    setScoreReviewRestore(h.restore);
+    setAiMatchScoreReview(saved.candidates);
+  });
+  const [selectSourceReturn, setSelectSourceReturn] = useState<ScoringUnitsHandoff | undefined>(undefined);
+  useScoringUnitsReturn('select-source', (h) => {
+    if ((h.payload as SelectSourceUnitsPayload | undefined)?.host.jobId !== job.id) return;
+    setSelectSourceReturn(h);
+    setShowSelectSourceModal(true);
+  });
   const aiMatchScoringStartingRef = useRef(false);
   /* Starts true, not false: the mount effect below always fetches this (when
      the plan has the feature) before the first paint settles, so a `false`
@@ -901,7 +920,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      answers — see `aiMatchBadgeCount` below. */
   const [aiMatchTotal, setAiMatchTotal] = useState<number | null>(null);
 
-  // ✅ PERMISSIONS: Permission checking function
   const hasPermission = (permission: string): boolean => {
     if (!user) return false;
     if (user.role === 'tenant_admin') return true; // Admin has all permissions
@@ -909,7 +927,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     return user.permissions[permission as keyof typeof user.permissions] === true;
   };
 
-  // ✅ PERMISSIONS: Feature flag checking (tenant-level)
   const isFeatureEnabled = (feature: string): boolean => {
     if (!tenant?.features) return true; // If no feature flags, assume enabled
     return tenant.features[feature as keyof typeof tenant.features] === true;
@@ -920,7 +937,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const { hasPermissionCode } = useAuth();
   const isAdminUser = isTenantAdmin || user?.role === 'tenant_admin';
 
-  // ✅ PERMISSIONS: Get permissions for Quick Actions (using camelCase)
   const permissions = {
     canCreateAssessments: hasPermission('canCreateAssessments'),
     canUpdateAssessments: hasPermission('canUpdateAssessments'),
@@ -947,7 +963,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   const canInviteJdAIInterview =
     isTenantAdmin || (hasPermissionCode('jd:invite_ai_interview') && hasPermissionCode('ai_interview:invite'));
 
-  // ✅ PERMISSIONS: Get feature flags for Quick Actions
   const features = {
     assessment: isFeatureEnabled('assessment'),
     ai_talent_match: isFeatureEnabled('ai_talent_match'),
@@ -955,8 +970,10 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     resume_upload: isFeatureEnabled('resume_upload'),
   };
 
-  // Track Invites modal state
   const [showTrackInvitesModal, setShowTrackInvitesModal] = useState(false);
+  /* True when a Track Invites popup was reopened on the way back from a result
+     opened inside it: it then restores its saved view. */
+  const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   // AI Interview invite tracking — opens in place on this page, against the
   // job's live config.
   const [trackAIInterviewConfig, setTrackAIInterviewConfig] = useState<AIInterviewResponse | null>(null);
@@ -1548,6 +1565,35 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   };
 
+  /* Back from a result opened inside a Track Invites popup: reopen that popup
+     with the view it was left in. */
+  const reopenTrackerAfterResult = () => {
+    let saved: { jobId?: string; kind?: string } | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TRACK_INVITES_REOPEN_KEY) || 'null');
+      sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY);
+    } catch { /* ignore */ }
+    if (!saved || saved.jobId !== job.id) return;
+    setTrackerRestoreView(true);
+    if (saved.kind === 'assessment') setShowTrackInvitesModal(true);
+    else if (saved.kind === 'interview') void handleTrackAIInterviewInvites();
+  };
+  const rememberTrackerForResult = (kind: 'assessment' | 'interview') => {
+    try { sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ jobId: job.id, kind })); } catch { /* ignore */ }
+  };
+  /* A reload on the result reopens the popup; leaving the page forgets it —
+     except for Invite More's Add units trip (Usage & Quotas), which saves its
+     handoff first: coming back by the breadcrumb reopens the popup as it was. */
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reopenTrackerAfterResult();
+    return () => {
+      if (readInviteUnitsHandoff()) return;
+      try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Trigger a Quick Action automatically when a caller deep-links into the
   // JD page with ?action=... (e.g. the job-openings three-dot menu).
   useEffect(() => {
@@ -1586,7 +1632,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialAction, job?.id]);
 
-  // Fetch scored resumes on component mount
   useEffect(() => {
     if (job.id) {
       fetchScoredResumes();
@@ -1676,7 +1721,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       fetchAiMatchData();
     }
   }, [job.id, hasPlanFeature]);
-  // Fetch scored resumes from API
   const fetchScoredResumes = async () => {
     setLoadingScoredResumes(true);
     try {
@@ -1701,7 +1745,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       };
       console.log('[JobDetailView] Scored resumes response:', response);
 
-      // Convert API response to ScoredResume format
       const convertedResumes = (response.items || []).map((item: any) => {
         // Map match_status from API to display format - use "Exact Match" for consistency
         let matchStatus = 'No Match';
@@ -1721,6 +1764,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           resume_id: item.resume_id || '',
           resumeId: item.resume_id || '',
           candidateName: item.candidate_name || 'Unknown',
+          candidateCid: item.candidate_cid || null,
           email: item.candidate_email || '',
           phone: item.phone || '',
           isArchived: !!item.is_archived,
@@ -1752,7 +1796,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           jobTitle: job.title,  // Show the JD title (job they applied for)
           currentCompany: item.current_company,
           location: item.location,
-          // Extended scoring data
           skills: item.skills || [],
           matchedSkills: matchedSkills,
           missingSkills: missingSkills,
@@ -1760,7 +1803,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           criteriaScores: item.criteria_scores || {},
           essentialScore: item.essential_score,
           nonEssentialScore: item.non_essential_score,
-          // Experience and education details for Personal Info tab
           experienceDetails: item.experience_details || item.experience || [],
           educationDetails: item.education_details || item.education || [],
           technicalSkills: item.technical_skills || item.skills || [],
@@ -1803,7 +1845,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   };
 
-  // Fetch assessment results for this JD
   /** Assessment versions of ONE job version: rows on that JD id, archived excluded. */
   /* Every version counts toward the cap, archived included — the Create /
      Send Assessment popup's rule (archiving does not free a slot). */
@@ -1834,7 +1875,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
     const countForJdId = job.id;
     try {
-      // First, get all assessments for this JD
       const assessmentsResponse = await assessmentService.list({ jd_id: job.id, page_size: 100 });
       if (isStale()) return;
       const assessments = assessmentsResponse.items || [];
@@ -1864,7 +1904,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         0
       );
 
-      // For each assessment, get the completed results
       const allResults: any[] = [];
       let resultInviteCount = 0;
       let listedResultCount = 0;
@@ -1882,7 +1921,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             results.length < reportedTotal && (page - 1) * RESULTS_PAGE_SIZE < reportedTotal;
             page++
           ) {
-            // A later page failing keeps the rows already fetched.
             const nextPage = await assessmentService
               .listResults(assessment.id, { page, page_size: RESULTS_PAGE_SIZE })
               .catch(() => null);
@@ -1897,7 +1935,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
           // Add assessment context to each result and map to expected format
           results.forEach((result: any) => {
-            // Calculate score percentage
             const overallScore = result.overall_score ?? 0;
             const maxScore = 100;
             const scorePercentage = Math.round(overallScore);
@@ -1907,7 +1944,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               ? Math.round(result.time_spent_seconds / 60).toString()
               : 'N/A';
 
-            // Build round scores array
             const roundScores: { roundName: string; score: number; maxScore: number; passFail: 'Pass' | 'Fail' }[] = [];
             if (result.hr_score !== null && result.hr_score !== undefined) {
               roundScores.push({
@@ -1934,7 +1970,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               });
             }
 
-            // Format duration properly
             let duration = '-';
             if (result.time_spent_seconds && result.time_spent_seconds > 0) {
               const minutes = Math.floor(result.time_spent_seconds / 60);
@@ -2015,7 +2050,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   };
 
-  // Fetch AI match sessions for this JD
   const fetchAiMatchData = async () => {
     setLoadingAiMatch(true);
     try {
@@ -2320,7 +2354,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   };
 
   const handleStatusChange = (newStatus: 'Published' | 'Draft' | 'Closed') => {
-    // Mock status change
     console.log('Changing status to:', newStatus);
   };
 
@@ -2387,7 +2420,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       }
       const batchId = response.batch_id;
 
-      // Register items in floating progress widget
       const initialItems = candidates.map((c) => ({
         id: `${batchId}-${c.resumeId}`,
         resumeId: c.resumeId,
@@ -2482,7 +2514,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowApplicantsView(false);
   };
 
-  // Mock applicants data
   const mockApplicants = [
     {
       id: '1',
@@ -2556,7 +2587,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     }
   });
 
-  // Show applicants view
   if (showApplicantsView) {
     return (
       <JobApplicants
@@ -2583,7 +2613,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     return (
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px] p-4 md:p-6 space-y-5">
-          {/* Breadcrumb */}
           <div className="flex items-center gap-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-3 w-3" />
@@ -2592,7 +2621,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             <Skeleton className="h-3 w-28" />
           </div>
 
-          {/* Candidate header */}
           <div className="tf-panel p-5 flex items-start gap-4">
             <Skeleton className="h-16 w-16 rounded-full shrink-0" />
             <div className="flex-1 space-y-2">
@@ -2606,14 +2634,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             <Skeleton className="h-9 w-28 rounded-lg" />
           </div>
 
-          {/* Tab strip */}
           <div className="flex gap-6 border-b border-gray-200 dark:border-slate-700 pb-3">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-4 w-24" />
             ))}
           </div>
 
-          {/* Overview section cards */}
           {Array.from({ length: 3 }).map((_, i) => (
             <div
               key={i}
@@ -2643,12 +2669,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       <CandidateResultsView
         interview={viewingAIInterviewCandidate}
         tabInUrl={false}
-        onBack={() => setViewingAIInterviewCandidate(null)}
+        onBack={() => { setViewingAIInterviewCandidate(null); reopenTrackerAfterResult(); }}
         breadcrumbItems={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           // Returns to the results table rather than reloading the route.
-          { label: job.title || 'Job Details', onClick: () => setViewingAIInterviewCandidate(null) },
+          { label: job.title || 'Job Details', onClick: () => { setViewingAIInterviewCandidate(null); reopenTrackerAfterResult(); } },
           { label: viewingAIInterviewCandidate.candidate_name || 'Candidate Results' },
         ]}
         currentIndex={_aiIdx >= 0 ? _aiIdx : undefined}
@@ -2744,7 +2770,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         onBack={() => setViewingScoredResume(null)}
         breadcrumbItems={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Job Descriptions', href: '/recruitment/job-openings' },
+          { label: 'Jobs', href: '/recruitment/job-openings' },
           { label: job.title || 'Job Details', onClick: () => setViewingScoredResume(null) },
           { label: viewingScoredResume.candidateName || 'Candidate Details' },
         ]}
@@ -2769,7 +2795,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     );
   }
 
-  // Show CandidateResultDetails inline when viewing an assessment result
   if (viewingAssessmentResult) {
     const aId = viewingAssessmentResult.assessmentId || job.id;
     const _nonPendingResults = assessmentResults.filter((r: any) => {
@@ -2790,11 +2815,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
           <CandidateResultDetails
-            onBack={() => setViewingAssessmentResult(null)}
+            onBack={() => { setViewingAssessmentResult(null); reopenTrackerAfterResult(); }}
             breadcrumbItems={[
               { label: 'Dashboard', href: '/dashboard' },
-              { label: 'Job Descriptions', href: '/recruitment/job-openings' },
-              { label: job.title || 'Job Details', onClick: () => setViewingAssessmentResult(null) },
+              { label: 'Jobs', href: '/recruitment/job-openings' },
+              { label: job.title || 'Job Details', onClick: () => { setViewingAssessmentResult(null); reopenTrackerAfterResult(); } },
               { label: viewingAssessmentResult.candidateName || 'Candidate Details' },
             ]}
             assessmentId={aId}
@@ -2942,7 +2967,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           />
         }
       />
-      {/* Header */}
       <div className="mb-5">
         {/* Job Details Card — neutral card chrome matching the Job Openings
             master (gray border + subtle ring/shadow), not a brand-tinted card. */}
@@ -2980,7 +3004,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
 
               {/* Row 2: Location + Education + Employment Type + Work Mode + Posted Date + Posted By + Version */}
               <div className="flex flex-wrap items-center gap-1.5 tf-meta">
-                {/* Location */}
                 {formatLocationGroups(job.locations, job.location).length > 0 && (
                   <>
                     {formatLocationGroups(job.locations, job.location).map((label) => (
@@ -2993,7 +3016,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Experience Level */}
                 {job.experience_level && (
                   <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
                     {formatJobExperienceBadge({
@@ -3009,7 +3031,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                     AND inside MHAR, so the same degree was on screen up to three times
                     and was graded twice by resume scoring. */}
 
-                {/* Employment Type */}
                 {job.employmentType && (
                   <>
                     <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
@@ -3023,7 +3044,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Work Mode */}
                 {job.workMode && (
                   <>
                     <span className="inline-flex items-center px-2.5 py-1 bg-gray-100 dark:bg-slate-800 tf-meta rounded-md">
@@ -3036,7 +3056,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </>
                 )}
 
-                {/* Salary */}
                 {(job.salaryMin || job.salaryMax) && (
                   <span className="inline-flex items-center px-2.5 py-1 bg-success-subtle text-success rounded-md text-xs font-medium">
                     {formatSalaryRange({
@@ -3048,7 +3067,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </span>
                 )}
 
-                {/* Separator before Posted Info */}
                 {(job.location || job.employmentType || job.workMode || job.salaryMin || job.salaryMax) && (
                   <span className="text-gray-300">•</span>
                 )}
@@ -3108,10 +3126,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                         className="absolute left-0 top-full mt-2 w-56 max-w-[calc(100vw-1.5rem)] max-h-72 overflow-y-auto bg-white dark:bg-slate-900 rounded-lg shadow-lg border border-gray-200 dark:border-slate-700 py-1 z-50"
                       >
                         {versionMenuLoading ? (
-                          <div className="flex items-center gap-2 px-3 py-3 tf-meta">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            Loading versions...
-                          </div>
+                          <VersionMenuSkeleton label="Loading job versions" />
                         ) : versionMenuError ? (
                           <div className="px-3 py-3 tf-error">
                             {versionMenuError}
@@ -3197,7 +3212,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </button>
             ))}
 
-            {/* Add Applicants Dropdown */}
             {/* <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setShowAddApplicantsMenu(!showAddApplicantsMenu)}
@@ -3354,7 +3368,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             )}
 
-            {/* Action Buttons - For Archived jobs */}
             {job.status === 'Archived' && (
               <div className="flex items-center gap-2">
                 {onUnarchive && (
@@ -3370,7 +3383,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                     Unarchive
                   </Button>
                 )}
-                {/* Delete button - COMMENTED OUT */}
                 {false && onDelete && (
                   <IconButton bare label="Delete Job"
                     onClick={handleDelete}
@@ -3555,7 +3567,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         )}
       </div>
 
-      {/* Overview Tab Content */}
       {activeTab === 'overview' && (
       <div ref={overviewSectionRef} className="grid grid-cols-1 lg:grid-cols-12 gap-5 scroll-mt-5">
         {/* Left Column - Job Details. tf-justify-mobile (globals.css):
@@ -3606,10 +3617,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             </div>
             */}
 
-            {/* JD Content */}
             <div className="p-4 sm:p-5">
               <div className="space-y-4 sm:space-y-5">
-                {/* Job Description - Actual Content */}
                 {job.description ? (
                   <div>
                     <div className="markdown-content prose prose-sm max-w-none text-gray-700 dark:text-slate-300">
@@ -3629,7 +3638,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 )}
 
 
-                {/* Compensation - COMMENTED OUT */}
                 {false && (job.salaryMin || job.salaryMax) && (
                   <div>
                     <h2 className="tf-section-title mb-4">
@@ -3686,7 +3694,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               One column below `sm`, as in JDOverviewSections: two ~160px
               cards on a phone broke their headings across lines. */}
           <div className="tf-grid-2">
-            {/* Internal Recruiter Notes */}
             <div className="tf-card p-4">
               <h3 className="tf-row-name mb-3">Internal Recruiter Notes</h3>
               <div className="tf-body-secondary space-y-2">
@@ -3760,7 +3767,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           className="lg:col-span-4 min-w-0 space-y-5 lg:sticky lg:self-start"
           style={rightColumnTop !== undefined ? { top: rightColumnTop } : undefined}
         >
-          {/* Quick Actions */}
           <div className="tf-card p-4">
             <QuickActionHeader
               icon={<Zap className="w-4 h-4" />}
@@ -3771,7 +3777,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               controls="quick-actions-panel"
             />
 
-            {/* The ungrouped actions, as one bordered list. */}
             <QuickActionPanel
               id="quick-actions-panel"
               open={openActionGroups.actions}
@@ -3787,7 +3792,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 disabledTooltip="You do not have permission to view JD history"
               />
 
-              {/* 2. AI Talent Match */}
               <QuickActionRow
                 icon={<Users className="w-4 h-4" />}
                 label="AI Talent Match"
@@ -3803,7 +3807,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 }
               />
 
-              {/* 3. Score Resumes */}
               <QuickActionRow
                 icon={<ClipboardList className="w-4 h-4" />}
                 label="Score Resumes"
@@ -3928,7 +3931,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   open={openActionGroups.aiInterview}
                   className="grid grid-cols-4 gap-2"
                 >
-                  {/* Create / Send AI Interview — mirrors the Assessment tile. */}
                   <div className="contents">
                     <QuickActionTile
                       icon={<UserPlus className="w-4 h-4" />}
@@ -3974,7 +3976,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                         }
                       />
 
-                      {/* Same rule as the assessment Result tile. */}
                       <QuickActionTile
                         icon={<BarChart className="w-4 h-4" />}
                         label="Result"
@@ -4007,10 +4008,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             )}
 
-            {/* Add Applicants - hidden */}
           </div>
 
-          {/* Applicant Statistics */}
           <div className="tf-card p-4">
             <h3 className="tf-row-name mb-3">Applicant Statistics</h3>
             <div className="space-y-3">
@@ -4383,7 +4382,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           Send and Score action in their tables — row menus and Select All ›
           Actions — is greyed out with the reason. */}
       <JobActionLockProvider value={jobInactive ? jobInactiveReason : null}>
-      {/* Scored Resumes Tab Content */}
       {activeTab === 'scored-resumes' && (
         <div ref={scoredResumesSectionRef} className="mt-0 scroll-mt-5">
           {/* Also before the first fetch starts (it runs from an effect). */}
@@ -4453,6 +4451,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               formatCandidateName={formatCandidateFirstName}
               jobTitle={job.title}
               jobId={job.id}
+              /* Opening a candidate unmounts the table (and so does a tab
+                 switch); its search / filters / sort / page come back as left. */
+              persistKey={`job-scored-resumes:${job.id}`}
               jobCode={job.job_id}
               jobVersion={job.versionNumber}
               availableUnits={15}
@@ -4503,7 +4504,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         </div>
       )}
 
-      {/* Assessment Results Tab Content */}
       {activeTab === 'assessment-results' && (
         <div className="mt-0 mb-5">
           {(() => {
@@ -4700,10 +4700,10 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         </div>
       )}
 
-      {/* AI Talent Match Tab Content */}
       {activeTab === 'ai-talent-match' && (
         <AIMatchTabContent
           toolbarPortal={tabToolbarSlot}
+          persistKey={`job-ai-match:${job.id}`}
           candidates={aiMatchCandidates.filter((c) => !c.resumeDeleted)}
           deletedCandidates={aiMatchCandidates.filter((c) => c.resumeDeleted)}
           scoredResumes={scoredResumes}
@@ -4780,7 +4780,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 assessment title on a short viewport can never push the buttons
                 off the bottom. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">
-              {/* Header */}
               <div className="flex items-start gap-3 sm:gap-4">
                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-warning-subtle flex items-center justify-center flex-shrink-0">
                   <AlertCircle className="w-6 h-6 sm:w-7 sm:h-7 text-warning" />
@@ -4921,7 +4920,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 position title on a short viewport can never push the buttons
                 off the bottom. */}
             <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 pt-5 sm:pt-7 pb-5 sm:pb-6">
-              {/* Header */}
               <div className="flex items-start gap-3 sm:gap-4">
                 <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-warning-subtle flex items-center justify-center flex-shrink-0">
                   <AlertCircle className="w-6 h-6 sm:w-7 sm:h-7 text-warning" />
@@ -5011,7 +5009,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex-shrink-0 border-t border-gray-200 dark:border-slate-700 px-5 sm:px-7 py-3 sm:py-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
               {readyToPublish ? (
                 <Button
@@ -5039,7 +5036,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         );
       })()}
 
-      {/* Select Source Modal */}
       {showSelectSourceModal && (
         <SelectSourceModal
           jobTitle={job.title}
@@ -5050,15 +5046,17 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              published version of this job, starting on this page's own. */
           job={job}
           cancelInFooter
-          onClose={() => setShowSelectSourceModal(false)}
+          unitsReturn={selectSourceReturn}
+          onClose={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onScoringFinished={() => {
             // Run settled, popup still up: bring Scored Resumes in behind it.
             fetchScoredResumes();
             setActiveTab('scored-resumes');
           }}
-          onScoringComplete={() => setShowSelectSourceModal(false)}
+          onScoringComplete={() => { setShowSelectSourceModal(false); setSelectSourceReturn(undefined); }}
           onViewResult={(item) => {
             setShowSelectSourceModal(false);
+            setSelectSourceReturn(undefined);
             const row = scoredResumes.find((r: any) => r.resumeId === item.resumeId || r.id === item.resumeId);
             if (row) {
               setViewingScoredResume(toCandidateDetail(row));
@@ -5079,7 +5077,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         cancelInFooter
       />
 
-      {/* Resume Detail View Modal */}
       {viewingResume && (
         <ResumeDetailView
           resume={viewingResume}
@@ -5087,7 +5084,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         />
       )}
 
-      {/* Scored Resume Detail - now handled by CandidateScoringDetailPage above */}
 
       {/* Confirm before running AI Talent Match. No is the do-nothing path —
           the panel never mounts, so no run starts and no units are spent. */}
@@ -5099,7 +5095,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         onCancel={() => setShowAIMatchConfirm(false)}
       />
 
-      {/* AI Talent Match Progress Panel */}
       {/* Review before scoring — the candidates (untick to drop, eye to pick
           another resume version) against this job, then Score starts it. */}
       {aiMatchScoreReview && (
@@ -5115,10 +5110,13 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               phone: c.phone,
             }) as unknown as ResumeRecord)}
           fixedJob={{ ...job, versionNumber: job.versionNumber }}
-          onClose={() => setAiMatchScoreReview(null)}
+          onClose={() => { setAiMatchScoreReview(null); setScoreReviewRestore(undefined); }}
+          unitsReturn={{ host: 'job-details-match', payload: { jobId: job.id, candidates: aiMatchScoreReview } }}
+          restore={scoreReviewRestore}
           onApply={(resumeIds, _jobIds, _jobs, sourceResumeIds) => {
             const reviewed = aiMatchScoreReview;
             setAiMatchScoreReview(null);
+            setScoreReviewRestore(undefined);
             // Each picked id may be an older version of the candidate's resume.
             const toScore = resumeIds
               .map((resumeId, index) => {
@@ -5140,14 +5138,18 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         />
       )}
 
-      {/* Track Invites Modal */}
       {showTrackInvitesModal && (
         <TrackInvitesModal
           /* No refresh prop of its own: a send from Invite More remounts it
              so the new invitations are listed at once. */
           key={`track-assessment-${trackerRefreshSignal}`}
           isOpen={showTrackInvitesModal}
-          onClose={() => setShowTrackInvitesModal(false)}
+          onClose={() => {
+            setShowTrackInvitesModal(false);
+            setTrackerRestoreView(false);
+            try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+          }}
+          restoreView={trackerRestoreView}
           jdId={job.id}
           jdTitle={job.title}
           jdShortId={job.job_id}
@@ -5159,6 +5161,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              shows its version cards. A send reloads the tracker. */
           inviteMoreDeniedReason="You do not have permission to invite candidates to an assessment"
           onInviteMore={canInviteToAssessment && permissions.canCreateAssessments && canInviteJdAssessment ? () => {
+            // Its Add units leaves the page: the way back reopens this tracker.
+            rememberTrackerForResult('assessment');
             setInviteDialog({
               kind: 'assessment',
               candidates: [],
@@ -5170,6 +5174,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           // inline detail view the Assessment Result tab opens, rather than
           // routing out to /assessments/{id}/results/details.
           onViewResult={(invitation) => {
+            rememberTrackerForResult('assessment');
             setShowTrackInvitesModal(false);
             setViewingAssessmentResult({
               id: invitation.attempt_id,
@@ -5186,7 +5191,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       {trackAIInterviewConfig?.id && (
         <AIInterviewTrackInvitesModal
           isOpen={!!trackAIInterviewConfig}
-          onClose={() => setTrackAIInterviewConfig(null)}
+          onClose={() => {
+            setTrackAIInterviewConfig(null);
+            setTrackerRestoreView(false);
+            try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+          }}
+          restoreView={trackerRestoreView}
           configId={trackAIInterviewConfig.id}
           jdDisabled={jobInactive}
           configArchived={isInterviewConfigArchived(trackAIInterviewConfig.status)}
@@ -5200,6 +5210,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           // Completed rows offer View Result — swap the popup for the same
           // inline candidate result view the AI Interview Result tab opens.
           onViewResult={(inv) => {
+            rememberTrackerForResult('interview');
             setTrackAIInterviewConfig(null);
             handleAIInterviewCandidateClick(inv.id);
           }}
@@ -5210,6 +5221,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           inviteMoreDeniedReason="You do not have permission to invite candidates to an AI interview"
           onInviteMore={canInviteToAIInterview && canInviteJdAIInterview ? () => {
             const trackedId = trackAIInterviewConfig.id;
+            // Its Add units leaves the page: the way back reopens this tracker.
+            rememberTrackerForResult('interview');
             setInviteDialog({
               kind: 'interview',
               candidates: [],
@@ -5341,9 +5354,9 @@ function ScoreSelectedInfo({ message }: { message: string }) {
   );
 }
 
-// ─── AI Match Tab Sub-component ──────────────────────────────────────────────
 function AIMatchTabContent({
   toolbarPortal,
+  persistKey,
   candidates,
   deletedCandidates = [],
   scoredResumes,
@@ -5366,6 +5379,9 @@ function AIMatchTabContent({
      inside the tab-navigation card) instead of rendering inline above the
      table. Keeps all toolbar state local to this component. */
   toolbarPortal?: HTMLElement | null;
+  /* sessionStorage key (per job) for the search / filters / sort / page, so
+     opening a candidate or switching tabs and coming back keeps them. */
+  persistKey: string;
   candidates: MatchedCandidate[];
   /* Results whose resume the account owner deleted (2026-11-19): name + email
      only. Shown as greyed rows after every real row (the last page), like
@@ -5422,6 +5438,11 @@ function AIMatchTabContent({
   const [filterLocation, setFilterLocation] = useState('');
   const [filterExperienceMin, setFilterExperienceMin] = useState<number | ''>('');
   const [filterExperienceMax, setFilterExperienceMax] = useState<number | ''>('');
+  const [filterResumeVersion, setFilterResumeVersion] = useState('');
+  const [filterScored, setFilterScored] = useState('');
+  const [filterUploadedBy, setFilterUploadedBy] = useState('');
+  const [filterUploadedFrom, setFilterUploadedFrom] = useState('');
+  const [filterUploadedTo, setFilterUploadedTo] = useState('');
   const [sortBy, setSortBy] = useState<'rank' | 'name' | 'score' | 'experience'>('rank');
   /* Direction toggle mirroring the Job Openings master's Sort control — same
      'desc' default, applied uniformly to whichever field `sortBy` selects. */
@@ -5432,21 +5453,64 @@ function AIMatchTabContent({
   // Phones (<768px): list only - the toggle is hidden and grid is never used there
   const isMobile = useIsMobile();
   const effectiveDisplayMode: ListDisplayMode = isMobile ? 'list' : displayMode;
+  const listStateRestored = useListStatePersistence(
+    persistKey,
+    {
+      searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax,
+      filterResumeVersion, filterScored, filterUploadedBy, filterUploadedFrom, filterUploadedTo,
+      sortBy, sortOrder, currentPage, itemsPerPage, displayMode,
+    },
+    (s) => {
+      if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
+      if (typeof s.filterThreshold === 'number') setFilterThreshold(s.filterThreshold);
+      if (typeof s.filterPhone === 'string') setFilterPhone(s.filterPhone);
+      if (typeof s.filterLocation === 'string') setFilterLocation(s.filterLocation);
+      if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin);
+      if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax);
+      if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
+      if (typeof s.filterScored === 'string') setFilterScored(s.filterScored);
+      if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
+      if (typeof s.filterUploadedFrom === 'string') setFilterUploadedFrom(s.filterUploadedFrom);
+      if (typeof s.filterUploadedTo === 'string') setFilterUploadedTo(s.filterUploadedTo);
+      if (s.sortBy === 'rank' || s.sortBy === 'name' || s.sortBy === 'score' || s.sortBy === 'experience') setSortBy(s.sortBy);
+      if (s.sortOrder === 'asc' || s.sortOrder === 'desc') setSortOrder(s.sortOrder);
+      if (s.displayMode === 'list' || s.displayMode === 'grid') setDisplayMode(s.displayMode);
+      if (typeof s.itemsPerPage === 'number' && s.itemsPerPage > 0) setItemsPerPage(s.itemsPerPage);
+      // Page last, after everything that would otherwise send it back to 1.
+      if (typeof s.currentPage === 'number' && s.currentPage > 0) setCurrentPage(s.currentPage);
+    },
+  );
   /* The secondary filters (phone / location / experience range) collapse behind
      a "More Filters" toggle so this tab's toolbar reads as one row like the Job
      Openings master and the sibling tabs, rather than an always-expanded second
      row. */
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  /* The More Filters popup edits this copy (taken when it opens); Apply writes
+     it back, closing without Apply leaves the list as it was. */
+  const EMPTY_MORE_DRAFT = { phone: '', location: '', expMin: '' as number | '', expMax: '' as number | '', resumeVersion: '', scored: '', uploadedBy: '', uploadedFrom: '', uploadedTo: '' };
+  const [moreDraft, setMoreDraft] = useState<typeof EMPTY_MORE_DRAFT>(EMPTY_MORE_DRAFT);
+  const moreDraftActive = moreDraft.phone !== '' || moreDraft.location !== '' || moreDraft.expMin !== '' || moreDraft.expMax !== '' ||
+    moreDraft.resumeVersion !== '' || moreDraft.scored !== '' || moreDraft.uploadedBy !== '' || moreDraft.uploadedFrom !== '' || moreDraft.uploadedTo !== '';
   const aiMatchActiveFilterCount =
     (filterPhone.trim() !== '' ? 1 : 0) +
     (filterLocation.trim() !== '' ? 1 : 0) +
     (filterExperienceMin !== '' ? 1 : 0) +
-    (filterExperienceMax !== '' ? 1 : 0);
+    (filterExperienceMax !== '' ? 1 : 0) +
+    (filterResumeVersion !== '' ? 1 : 0) +
+    (filterScored !== '' ? 1 : 0) +
+    (filterUploadedBy !== '' ? 1 : 0) +
+    (filterUploadedFrom !== '' ? 1 : 0) +
+    (filterUploadedTo !== '' ? 1 : 0);
   const clearAiMatchFilters = () => {
     setFilterPhone('');
     setFilterLocation('');
     setFilterExperienceMin('');
     setFilterExperienceMax('');
+    setFilterResumeVersion('');
+    setFilterScored('');
+    setFilterUploadedBy('');
+    setFilterUploadedFrom('');
+    setFilterUploadedTo('');
   };
   // One tag per filter the More Filters badge counts, so the two always agree.
   const aiMatchFilterChips: FilterChip[] = [
@@ -5454,6 +5518,11 @@ function AIMatchTabContent({
     filterLocation.trim() !== '' && { key: 'location', label: 'Location', value: filterLocation.trim(), onRemove: () => setFilterLocation('') },
     filterExperienceMin !== '' && { key: 'expMin', label: 'Experience (min)', value: `${filterExperienceMin} yrs`, onRemove: () => setFilterExperienceMin('') },
     filterExperienceMax !== '' && { key: 'expMax', label: 'Experience (max)', value: `${filterExperienceMax} yrs`, onRemove: () => setFilterExperienceMax('') },
+    filterResumeVersion !== '' && { key: 'resumeVersion', label: 'Resume Version', value: `v${filterResumeVersion}`, onRemove: () => setFilterResumeVersion('') },
+    filterScored !== '' && { key: 'scored', label: 'Scored Status', value: filterScored === 'scored' ? 'Scored' : 'Not Scored', onRemove: () => setFilterScored('') },
+    filterUploadedBy !== '' && { key: 'uploadedBy', label: 'Uploaded By', value: filterUploadedBy, onRemove: () => setFilterUploadedBy('') },
+    filterUploadedFrom !== '' && { key: 'uploadedFrom', label: 'Uploaded From', value: formatISTDate(`${filterUploadedFrom}T00:00:00`), onRemove: () => setFilterUploadedFrom('') },
+    filterUploadedTo !== '' && { key: 'uploadedTo', label: 'Uploaded To', value: formatISTDate(`${filterUploadedTo}T00:00:00`), onRemove: () => setFilterUploadedTo('') },
   ].filter(Boolean) as FilterChip[];
 
   // Attachments column → Version History popup. Same fetch-and-fallback
@@ -5508,7 +5577,14 @@ function AIMatchTabContent({
     }
   };
 
-  const scoredResumeIds = new Set(scoredResumes.map((r: any) => r.resume_id).filter(Boolean));
+  const scoredResumeIds = useMemo(() => new Set(scoredResumes.map((r: any) => r.resume_id).filter(Boolean)), [scoredResumes]);
+  // More Filters options — the distinct values in this job's match results.
+  const uploadedByOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.uploadedByName || c.uploadedBy || '').filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b))
+    .map(name => ({ value: name, label: name })), [candidates]);
+  const resumeVersionOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.resumeVersion ?? 1)))
+    .sort((a, b) => a - b)
+    .map(n => ({ value: String(n), label: `v${n}` })), [candidates]);
 
   const filteredCandidates = useMemo(() => {
     const filtered = candidates.filter(candidate => {
@@ -5528,7 +5604,16 @@ function AIMatchTabContent({
       const candidateExp = candidate.experience ? parseFloat(candidate.experience) : 0;
       const matchesExpMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
       const matchesExpMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
-      return matchesThreshold && matchesSearch && matchesPhone && matchesLocation && matchesExpMin && matchesExpMax;
+      const matchesResumeVersion = filterResumeVersion === '' || String(candidate.resumeVersion ?? 1) === filterResumeVersion;
+      const isScored = !!candidate.resumeId && scoredResumeIds.has(candidate.resumeId);
+      const matchesScored = filterScored === '' || (filterScored === 'scored' ? isScored : !isScored);
+      const matchesUploadedBy = filterUploadedBy === '' || (candidate.uploadedByName || candidate.uploadedBy || '') === filterUploadedBy;
+      // The IST day the Uploaded Date column shows.
+      const uploadedDay = candidate.uploadDate ? toISODateIST(candidate.uploadDate) : '';
+      const matchesUploadedFrom = filterUploadedFrom === '' || (!!uploadedDay && uploadedDay >= filterUploadedFrom);
+      const matchesUploadedTo = filterUploadedTo === '' || (!!uploadedDay && uploadedDay <= filterUploadedTo);
+      return matchesThreshold && matchesSearch && matchesPhone && matchesLocation && matchesExpMin && matchesExpMax &&
+        matchesResumeVersion && matchesScored && matchesUploadedBy && matchesUploadedFrom && matchesUploadedTo;
     });
 
     const sorted = [...filtered];
@@ -5543,13 +5628,16 @@ function AIMatchTabContent({
     const dir = sortOrder === 'asc' ? 1 : -1;
     sorted.sort((a, b) => dir * ascCompare[sortBy](a, b));
     return sorted;
-  }, [candidates, searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, sortBy, sortOrder]);
+  }, [candidates, searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, filterResumeVersion, filterScored, scoredResumeIds, filterUploadedBy, filterUploadedFrom, filterUploadedTo, sortBy, sortOrder]);
 
   // Reset to page 1 whenever the filtered/sorted set changes shape, so a
-  // narrowing filter never leaves the view stranded on a now-empty page.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, sortBy, sortOrder]);
+  // narrowing filter never leaves the view stranded on a now-empty page —
+  // but not when the saved state is restored on return (the page survives).
+  useResetPageOnChange(
+    [searchQuery, filterThreshold, filterPhone, filterLocation, filterExperienceMin, filterExperienceMax, filterResumeVersion, filterScored, filterUploadedBy, filterUploadedFrom, filterUploadedTo, sortBy, sortOrder],
+    () => setCurrentPage(1),
+    listStateRestored,
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredCandidates.length / itemsPerPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -5698,7 +5786,6 @@ function AIMatchTabContent({
             <table className="w-full md:min-w-[880px] table-auto">
               <thead className="[&_th]:bg-white dark:[&_th]:bg-slate-900 [&_th]:border-b [&_th]:border-gray-200 dark:[&_th]:border-slate-700">
                 <tr>
-                  {/* Empty select-column header (no Select-All checkbox). */}
                   <th className="tf-th-cell w-10 tf-th" aria-label="Select" />
                   {['Rating', 'Candidate', 'Experience', 'Resume Version', 'Scored Status', 'Actions'].map((h) => (
                     <th key={h} className="tf-th-cell text-left tf-th"><Skeleton className="h-3 w-20" /></th>
@@ -5786,7 +5873,15 @@ function AIMatchTabContent({
           fitToContainer
           /* The built-in More Filters (and Reset) at the 36px band via
              `compactButtons` — the same buttons the sibling result tabs use. */
-          onToggleFilters={() => setShowMoreFilters((open) => !open)}
+          /* More Filters opens a popup beside the button (a bottom sheet on
+             phones); its fields edit `moreDraft` until Apply. */
+          onFiltersOpenChange={(open) => {
+            if (open) setMoreDraft({
+              phone: filterPhone, location: filterLocation, expMin: filterExperienceMin, expMax: filterExperienceMax,
+              resumeVersion: filterResumeVersion, scored: filterScored, uploadedBy: filterUploadedBy, uploadedFrom: filterUploadedFrom, uploadedTo: filterUploadedTo,
+            });
+            setShowMoreFilters(open);
+          }}
           // Active filter tags: a popup on hovering More Filters (laptop / desktop).
           filterChips={aiMatchFilterChips}
           compactButtons
@@ -5868,17 +5963,15 @@ function AIMatchTabContent({
           /* No in-toolbar count label — the tab navigation's own badge already
              shows the candidate count, so a "18 candidates" pill here only
              duplicated it (and the siblings don't carry one). */
-          filterPanel={
-            /* pb-4 keeps the inputs off the card's bottom border (they were 1px
-               from it); gap-3 sm:gap-4 matches the master's field spacing. */
-            <div className="pb-4">
-            <div className="tf-grid-4 [&>div]:min-w-0">
+          filtersPopover={
+            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
               <div>
                 <label className="block tf-label mb-1.5">Phone</label>
                 <input
                   type="text"
-                  value={filterPhone}
-                  onChange={(e) => setFilterPhone(e.target.value)}
+                  value={moreDraft.phone}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, phone: e.target.value }))}
                   placeholder="Filter by phone..."
                   className="tf-input"
                 />
@@ -5887,8 +5980,8 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Location</label>
                 <input
                   type="text"
-                  value={filterLocation}
-                  onChange={(e) => setFilterLocation(e.target.value)}
+                  value={moreDraft.location}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, location: e.target.value }))}
                   placeholder="Filter by location..."
                   className="tf-input"
                 />
@@ -5897,8 +5990,8 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Experience (min)</label>
                 <input
                   type="number"
-                  value={filterExperienceMin}
-                  onChange={(e) => setFilterExperienceMin(e.target.value === '' ? '' : Number(e.target.value))}
+                  value={moreDraft.expMin}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, expMin: e.target.value === '' ? '' : Number(e.target.value) }))}
                   placeholder="Min exp"
                   className="tf-input"
                 />
@@ -5907,15 +6000,110 @@ function AIMatchTabContent({
                 <label className="block tf-label mb-1.5">Experience (max)</label>
                 <input
                   type="number"
-                  value={filterExperienceMax}
-                  onChange={(e) => setFilterExperienceMax(e.target.value === '' ? '' : Number(e.target.value))}
+                  value={moreDraft.expMax}
+                  onChange={(e) => setMoreDraft((d) => ({ ...d, expMax: e.target.value === '' ? '' : Number(e.target.value) }))}
                   placeholder="Max exp"
                   className="tf-input"
                 />
               </div>
+              <div>
+                <label className="block tf-label mb-1.5">Resume Version</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.resumeVersion}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, resumeVersion: val }))}
+                  options={resumeVersionOptions}
+                  allLabel="All Versions"
+                  placeholder="All Versions"
+                  searchPlaceholder="Search version..."
+                  ariaLabel="Resume Version"
+                />
+              </div>
+              <div>
+                <label className="block tf-label mb-1.5">Scored Status</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.scored}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, scored: val }))}
+                  options={[
+                    { value: 'scored', label: 'Scored' },
+                    { value: 'not_scored', label: 'Not Scored' },
+                  ]}
+                  allLabel="All Statuses"
+                  placeholder="All Statuses"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Scored Status"
+                />
+              </div>
+              <div>
+                <label className="block tf-label mb-1.5">Uploaded By</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.uploadedBy}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
+                  options={uploadedByOptions}
+                  allLabel="All Uploaders"
+                  placeholder="All Uploaders"
+                  searchPlaceholder="Search uploader..."
+                  ariaLabel="Uploaded By"
+                />
+              </div>
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label htmlFor="ai-match-uploaded-from" className="block tf-label mb-1.5">Uploaded From</label>
+                  <DateField
+                    id="ai-match-uploaded-from"
+                    aria-label="Uploaded from"
+                    value={moreDraft.uploadedFrom}
+                    max={moreDraft.uploadedTo || undefined}
+                    onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedFrom: v }))}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="ai-match-uploaded-to" className="block tf-label mb-1.5">Uploaded To</label>
+                  <DateField
+                    id="ai-match-uploaded-to"
+                    aria-label="Uploaded to"
+                    value={moreDraft.uploadedTo}
+                    min={moreDraft.uploadedFrom || undefined}
+                    onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedTo: v }))}
+                  />
+                </div>
+              </div>
             </div>
-            {/* Active filter tags as the panel's last line — phones / tablets only. */}
+            {/* Active filter tags as the popup's last line — phones / tablets only. */}
             <FilterChipsPanelLine chips={aiMatchFilterChips} />
+            </>
+          }
+          filtersPopoverFooter={
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!moreDraftActive}
+                onClick={() => setMoreDraft(EMPTY_MORE_DRAFT)}
+              >
+                Clear all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setFilterPhone(moreDraft.phone);
+                  setFilterLocation(moreDraft.location);
+                  setFilterExperienceMin(moreDraft.expMin);
+                  setFilterExperienceMax(moreDraft.expMax);
+                  setFilterResumeVersion(moreDraft.resumeVersion);
+                  setFilterScored(moreDraft.scored);
+                  setFilterUploadedBy(moreDraft.uploadedBy);
+                  setFilterUploadedFrom(moreDraft.uploadedFrom);
+                  setFilterUploadedTo(moreDraft.uploadedTo);
+                  setShowMoreFilters(false);
+                }}
+              >
+                Apply
+              </Button>
             </div>
           }
           />
@@ -5938,13 +6126,13 @@ function AIMatchTabContent({
                 >
                   <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                   </span>
                   Actions ({selectedIds.size})
                   <ChevronDown className="w-4 h-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+              <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selectedIds.size.toLocaleString()} selected
                 </div>
@@ -6023,7 +6211,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!canCreateAssessments) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6039,7 +6226,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!mayInviteAIInterview) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6057,7 +6243,6 @@ function AIMatchTabContent({
                   className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canExport ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
                     if (!canExport) {
-                      // Locked: tooltip only, no toast.
                       e.preventDefault();
                       return;
                     }
@@ -6085,7 +6270,6 @@ function AIMatchTabContent({
           : <div className="space-y-3">{toolbar}{bulkActionsRow}</div>;
       })()}
 
-      {/* Table / Grid */}
       <div className="tf-card overflow-hidden">
         {effectiveDisplayMode === 'grid' ? (
           <div className="max-h-[calc(100dvh-20rem)] overflow-auto p-4">
@@ -6349,12 +6533,12 @@ function AIMatchTabContent({
                             <IconButton bare label="Actions" tooltip={selectedIds.size >= 2 ? undefined : 'Actions'}
                               type="button"
                               disabled={selectedIds.size >= 2}
-                              className={ROW_ACTION_BUTTON_CLASS}
+                              className="tf-kebab-btn"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </IconButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 [&_[role=menuitem]:hover]:!bg-gray-100">
+                          <DropdownMenuContent align="end" className="w-56 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                             {onViewCandidate && (
                               <DropdownMenuItem className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={openCandidate}>
                                 <Eye className="w-4 h-4 text-menu-icon-view" />
@@ -6401,7 +6585,6 @@ function AIMatchTabContent({
                               className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
                                 if (!canCreateAssessments) {
-                                  // Locked: tooltip only, no toast.
                                   e.preventDefault();
                                   return;
                                 }
@@ -6417,7 +6600,6 @@ function AIMatchTabContent({
                               className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
                                 if (!mayInviteAIInterview) {
-                                  // Locked: tooltip only, no toast.
                                   e.preventDefault();
                                   return;
                                 }
@@ -6481,7 +6663,7 @@ function AIMatchTabContent({
                                     skills={candidate.skills}
                                     max={1}
                                     chipClassName="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 min-w-0 shrink truncate max-w-[160px]"
-                                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                   />
                                 </div>
                               </td>
@@ -6533,7 +6715,7 @@ function AIMatchTabContent({
                   <td className="tf-td tf-body text-gray-500 whitespace-nowrap">—</td>
                   <td className="tf-td text-right tf-sticky-col">
                     <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
-                      <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                      <IconButton bare label="Actions" type="button" disabled className="tf-kebab-btn">
                         <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </span>
@@ -6627,7 +6809,7 @@ function AIMatchTabContent({
                         max={1}
                         expandInline
                         chipClassName="max-w-full px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 [overflow-wrap:anywhere]"
-                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap"
+                        moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap"
                       />
                     </div>
                   )}

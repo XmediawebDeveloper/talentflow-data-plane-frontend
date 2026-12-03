@@ -48,11 +48,10 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
   const [isRunning, setIsRunning] = useState(false);
   const [hasRun, setHasRun] = useState(false);
 
-  // Mock assessment data
   const assessment: AssessmentData = {
     id: assessmentId,
     title: 'Senior Software Engineer Assessment',
-    companyName: 'TalentFlow Inc.',
+    companyName: 'Talent72 Inc.',
     jobTitle: 'Senior Software Engineer',
     duration: 30,
     sections: [
@@ -62,7 +61,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     ]
   };
 
-  // Mock AI questions
   const aiQuestions: Question[] = [
     {
       section: 'HR',
@@ -105,7 +103,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     }
   }, [currentQuestion, currentQ.type, currentQ.programmingLanguage]);
 
-  // Timer countdown
   useEffect(() => {
     if (step === 'assessment' && timeRemaining > 0) {
       const timer = setInterval(() => {
@@ -146,7 +143,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     setAnswer('');
     setCodeAnswer('');
     
-    // Simulate AI processing
     setTimeout(() => {
       setAiTyping(false);
       if (currentQuestion < aiQuestions.length - 1) {
@@ -162,7 +158,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     setStep('completed');
   };
 
-  // Handle Run Code functionality
   const handleRunCode = () => {
     if (!codeAnswer.trim()) return;
     
@@ -171,7 +166,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     
     // Simulate code execution (in production, this would call a backend API)
     setTimeout(() => {
-      // Mock output based on language
       const mockOutputs: Record<string, string> = {
         python: `>>> Running Python code...\\n\\nOutput:\\n\"bab\"\\n\\nExecution completed successfully!\\nTime: 0.042s | Memory: 2.1MB`,
         java: `Compiling Java code...\\nRunning...\\n\\nOutput:\\n\"bab\"\\n\\nBuild successful\\nTime: 0.156s | Memory: 3.8MB`,
@@ -187,12 +181,10 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     }, 1500);
   };
 
-  // Consent Screen
   if (step === 'consent') {
     return (
       <div className="min-h-[100dvh] max-h-[100dvh] overflow-y-auto bg-gradient-to-br from-gray-50 via-white to-gray-50 flex items-center justify-center p-6">
         <div className="max-w-3xl w-full bg-white rounded-2xl shadow-xl border border-gray-200 my-6">
-          {/* Header */}
           <div className="bg-gradient-to-r from-gray-800 to-gray-800 text-white p-8 rounded-t-2xl">
             <div className="flex items-center gap-3 mb-4">
               <Shield className="w-10 h-10" />
@@ -204,7 +196,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
           </div>
 
           <div className="p-6">
-            {/* Candidate Info */}
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-4">
               <div className="tf-body mb-2">Assessment Details</div>
               <div className="text-gray-900 mb-1">{assessment.title}</div>
@@ -213,7 +204,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
 
-            {/* Consent Items */}
             <div className="space-y-3 mb-6">
               <div className="border border-gray-200 rounded-lg p-3 hover:border-gray-300 transition-colors">
                 <label className="flex items-start gap-3 cursor-pointer">
@@ -312,7 +302,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
 
-            {/* Action Buttons */}
             <div className="flex gap-4">
               <button
                 onClick={handleStartAssessment}
@@ -329,12 +318,10 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     );
   }
 
-  // Ready Screen
   if (step === 'ready') {
     return (
       <div className="min-h-[100dvh] max-h-[100dvh] overflow-y-auto bg-gradient-to-br from-gray-50 via-white to-gray-50 flex items-center justify-center p-6">
         <div className="max-w-4xl w-full bg-white rounded-2xl shadow-xl border border-gray-200 my-6">
-          {/* Header */}
           <div className="bg-gradient-to-r from-green-600 to-gray-800 text-white p-6 rounded-t-2xl">
             <div className="flex items-center gap-3">
               <Sparkles className="w-8 h-8" />
@@ -346,7 +333,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
           </div>
 
           <div className="p-6">
-            {/* Welcome Message */}
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
               <h3 className="text-base text-gray-900 mb-1">Welcome, {candidateName}!</h3>
               <p className="tf-body">
@@ -355,7 +341,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </p>
             </div>
 
-            {/* Assessment Overview */}
             <div className="mb-4">
               <h3 className="text-base text-gray-900 mb-3">Assessment Overview</h3>
               <div className="grid grid-cols-3 gap-3 mb-4">
@@ -376,7 +361,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                 </div>
               </div>
 
-              {/* Sections */}
               <div className="space-y-2">
                 {assessment.sections.map((section, idx) => (
                   <div key={idx} className="p-3 border border-gray-200 rounded-lg">
@@ -392,7 +376,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
 
-            {/* Instructions */}
             <div className="bg-gradient-to-r from-gray-50 to-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
               <h4 className="tf-body mb-2">How It Works</h4>
               <div className="space-y-1 tf-meta">
@@ -404,7 +387,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
 
-            {/* Start Button */}
             <button
               onClick={handleBeginAssessment}
               className="w-full bg-success text-white px-6 py-3 rounded-lg hover:bg-success transition-colors shadow-lg shadow-green-500/25 flex items-center justify-center gap-2"
@@ -418,13 +400,11 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     );
   }
 
-  // Assessment In Progress
   if (step === 'assessment') {
     const progress = ((currentQuestion + 1) / aiQuestions.length) * 100;
 
     return (
       <div className="h-[100dvh] bg-gray-50 flex flex-col overflow-hidden">
-        {/* Top Bar */}
         <div className="bg-white border-b border-gray-200 px-6 py-4 sticky top-0 z-10">
           <div className="max-w-5xl mx-auto flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -451,7 +431,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
           </div>
-          {/* Progress Bar */}
           <div className="max-w-5xl mx-auto mt-3">
             <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
               <div 
@@ -462,10 +441,8 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
           </div>
         </div>
 
-        {/* Main Content */}
         <div className="flex-1 overflow-hidden">
           <div className="h-full flex flex-col">
-            {/* Current Section - Only for non-coding questions */}
             {currentQ.type !== 'coding' && (
               <div className="px-6 pt-6 pb-4">
                 <div className="max-w-5xl mx-auto">
@@ -476,7 +453,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             )}
 
-            {/* AI Question - Only for Behavioral & Technical questions */}
             {currentQ.type !== 'coding' && (
               <div className="px-6 pb-6">
                 <div className="max-w-5xl mx-auto">
@@ -489,7 +465,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                         <div className="tf-body mb-2">AI Interviewer</div>
                         <p className="text-base text-gray-900 leading-relaxed mb-3">{currentQ.question}</p>
                         
-                        {/* Scenario for Technical Questions */}
                         {currentQ.type === 'technical' && currentQ.scenario && (
                           <div className="mt-4 p-4 bg-gradient-to-r from-gray-50 to-gray-50 border border-gray-200 rounded-lg">
                             <div className="flex items-start gap-2 mb-2">
@@ -511,7 +486,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             )}
 
-            {/* AI Typing Indicator */}
             {aiTyping && (
               <div className="px-6 pb-6">
                 <div className="max-w-5xl mx-auto">
@@ -529,19 +503,15 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             )}
 
-            {/* Answer Input */}
             {!aiTyping && (
               <div className={currentQ.type === 'coding' ? 'flex-1 px-6 pb-6' : 'px-6 pb-6'}>
                 <div className={currentQ.type === 'coding' ? 'h-full' : 'max-w-5xl mx-auto'}>
-                  {/* For Coding Questions - Show Code Editor */}
                   {currentQ.type === 'coding' ? (
                     <>
-                      {/* SPLIT VIEW LAYOUT FOR CODING QUESTIONS - Centered & Elegant */}
                       <div className="h-full flex items-center justify-center">
                         <div className="w-full max-w-6xl mx-auto flex flex-col" style={{ height: 'calc(100vh - 240px)' }}>
                           {/* Top Section: Split View - Question (Left) + Code Editor (Right) */}
                           <div className="flex-1 flex gap-6 min-h-0 mb-4">
-                            {/* LEFT SIDE: Question & Scenario */}
                             <div className="tf-card-soft w-1/2 flex flex-col overflow-hidden">
                               <div className="bg-gradient-to-r from-gray-800 to-gray-800 text-white px-5 py-3.5 flex items-center gap-3">
                                 <FileText className="w-5 h-5" />
@@ -562,7 +532,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                                   </div>
                                 )}
                                 
-                                {/* AI-Detected Language Info */}
                                 <div className="mt-6 flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-gray-100 to-gray-100 border border-gray-300 rounded-lg shadow-sm">
                                   <Sparkles className="w-4 h-4 text-gray-800" />
                                   <span className="tf-body">Detected Language:</span>
@@ -574,9 +543,7 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                               </div>
                             </div>
 
-                            {/* RIGHT SIDE: Code Editor (Compiler) */}
                             <div className="w-1/2 flex flex-col rounded-xl shadow-lg overflow-hidden border border-gray-200">
-                              {/* Editor Header */}
                               <div className="bg-gray-900 px-5 py-3 flex items-center justify-between">
                                 <div className="flex items-center gap-2">
                                   <div className="w-3 h-3 rounded-full bg-red-500"></div>
@@ -589,7 +556,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                                 </div>
                               </div>
                               
-                              {/* Code Textarea */}
                               <textarea
                                 value={codeAnswer}
                                 onChange={(e) => setCodeAnswer(e.target.value)}
@@ -598,7 +564,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                                 spellCheck={false}
                               />
                               
-                              {/* Editor Footer with Stats */}
                               <div className="bg-gray-800 px-5 py-2.5 border-t border-gray-700 flex items-center justify-between">
                                 <div className="tf-hint flex items-center gap-4">
                                   <span>{codeAnswer.split('\n').length} lines</span>
@@ -613,7 +578,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                             </div>
                           </div>
 
-                          {/* BOTTOM SECTION: Output Console - Reduced Height */}
                           <div className="tf-card-soft overflow-hidden" style={{ height: '140px' }}>
                             <div className="bg-gray-900 px-5 py-2.5 flex items-center gap-2">
                               <Terminal className="w-4 h-4 text-green-400" />
@@ -642,7 +606,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                             </div>
                           </div>
 
-                          {/* FIXED ACTION BUTTONS - Simplified & Elegant */}
                           <div className="mt-5 flex items-center justify-between">
                             <div className="flex items-center gap-2 tf-body-muted">
                               <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
@@ -671,7 +634,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
                       </div>
                     </>
                   ) : (
-                    /* For Behavioral & Technical Questions - Show Text Area */
                     <div className="tf-card-soft p-6">
                       <label className="block text-gray-900 mb-3">Your Answer</label>
                       <textarea
@@ -704,7 +666,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
     );
   }
 
-  // Completed Screen
   if (step === 'completed') {
     return (
       <div className="min-h-[100dvh] max-h-[100dvh] overflow-y-auto bg-gradient-to-br from-green-50 via-white to-gray-50 flex items-center justify-center p-6">
@@ -718,7 +679,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               Thank you for completing the {assessment.title}. Your responses have been recorded and submitted successfully.
             </p>
 
-            {/* Results Info */}
             <div className="bg-gradient-to-r from-gray-50 to-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
               <h3 className="text-base text-gray-900 mb-3">What Happens Next?</h3>
               <div className="text-left space-y-2 text-gray-700">
@@ -737,7 +697,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </div>
             </div>
 
-            {/* Thank You Message */}
             <div className="bg-success-subtle border border-success-line rounded-lg p-4 mb-6">
               <div className="flex items-center justify-center gap-2 text-success mb-1">
                 <ThumbsUp className="w-4 h-4" />
@@ -748,7 +707,6 @@ export default function CandidateAssessment({ assessmentId, candidateName = 'Joh
               </p>
             </div>
 
-            {/* Assessment Summary */}
             <div className="grid grid-cols-3 gap-3 mb-6">
               <div className="p-3 bg-gray-50 rounded-lg">
                 <div className="tf-meta mb-1">Questions</div>

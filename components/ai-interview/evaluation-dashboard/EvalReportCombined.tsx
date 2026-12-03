@@ -227,7 +227,6 @@ export async function exportEvalReportPDF(
   const headerH = Math.max(details.photoDataUrl && textX > M ? photoSize : 0, 14 + factLines.length * 3.4);
   y += headerH + 1; stroke(indigo); doc.setLineWidth(0.7); doc.line(M, y, pageW - M, y); doc.setLineWidth(0.2); y += 5;
 
-  // Final result + Match Score
   fill(isPartialEvaluation ? [255, 251, 235] : (pass ? [236, 253, 245] : [254, 242, 242])); stroke(verdict); doc.setLineWidth(0.4);
   doc.roundedRect(M, y, CW, 24, 2, 2, 'FD'); doc.setLineWidth(0.2);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); txt(verdict);
@@ -574,7 +573,6 @@ export async function exportEvalReportPDF(
   execPoints.forEach((text) => {
     const lines = splitSafe(text, CW - tickIndent);
     ensure(lines.length * 4.4 + 2);
-    // Tick: a short down-stroke then a long up-stroke.
     stroke(indigo); doc.setLineWidth(0.5);
     doc.line(M + 0.6, y + 1.8, M + 1.6, y + 2.9);
     doc.line(M + 1.6, y + 2.9, M + 3.6, y + 0.4);
@@ -584,7 +582,6 @@ export async function exportEvalReportPDF(
   });
   txt(ink);
   y += 3;
-  // AI Analysis — header bar
   ensure(20);
   fill(indigo); doc.roundedRect(M, y, CW, 9, 1.5, 1.5, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10); txt(white);
@@ -767,12 +764,11 @@ export async function exportEvalReportPDF(
     if (details.resultUrl) {
       const ly = y + 4.5 + noticeLines.length * 3.6 + 0.6;
       doc.setFont('helvetica', 'bold'); txt(indigo);
-      doc.textWithLink('View the full interview in TalentFlow (recording, transcript, violations)', M + 4, ly, { url: details.resultUrl });
+      doc.textWithLink('View the full interview in Talent72 (recording, transcript, violations)', M + 4, ly, { url: details.resultUrl });
     }
     y += boxH + 4;
   }
 
-  // ═════ Detailed Evidence — appendix, always from a fresh page ═════
   doc.addPage(); y = M;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); txt(ink);
   doc.text('Detailed Evidence', M, y + 4);
@@ -822,7 +818,6 @@ export async function exportEvalReportPDF(
     y += 5;
   }
 
-  // ── Question-by-question detail ───────────────────────────────────
   drawSection('mth', 'MUST-HAVE SECTION', scores.mustHave, true, isPartialEvaluation ? 'Partial' : (pass ? 'PASS' : 'FAIL'), verdict);
   drawSection('nth', 'NICE-TO-HAVE SECTION', scores.niceToHave, true, 'Informational only', indigo);
   drawSection('hr', 'HR SECTION', 0, false, '', faint);
@@ -1040,7 +1035,6 @@ export function EvalReportCombined({
   const evalId = evaluationId
     ?? `EV-${(interview.date || '').replace(/[^0-9]/g, '').slice(0, 8) || 'XXXXXXXX'}`;
 
-  // ── Skills (flattened, with priority tag/weight) ──────────────────────
   const flatMustHave = mustHaveClusters.flatMap(c => c.skills.map(s => ({
     name: s.name, score: s.score, asked: s.asked, askedKnown: s.askedKnown, cluster: c.name, ...priorityLabel(c.priority),
   })));
@@ -1203,7 +1197,6 @@ export function EvalReportCombined({
         </ul>
       </div>
 
-      {/* 4. Section Score Breakdown */}
       <div className={card} style={{ pageBreakInside: 'avoid' }}>
         <div className={`${cardHeader} flex-wrap`}>
           <div className={headerIcon}><Target className="w-4 h-4" /></div>
@@ -1273,7 +1266,6 @@ export function EvalReportCombined({
         </div>
       </div>
 
-      {/* 6. Skills assessment summary */}
       <div className={card}>
         <div className={`${cardHeader} flex-wrap`}>
           <div className={headerIcon}><ListChecks className="w-4 h-4" /></div>
@@ -1307,7 +1299,6 @@ export function EvalReportCombined({
         )}
       </div>
 
-      {/* 7. Question-by-question */}
       <div className={card}>
         <div className={cardHeader}>
           <div className={headerIcon}><ClipboardList className="w-4 h-4" /></div>
@@ -1468,7 +1459,6 @@ export function EvalReportCombined({
           <div className={cardTitle}>Strengths &amp; Concerns</div>
         </div>
         <div className="tf-grid-split divide-y lg:divide-y-0 lg:divide-x divide-gray-200 dark:divide-slate-600/70">
-          {/* Key Strengths */}
           <div className="p-3 sm:p-5">
             <div className="flex items-center gap-2 mb-3 font-semibold text-sm text-success-strong">
               <CheckCircle className="w-4 h-4" />
@@ -1485,7 +1475,6 @@ export function EvalReportCombined({
             )}
           </div>
 
-          {/* Areas of Concern */}
           <div className="p-3 sm:p-5">
             <div className="flex items-center gap-2 mb-3 font-semibold text-sm text-destructive">
               <XCircle className="w-4 h-4" />
@@ -1530,7 +1519,6 @@ export function EvalReportCombined({
         </div>
       </div>
 
-      {/* 9. Methodology + confidentiality */}
       <div className="rounded-2xl bg-brand-blue/5 border border-brand-blue/25 px-4 sm:px-5 py-4 flex items-start gap-3" style={{ pageBreakInside: 'avoid' }}>
         <Info className="w-4 h-4 text-brand-blue shrink-0 mt-0.5" />
         <div className="tf-meta leading-relaxed space-y-1.5">

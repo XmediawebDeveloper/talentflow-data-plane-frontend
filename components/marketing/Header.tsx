@@ -97,7 +97,7 @@ function ClassicHeader() {
           >
               <img
               src="/logos/talent_flow_logo.png"
-              alt="TalentFlow"
+              alt="Talent72"
               className="h-8 sm:h-10 w-auto"
             />
           </Link>
@@ -149,7 +149,6 @@ function ClassicHeader() {
               )}
             </IconButton>
 
-            {/* Only show auth buttons when not logged in */}
             {!isLoggedIn && !isOrgLogin && (
               <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800 text-sm xl:text-base" asChild>
                 <Link href="/signup">Sign Up</Link>

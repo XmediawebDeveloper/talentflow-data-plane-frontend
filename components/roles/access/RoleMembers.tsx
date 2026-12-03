@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { userService, type ApiUser } from '@/lib/services/userService';
@@ -11,6 +11,10 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import type { RoleListItem } from '@/lib/types/rbac';
 import { useAuth } from '@/lib/hooks/useAuth';
 import RoleUserPicker, { type PickedUser } from './RoleUserPicker';
+import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
+import { formatIST } from '@/lib/utils/dateUtils';
 
 const PAGE_SIZE = 20;
 
@@ -27,7 +31,8 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
   onChanged?: () => void;
 }) {
   const router = useRouter();
-  const { isTenantAdmin, hasPermissionCode, hasPermission } = useAuth();
+  const { user, isTenantAdmin, hasPermissionCode, hasPermission } = useAuth();
+  const dialog = useGlobalDialog();
   const canAssign = isTenantAdmin || hasPermissionCode('users:assign_role');
   const canInvite = isTenantAdmin || hasPermissionCode('users:create') || hasPermission('canCreateUsers');
 
@@ -61,6 +66,16 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
   useEffect(() => { void load(1); }, [load]);
 
   const giveRole = async () => {
+    // Each person has one role — giving this one replaces theirs. Say who moves from what.
+    const moves = picked.map((u) => `${u.name} (${u.currentRole || 'no role'} → ${role.name})`);
+    const ok = await dialog.confirm({
+      title: `Give ${role.name} to ${picked.length === 1 ? picked[0].name : `${picked.length} people`}?`,
+      message: `This replaces their current role and changes their access right away: ${moves.slice(0, 5).join(', ')}${moves.length > 5 ? ` and ${moves.length - 5} more` : ''}.`,
+      variant: 'warning',
+      confirmText: 'Give role',
+      cancelText: 'Cancel',
+    });
+    if (!ok) return;
     setSaving(true);
     const results = await Promise.allSettled(picked.map((u) => rbacService.assignUserRoles(u.id, { role_ids: [role.id] })));
     const failed = picked.filter((_, i) => results[i].status === 'rejected');
@@ -92,7 +107,7 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
           aria-disabled={!canInvite || undefined}
           title={canInvite ? `Invite a new person and give them ${role.name}` : 'You do not have permission to invite users'}
           onClick={() => { if (canInvite) invite(); }}
-          className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${canInvite ? 'text-brand-blue hover:underline dark:text-blue-300' : 'cursor-not-allowed text-gray-400 dark:text-slate-500'}`}
+          className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${canInvite ? 'text-brand-blue hover:underline dark:text-blue-300' : 'cursor-not-allowed text-gray-500 dark:text-slate-500'}`}
         >
           <UserPlus className="h-4 w-4" /> Invite a new person
         </button>
@@ -103,8 +118,19 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
           {people.map((p, i) => (
             <li key={p.id} className="flex items-center gap-3 px-3.5 py-2">
               <span className="w-6 shrink-0 text-right text-[13px] tabular-nums text-gray-500 dark:text-slate-500">{i + 1}.</span>
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-gray-900 dark:text-slate-100">{p.name || p.email}</span>
-              {p.email && <span className="hidden min-w-0 truncate text-xs text-gray-500 dark:text-slate-400 sm:block">{p.email}</span>}
+              <NameAvatar name={p.name} fallback={p.email} src={p.avatar_url} userId={p.id} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[13px] font-medium text-gray-900 dark:text-slate-100" title={p.name || p.email}>{p.name || p.email}</span>
+                  {user?.id && String(user.id) === String(p.id) && (
+                    <span className="tf-badge shrink-0 bg-brand-blue/10 text-brand-blue">You</span>
+                  )}
+                </span>
+                {p.email && <span className="block truncate text-xs text-gray-500 dark:text-slate-400" title={p.email}>{p.email}</span>}
+              </span>
+              <span className="hidden shrink-0 text-xs text-gray-500 dark:text-slate-400 sm:block" title={p.last_login ? formatIST(p.last_login) : undefined}>
+                {p.last_login ? `Last sign-in ${formatIST(p.last_login)}` : 'Never signed in'}
+              </span>
             </li>
           ))}
         </ol>
@@ -112,8 +138,18 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
         <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">Nobody has this role yet.</p>
       ) : null}
       {loading && (
-        <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-slate-400">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading people…
+        <div className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-slate-800 dark:border-slate-700" aria-busy="true" aria-label="Loading people">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3.5 py-2">
+              <Skeleton className="h-3 w-4 shrink-0 ml-2" />
+              <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-32 max-w-full" />
+                <Skeleton className="h-3 w-44 max-w-full" />
+              </div>
+              <Skeleton className="hidden h-3 w-28 shrink-0 sm:block" />
+            </div>
+          ))}
         </div>
       )}
       {!loading && people.length < total && (

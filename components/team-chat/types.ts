@@ -50,6 +50,8 @@ export interface Message {
   pinned?: boolean;
   deleted?: boolean;
   status?: 'sending' | 'sent' | 'failed';
+  /** Image being uploaded: 0-100. */
+  progress?: number;
   /** Who has read it (read receipts). */
   readBy?: string[];
 }

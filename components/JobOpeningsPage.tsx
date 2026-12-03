@@ -38,6 +38,7 @@ import { prefetchJobCandidateCounts } from '@/lib/hooks/useJobCandidateCounts';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
+import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 type FilterStatus = 'all' | 'published' | 'draft' | 'closed' | 'disabled' | 'archived';
 
@@ -79,11 +80,9 @@ export default function JobOpeningsPage() {
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [refetchKey, setRefetchKey] = useState(0);
 
-  // Quota info for job publishing limit
   const [quotaInfo, setQuotaInfo] = useState<{ remaining: number; limit: number; used: number } | null>(null);
   const [showQuotaModal, setShowQuotaModal] = useState(false);
 
-  // Unit quotas for JD creation blocking
   const [unitQuotas, setUnitQuotas] = useState<{
     RS: number;  // Resume Scoring
     RU: number;  // Resume Upload
@@ -97,7 +96,6 @@ export default function JobOpeningsPage() {
     unitQuotas.RU === 0 &&
     unitQuotas.AS === 0;
 
-  // Stats
   const [stats, setStats] = useState({
     totalJobs: 0,
     activeJobs: 0,
@@ -121,7 +119,6 @@ export default function JobOpeningsPage() {
     }
   }, [searchParams]);
 
-  // Fetch jobs when filter changes
   useEffect(() => {
     const fetchJobs = async () => {
       setLoading(true);
@@ -180,7 +177,6 @@ export default function JobOpeningsPage() {
         if (response.data?.status === 'success' && response.data.data?.quotas) {
           const quotas = response.data.data.quotas;
 
-          // Job quota
           if (quotas.max_jobs) {
             const maxJobs = quotas.max_jobs;
             setQuotaInfo({
@@ -208,7 +204,6 @@ export default function JobOpeningsPage() {
     try {
       await jdService.updateStatus(jobId, newStatus);
       toast.success(`Job status updated to ${newStatus}`);
-      // Trigger refetch
       setRefetchKey(prev => prev + 1);
     } catch (error) {
       showErrorToast(error, "Couldn't update the job status");
@@ -240,10 +235,9 @@ export default function JobOpeningsPage() {
   return (
     <div className="tf-page-pad flex-1 overflow-y-auto bg-gray-50">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="tf-page-title">Job Openings</h1>
+            <h1 className="tf-page-title">Jobs</h1>
             <p className="tf-body-muted mt-1">Manage and track all your job postings</p>
           </div>
           <div className="flex flex-col items-stretch md:items-end gap-1 w-full md:w-auto">
@@ -281,7 +275,6 @@ export default function JobOpeningsPage() {
           </div>
         </div>
 
-        {/* Stats Cards */}
         <div className="grid grid-cols-4 gap-1.5 sm:gap-3 md:gap-4 mb-6">
           <div className="bg-white rounded-md sm:rounded-lg md:rounded-xl border border-gray-200 p-1.5 sm:p-3 md:p-5">
             <div className="flex flex-col gap-1 sm:gap-2">
@@ -332,10 +325,8 @@ export default function JobOpeningsPage() {
           </div>
         </div>
 
-        {/* Search and Filters */}
         <div className="tf-panel p-4 mb-6">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-4">
-            {/* Search */}
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <input
@@ -347,7 +338,6 @@ export default function JobOpeningsPage() {
               />
             </div>
 
-            {/* Filter Tabs */}
             <div className="flex flex-wrap items-center gap-1 bg-gray-100 p-1 rounded-lg">
               {filters.map((filter) => (
                 <button
@@ -366,7 +356,6 @@ export default function JobOpeningsPage() {
           </div>
         </div>
 
-        {/* Jobs Display */}
         {loading ? (
           /* Skeleton mirrors the jobs table below: same white card + table
              shell, the same 7 columns in the same order (Job Title,
@@ -455,7 +444,6 @@ export default function JobOpeningsPage() {
             )}
           </div>
         ) : (
-          /* List View */
           <div className="tf-panel overflow-hidden">
             <div className="overflow-x-auto tf-table-shell">
               <table className="w-full">
@@ -463,7 +451,6 @@ export default function JobOpeningsPage() {
                 <tr>
                   <th className="tf-th-cell text-left tf-th">Job Title</th>
                   <th className="tf-th-cell text-left tf-th hidden sm:table-cell">Department</th>
-                  {/* Location column hidden for now */}
                   <th className="tf-th-cell text-left tf-th hidden md:table-cell">Experience</th>
                   <th className="tf-th-cell text-left tf-th">Status</th>
                   <th className="tf-th-cell text-left tf-th hidden lg:table-cell">Applicants</th>
@@ -485,7 +472,6 @@ export default function JobOpeningsPage() {
                     <td className="tf-td tf-body-secondary hidden sm:table-cell">
                       {job.department || '-'}
                     </td>
-                    {/* Location column hidden for now */}
                     <td className="px-3 sm:px-6 py-3 sm:py-4 tf-card-desc hidden md:table-cell">
                       {formatJdExperience({ jobLevel: job.experience_level, experienceMin: job.experience_min, experienceMax: job.experience_max }) || 'Not specified'}
                     </td>
@@ -503,7 +489,6 @@ export default function JobOpeningsPage() {
                     </td>
                     <td className="tf-td text-right tf-sticky-col">
                       <div className="flex items-center justify-end gap-0.5 sm:gap-2">
-                        {/* Edit Button */}
                         <button
                           onClick={() => {
                             if (!canUpdateJd) {
@@ -523,7 +508,6 @@ export default function JobOpeningsPage() {
                           <Edit2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           <span className="hidden sm:inline">Edit</span>
                         </button>
-                        {/* View Button */}
                         <button
                           onClick={() => router.push(`/recruitment/job-details?id=${job.id}`)}
                           className="flex items-center justify-center gap-0 sm:gap-1 p-1 sm:px-2.5 sm:py-1.5 text-sm text-gray-600 hover:bg-gray-100 rounded transition-colors border border-gray-200"
@@ -532,22 +516,20 @@ export default function JobOpeningsPage() {
                           <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           <span className="hidden sm:inline">View</span>
                         </button>
-                        {/* More Actions Dropdown */}
                         <div className="relative">
                           <IconButton bare label="More actions"
                             onClick={(e) => {
                               e.stopPropagation();
                               setActiveDropdown(activeDropdown === job.id ? null : job.id);
                             }}
-                            className="p-1 sm:p-2 hover:bg-gray-100 rounded transition-colors border border-gray-200"
+                            className="tf-kebab-btn"
                           >
-                            <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500" />
+                            <MoreVertical className="w-4 h-4" />
                           </IconButton>
                           {activeDropdown === job.id && (
                             <>
                               <div className="fixed inset-0 z-10" onClick={() => setActiveDropdown(null)} />
                               <div className="absolute right-0 top-full mt-1 w-44 max-w-[calc(100vw-1.5rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
-                              {/* View Applicants */}
                               <button
                                 onClick={() => { router.push(`/recruitment/job-details?id=${job.id}&tab=applicants`); setActiveDropdown(null); }}
                                 className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
@@ -555,7 +537,6 @@ export default function JobOpeningsPage() {
                                 <Users className="w-4 h-4" />
                                 View Applicants
                               </button>
-                              {/* Publish for drafts */}
                               {job.status === 'draft' && (
                                 <button
                                   onClick={() => handleStatusChange(job.id, 'published')}
@@ -565,7 +546,6 @@ export default function JobOpeningsPage() {
                                   Publish
                                 </button>
                               )}
-                              {/* Disable Job for published */}
                               {job.status === 'published' && (
                                 <button
                                   onClick={() => {
@@ -578,14 +558,13 @@ export default function JobOpeningsPage() {
                                   aria-disabled={!canUpdateJd}
                                   title={!canUpdateJd ? 'You do not have permission to update job descriptions' : ''}
                                   className={`w-full flex items-center gap-2 px-3 py-2 text-sm ${
-                                    canUpdateJd ? 'text-orange-700 hover:bg-orange-50' : 'text-gray-400 cursor-not-allowed opacity-60'
+                                    canUpdateJd ? 'text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-500/10' : 'text-gray-400 cursor-not-allowed opacity-60'
                                   }`}
                                 >
                                   <Power className="w-4 h-4" />
                                   Disable Job
                                 </button>
                               )}
-                              {/* Re-enable JD for disabled */}
                               {job.status === 'disabled' && (
                                 <button
                                   onClick={() => {
@@ -605,7 +584,6 @@ export default function JobOpeningsPage() {
                                   Re-enable JD
                                 </button>
                               )}
-                              {/* Archive Job */}
                               {job.status !== 'archived' && (
                                 <button
                                   onClick={() => {
@@ -639,7 +617,6 @@ export default function JobOpeningsPage() {
           </div>
         )}
 
-        {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6">
             <p className="tf-body-secondary">
@@ -668,7 +645,7 @@ export default function JobOpeningsPage() {
               <IconButton bare label="Previous page"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -678,7 +655,7 @@ export default function JobOpeningsPage() {
               <IconButton bare label="Next page"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
               >
                 <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </IconButton>
@@ -687,11 +664,9 @@ export default function JobOpeningsPage() {
         )}
       </div>
 
-      {/* Job Quota Exceeded Modal */}
       {showQuotaModal && (
         <ModalA11y><div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
           <div className="bg-white rounded-xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col">
-            {/* Header */}
             <div className="px-5 sm:px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
               <h3 className="tf-section-title sm:text-xl">Job Quota Exceeded</h3>
               <IconButton bare label="Close"
@@ -702,7 +677,6 @@ export default function JobOpeningsPage() {
               </IconButton>
             </div>
 
-            {/* Body */}
             <div className="px-5 sm:px-6 py-5 overflow-y-auto flex-1">
               <div className="text-center">
                 <div className="w-16 h-16 bg-destructive-subtle rounded-full flex items-center justify-center mx-auto mb-4">
@@ -714,13 +688,12 @@ export default function JobOpeningsPage() {
               </div>
             </div>
 
-            {/* Footer */}
             <div className="px-5 sm:px-6 py-4 border-t border-gray-200 flex gap-3 justify-center shrink-0">
               <Button
                 variant="primary"
                 onClick={() => {
                   setShowQuotaModal(false);
-                  router.push('/subscription/current-plan');
+                  router.push(withBillingOrigin('/subscription/current-plan', window.location.pathname));
                 }}
               >
                 Upgrade Plan
@@ -742,10 +715,10 @@ export default function JobOpeningsPage() {
           note="At least one unit type must have available units to create a job."
           onBuyUnits={() => {
             setShowInsufficientUnitsModal(false);
-            router.push('/subscription/usage-quotas');
+            router.push(withBillingOrigin('/subscription/usage-quotas', window.location.pathname));
           }}
           onSecondary={() => setShowInsufficientUnitsModal(false)}
-          secondaryLabel="Back to Job Openings"
+          secondaryLabel="Back to Jobs"
         />
       )}
     </div>

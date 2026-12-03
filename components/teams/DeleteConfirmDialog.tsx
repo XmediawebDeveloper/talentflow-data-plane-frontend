@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import AppModal from '@/components/ui/app-modal';
+import { TEAM_HELP } from './teamHelpText';
 
 interface DeleteConfirmDialogProps {
   open: boolean;
@@ -51,7 +52,7 @@ export default function DeleteConfirmDialog({
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">
           This team has{' '}
           <span className="font-semibold">{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>.
-          {' '}They will become unassigned.
+          {' '}They will become unassigned. {TEAM_HELP.deleteTeamUsage}
         </p>
       )}
     </AppModal>

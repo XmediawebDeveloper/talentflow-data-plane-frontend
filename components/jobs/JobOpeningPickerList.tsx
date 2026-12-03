@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, CheckCircle, Briefcase, Loader2, Eye, ChevronDown, RefreshCw } from 'lucide-react';
+import { Search, CheckCircle, Briefcase, Eye, ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Job } from '@/lib/types/types';
 import { jdService, type JDListResponse } from '@/lib/services/jdService';
@@ -373,7 +373,6 @@ export default function JobOpeningPickerList({
       .some(field => {
         const raw = String(field).toLowerCase();
         if (raw.includes(jobSearch)) return true;
-        // Guard against a punctuation-only query matching everything.
         return !!jobSearchCompact && normalize(String(field)).includes(jobSearchCompact);
       });
   };
@@ -487,7 +486,6 @@ export default function JobOpeningPickerList({
   return (
     <>
     <div>
-      {/* Job Search */}
       <div className={layout === 'page' ? 'hidden' : 'mb-4'}>
         <label className="block tf-label mb-2">Search Jobs</label>
         <div className="relative">
@@ -506,7 +504,6 @@ export default function JobOpeningPickerList({
         </div>
       </div>
 
-      {/* Job Selection */}
       <div className="mb-4">
         {/* flex-wrap: on a phone the heading keeps its width and the
             "1 selected · Clear Selection" pair drops to the next line,
@@ -516,17 +513,14 @@ export default function JobOpeningPickerList({
              from md, stacked on phones. Same words as the default layout. */
           <div className="mb-3 flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job Opening</span>
+              <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
               {sortedJobs.length > 0 && !loadingJobs && (
                 <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
                   {sortedJobs.length} {excludeDraftsOnly ? `job${sortedJobs.length === 1 ? '' : 's'}` : 'available'}
                 </span>
               )}
               {loadingJobs && (
-                <span className="inline-flex items-center gap-1 tf-meta">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Loading jobs...
-                </span>
+                <Skeleton aria-busy="true" aria-label="Loading jobs" className="h-5 w-24 rounded-full" />
               )}
               {selection && (
                 <span className="flex items-center gap-2">
@@ -568,10 +562,7 @@ export default function JobOpeningPickerList({
               </span>
             )}
             {loadingJobs && (
-              <span className="ml-2 inline-flex items-center gap-1 font-normal text-gray-500 dark:text-slate-400">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Loading jobs...
-              </span>
+              <Skeleton aria-busy="true" aria-label="Loading jobs" className="ml-2 inline-block h-3.5 w-20 align-middle" />
             )}
           </label>
           {selection && (
@@ -827,7 +818,6 @@ export default function JobOpeningPickerList({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            // Permission-locked: tooltip only, no-op click.
                             if (proceedDisabled) return;
                             onProceed();
                           }}

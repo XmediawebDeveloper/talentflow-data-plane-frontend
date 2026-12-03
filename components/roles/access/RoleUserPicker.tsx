@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
 import { userService, type ApiUser } from '@/lib/services/userService';
 import NameAvatar from '@/components/ui/name-avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import { IconButton } from '@/components/ui/icon-button';
 
 export interface PickedUser {
@@ -70,7 +71,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
       });
   }, [open, locked, everyone]);
 
-  // Close the list on a click outside the field.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -80,7 +80,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  // Letter-by-letter filter on name or email.
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!everyone) return [];
@@ -88,7 +87,6 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
     return everyone.filter((u) => (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q));
   }, [everyone, query]);
 
-  // A new search starts at the top again.
   useEffect(() => {
     setShown(BATCH);
     if (listRef.current) listRef.current.scrollTop = 0;
@@ -142,8 +140,17 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
           )}
           <ul ref={listRef} role="listbox" onScroll={onListScroll} className="max-h-72 overflow-y-auto py-1">
             {loading && !everyone && (
-              <li className="flex items-center gap-2 px-3 py-2 text-[13px] text-gray-500 dark:text-slate-400">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading people…
+              <li aria-busy="true" aria-label="Loading people">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 px-3 py-2">
+                    <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-3.5 w-32 max-w-full" />
+                      <Skeleton className="h-3 w-44 max-w-full" />
+                    </div>
+                    <Skeleton className="h-3 w-14 shrink-0" />
+                  </div>
+                ))}
               </li>
             )}
             {failed && <li className="px-3 py-2 text-[13px] text-red-600">Couldn&apos;t load people. Close and open the list to try again.</li>}

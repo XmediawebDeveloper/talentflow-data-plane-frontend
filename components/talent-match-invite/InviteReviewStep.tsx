@@ -18,6 +18,7 @@ import { InviteSourceValue } from '@/components/AIInterviewInviteTable';
 import type { InviteKind } from './inviteVersions';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export type ReviewCounts = BulkInviteReviewPage['counts'];
 /** A row unticked in the review: which side of the request it leaves. */
@@ -77,7 +78,6 @@ export default function InviteReviewStep({
   const [error, setError] = useState<string | null>(null);
   /* The request the shown page answers; anything newer is still loading. */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  /* Select all / Deselect all reading every matching key. */
   const [bulkBusy, setBulkBusy] = useState(false);
   const [previewing, setPreviewing] = useState<BulkInviteReviewRow | null>(null);
   const closePreview = () => { setPreviewing(null); onOverlayChange?.(null); };
@@ -269,8 +269,16 @@ export default function InviteReviewStep({
       {error ? (
         <p className="rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-3 text-sm text-destructive">{error}</p>
       ) : !data ? (
-        <div className="flex items-center justify-center py-12 rounded-lg border border-dashed border-gray-200 dark:border-slate-700">
-          <Loader2 className="w-5 h-5 animate-spin text-brand-blue" />
+        <div aria-busy="true" aria-label="Loading candidates" className="tf-panel overflow-hidden divide-y divide-gray-100 dark:divide-slate-700/60">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+              <Skeleton className="h-4 w-4 shrink-0 rounded" />
+              <Skeleton className={`h-4 ${i % 2 ? 'w-28' : 'w-36'} max-w-[40%]`} />
+              <Skeleton className="hidden md:block h-3.5 w-44" />
+              <Skeleton className="hidden md:block h-3.5 w-24" />
+              <Skeleton className="ml-auto h-5 w-20 shrink-0 rounded-full" />
+            </div>
+          ))}
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-200 dark:border-slate-700 px-3 py-8 text-center space-y-3">

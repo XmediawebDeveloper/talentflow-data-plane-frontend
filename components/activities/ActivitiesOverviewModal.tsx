@@ -13,7 +13,7 @@
    A cross-job candidate list needs a backend list API that does not exist
    yet, so it is not shown. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle, CheckCircle2, ClipboardList, FileText, Layers, Loader2, Minus, RotateCcw, Search, Square, Video, XCircle,
@@ -79,6 +79,18 @@ const stateOf = (r: ActivityRow) => (r.running ? 'running' : r.look ? 'look' : '
 
 type Pill = 'all' | 'running' | 'done' | 'look' | 'cancelled';
 
+/** The list as it was left — the host keeps it while a job's own popup
+ *  replaces this one, so "Back to Overall Activity" comes back to it. */
+export interface ActivitiesOverviewView {
+  kind: ActivityKind;
+  pill: Pill;
+  q: string;
+  page: number;
+  perPage: number;
+  showOlder: boolean;
+  showCleared: boolean;
+}
+
 export default function ActivitiesOverviewModal({
   open,
   kind,
@@ -95,6 +107,8 @@ export default function ActivitiesOverviewModal({
   loading = false,
   loadingOlder = false,
   onLoadOlder,
+  view,
+  onViewChange,
 }: {
   open: boolean;
   kind: ActivityKind;
@@ -123,18 +137,29 @@ export default function ActivitiesOverviewModal({
   loadingOlder?: boolean;
   /** Fetch the sends older than yesterday. */
   onLoadOlder?: () => void;
+  /** The list as last left (pill, search, page …), to open on again. */
+  view?: ActivitiesOverviewView | null;
+  onViewChange?: (view: ActivitiesOverviewView) => void;
 }) {
   const router = useRouter();
-  const [pill, setPill] = useState<Pill>('all');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
+  // The saved filters belong to one module; the layout choices to all.
+  const saved = view?.kind === kind ? view : null;
+  const [pill, setPill] = useState<Pill>(saved?.pill ?? 'all');
+  const [q, setQ] = useState(saved?.q ?? '');
+  const [page, setPage] = useState(saved?.page ?? 1);
+  const [perPage, setPerPage] = useState(view?.perPage ?? 10);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirmRetry, setConfirmRetry] = useState<ActivityRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   // History window: Today + Yesterday first; cleared sends shown (marked).
-  const [showOlder, setShowOlder] = useState(false);
-  const [showCleared, setShowCleared] = useState(true);
+  const [showOlder, setShowOlder] = useState(view?.showOlder ?? false);
+  const [showCleared, setShowCleared] = useState(view?.showCleared ?? true);
+  // Reported only while open: a closed mount shows the fallback module, which
+  // must not overwrite what was left.
+  useEffect(() => {
+    if (open) onViewChange?.({ kind, pill, q, page, perPage, showOlder, showCleared });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, kind, pill, q, page, perPage, showOlder, showCleared]);
 
   const m = ACTIVITY_MODULE[kind];
   const quota = useModuleQuota(m.unit);
@@ -247,7 +272,7 @@ export default function ActivitiesOverviewModal({
       >
         <div className="space-y-4">
           {/* Module cards — pick one; each shows its own jobs and progress. */}
-          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module">
+          <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Module" data-tf-tabs="cards">
             {KINDS.map(k => {
               const mm = ACTIVITY_MODULE[k];
               const kr = rows.filter(r => r.kind === k);
@@ -335,7 +360,6 @@ export default function ActivitiesOverviewModal({
           </div>
 
 
-          {/* pills */}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
             {PILLS.map(x => (
               <button key={x.k} type="button" role="tab" aria-selected={pill === x.k} className={pillCls(pill === x.k)} onClick={() => { setPill(x.k); reset(); }}>
@@ -346,7 +370,6 @@ export default function ActivitiesOverviewModal({
             ))}
           </div>
 
-          {/* toolbar */}
           <div className="flex flex-wrap items-center gap-2">
             {canSelect && (
               <label className={`inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] pl-[11px] pr-3 text-sm ${manageable.length ? '' : 'opacity-50'}`}>
@@ -387,7 +410,6 @@ export default function ActivitiesOverviewModal({
             )}
           </div>
 
-          {/* Jobs → day → send / run */}
           {pageJobs.length === 0 && (loading || loadingOlder) ? (
             /* Job cards, as bars, while the history (or "Load more") is read. */
             <div className="space-y-2" role="status" aria-label="Loading jobs">
@@ -432,7 +454,6 @@ export default function ActivitiesOverviewModal({
             />
           )}
 
-          {/* History window */}
           {(olderCount > 0 || olderAvailable || showOlder) && (
             <div className="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-xs text-gray-600 dark:text-slate-300">
               {showOlder ? (

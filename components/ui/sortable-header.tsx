@@ -28,6 +28,8 @@ export interface TableSort<K extends string> {
   toggleSort: (key: K) => void;
   /** Back to the table's default order (initialKey / initialDir). */
   clearSort?: () => void;
+  /** Set key + direction directly — e.g. a saved sort restored on coming back. */
+  setSort?: (key: K | null, dir: SortDir) => void;
 }
 
 export function useTableSort<K extends string>({
@@ -54,7 +56,11 @@ export function useTableSort<K extends string>({
     setSortKey(initialKey);
     setSortDir(initialDir);
   };
-  return { sortKey, sortDir, toggleSort, clearSort };
+  const setSort = (key: K | null, dir: SortDir) => {
+    setSortKey(key);
+    setSortDir(dir);
+  };
+  return { sortKey, sortDir, toggleSort, clearSort, setSort };
 }
 
 /**

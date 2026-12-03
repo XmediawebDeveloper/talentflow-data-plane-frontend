@@ -20,7 +20,6 @@ export default function Loading() {
             </div>
           </section>
 
-          {/* Password card */}
           <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
             <Skeleton className="h-5 w-24 mb-4" />
             <div className="space-y-4">
@@ -34,7 +33,6 @@ export default function Loading() {
             </div>
           </div>
 
-          {/* Two-Factor Authentication card */}
           <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -48,7 +46,6 @@ export default function Loading() {
             </div>
           </div>
 
-          {/* Session Timeout card */}
           <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
             <div className="flex items-center gap-3 mb-4">
               <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
@@ -60,7 +57,6 @@ export default function Loading() {
             <Skeleton className="h-10 w-full rounded-lg" />
           </div>
 
-          {/* Active Sessions card */}
           <div className="tf-panel p-4 sm:p-6">
             <Skeleton className="h-5 w-36 mb-4" />
             <div className="space-y-3">

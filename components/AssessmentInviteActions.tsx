@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import {
   Mail, Play, CheckCircle, Clock, Ban, Copy, Loader2, Eye, Pencil, Send,
-  MoreVertical, Monitor, RefreshCw, X, History, Link2,
+  MoreVertical, Monitor, RefreshCw, X, History, Link2, Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -22,10 +22,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
+import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { assessmentRefundTarget, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * Shared invitation-action logic for the Assessment module, ported from (and
@@ -47,7 +50,6 @@ import { IconButton } from '@/components/ui/icon-button';
  * surrounding column markup.
  */
 
-/* ── Status helpers ──────────────────────────────────────────────────── */
 
 /** Effective status, falling back to timestamp signals in case the status
  *  field is stale — ported verbatim from TrackInvitesModal's
@@ -98,6 +100,15 @@ export const canEditInvitation = (inv: any): boolean => ['revoked', 'bounced'].i
 export const canResendInvite = (inv: any): boolean => {
   const s = resolveInviteStatus(inv);
   return (s === 'expired' || s === 'failed' || isInviteExpired(inv)) && !inv.started_at && !inv.completed_at;
+};
+
+/** Re-share — a new invitation and new questions for a candidate who already
+ *  started, finished or was terminated (Resend only covers the not-started
+ *  ones). Offered for every such status; a running attempt is refused by the
+ *  server with a clear message. */
+export const canReshareInvite = (inv: any): boolean => {
+  const s = resolveInviteStatus(inv);
+  return !!(inv.started_at || inv.completed_at || inv.terminated_at || inv.system_issue_at || ['completed', 'abandoned'].includes(s));
 };
 
 /** Copy Link — available whenever the link is live: pending (a Copy Link
@@ -515,6 +526,8 @@ export const NO_INVITE_PERMISSION_MESSAGE = "You can view invitations, but your 
 
 export function buildInvitationRowActions(inv: any, opts: {
   onResend?: (inv: any) => void;
+  /** Re-share (fresh attempt) for a candidate who already started or finished. */
+  onReshare?: (inv: any) => void;
   resendingId?: string | null;
   /** Pre-existing "fix a bad address" flow — failed (Edit Email) / bounced (Change Email). */
   onEditEmail?: (inv: any) => void;
@@ -538,6 +551,9 @@ export function buildInvitationRowActions(inv: any, opts: {
    *  Resend, Edit / Edit Email and Revoke stay visible but disabled, so a
    *  view-only role (Viewer) can't resend expired links. */
   canInvite?: boolean;
+  /** Request unit refund on a started attempt — `useUnitRefund()` from the
+   *  host (billing RBAC: greyed with `deniedReason`, never hidden). */
+  unitRefund?: { request: (t: DisputeTarget) => void; deniedReason?: string };
 }): RowAction[] {
   const noInvite = opts.canInvite === false;
   const noInviteProps = noInvite ? { disabled: true, title: NO_INVITE_PERMISSION_MESSAGE } : {};
@@ -573,6 +589,22 @@ export function buildInvitationRowActions(inv: any, opts: {
       disabled: opts.resendingId === inv.id || locked,
       iconClassName: 'text-menu-icon-share',
       ...(locked ? { title: lockedMessage } : {}),
+      ...noInviteProps,
+    });
+  }
+  // Resend covers not-started rows, Re-share started/finished ones: never both.
+  if (opts.onReshare && canReshareInvite(inv) && !canResendInvite(inv)) {
+    const recommended = !!inv.system_issue_at;
+    actions.push({
+      key: 'reshare',
+      label: 'Re-share',
+      Icon: RefreshCw,
+      run: () => opts.onReshare!(inv),
+      disabled: locked,
+      iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
+      title: locked ? lockedMessage : recommended
+        ? `A problem in the ${PRODUCT_NAME} application stopped this candidate. Re-share recommended.`
+        : 'Give this candidate a new invitation with new questions',
       ...noInviteProps,
     });
   }
@@ -612,10 +644,22 @@ export function buildInvitationRowActions(inv: any, opts: {
       ...noInviteProps,
     });
   }
+  if (opts.unitRefund && inv.attempt_id && inv.candidate_email) {
+    const { request, deniedReason } = opts.unitRefund;
+    actions.push({
+      key: 'refund',
+      label: 'Request unit refund',
+      Icon: Shield,
+      run: () => request(assessmentRefundTarget(inv.attempt_id, inv.candidate_email, inv.candidate_name,
+        inv._assessment_title || inv.assessment_title)),
+      disabled: !!deniedReason,
+      title: deniedReason || 'Ask for the unit back if the assessment failed because of a platform problem',
+      iconClassName: 'text-gray-500',
+    });
+  }
   return actions;
 }
 
-/* ── Presentational: desktop kebab + mobile inline buttons ─────────────── */
 
 export function InvitationActionsMenu({ actions, extraItems, className }: {
   actions: RowAction[];
@@ -630,7 +674,7 @@ export function InvitationActionsMenu({ actions, extraItems, className }: {
     <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
-          className="h-8 w-8 shrink-0 inline-flex items-center justify-center text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded-md transition-colors"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -695,7 +739,6 @@ export function ViewFullHistoryLink({ onClick, compact }: { onClick: () => void;
   );
 }
 
-/* ── Drop-in dialogs ─────────────────────────────────────────────────── */
 
 /** Edit a revoked invitation's name/email, then resend in one step. */
 export function EditInvitationModal({ target, onClose, getAssessmentId, onSaved }: {
@@ -851,6 +894,37 @@ export function RevokeInvitationDialog({ target, onClose, getAssessmentId, onRev
     />
   );
 }
+
+/** Re-share confirmation — shared by the three invitation surfaces. */
+export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDone }: {
+  target: any | null;
+  onClose: () => void;
+  getAssessmentId: (inv: any) => string;
+  onDone: () => void | Promise<void>;
+}) {
+  return (
+    <ReshareModal
+      kind="assessment"
+      target={target}
+      loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
+      onCancel={onClose}
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof assessmentService.reshareInvitation>>;
+        try {
+          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute);
+        } catch (err: any) {
+          showErrorToast(err, "Couldn't re-share the assessment");
+          throw err;
+        }
+        toastReshareDispute(res?.dispute, `New invitation sent to ${target.candidate_email}`);
+        await onDone();
+        onClose();
+      }}
+    />
+  );
+}
+
+export { SystemIssueBadge };
 
 /** Full history modal — every send, resend, revoke, edit and candidate
  *  lifecycle milestone as its own row, OLDEST FIRST (the order they happened

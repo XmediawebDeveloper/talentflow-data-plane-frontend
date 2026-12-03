@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScoringProgress, ScoringJob } from '@/contexts/ScoringProgressContext';
 import { applyBatchStatusToRun } from '@/lib/utils/trackScoringBatch';
 import { Check, CheckCircle2, Loader2, Layers, ChevronDown, ChevronRight, Maximize2, Search, Trash2, Sparkles, Play, FileText, ClipboardList, Video, Upload, X } from 'lucide-react';
-import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
+import ActivitiesOverviewModal, { ACTIVITY_MODULE, type ActivitiesOverviewView, type ActivityKind, type ActivityRow } from '@/components/activities/ActivitiesOverviewModal';
 import type { ActivityItemLine } from '@/components/activities/ActivityHistoryList';
 import AppModal from '@/components/ui/app-modal';
 import { bulkInviteService } from '@/lib/services/bulkInviteService';
@@ -31,13 +31,30 @@ import type { ScoringProgressItem } from '@/components/BulkScoringProgressModal'
 import type { BatchScoringStatus } from '@/lib/services/scoringService';
 
 /* On demand: mounted from the dashboard layout, opened only while scoring runs. */
-const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), { ssr: false, loading: () => null });
+const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringProgressModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] sm:max-w-[min(95vw,1400px)] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] max-h-[880px] p-4 sm:p-6 space-y-3 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0" aria-busy="true" aria-label="Loading scoring progress">
+        <Skeleton className="h-6 w-56 max-w-full mb-5" />
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+      </div>
+    </div>
+  ),
+});
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>
   `/recruitment/job-details?id=${encodeURIComponent(jobId)}&tab=scored-resumes&resume=${encodeURIComponent(resumeId)}`;
+
+/* Set when a result is opened from inside this widget's run popup: which run,
+   the page it was open on, and whether it came from Overall Activity. Back
+   on that page the popup reopens with its view as left. */
+const RUN_REOPEN_KEY = 'scoringProgress:reopenRun';
+type RunReopen = { jobId: string; path: string; back: ActivityKind | null };
 
 export default function GlobalScoringProgressIndicator() {
   const router = useRouter();
@@ -169,12 +186,26 @@ export default function GlobalScoringProgressIndicator() {
      jobs or versions) each keep their own popup, opened from their own row. */
   const [modalJobId, setModalJobId] = useState<string | null>(null);
   const modalJob = modalJobId ? activeScoringJobs.find(job => job.jobId === modalJobId) : undefined;
+  /* The open popup restores its saved view (RUN_REOPEN_KEY reopen only). */
+  const [restoreModalView, setRestoreModalView] = useState(false);
+  /* False from leaving a result until the page changes, so the reopen below
+     waits for the way back instead of firing before the navigation. */
+  const leftRunPageRef = useRef(true);
+  const rememberRunForReturn = (jobId: string) => {
+    leftRunPageRef.current = false;
+    const saved: RunReopen = { jobId, path: pathname, back: backToOverview };
+    try { sessionStorage.setItem(RUN_REOPEN_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
+  };
+  /** Any other open (or a close) starts fresh and forgets a pending reopen. */
+  const forgetRunReturn = () => {
+    setRestoreModalView(false);
+    try { sessionStorage.removeItem(RUN_REOPEN_KEY); } catch { /* ignore */ }
+  };
 
   /* 25+ jobs: the list groups each module (AI Assessment / AI Interview /
      Resume Scoring) into one summary card, with status chips and a search;
      "View overall" opens every job of a module in one popup. */
   const [overviewKind, setOverviewKind] = useState<ActivityKind | null>(null);
-  /* Overall Activity history (see the overview section below). */
   const [history, setHistory] = useState<ActivityItem[]>([]);
   const [historyOlder, setHistoryOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -210,6 +241,23 @@ export default function GlobalScoringProgressIndicator() {
   /* The run popup was opened from "Overall Activity" (this module's tab):
      its Back button returns there instead of to the page. */
   const [backToOverview, setBackToOverview] = useState<ActivityKind | null>(null);
+  /* The overview's pill / search / page: it unmounts while a run's own popup
+     is up, and "Back to Overall Activity" reopens it as it was left. */
+  const [overviewView, setOverviewView] = useState<ActivitiesOverviewView | null>(null);
+  /* Back on the page a result was opened from (RUN_REOPEN_KEY): reopen that
+     run's popup, with its Back to Overall Activity if it had one. */
+  useEffect(() => {
+    let saved: RunReopen | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(RUN_REOPEN_KEY) || 'null'); } catch { /* ignore */ }
+    if (!saved) return;
+    if (pathname !== saved.path) { leftRunPageRef.current = true; return; }
+    const { jobId, back } = saved;
+    if (!leftRunPageRef.current || !activeScoringJobs.some(job => job.jobId === jobId)) return;
+    try { sessionStorage.removeItem(RUN_REOPEN_KEY); } catch { /* ignore */ }
+    setRestoreModalView(true);
+    setBackToOverview(back);
+    setModalJobId(jobId);
+  }, [pathname, activeScoringJobs]);
   const [dockFilter, setDockFilter] = useState<'all' | 'running' | 'done' | 'look'>('all');
   const [dockQuery, setDockQuery] = useState('');
   /* A group the recruiter opened / closed by hand; otherwise it is open while
@@ -327,6 +375,7 @@ export default function GlobalScoringProgressIndicator() {
           setListOpen(false);
           if (job.completed > 0 && job.failed === 0) { openResults(job); return; }
           // Failures: that run's own popup, to review / re-score them.
+          forgetRunReturn();
           if (onRestorePanel) onRestorePanel(); else setModalJobId(job.jobId);
         };
         const action = { label: 'View', onClick: view };
@@ -434,6 +483,8 @@ export default function GlobalScoringProgressIndicator() {
         progressData={toModalItems(modalJob)}
         headerJobVersion={modalJob.jobVersion}
         showScoreColumn
+        viewStateKey="global-scoring-progress"
+        restoreViewState={restoreModalView}
         onBack={backToOverview ? () => {
           setModalJobId(null);
           setOverviewKind(backToOverview);
@@ -446,6 +497,7 @@ export default function GlobalScoringProgressIndicator() {
         onBatchStatus={(status: BatchScoringStatus) => applyBatchStatus(modalJob, status)}
         onClose={() => {
           setModalJobId(null);
+          forgetRunReturn();
           // A settled run goes; one still queued/processing keeps running and
           // stays reachable from the widget after this closes.
           if (modalJob.queued === 0 && modalJob.processing === 0) clearJob(modalJob.jobId);
@@ -462,6 +514,7 @@ export default function GlobalScoringProgressIndicator() {
         onViewResult={(item) => {
           if (!item.jobId || !item.resumeId) return;
           const { jobId, resumeId } = item;
+          rememberRunForReturn(modalJob.jobId);
           setModalJobId(null);
           setMinimized(true);
           if (isResumeDatabaseRun(modalJob)) {
@@ -471,6 +524,7 @@ export default function GlobalScoringProgressIndicator() {
           }
         }}
         onOpenResume={(resumeId) => {
+          rememberRunForReturn(modalJob.jobId);
           setModalJobId(null);
           setMinimized(true);
           router.push(`/recruitment/resume-view/${resumeId}`);
@@ -496,6 +550,7 @@ export default function GlobalScoringProgressIndicator() {
   const openRun = (job: ScoringJob) => {
     setListOpen(false);
     setBackToOverview(null);
+    forgetRunReturn();
     if (onRestorePanel) { onRestorePanel(); return; }
     setModalJobId(job.jobId);
   };
@@ -604,7 +659,33 @@ export default function GlobalScoringProgressIndicator() {
   /* Page tasks (e.g. a finished resume upload) that can be cleared. */
   const finishedExternal = externalTasks.filter(t => t.done && t.onDismiss);
 
-  /* ── Overview popup ── */
+  /* ✕ closes the list AND clears what finished cleanly. Running tasks stay on
+     the round button; finished-with-failures ("Need a look") stay too, so they
+     aren't missed. Nothing left → the whole dock goes. History keeps them all. */
+  const okScoring = finishedScoring.filter(j => j.failed === 0);
+  const okInvites = finishedInvites.filter(j => !bulkInviteNeedsLook(j));
+  const okFeedTasks = finishedFeedTasks.filter(t => !t.failed);
+  const okExternal = finishedExternal.filter(t => !t.failed);
+  const clearableCount = okScoring.length + okInvites.length + okFeedTasks.length + okExternal.length;
+  const closeTooltip = clearableCount
+    ? `Close · clears ${clearableCount} finished${runningCount ? ` (${runningCount} still running)` : ''}`
+    : 'Close (tasks keep running)';
+  const closeDock = () => {
+    setListOpen(false);
+    setMinimized(true);
+    if (clearableCount) {
+      okScoring.forEach(j => clearJob(j.jobId));
+      if (okInvites.length) invite?.dismiss(okInvites.map(j => j.job_id));
+      const refs: ActivityRef[] = (feedItems ?? [])
+        .filter(a => okFeedTasks.some(t => t.id === `feed:${a.type}:${a.id}`))
+        .map(a => ({ type: a.type, id: a.id }));
+      if (refs.length) feedDismiss?.(refs);
+      okExternal.forEach(t => t.onDismiss?.());
+      toast.success(`${clearableCount} finished task${clearableCount === 1 ? '' : 's'} cleared from My Activities`);
+    }
+    toggleRef.current?.focus();
+  };
+
   const dockRows = items.flatMap(i => (i.row ? [i.row] : []));
   /* The popup is the history: sends / runs from Today and Yesterday (and
      older on "Load more"), cleared ones included — read from the server
@@ -645,6 +726,7 @@ export default function GlobalScoringProgressIndicator() {
       /* Always this job's own popup (never a page's minimised one, which may
          be a different job), so Back to Overall Activity is always there. */
       setListOpen(false);
+      forgetRunReturn();
       setModalJobId(job.jobId);
       setBackToOverview(row.kind);
       return;
@@ -798,7 +880,6 @@ export default function GlobalScoringProgressIndicator() {
     settleScoringCancel(runs.filter((_, i) => results[i].status === 'rejected').map(job => `score:${job.jobId}`));
   };
 
-  /* ── Grouped list ── */
   const query = dockQuery.trim().toLowerCase();
   const visibleItems = items.filter(i =>
     (dockFilter === 'all'
@@ -860,14 +941,14 @@ export default function GlobalScoringProgressIndicator() {
             {lookCount > 0 && <span className={`tf-stat-chip tf-stat-chip-warning ${CHIP_SM} max-sm:!hidden`}>{lookCount} need a look</span>}
             {overviewRows.length > 1 && (
               <Button variant="secondary" size="sm" className={BTN_SM} onClick={() => openOverview(firstKind)} title="Every job in one popup">
-                <Maximize2 /><span className="max-[359px]:sr-only">View all</span>
+                <Maximize2 /><span className="max-2xs:sr-only">View all</span>
               </Button>
             )}
-            {/* Close: hides the list back into the round button. Tasks keep
-                running; nothing is removed. */}
-            <IconButton bare label="Close My Activities" tooltip="Close (tasks keep running)"
+            {/* Close: hides the list back into the round button and clears
+                tasks that finished cleanly (closeDock). */}
+            <IconButton bare label="Close My Activities" tooltip={closeTooltip}
               type="button"
-              onClick={() => { setListOpen(false); setMinimized(true); toggleRef.current?.focus(); }}
+              onClick={closeDock}
               className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--muted-foreground)] transition-colors hover:bg-destructive-subtle hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40"
             >
               <X className="h-3.5 w-3.5" />
@@ -1046,6 +1127,8 @@ export default function GlobalScoringProgressIndicator() {
         onRetry={retryOverviewRows}
         onCancel={cancelOverviewRows}
         onMinimize={() => setOverviewKind(null)}
+        view={overviewView}
+        onViewChange={setOverviewView}
       />
 
       <AppModal mobileSheet

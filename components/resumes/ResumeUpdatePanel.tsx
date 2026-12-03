@@ -260,7 +260,6 @@ export default function ResumeUpdatePanel({
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
-      {/* Header */}
       <div className="flex items-start gap-3 p-3 sm:p-4 border-b border-gray-200 dark:border-slate-700 bg-gradient-to-r from-amber-50 to-orange-50">
         <div className="w-9 h-9 sm:w-10 sm:h-10 bg-amber-100 rounded-lg flex items-center justify-center flex-shrink-0">
           <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" aria-hidden />
@@ -275,11 +274,9 @@ export default function ResumeUpdatePanel({
         </div>
       </div>
 
-      {/* Body */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
         {single ? (
           <>
-            {/* Candidate + Compare */}
             <div className="flex flex-col gap-3 xs:flex-row xs:items-center xs:justify-between px-3 py-2.5 bg-gray-50 dark:bg-slate-800/50 rounded-xl border border-gray-200 dark:border-slate-700">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-brand-blue flex items-center justify-center text-white text-xs font-medium flex-shrink-0" aria-hidden>
@@ -407,7 +404,6 @@ export default function ResumeUpdatePanel({
                 );
               })}
             </ul>
-            {/* Pager — only past one page. */}
             {totalPages > 1 && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 bg-gray-50 dark:bg-slate-800 border-t border-gray-200 dark:border-slate-700">
                 <span className="tf-meta tabular-nums">
@@ -505,7 +501,6 @@ export default function ResumeUpdatePanel({
         </div>
       )}
 
-      {/* Footer — phones: full-width buttons, Confirm on top. */}
       <div className="flex flex-col-reverse gap-2 xs:flex-row xs:items-center xs:justify-end xs:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-950">
         <button
           type="button"

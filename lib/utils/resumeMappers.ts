@@ -35,7 +35,7 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   education: (r.education as any)?.[0]?.degree || 'N/A',
   location: r.location || 'N/A',
   skills: r.skills || [],
-  source: (r.source === 'ai_match' ? 'TalentFlow' : 'Manual') as 'Manual' | 'TalentFlow',
+  source: (r.source === 'ai_match' ? 'Talent72' : 'Manual') as 'Manual' | 'Talent72',
   folderId: r.folder_id || '',
   uploadDate: r.created_at,
   attachments: r.version_count || r.version || 1,
@@ -44,7 +44,6 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   previousCompany: r.previous_company,
   noticePeriod: r.notice_period,
   lastUpdated: r.updated_at,
-  // Extended fields for detailed view
   professionalSummary: r.professional_summary,
   technicalSkills: r.technical_skills,
   softSkills: r.soft_skills,
@@ -78,16 +77,15 @@ export const convertApiResumeToRow = (r: ApiResume): Resume => ({
   })),
   fileName: r.file_name, // Original file name with extension
   fileType: r.file_type, // File type (pdf, doc, docx)
-  // Version info
   version: r.version || 1,
   versionCount: r.version_count || 1,
-  // Archive status
   isArchived: r.is_archived || false,
   archivedAt: r.archived_at,
   // Pre-existing resume whose email matches a current team member's login —
   // uploads are blocked at the source now, but older rows still need this
   // flag so the table can grey them out and block selection/actions.
   isTenantUserEmail: r.is_tenant_user_email || false,
+  candidate_cid: r.candidate_cid ?? null,
 });
 
 /** One API folder (and its subtree) in the shape the folder UI reads. */

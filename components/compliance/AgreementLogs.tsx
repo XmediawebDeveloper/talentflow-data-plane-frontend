@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
-import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
 import {
   FileCheck,
   Search,
@@ -45,14 +45,12 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
   const [auditTrail, setAuditTrail] = useState<AgreementAuditLog[]>([]);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  // Filters
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [emailFilter, setEmailFilter] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
 
-  // Pagination
   const [page, setPage] = useState(0);
   const [limit] = useState(10);
 
@@ -77,7 +75,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
       setLogs(result.items);
       setTotal(result.total);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load agreement logs');
+      showErrorToast(error, "Couldn't load agreement logs", { retry: loadLogs });
     } finally {
       setIsLoading(false);
     }
@@ -92,7 +90,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
       setAuditTrail(result.items);
       setShowAuditTrail(true);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to load audit trail');
+      showErrorToast(error, "Couldn't load the audit trail", { retry: () => loadAuditTrail(agreementLogId) });
     }
   };
 
@@ -166,7 +164,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
   return (
     <div className="tf-card-soft">
-      {/* Header */}
       <div className="px-6 py-4 border-b border-gray-200">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -190,7 +187,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       </div>
 
-      {/* Filters */}
       {!compact && (
         <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
           <div className="flex flex-wrap items-center gap-4">
@@ -269,7 +265,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Table */}
       <div className="overflow-x-auto tf-table-shell">
         <table className="w-full">
           <thead className="bg-white">
@@ -361,7 +356,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </table>
       </div>
 
-      {/* Empty State */}
       {logs.length === 0 && !isLoading && (
         <div className="text-center py-12">
           <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
@@ -369,7 +363,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Pagination */}
       {totalPages > 1 && (
         <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:gap-2">
           <p className="tf-body-muted max-sm:text-center">
@@ -398,7 +391,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
             <IconButton bare label="Previous page"
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
-              className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+              className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
             >
               <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </IconButton>
@@ -408,7 +401,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
             <IconButton bare label="Next page"
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
               disabled={page >= totalPages - 1}
-              className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors"
+              className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors"
             >
               <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </IconButton>
@@ -416,7 +409,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
         </div>
       )}
 
-      {/* Detail Modal */}
       {selectedLog && showAuditTrail && (
         <ModalA11y><div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
@@ -510,7 +502,6 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
                   )}
                 </div>
 
-                {/* Audit Trail */}
                 <div className="mt-6">
                   <h4 className="font-medium text-gray-900 mb-3">Audit Trail</h4>
                   <div className="space-y-2">

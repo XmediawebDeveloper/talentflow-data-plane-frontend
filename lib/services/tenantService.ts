@@ -42,7 +42,6 @@ export const tenantService = {
     try {
       const tenant = await this.getCurrentTenant();
 
-      // Prefer custom_domain if available
       if (tenant.custom_domain) {
         return tenant.custom_domain;
       }

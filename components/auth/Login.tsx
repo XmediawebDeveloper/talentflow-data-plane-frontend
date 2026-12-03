@@ -108,7 +108,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
-  // Subdomain (tenant) detection
   const [subdomain, setSubdomain] = useState<string | null>(null);
 
   useEffect(() => {
@@ -133,7 +132,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
   const [userEmail2FA, setUserEmail2FA] = useState('');
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Load saved email from localStorage on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -252,7 +250,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
         setUserEmail2FA(response.user_email);
         setShow2FA(true);
         setIsLoading(false);
-        // Focus first OTP input
         setTimeout(() => otpInputRefs.current[0]?.focus(), 100);
         return;
       }
@@ -299,7 +296,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
     newOtp[index] = value.slice(-1); // Only take last digit
     setOtpCode(newOtp);
 
-    // Auto-focus next input
     if (value && index < 5) {
       otpInputRefs.current[index + 1]?.focus();
     }
@@ -364,11 +360,11 @@ export default function Login({ onBackToPublic }: LoginProps) {
     setError('');
   };
 
-  const workspaceName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'TalentFlow';
+  const workspaceName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'Talent72';
   const brandLogo = (
     <Image
       src="/logos/talent_flow_logo.png"
-      alt="BION TalentFlow"
+      alt="Talent72"
       width={314}
       height={70}
       className="tf-auth-logo"
@@ -386,7 +382,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
             back here, so the logo is not a "Back to home" link there. */}
         <AuthBrandPanel
           onBackToPublic={subdomain ? undefined : onBackToPublic}
-          label="TalentFlow sign in overview"
+          label="Talent72 sign in overview"
           eyebrow="AI-Powered Recruitment."
           headline={<>
             Smarter Hiring.{' '}<br />
@@ -398,11 +394,8 @@ export default function Login({ onBackToPublic }: LoginProps) {
           </>}
         />
 
-        {/* Right column — the form */}
         <div className="tf-auth-main max-lg:![max-width:560px] max-lg:![margin:0_auto] max-lg:![justify-self:auto]">
           <div className="tf-auth-card max-auth-560:![padding:20px_16px] max-auth-560:![border-radius:18px] max-auth-420:![padding:22px_16px]">
-            {/* Back Button */}
-            {/* Compact lockup — only rendered visibly on narrow viewports */}
             <div className="tf-auth-lockup tf-auth-lockup--card max-lg:!justify-center max-lg:![margin-bottom:12px]">
               {onBackToPublic && !subdomain ? (
                 <button type="button" onClick={onBackToPublic} className="tf-auth-logo-link" aria-label="Back to home">
@@ -521,7 +514,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
                     handler is the single source of truth and can't be short-circuited.
                 */}
                 <form onSubmit={handleSubmit} method="POST" action="#" noValidate>
-                  {/* Email */}
                   <div className="tf-auth-field">
                     <label className="tf-auth-label" htmlFor="tf-login-email">Email address</label>
                     <div className="tf-auth-control">
@@ -547,7 +539,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
                     </div>
                   </div>
 
-                  {/* Password */}
                   <div className="tf-auth-field">
                     <label className="tf-auth-label" htmlFor="tf-login-password">Password</label>
                     <div className="tf-auth-control">
@@ -580,7 +571,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
                     </div>
                   </div>
 
-                  {/* Remember & Forgot */}
                   <div className="tf-auth-row">
                     <label className="tf-auth-check">
                       <input
@@ -600,7 +590,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
                     </button>
                   </div>
 
-                  {/* Submit */}
                   <button
                     type="submit"
                     disabled={isLoading}
@@ -662,11 +651,10 @@ export default function Login({ onBackToPublic }: LoginProps) {
             </div>
           )}
 
-          <div className="tf-auth-legal">© 2026 TalentFlow. All rights reserved.</div>
+          <div className="tf-auth-legal">© 2026 Talent72. All rights reserved.</div>
         </div>
       </div>
 
-      {/* Forgot Password Modal */}
       <ForgotPasswordModal
         isOpen={showForgotPasswordModal}
         onClose={() => setShowForgotPasswordModal(false)}

@@ -1,6 +1,6 @@
 /* Support desk (/support-tickets) — the data model, labels and the calls to
    the live API, per area:
-     support   My Support Tickets (tenant admin → TalentFlow support)  /support-tickets
+     support   My Support Tickets (tenant admin → Talent72 support)  /support-tickets
      team      Team Support Tickets (tenant admin manages)            /internal-tickets/admin/*
      requests  My Requests (a non-admin's tickets to their admin)     /internal-tickets
    Every area is mapped into one Ticket shape so the views stay the same. */
@@ -17,7 +17,7 @@ export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export interface Reply {
   id: string;
   author: string;
-  /** requester = who raised it; agent = TalentFlow support / the admin. */
+  /** requester = who raised it; agent = Talent72 support / the admin. */
   role: 'requester' | 'agent';
   message: string;
   at: string;
@@ -54,7 +54,6 @@ export interface Stats {
   unassigned?: number;
 }
 
-/* ── Labels ── */
 export const SUPPORT_CATEGORIES = [
   { value: 'resume-upload', label: 'Resume Upload Issues' },
   { value: 'job-posting', label: 'Job Posting' },
@@ -88,10 +87,10 @@ export const PRIORITY_GUIDANCE: Record<Priority, string> = {
   low: 'General question or minor issue; no impact on your work.',
   medium: 'Something is not working as expected, but you can continue working.',
   high: 'An important feature is blocked and it is affecting your work.',
-  urgent: 'Critical: you or your team cannot use TalentFlow at all.',
+  urgent: 'Critical: you or your team cannot use Talent72 at all.',
 };
 export const SUPPORT_CONTACT = [
-  { label: 'Email', value: 'support@talentflow.com', href: 'mailto:support@talentflow.com' },
+  { label: 'Email', value: 'support@talent72.ai', href: 'mailto:support@talent72.ai' },
   { label: 'Phone', value: '1-800-TALENT-1' },
   { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST' },
 ];
@@ -105,12 +104,13 @@ export const can = {
   close: (s: Scope) => s !== 'requests',
   reopen: (s: Scope) => s !== 'requests',
   priority: (s: Scope) => s !== 'requests',
+  /** Drag a card to another status column (the Kanban view). Same rule as close/reopen: only the ticket's own area — not a requester looking at their own request to an admin. */
+  dragStatus: (s: Scope) => s !== 'requests',
   /** Server-side category filter / sort (the requester's own list has neither). */
   categoryFilter: (s: Scope) => s !== 'requests',
   sort: (s: Scope) => s !== 'requests',
 };
 
-/* ── Mapping ── */
 const asStatus = (s: string): Status => (s === 'in_progress' ? 'in-progress' : (s as Status));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -118,7 +118,7 @@ function fromSupport(t: any): Ticket {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const replies: Reply[] = (t.responses ?? []).map((r: any) => ({
     id: r.id,
-    author: r.from_type === 'support' ? r.agent_name || 'TalentFlow Support' : 'You',
+    author: r.from_type === 'support' ? r.agent_name || 'Talent72 Support' : 'You',
     role: r.from_type === 'support' ? 'agent' : 'requester',
     message: r.message ?? '',
     at: r.timestamp ?? r.created_at ?? t.updated_at,
@@ -201,7 +201,6 @@ function fromInternal(t: InternalTicket, scope: 'team' | 'requests', meId?: stri
   };
 }
 
-/* ── API ── */
 export interface ListQuery {
   page: number;
   pageSize: number;
@@ -311,14 +310,22 @@ export function deskApi(scope: Scope, meId?: string) {
         ? fromSupport((await api.put(sp(`/${id}`), { priority })).data)
         : mapInternal(await internalTicketService.updateTicket(id, { priority: priority as InternalTicket['priority'] }));
     },
+    /** Move a ticket to another status column (Kanban drag-and-drop). */
+    async setStatus(id: string, status: Status) {
+      return scope === 'support'
+        ? fromSupport((await api.put(sp(`/${id}`), { status })).data)
+        : mapInternal(await internalTicketService.updateTicket(id, { status: status as InternalTicket['status'] }));
+    },
     /** Attachments are served through the API (auth required) — fetched as a blob. */
-    async download(id: string, file: { id: string; name: string }) {
+    async blob(id: string, file: { id: string }): Promise<Blob> {
       if (scope === 'support') {
         const { data } = await api.get(sp(`/${id}/attachments/${file.id}/download`), { responseType: 'blob' });
-        saveBlob(data as Blob, file.name);
-        return;
+        return data as Blob;
       }
-      saveBlob(await internalTicketService.downloadAttachment(id, file.id), file.name);
+      return internalTicketService.downloadAttachment(id, file.id);
+    },
+    async download(id: string, file: { id: string; name: string }) {
+      saveBlob(await this.blob(id, file), file.name);
     },
     mapInternal,
   };

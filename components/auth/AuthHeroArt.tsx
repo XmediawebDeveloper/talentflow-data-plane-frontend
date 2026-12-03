@@ -121,7 +121,6 @@ export default function AuthHeroArt() {
         a.addEventListener('complete', () => { finishedRef.current = true; });
       })
       .catch((err) => {
-        // Decorative only — the login form works without it.
         console.warn('[AuthHeroArt] animation unavailable:', err);
       });
 

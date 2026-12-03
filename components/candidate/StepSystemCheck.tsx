@@ -8,6 +8,8 @@ import { loadFaceApiWithCpuBackend } from '@/lib/face-api-loader';
 import { createVideoFrameCanvas, filterMultipleFaceCandidates, type FaceRegion } from '@/lib/proctoring/faceDetection';
 import { createMediaPipeFaceCounter, type MediaPipeFaceCounter } from '@/lib/proctoring/mediapipeFaceCounter';
 import { MicDisconnectedDuringRecordingError } from '@/lib/utils/pcmEnroll';
+import { showErrorToast } from '@/lib/utils/errorToast';
+import { describeCameraError, getCameraStream } from '@/lib/utils/cameraError';
 import {
   Monitor,
   Globe,
@@ -35,7 +37,7 @@ import {
   Shield,
   Info,
 } from 'lucide-react';
-import { candidateAIInterviewService } from '@/lib/services/candidateAIInterviewService';
+import { candidateAIInterviewService, candidateErrorStatus } from '@/lib/services/candidateAIInterviewService';
 import { prefetchObjectDetectionModel } from '@/components/ai-interview/proctoring/InterviewObjectDetection';
 import { checkVirtualCamera, isVirtualCameraLabel, INVALID_CAMERA_SELECTION_MESSAGE } from '@/lib/proctoring/virtualCameraDetection';
 import { canOpenDevice, enumerateAudioInputIds, saveVerifiedAudioInputs, currentAudioInputId } from '@/lib/utils/mediaDeviceProbe';
@@ -209,7 +211,6 @@ function detectBrowser(ua: string): BrowserInfo {
 
 function detectOS(): string {
   if (typeof navigator === 'undefined') return 'Unknown';
-  // Try modern API first
   const uaData = (navigator as any).userAgentData;
   if (uaData?.platform) return uaData.platform;
   // Fallback to navigator.platform
@@ -257,7 +258,6 @@ const BROWSER_LOGOS: Record<string, string> = {
   Chrome: '/logos/browsers/chrome.png',
   Edge: '/logos/browsers/edge.png',
   Safari: '/logos/browsers/safari.png',
-  // Detected-browser row only; not in SUPPORTED_BROWSERS.
   Firefox: '/logos/browsers/firefox.png',
   Brave: '/logos/browsers/brave.png',
   Opera: '/logos/browsers/opera.png',
@@ -323,9 +323,6 @@ function StatusDot({ ok, size = 'sm' }: { ok: boolean; size?: 'sm' | 'lg' }) {
 }
 
 
-// ────────────────────────────────────────
-// Progress Stepper Component
-// ────────────────────────────────────────
 const STEPPER_STEPS = ['Device Check', 'System Checks'];
 
 function getStepIndex(phase: Phase): number {
@@ -340,7 +337,6 @@ function ProgressStepper({ phase }: { phase: Phase }) {
   return <SubStepProgress steps={STEPPER_STEPS} activeIndex={getStepIndex(phase)} />;
 }
 
-// ── System Checks screen pieces ──────────────────────────────────────────────
 
 /** Smooth scrolling unless the user asked the OS for reduced motion. */
 const scrollBehavior = (): ScrollBehavior =>
@@ -388,7 +384,6 @@ export default function StepSystemCheck({
   const [phase, setPhase] = useState<Phase>('browser_check');
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
 
-  // System checks phase state
   const [systemChecks, setSystemChecks] = useState<SystemCheckItem[]>([]);
   const [hasFaceDetector, setHasFaceDetector] = useState(false);
   const [checksRunning, setChecksRunning] = useState(false);
@@ -487,7 +482,6 @@ export default function StepSystemCheck({
   const videoBrightnessRef = useRef<number | null>(null);
   const aiEngineLatencyMsRef = useRef<number | null>(null);
 
-  // Refs for cleanup
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -499,7 +493,6 @@ export default function StepSystemCheck({
   // Bumped whenever the face poll is stopped or restarted, so a tick that is
   // already in flight can't re-arm a timer for a poll nobody wants any more.
   const faceLoopGenRef = useRef(0);
-  // Consecutive-bad-tick counters behind FACE_MISS_STREAK.
   const noFaceStreakRef = useRef(0);
   const multiFaceStreakRef = useRef(0);
   // Second opinion for the Multiple People row: the in-interview MediaPipe
@@ -573,9 +566,7 @@ export default function StepSystemCheck({
     }
   }, [phase]);
 
-  // ────────────────────────────────────────
   // Phase 1: Browser Check — auto-detect on mount
-  // ────────────────────────────────────────
   useEffect(() => {
     if (phase !== 'browser_check') return;
 
@@ -589,9 +580,6 @@ export default function StepSystemCheck({
     return () => clearTimeout(timer);
   }, [phase]);
 
-  // ────────────────────────────────────────
-  // Phase 2: System Checks
-  // ────────────────────────────────────────
   const updateSystemCheck = useCallback(
     (id: string, update: Partial<Pick<SystemCheckItem, 'status' | 'detail'>>) => {
       setSystemChecks((prev) =>
@@ -665,7 +653,6 @@ export default function StepSystemCheck({
     return () => { cancelled = true; };
   }, [voicePlaybackUrl]);
 
-  // Track the playhead every frame while playing.
   useEffect(() => {
     if (!voicePlaying) { setVoicePlayProgress(0); return; }
     let raf = 0;
@@ -788,7 +775,6 @@ export default function StepSystemCheck({
     { id: 'multiple', label: 'Multiple People Check', detail: 'Pending...', icon: <Users className="w-4 h-4" />, status: 'pending', colorClass: 'text-destructive' },
   ];
 
-  // Initialize system checks when entering that phase
   useEffect(() => {
     if (phase !== 'system_checks') return;
     setChecksRunning(false);
@@ -1028,7 +1014,6 @@ export default function StepSystemCheck({
       setMicDevices(mics);
       return { cameras, mics };
     } catch {
-      /* enumeration unsupported or blocked — dropdowns just stay empty */
       return { cameras: [] as MediaDeviceInfo[], mics: [] as MediaDeviceInfo[] };
     }
   }, []);
@@ -1150,7 +1135,7 @@ export default function StepSystemCheck({
         : defaultCameraDeviceIdRef.current
         ? { deviceId: { exact: defaultCameraDeviceIdRef.current } }
         : true;
-      const videoStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint });
+      const videoStream = await getCameraStream(videoConstraint);
 
       // Reject mobile-camera-relay virtual drivers (Motorola Smart Connect,
       // DroidCam, Iriun, EpocCam, Camo, OBS Virtual Camera, etc.) before this
@@ -1199,8 +1184,9 @@ export default function StepSystemCheck({
         ? { status: 'pass', detail: 'Webcam producing video' }
         : { status: 'fail', detail: 'Camera connected but no video signal — check if lens is covered' });
       void refreshDeviceLists();
-    } catch {
-      updateSystemCheck('webcam', { status: 'fail', detail: 'Webcam access denied' });
+    } catch (err) {
+      const { title, hint } = describeCameraError(err);
+      updateSystemCheck('webcam', { status: 'fail', detail: `${title} — ${hint}` });
     }
   }, [updateSystemCheck, refreshDeviceLists]);
 
@@ -1381,7 +1367,7 @@ export default function StepSystemCheck({
     const wsUrl = API_BASE_URL
       .replace(/^https:\/\//i, 'wss://')
       .replace(/^http:\/\//i, 'ws://')
-      .replace(/\/api\/v1\/?$/, '') + `/api/v1/ws/ai-interview/${token}`;
+      .replace(/\/api\/v1\/?$/, '') + `/api/v1/ws/ai-interview/${token}?probe=1`;
     await new Promise<void>((resolve) => {
       const TIMEOUT_MS = 7000;
       let settled = false;
@@ -2076,7 +2062,6 @@ export default function StepSystemCheck({
     };
   }, [stopActiveChecks]);
 
-  // Record system check results when all passed
   const allSystemPassed = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass');
   const allSystemDone = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass' || c.status === 'fail');
   const isAnyChecking = systemChecks.some((c) => c.status === 'checking' || c.status === 'pending');
@@ -2209,7 +2194,6 @@ export default function StepSystemCheck({
             _faces = _frame ? (await faceapi.detectAllFaces(_frame, _opts)).length : -1;
           } catch { _faces = -1; }
         }
-        // Same second opinion as the live poll.
         _faces = Math.max(_faces, (await countPeopleWithMediaPipe(_vid)) ?? -1);
         faceApiBusyRef.current = false;
         if (_faces > 1) {
@@ -2224,11 +2208,11 @@ export default function StepSystemCheck({
     }
 
     try {
-      // Run API recording and face registration in parallel — they are independent.
-      // Face registration is best-effort only and must never block progression.
-      await Promise.all([
-        // 1. Record system check results to backend (fire-and-forget on error)
-        candidateAIInterviewService.recordSystemCheck(token, {
+      // The server refuses to start an interview whose passed check it never
+      // received, so saving it is retried and a final failure blocks Continue.
+      let recordFailure: unknown = null;
+      const saveCheck = async () => {
+        const payload = {
           camera: checkStatus('webcam'),
           microphone: checkStatus('microphone'),
           network: checkStatus('internet'),
@@ -2242,7 +2226,26 @@ export default function StepSystemCheck({
           internet_speed_mbps: networkSpeedMbpsRef.current ?? undefined,
           video_brightness: videoBrightnessRef.current ?? undefined,
           ai_engine_latency_ms: aiEngineLatencyMsRef.current ?? undefined,
-        }).catch(() => {}),
+        };
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await candidateAIInterviewService.recordSystemCheck(token, payload);
+            recordFailure = null;
+            return;
+          } catch (err) {
+            recordFailure = err;
+            const status = candidateErrorStatus(err);
+            if (status && status >= 400 && status < 500 && status !== 429) return;
+            if (attempt < 3) await new Promise((r) => setTimeout(r, 1000 * attempt));
+          }
+        }
+      };
+
+      // Run API recording and face registration in parallel — they are independent.
+      // Face registration is best-effort only and must never block progression.
+      await Promise.all([
+        // 1. Record system check results to backend
+        saveCheck(),
 
         // 2. Register face baseline for proctoring (best-effort with timeout).
         onRegisterFace && videoRef.current
@@ -2258,7 +2261,11 @@ export default function StepSystemCheck({
         (voiceEnrollPromiseRef.current ?? Promise.resolve(true)),
       ]);
 
-      // Stop remaining streams and intervals
+      if (recordFailure) {
+        showErrorToast(recordFailure, "Couldn't save your system check", { id: 'ai-interview-system-check-save-error' });
+        return;
+      }
+
       if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
       if (noiseIntervalRef.current) clearInterval(noiseIntervalRef.current);
       if (micIntervalRef.current) clearInterval(micIntervalRef.current);
@@ -2288,9 +2295,6 @@ export default function StepSystemCheck({
     }
   }, [token, systemChecks, onAllPassed, isProceedLoading, onRegisterFace, onEnrollVoice, runFaceMultiple, updateSystemCheck]);
 
-  // ────────────────────────────────────────
-  // Render helpers
-  // ────────────────────────────────────────
 
   const blockedBrowserName = deviceInfo?.browser.name === 'Brave' || deviceInfo?.browser.name === 'Firefox' ? deviceInfo.browser.name : null;
   const deviceAllPass = deviceInfo ? !deviceInfo.isMobile && deviceInfo.browser.supported && !blockedBrowserName : false;
@@ -2304,9 +2308,7 @@ export default function StepSystemCheck({
     revealAfterPaint(() => deviceContinueRef.current, 'nearest');
   }, [phase, deviceAllPass]);
 
-  // ────────────────────────────────────────
   // Phase 1: browser_check (loading)
-  // ────────────────────────────────────────
   if (phase === 'browser_check') {
     return (
       <div className="w-full space-y-6">
@@ -2314,7 +2316,6 @@ export default function StepSystemCheck({
           <ProgressStepper phase={phase} />
         </div>
 
-        {/* Pill badge */}
         <div className="flex justify-center">
           <span className="inline-flex items-center gap-1.5 bg-success-subtle text-success text-xs font-semibold px-3 py-1.5 rounded-full">
             <Monitor className="w-3.5 h-3.5" />
@@ -2322,7 +2323,6 @@ export default function StepSystemCheck({
           </span>
         </div>
 
-        {/* Heading */}
         <div className="text-center">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
             Device Verification
@@ -2333,7 +2333,6 @@ export default function StepSystemCheck({
         </div>
 
         <div className="rounded-2xl overflow-hidden border border-gray-200 bg-white shadow-lg">
-          {/* Card body: Loading */}
           <div className="p-8 flex flex-col items-center justify-center min-h-[200px] space-y-4">
             <div className="bg-gray-100 rounded-full p-3">
               <Zap className="w-8 h-8 text-gray-600" />
@@ -2350,9 +2349,7 @@ export default function StepSystemCheck({
     );
   }
 
-  // ────────────────────────────────────────
   // Phase 1: browser_results
-  // ────────────────────────────────────────
   if (phase === 'browser_results' && deviceInfo) {
     const detectedLogo = BROWSER_LOGOS[deviceInfo.browser.name];
     /* `image` when there is a logo that fits the detected value; otherwise
@@ -2368,7 +2365,6 @@ export default function StepSystemCheck({
           <ProgressStepper phase={phase} />
         </div>
 
-        {/* Pill badge */}
         <div className="flex justify-center">
           <span className="inline-flex items-center gap-1.5 bg-success-subtle text-success text-xs font-semibold px-3 py-1.5 rounded-full">
             <Monitor className="w-3.5 h-3.5" />
@@ -2376,7 +2372,6 @@ export default function StepSystemCheck({
           </span>
         </div>
 
-        {/* Heading */}
         <div className="text-center">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
             Device Verification
@@ -2404,7 +2399,6 @@ export default function StepSystemCheck({
                 beneath them. items-stretch + h-full keeps the two cards level.
                 Each card fades in from its own side, one after the other. */}
             <div className="tf-grid-split items-stretch">
-              {/* ═══ LEFT: Device Type ═══ */}
               <div className="min-w-0">
                 <div className="relative h-full border border-gray-200 rounded-xl overflow-hidden">
                   <div className="flex items-center gap-3 px-5 py-3.5 bg-gray-50 border-b border-gray-100">
@@ -2440,7 +2434,6 @@ export default function StepSystemCheck({
                 </div>
               </div>
 
-              {/* ═══ RIGHT: Browser Compatibility ═══ */}
               <div className="min-w-0">
                 <div className="h-full border border-gray-200 rounded-xl overflow-hidden">
                   <div className="flex items-center gap-3 px-5 py-3.5 bg-gray-50 border-b border-gray-100">
@@ -2495,7 +2488,6 @@ export default function StepSystemCheck({
               </div>
             </div>
 
-            {/* ═══ Verdict, full width across both columns ═══ */}
             <div>
               <div className={`border rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4 ${
                 deviceAllPass ? 'bg-success-subtle border-success-line' : 'bg-destructive-subtle border-destructive-line'
@@ -2541,9 +2533,7 @@ export default function StepSystemCheck({
     );
   }
 
-  // ────────────────────────────────────────
   // Phase 2: system_checks
-  // ────────────────────────────────────────
   if (phase === 'system_checks') {
     // Voice Verification must be completed before "Run Check" unlocks — see
     // micReadyForVoice / the mic-acquisition effect above, which make the
@@ -2568,7 +2558,6 @@ export default function StepSystemCheck({
         `}</style>
         <ProgressStepper phase={phase} />
 
-        {/* Pill badge */}
         <div className="flex justify-center">
           <span className="inline-flex items-center gap-1.5 bg-success-subtle text-success text-xs font-semibold px-3 py-1.5 rounded-full">
             <Monitor className="w-3.5 h-3.5" />
@@ -2576,7 +2565,6 @@ export default function StepSystemCheck({
           </span>
         </div>
 
-        {/* Heading */}
         <div className="text-center">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Environment Verification</h1>
           <p className="text-gray-600 mt-2">
@@ -3115,7 +3103,6 @@ export default function StepSystemCheck({
           </div>
         </section>
 
-        {/* Hidden canvas for frame analysis */}
         <canvas ref={canvasRef} className="hidden" />
 
         {/* Headset/microphone disconnected popup — appears the instant a

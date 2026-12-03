@@ -14,7 +14,7 @@ import {
   FileText, Upload, Trash2, Search, X, ArrowLeft, Filter, Download, ExternalLink,
   CheckCircle2, Circle, Clock3, XCircle, ChevronDown, Mail, Phone, Globe, Book,
   Video, FileQuestion, Tag, User, Calendar, Paperclip, Loader2, Inbox,
-  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, Lock,
+  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, MoreVertical, Lock,
   Headphones, CircleDashed, BarChart3, Eye, ChevronRight, Check, ChevronLeft, Copy, Flag, Settings2, Info, UploadCloud, History, Bold, Italic, List, ListOrdered, Link2, Smile, Forward, Shield
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -39,6 +39,7 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import FilterSelect from '@/components/ui/filter-select';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
@@ -74,10 +75,9 @@ const PRIORITY_GUIDANCE: { label: string; text: string }[] = [
   { label: 'Low', text: 'General question or minor issue; no impact on your work.' },
   { label: 'Medium', text: 'Something is not working as expected, but you can continue working.' },
   { label: 'High', text: 'An important feature is blocked and it is affecting your work.' },
-  { label: 'Urgent', text: 'Critical: you or your team cannot use TalentFlow at all.' },
+  { label: 'Urgent', text: 'Critical: you or your team cannot use Talent72 at all.' },
 ];
 
-// Starter descriptions for common ticket types.
 const DESCRIPTION_TEMPLATES: { label: string; text: string }[] = [
   { label: 'Bug report', text: 'Steps to reproduce:\n1. \n2. \n3. \n\nExpected result:\n\nActual result:\n\nError message (if any):' },
   { label: 'Feature request', text: 'What I would like to do:\n\nWhy it would help:\n\nHow I do it today (workaround):' },
@@ -183,7 +183,6 @@ interface TicketStats {
   total_tickets: number;
 }
 
-// Internal ticket categories for team support
 const internalCategories = [
   { value: 'account-access', label: 'Account Access', icon: KeyRound },
   { value: 'permission-request', label: 'Permission Request', icon: User },
@@ -199,7 +198,6 @@ const internalPriorities = [
   { value: 'high', label: 'High', color: 'text-warning bg-warning-subtle border-warning-line' },
 ];
 
-// Transform API response to frontend format
 function transformTicket(apiTicket: any): SupportTicket {
   return {
     id: apiTicket.id,
@@ -382,7 +380,7 @@ interface SupportCenterProps {
 }
 
 export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
-  // Active tab: 'external' for TalentFlow support, 'team' for internal team tickets,
+  // Active tab: 'external' for Talent72 support, 'team' for internal team tickets,
   // 'unit-disputes' for the shared Unit Disputes screen (also under Subscription).
   const [activeTab, setActiveTab] = useState<'external' | 'team' | 'unit-disputes'>('external');
   const [view, setView] = useState<'overview' | 'submit' | 'tickets' | 'detail' | 'knowledge-base'>('overview');
@@ -513,7 +511,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
     setDescription(next);
   };
 
-  // ---- Drafts (per user, cleared on logout via clearTokens) ----
   const draftKey = authUser?.id ? `${TICKET_DRAFT_PREFIX}${authUser.id}` : null;
   // Opens the create form, restoring this user's saved draft into an empty form.
   const openSubmitView = () => {
@@ -575,13 +572,11 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const [teamCategoryFilter, setTeamCategoryFilter] = useState<string>('all');
   const [teamSort, setTeamSort] = useState<'default' | 'newest' | 'updated' | 'priority'>('default');
 
-  // Pagination state — separate per tab
   const [myCurrentPage, setMyCurrentPage] = useState(1);
   const [myItemsPerPage, setMyItemsPerPage] = useState(10);
   const [teamCurrentPage, setTeamCurrentPage] = useState(1);
   const [teamItemsPerPage, setTeamItemsPerPage] = useState(10);
 
-  // Form states
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<SupportTicket['category']>('technical');
@@ -589,7 +584,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const [attachments, setAttachments] = useState<File[]>([]);
   // Files chosen in the reply box; uploaded to the ticket after the message.
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
-  // Files on a Team ticket reply (admin side).
   const [teamReplyFiles, setTeamReplyFiles] = useState<File[]>([]);
   const replyFileInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -604,7 +598,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const [submitting, setSubmitting] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  // Team/Internal ticket states (for admin)
   const [internalTickets, setInternalTickets] = useState<InternalTicket[]>([]);
   const [teamTotal, setTeamTotal] = useState(0);
   const [internalTicketsError, setInternalTicketsError] = useState<string | null>(null);
@@ -631,7 +624,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   // 'detail'/'submit' are excluded from restore since they depend on a selected
   // ticket / in-progress form that don't survive the remount.
   const rootRef = useScrollRestoration('support-tickets', !loading);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'support-tickets',
     { activeTab, view, searchQuery, filterStatus, filterPriority, myCategoryFilter,
       teamSearchQuery, teamFilterStatus, teamFilterPriority, internalFilterAssignment,
@@ -804,14 +797,13 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
     const apply = (cur: SupportTicket) => cur.id === fresh.id && !isOlder(fresh.updatedAt, cur.updatedAt);
     setSelectedTicket((cur) => (cur && apply(cur) ? fresh : cur));
     setTickets((prev) => prev.map((t) => (apply(t) ? fresh : t)));
-    // TalentFlow support replied → say so.
     if (shown && apply(shown)) {
       const since = Date.parse(shown.updatedAt);
       announceNewReplies(
         fresh.ticketNumber,
         (fresh.responses ?? [])
           .filter((r) => r.from === 'support' && Date.parse(r.timestamp) > since)
-          .map((r) => ({ name: r.agentName || 'TalentFlow Support', message: r.message })),
+          .map((r) => ({ name: r.agentName || 'Talent72 Support', message: r.message })),
       );
     }
   });
@@ -823,7 +815,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
     const apply = (cur: InternalTicket) => cur.id === fresh.id && !isOlder(fresh.updated_at, cur.updated_at);
     setSelectedInternalTicket((cur) => (cur && apply(cur) ? fresh : cur));
     setInternalTickets((prev) => prev.map((t) => (apply(t) ? fresh : t)));
-    // The requester (or another admin) replied → say so.
     if (shown && apply(shown)) {
       const since = Date.parse(shown.updated_at);
       announceNewReplies(
@@ -1362,13 +1353,17 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const paginatedTickets = tickets;
 
   // Back to page 1 when a tab's own filters change.
-  useEffect(() => {
-    setMyCurrentPage(1);
-  }, [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab]);
+  useResetPageOnChange(
+    [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab],
+    () => setMyCurrentPage(1),
+    listStateRestored && searchQuery.trim() === debouncedSearch,
+  );
 
-  useEffect(() => {
-    setTeamCurrentPage(1);
-  }, [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort]);
+  useResetPageOnChange(
+    [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort],
+    () => setTeamCurrentPage(1),
+    listStateRestored && teamSearchQuery.trim() === debouncedTeamSearch,
+  );
 
 
   /* Card counts come only from the stats endpoints. They used to fall back to
@@ -1382,7 +1377,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const resolvedTickets = statCount(stats?.resolved_tickets, statsFailed);
   const totalTickets = statCount(stats?.total_tickets, statsFailed);
 
-  // Internal ticket stats
   const internalOpenTickets = statCount(internalStats?.open_tickets, internalStatsFailed);
   const internalInProgressTickets = statCount(internalStats?.in_progress_tickets, internalStatsFailed);
   const internalResolvedTickets = statCount(internalStats?.resolved_tickets, internalStatsFailed);
@@ -1416,7 +1410,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
           <div className="min-w-0">
             <h1 className="tf-page-title">Support Center</h1>
-            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the TalentFlow support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
+            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the Talent72 support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1466,7 +1460,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         </div>
       </div>
-      {/* Tab Switcher - Only show for admins */}
       {isAdmin && (
         <div role="tablist" aria-label="Support ticket views" className="mb-4 flex gap-1 border-b border-gray-200 dark:border-slate-700">
           <button
@@ -1534,11 +1527,8 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
       {/* Unit Disputes — the shared screen, without its own page shell. */}
       {isAdmin && activeTab === 'unit-disputes' && canViewUnitDisputes && <UnitDisputesView embedded />}
 
-      {/* Content */}
       <div>
-        {/* ========== EXTERNAL SUPPORT TICKETS (TalentFlow Support) ========== */}
 
-        {/* Overview */}
         {activeTab === 'external' && view === 'overview' && (
           <div className="space-y-4">
             {/* Stats Cards — clicking a card drills into the tickets list pre-filtered by that status */}
@@ -1575,7 +1565,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               })}
             </div>
 
-            {/* Quick Actions */}
             <div className="tf-grid-2">
               <button
                 onClick={openSubmitView}
@@ -1612,7 +1601,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </button>
             </div>
 
-            {/* Recent Tickets */}
             <div className="tf-panel p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="tf-section-title">Recent Tickets</h3>
@@ -1640,7 +1628,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 <NoTicketsYetState onCreate={openSubmitView} />
               ) : (
                 <>
-                  {/* Mobile: compact cards */}
                   <MobileRecordList>
                     {tickets.slice(0, 5).map(ticket => {
                       const openTicket = () => {
@@ -1677,7 +1664,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     })}
                   </MobileRecordList>
 
-                  {/* Desktop: table */}
                   <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-sm">
                       <thead>
@@ -1742,7 +1728,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </button>
               {helpOpen && (
             <div id="support-help-resources" className="space-y-4 border-t border-gray-100 p-4 sm:p-5 dark:border-slate-700/60">
-            {/* Help Resources */}
             <div className="tf-grid-3">
               {[
                 { key: 'kb', title: 'Knowledge Base', desc: 'Browse articles and guides', icon: Book },
@@ -1781,12 +1766,11 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               })}
             </div>
 
-            {/* Contact Information */}
             <div className="border-t border-gray-100 pt-4 dark:border-slate-700/60">
               <h3 className="mb-3 tf-section-title">Need Immediate Help?</h3>
               <div className="tf-grid-3 sm:divide-x sm:divide-gray-200 dark:sm:divide-slate-700">
                 {[
-                  { label: 'Email', value: 'support@talentflow.com', icon: Mail, href: 'mailto:support@talentflow.com' },
+                  { label: 'Email', value: 'support@talent72.ai', icon: Mail, href: 'mailto:support@talent72.ai' },
                   { label: 'Phone', value: '1-800-TALENT-1', icon: Phone, href: undefined },
                   { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST', icon: Clock, href: undefined },
                 ].map((c, i) => {
@@ -1815,7 +1799,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         )}
 
-        {/* Submit Ticket Form */}
         {activeTab === 'external' && view === 'submit' && (() => {
           const titleMissing = submitAttempted && !title.trim();
           const descriptionMissing = submitAttempted && !description.trim();
@@ -1862,7 +1845,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   <p className="mt-1 tf-body-secondary">Tell us about your issue or request. Our support team will get back to you as soon as possible.</p>
                 </div>
 
-                {/* Draft status */}
                 {draftRestored ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-blue/[0.05] px-3 py-2 tf-meta ring-1 ring-brand-blue/10 dark:bg-slate-800/60 dark:ring-slate-700 sm:text-sm">
                     <span className="inline-flex items-center gap-2">
@@ -1881,7 +1863,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 ) : null}
 
                 <div className="mt-5 space-y-5">
-                  {/* Title */}
                   <div>
                     <Label className="mb-1.5 font-semibold">
                       Title <span className="text-destructive">*</span>
@@ -1904,7 +1885,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       <p className={`text-xs tabular-nums ${title.length >= TICKET_TITLE_MAX ? 'text-destructive' : 'text-gray-500 dark:text-slate-500'}`}>{title.length}/{TICKET_TITLE_MAX}</p>
                     </div>
 
-                    {/* Possible duplicates */}
                     {similarTickets.length > 0 && (
                       <div className="mt-2 rounded-lg border border-warning-line bg-warning-subtle/60 p-3">
                         <p className="flex items-center gap-1.5 text-xs font-semibold text-warning-strong sm:text-sm">
@@ -1934,7 +1914,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     )}
                   </div>
 
-                  {/* Category + Priority */}
                   <div className="tf-grid-2">
                     <div>
                       <Label className="mb-1.5 font-semibold">
@@ -1979,7 +1958,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     </div>
                   </div>
 
-                  {/* Description */}
                   <div>
                     <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                       <Label className="font-semibold">
@@ -2047,7 +2025,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       />
                     )}
 
-                    {/* Toolbar + counter */}
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-0.5">
                         <IconButton bare label="Bold" type="button" disabled={showDescriptionPreview} onClick={() => wrapDescription('**', '**', 'bold text')} className={toolBtn}><Bold className="h-4 w-4" /></IconButton>
@@ -2096,7 +2073,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       </div>
                     </div>
 
-                    {/* Optional browser details — inserted visibly into the description */}
                     <label className="mt-3 flex cursor-pointer items-start gap-2.5 tf-body">
                       <input
                         type="checkbox"
@@ -2111,7 +2087,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     </label>
                   </div>
 
-                  {/* Attachments */}
                   <div>
                     <Label className="mb-1.5 font-semibold">
                       Attachments <span className="font-normal text-gray-500 dark:text-slate-400">(Optional)</span>
@@ -2184,7 +2159,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     )}
                   </div>
 
-                  {/* Actions */}
                   <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 dark:border-slate-700/60 sm:flex-row sm:items-center sm:justify-between">
                     <p className="hidden tf-hint sm:block">
                       Tip: press <kbd className="rounded border border-gray-200 bg-gray-50 px-1 py-0.5 font-sans text-2xs dark:border-slate-700 dark:bg-slate-800">Ctrl</kbd> + <kbd className="rounded border border-gray-200 bg-gray-50 px-1 py-0.5 font-sans text-2xs dark:border-slate-700 dark:bg-slate-800">Enter</kbd> to submit
@@ -2216,7 +2190,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {/* Tips */}
               <aside className="h-fit tf-panel p-4 sm:p-5 lg:sticky lg:top-4">
                 <div className="flex items-start gap-3 border-b border-gray-100 pb-4 dark:border-slate-700/60">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue">
@@ -2252,7 +2225,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           );
         })()}
 
-        {/* All Tickets List */}
         {activeTab === 'external' && view === 'tickets' && (
           <div>
             <button
@@ -2264,7 +2236,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
             </button>
 
             <div className="tf-card-soft">
-              {/* Filters */}
               <div className="p-3 sm:p-4 md:p-6 border-b border-gray-100 dark:border-slate-700/60">
                 <div className="flex flex-col gap-2 sm:gap-3 md:gap-4">
                   <div className="flex-1 relative">
@@ -2341,7 +2312,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {/* Tickets */}
               {loading ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -2355,7 +2325,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               ) : (
                 <>
-                  {/* Mobile Card Layout */}
                   <MobileRecordList className="p-3">
                     {paginatedTickets.map(ticket => {
                       const CategoryIcon = getCategoryIcon(ticket.category);
@@ -2480,7 +2449,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         )}
 
-        {/* Ticket Detail View */}
         {activeTab === 'external' && view === 'detail' && selectedTicket && (() => {
           const ticketIndex = tickets.findIndex(t => t.id === selectedTicket.id);
           const prevTicket = ticketIndex > 0 ? tickets[ticketIndex - 1] : null;
@@ -2621,7 +2589,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </Button>
               </div>
             )}
-            {/* Back + previous / next */}
             <div className="mb-3 flex items-center justify-between gap-2">
               <button
                 onClick={() => setView('tickets')}
@@ -2655,9 +2622,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
             </div>
 
             <div className="tf-grid-3">
-              {/* Main Content */}
               <div className={`${cardCls} p-4 sm:p-5 lg:col-span-2`}>
-                {/* Ticket Header */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 tf-meta">
@@ -2694,15 +2659,14 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                         </div>
                       </div>
                     </div>
-                    {/* More actions menu */}
                     <div className="relative">
                       <IconButton bare label="More actions"
                         type="button"
                         onClick={() => setTicketMenuOpen(o => !o)}
                         aria-expanded={ticketMenuOpen}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="tf-kebab-btn"
                       >
-                        <MoreHorizontal className="h-4 w-4" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {ticketMenuOpen && (
                         <>
@@ -2771,7 +2735,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   );
                 })()}
 
-                {/* Conversation / Activity Log / Attachments tabs */}
                 <div className="mt-5 flex gap-1 border-b border-gray-200 dark:border-slate-700">
                   {[
                     { id: 'conversation' as const, label: 'Conversation', icon: MessageSquare },
@@ -2833,7 +2796,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       ))}
                     </div>
 
-                    {/* Reply Box */}
                     {selectedTicket.status !== 'closed' && (
                       <>
                         {showReplyTip && (
@@ -2917,7 +2879,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                             </ul>
                           )}
                           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            {/* Toolbar */}
                             <div className="flex flex-wrap items-center gap-0.5">
                               <input
                                 ref={replyFileInputRef}
@@ -3037,9 +2998,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 )}
               </div>
 
-              {/* Sidebar */}
               <div className="space-y-4">
-                {/* Ticket Info */}
                 <div className={`${cardCls} p-4`}>
                   <h4 className="mb-1 flex items-center gap-2 tf-row-title">
                     <Ticket className="h-4 w-4 text-brand-blue" />
@@ -3083,7 +3042,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   )}
                 </div>
 
-                {/* Update Priority */}
                 {selectedTicket.status !== 'closed' && (
                   <div className={`${cardCls} p-4`}>
                     <h4 className="mb-3 flex items-center gap-2 tf-row-title">
@@ -3108,7 +3066,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   </div>
                 )}
 
-                {/* Actions */}
                 <div className={`${cardCls} p-4`}>
                   <h4 className="mb-3 flex items-center gap-2 tf-row-title">
                     <Settings2 className="h-4 w-4 text-brand-blue" />
@@ -3145,7 +3102,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   </div>
                 </div>
 
-                {/* Related Articles */}
                 <div className={`${cardCls} p-4`}>
                   <div className="mb-3 flex items-center justify-between">
                     <h4 className="flex items-center gap-2 tf-row-title">
@@ -3168,7 +3124,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           );
         })()}
 
-        {/* Knowledge Base */}
         {activeTab === 'external' && view === 'knowledge-base' && (
           <div>
             <button
@@ -3202,12 +3157,9 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         )}
 
-        {/* ========== TEAM SUPPORT TICKETS (Admin Only) ========== */}
 
-        {/* Team Tickets Overview */}
         {activeTab === 'team' && isAdmin && view === 'overview' && (
           <div className="space-y-4">
-            {/* Stats Cards */}
             <div className="tf-grid-stats-5">
               {[
                 { label: 'Open', value: internalOpenTickets, sub: 'Awaiting action', icon: FileText, tile: 'bg-brand-blue/10 text-brand-blue', status: 'open', assignment: 'all', attention: false },
@@ -3250,7 +3202,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               })}
             </div>
 
-            {/* Category Breakdown */}
             {internalStats?.tickets_by_category && Object.keys(internalStats.tickets_by_category).length > 0 && (
               <div className="tf-panel p-4">
                 <h3 className="mb-3 tf-section-title">Tickets by Category</h3>
@@ -3277,7 +3228,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </div>
             )}
 
-            {/* Quick Actions */}
             <div className="tf-grid-3">
               {[
                 { key: 'unassigned', title: 'Unassigned Tickets', desc: `${internalUnassignedTickets} tickets need attention`, icon: Users, accent: true, onClick: () => { setInternalFilterAssignment('unassigned'); setTeamCategoryFilter('all'); setView('tickets'); } },
@@ -3308,7 +3258,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               })}
             </div>
 
-            {/* Recent Team Tickets */}
             <div className="tf-panel p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="tf-section-title">Recent Team Tickets</h3>
@@ -3335,7 +3284,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 };
                 return (
                 <>
-                  {/* Mobile: compact cards */}
                   <MobileRecordList>
                     {internalTickets.slice(0, 5).map(ticket => (
                       <MobileRecordCard
@@ -3369,7 +3317,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     ))}
                   </MobileRecordList>
 
-                  {/* Desktop: table */}
                   <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-sm">
                       <thead>
@@ -3427,7 +3374,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         )}
 
-        {/* Team Tickets List */}
         {activeTab === 'team' && isAdmin && view === 'tickets' && (
           <div>
             <button
@@ -3439,7 +3385,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
             </button>
 
             <div className="tf-panel">
-              {/* Filters */}
               <div className="border-b border-gray-100 p-3 dark:border-slate-700/60 sm:p-4">
                 <div className="flex flex-col gap-3">
                   <div className="relative flex-1">
@@ -3529,7 +3474,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {/* Tickets */}
               {internalLoading ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -3544,7 +3488,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               ) : (
                 <>
-                  {/* Mobile Card Layout */}
                   <MobileRecordList className="p-3">
                     {paginatedInternalTickets.map(ticket => {
                       const CategoryIcon = getInternalCategoryIcon(ticket.category);
@@ -3587,7 +3530,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     })}
                   </MobileRecordList>
 
-                  {/* Desktop Table — left out when empty, as above. */}
                   <div className={`hidden overflow-x-auto tf-table-shell ${filteredInternalTickets.length > 0 ? 'lg:block' : ''}`}>
                     <table className="w-full text-sm">
                       <thead>
@@ -3691,7 +3633,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               )}
             </div>
 
-            {/* Pagination — Team Support Tickets */}
             {!internalLoading && teamTotal > 0 && (
               <ListPagination
                 currentPage={teamCurrentPage}
@@ -3705,7 +3646,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
         )}
 
-        {/* Team Ticket Detail View */}
         {activeTab === 'team' && isAdmin && view === 'detail' && selectedInternalTicket && (() => {
           const t = selectedInternalTicket;
           const listIndex = sortedInternalTickets.findIndex(x => x.id === t.id);
@@ -3822,7 +3762,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
 
           return (
           <div>
-            {/* Back + previous / next */}
             <div className="mb-3 flex items-center justify-between gap-2">
               <button
                 onClick={() => setView('tickets')}
@@ -3856,9 +3795,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
             </div>
 
             <div className="tf-grid-3">
-              {/* Main Content */}
               <div className={`${cardCls} p-4 sm:p-5 lg:col-span-2`}>
-                {/* Ticket Header */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 tf-meta">
@@ -3934,7 +3871,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   </div>
                 )}
 
-                {/* Conversation / Activity Log tabs */}
                 <div className="mt-5 flex gap-1 border-b border-gray-200 dark:border-slate-700">
                   {[
                     { id: 'conversation' as const, label: 'Conversation', icon: MessageSquare },
@@ -4003,7 +3939,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       })}
                     </div>
 
-                    {/* Reply Box */}
                     {t.status !== 'closed' && (
                       <div className="mt-4 border-t border-gray-100 pt-4 dark:border-slate-700/60">
                         <div className="mb-1.5 flex items-center justify-between">
@@ -4066,7 +4001,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                           />
                         </div>
                         <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          {/* Toolbar */}
                           <div className="flex flex-wrap items-center gap-0.5">
                             <IconButton bare label="Bold" type="button" onClick={() => wrapSelection('**', '**', 'bold text')} className={toolBtn}><Bold className="h-4 w-4" /></IconButton>
                             <IconButton bare label="Italic" type="button" onClick={() => wrapSelection('_', '_', 'italic text')} className={toolBtn}><Italic className="h-4 w-4" /></IconButton>
@@ -4145,9 +4079,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 )}
               </div>
 
-              {/* Sidebar */}
               <div className="space-y-4">
-                {/* Ticket Info */}
                 <div className={`${cardCls} p-4`}>
                   <h4 className="mb-1 flex items-center gap-2 tf-row-title">
                     <Ticket className="h-4 w-4 text-brand-blue" />
@@ -4184,7 +4116,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   </div>
                 </div>
 
-                {/* Update Priority — saves on change, as before */}
                 {t.status !== 'closed' && (
                   <div className={`${cardCls} p-4`}>
                     <h4 className="mb-3 flex items-center gap-2 tf-row-title">
@@ -4200,7 +4131,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   </div>
                 )}
 
-                {/* Actions — same actions and conditions as before */}
                 <div className={`${cardCls} p-4`}>
                   <h4 className="mb-3 flex items-center gap-2 tf-row-title">
                     <Settings2 className="h-4 w-4 text-brand-blue" />
@@ -4305,7 +4235,6 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   );
 }
 
-// Helper icon component
 function Lightbulb({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

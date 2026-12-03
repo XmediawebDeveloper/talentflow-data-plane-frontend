@@ -8,7 +8,6 @@ interface VersionBadgeProps {
 }
 
 export default function VersionBadge({ title, version: versionProp, size = 'sm', variant = 'primary' }: VersionBadgeProps) {
-  // Prefer version prop over parsing from title
   let version = versionProp;
   let hasVersion = !!versionProp;
 
@@ -25,14 +24,12 @@ export default function VersionBadge({ title, version: versionProp, size = 'sm',
 
   const versionText = getVersionBadge(version);
 
-  // Size classes
   const sizeClasses = {
     sm: 'text-xs px-2 py-0.5',
     md: 'text-sm px-2.5 py-1',
     lg: 'text-base px-3 py-1.5',
   };
 
-  // Variant classes
   const variantClasses = {
     primary: 'bg-blue-100 text-blue-700 border-blue-300',
     secondary: 'bg-gray-100 text-gray-700 border-gray-300',

@@ -98,6 +98,7 @@ export default function SearchableSelect({
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const searchRef = React.useRef<HTMLInputElement | null>(null);
   const listRef = React.useRef<HTMLDivElement | null>(null);
+  const menuRef = React.useRef<HTMLDivElement | null>(null);
 
   /* `allLabel` is presented as the first row rather than as a separate "clear"
      button, so "no filter on this dimension" is picked the same way every other
@@ -143,9 +144,15 @@ export default function SearchableSelect({
     const r = triggerRef.current?.getBoundingClientRect();
     if (r) {
       const MENU_H = 300; // search box + the list's max-h-56, with a margin
-      const below = window.innerHeight - r.bottom;
+      /* Inside the More Filters popup the room is the popup's scroll box, not
+         the window: a menu opening up past its top could never be scrolled to,
+         so it opens up only when it fits there, and otherwise down (the box
+         then scrolls to show it — see the open effect below). */
+      const box = triggerRef.current?.closest('[data-filters-scroll]')?.getBoundingClientRect();
+      const below = (box ? box.bottom : window.innerHeight) - r.bottom;
+      const above = box ? r.top - box.top : r.top;
       setPlacement({
-        up: below < MENU_H && r.top > below,
+        up: box ? below < MENU_H && above >= MENU_H : below < MENU_H && r.top > below,
         alignRight: window.innerWidth - r.left < 22 * 16 + 12,
       });
     }
@@ -171,7 +178,11 @@ export default function SearchableSelect({
   // the menu mounts.
   React.useEffect(() => {
     if (!open) return;
-    const id = requestAnimationFrame(() => searchRef.current?.focus());
+    const id = requestAnimationFrame(() => {
+      searchRef.current?.focus();
+      // In the More Filters popup, scroll its body so the whole menu shows.
+      if (menuRef.current?.closest('[data-filters-scroll]')) menuRef.current.scrollIntoView({ block: 'nearest' });
+    });
     return () => cancelAnimationFrame(id);
   }, [open]);
 
@@ -272,6 +283,7 @@ export default function SearchableSelect({
 
       {open && (
         <div
+          ref={menuRef}
           /* At least the trigger's width (and 13rem), growing to fit long
              options up to 22rem / the screen, so "Bangalore, Madurai, …"
              rows are no longer cut to the same text. */

@@ -68,7 +68,6 @@ export function StepTimeline({ steps }: { steps: TimelineStep[] }) {
 
   return (
     <div ref={root} className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16">
-      {/* Sticky progress panel — desktop only */}
       <aside aria-hidden="true" className="hidden lg:block">
         <div className="sticky top-28">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -112,7 +111,6 @@ export function StepTimeline({ steps }: { steps: TimelineStep[] }) {
         </div>
       </aside>
 
-      {/* The steps */}
       <ol data-list className="relative space-y-4 pl-12 sm:space-y-6 sm:pl-16">
         <span aria-hidden="true" className="absolute bottom-8 left-[19px] top-8 w-px bg-slate-900/10 dark:bg-white/10 sm:left-[27px]">
           <span data-fill className="block h-full w-full origin-top bg-gradient-to-b from-mkt-accent to-mkt-cyan" />

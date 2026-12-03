@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import notificationService, { Notification } from '@/lib/services/notificationService';
+import { canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
@@ -22,10 +23,13 @@ import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { formatISTAgo } from '@/lib/utils/dateUtils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { isTenantAdmin } = useAuth();
+  const { isTenantAdmin, hasPermission } = useAuth();
+  const canOpen = (n: Notification) => canOpenActionUrl(n.action_url, { isTenantAdmin, hasPermission });
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -42,14 +46,25 @@ export default function NotificationsPage() {
   // Bumped by the load-failure toast's Retry to re-run the first-page load.
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Re-render once a minute so "5m ago" stays current while the page is open.
+  const [, setAgoTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setAgoTick((t) => t + 1), 60000);
+    return () => clearInterval(id);
+  }, []);
+
   // Persist scroll + filter state so returning to this page restores it exactly.
+  // How far Load More got is kept too: the first load after the restore pages
+  // up to that many again (20 at a time, like Load More).
+  const restoreLoadedRef = useRef(0);
   const rootRef = useScrollRestoration<HTMLElement>('notifications', !loading);
   useListStatePersistence(
     'notifications',
-    { filter, categoryFilter },
+    { filter, categoryFilter, loadedCount: notifications.length },
     (s) => {
       if (s.filter === 'all' || s.filter === 'unread') setFilter(s.filter);
       if (typeof s.categoryFilter === 'string') setCategoryFilter(s.categoryFilter);
+      if (typeof s.loadedCount === 'number' && s.loadedCount > 20) restoreLoadedRef.current = s.loadedCount;
     },
   );
 
@@ -80,14 +95,24 @@ export default function NotificationsPage() {
       );
       if (isStale()) return;
 
+      let more = response.has_more;
       if (reset) {
-        setNotifications(response.notifications);
+        // Back from elsewhere: load as far as the user had got with Load More.
+        let items = response.notifications;
+        while (more && items.length < restoreLoadedRef.current) {
+          const next = await notificationService.getNotifications(20, items.length, filter === 'unread', categoryFilter, { throwOnError: true });
+          if (isStale()) return;
+          items = [...items, ...next.notifications];
+          more = next.has_more;
+        }
+        restoreLoadedRef.current = 0;
+        setNotifications(items);
       } else {
         setNotifications(prev => [...prev, ...response.notifications]);
       }
       setUnreadCount(response.unread_count);
       if (filter === 'all') setTotal(response.total);
-      setHasMore(response.has_more);
+      setHasMore(more);
     } catch (error) {
       console.error('Error fetching notifications:', error);
       if (!isStale()) {
@@ -160,14 +185,12 @@ export default function NotificationsPage() {
       });
       window.dispatchEvent(new CustomEvent('notificationTrigger'));
       if (filter === 'all' && !categoryFilter) {
-        // Everything is gone — no need to refetch.
         ++fetchSeqRef.current;
         setNotifications([]);
         setHasMore(false);
         setUnreadCount(0);
         setTotal(0);
       } else {
-        // Only a subset was removed; refetch for accurate counts.
         await fetchNotifications(true);
         if (filter !== 'all') {
           const all = await notificationService.getNotifications(1, 0);
@@ -186,7 +209,7 @@ export default function NotificationsPage() {
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
     }
-    if (isTenantAdmin && notification.action_url) {
+    if (canOpen(notification)) {
       router.push(notification.action_url);
     }
   };
@@ -239,7 +262,6 @@ export default function NotificationsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Notifications' }]} />
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -247,11 +269,9 @@ export default function NotificationsPage() {
           </div>
           <div>
             <h1 className="tf-page-title">Notifications</h1>
-            <p className="tf-body-muted">
-              {loading && total === null
-                ? 'Loading…'
-                : <>{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</>}
-            </p>
+            {loading && total === null
+              ? <Skeleton aria-busy="true" aria-label="Loading notification count" className="mt-1 h-3.5 w-36" />
+              : <p className="tf-body-muted">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</p>}
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -274,7 +294,7 @@ export default function NotificationsPage() {
             <button
               onClick={() => setConfirmClearAll(true)}
               disabled={clearingAll}
-              className="tf-btn px-4 py-2 text-sm text-red-600 bg-white border border-red-200 hover:bg-red-50 hover:border-red-300 transition-colors flex gap-1.5 items-center disabled:opacity-50"
+              className="tf-btn px-4 py-2 text-sm text-red-600 bg-white border border-red-200 hover:bg-red-50 dark:hover:bg-red-500/10 hover:border-red-300 transition-colors flex gap-1.5 items-center disabled:opacity-50"
             >
               {clearingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               Clear All
@@ -283,7 +303,6 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-5">
         <div role="tablist" aria-label="Notification filter" className="flex bg-gray-100 rounded-lg p-1">
           <button
@@ -323,11 +342,24 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* Notifications List */}
       <div className="tf-card-soft overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-10 tf-loader-center">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+          <div aria-busy="true" aria-label="Loading notifications" className="divide-y divide-gray-100">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="p-3 sm:p-4">
+                <div className="flex gap-2.5 sm:gap-4">
+                  <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2 sm:gap-4">
+                      <Skeleton className="h-4 w-48 max-w-[60%]" />
+                      <Skeleton className="h-3 w-16 shrink-0" />
+                    </div>
+                    <Skeleton className="h-3.5 w-full max-w-xl" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 sm:py-16 text-center px-4">
@@ -363,18 +395,18 @@ export default function NotificationsPage() {
                     >
                       <div className="flex items-start justify-between gap-2 sm:gap-4 mb-1">
                         <div className="flex items-center gap-2 min-w-0">
-                          <p className={`text-sm truncate ${notification.is_read ? 'text-gray-700' : 'text-gray-900 font-semibold'}`}>
+                          <p title={notification.title} className={`text-sm truncate ${notification.is_read ? 'text-gray-700' : 'text-gray-900 font-semibold'}`}>
                             {notification.title}
                           </p>
                           {!notification.is_read && (
                             <span className="w-2 h-2 bg-brand-blue rounded-full flex-shrink-0"></span>
                           )}
                         </div>
-                        <span className="tf-meta whitespace-nowrap flex-shrink-0">{notification.time_ago}</span>
+                        <span className="tf-meta whitespace-nowrap flex-shrink-0">{formatISTAgo(notification.created_at, notification.time_ago)}</span>
                       </div>
-                      <p className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
+                      <p title={notification.message} className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
                       <div className="flex items-center gap-3">
-                        {isTenantAdmin && notification.action_label && (
+                        {notification.action_label && canOpen(notification) && (
                           <span className="text-xs text-brand-blue font-medium hover:underline">
                             {notification.action_label}
                           </span>
@@ -400,7 +432,7 @@ export default function NotificationsPage() {
                           e.stopPropagation();
                           handleDelete(notification.id);
                         }}
-                        className="p-1 sm:p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                        className="p-1 sm:p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </IconButton>
@@ -412,7 +444,6 @@ export default function NotificationsPage() {
           </div>
         )}
 
-        {/* Load More */}
         {hasMore && !loading && (
           <div className="p-4 border-t border-gray-100">
             <button

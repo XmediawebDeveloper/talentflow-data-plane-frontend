@@ -99,7 +99,6 @@ export function useRetryQueue(): RetryQueueHook {
 
         await request.operation();
 
-        // Success
         successfulIds.push(request.id);
         request.onSuccess?.();
         console.log(`[RETRY-QUEUE] ✅ Request ${request.id} succeeded`);

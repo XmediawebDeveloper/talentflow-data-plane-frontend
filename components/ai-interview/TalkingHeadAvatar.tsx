@@ -395,7 +395,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             modelMovementFactor: 0,
             avatarIdleHandMove: 0,
             avatarSpeakingHandMove: 0,
-            // Professional studio lighting — soft bright front light
             lightAmbientColor: 0xfff5eb,       // warm white ambient
             lightAmbientIntensity: 3,           // brighter ambient fill
             lightDirectColor: 0xffeedd,         // warm key light
@@ -422,7 +421,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
               // NOTE: keep __interviewAudioContext set so a StrictMode second mount
               // can also inject it (it will be resumed by showAvatar → start() anyway)
 
-              // ── Replicate initAudioGraph node setup with correct connections ──
               head.audioSpeechSource       = preCreated.createBufferSource();
               head.audioBackgroundSource   = preCreated.createBufferSource();
               head.audioBackgroundGainNode = preCreated.createGain();
@@ -433,7 +431,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
               head.audioAnalyzerNode.smoothingTimeConstant = 0.1;
               head.audioAnalyzerNode.minDecibels = -70;
               head.audioAnalyzerNode.maxDecibels = -10;
-              // ConvolverNode (reverb) — used as dry pass-through
               head.audioReverbNode = preCreated.createConvolver();
               // Connections matching TalkingHead's initAudioGraph:
               //   analyser → speechGain → reverb → destination
@@ -449,7 +446,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
               if (recordingDest) {
                 try { head.audioReverbNode.connect(recordingDest); } catch {}
               }
-              // Dry impulse so reverb is a pass-through
               const impulse = preCreated.createBuffer(2, preCreated.sampleRate, preCreated.sampleRate);
               impulse.getChannelData(0)[0] = 1;
               impulse.getChannelData(1)[0] = 1;
@@ -498,7 +494,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
 
           if (!mounted) return;
 
-          // ══════════════════════════════════════════════════════════
           // PROFESSIONAL INTERVIEWER BEHAVIOR
           // - Straight pose (hands relaxed at sides, no hip/crossed)
           // - Direct eye contact with camera
@@ -508,7 +503,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
           // - No exaggerated hand gestures
           // - No side glancing / looking away
           // - Calm, confident, balanced appearance
-          // ══════════════════════════════════════════════════════════
 
           try {
             // 1) Force straight pose (hands down, relaxed — NEVER hip) and keep
@@ -570,7 +564,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
               head.speakWithHands = () => {};
             }
 
-            // 5) Disable emoji gestures
             head.animEmojis = {};
 
             // 6) Eye contact — always looking at camera, very minimal natural eye drift
@@ -599,7 +592,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             };
             lockEyeTemplate(head.animTemplateEyes);
 
-            // 7) Movement factors — subtle, professional
             head.avatarIdleHeadMove = 0.02;     // very slight head sway
             head.avatarSpeakingHeadMove = 0.03;  // tiny nod while speaking
             head.modelMovementFactor = 0;
@@ -613,7 +605,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             console.warn("[TalkingHead] Behavior setup failed:", e);
           }
 
-          // ── Find bones for per-frame enforcement ──
           let eyeBones: any[] = [];
           let headBone: any = null;
           let neckBone: any = null;
@@ -650,7 +641,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
           setStatus("ready");
           onReady?.();
 
-          // Debug
           try {
             const mt = head.mtAvatar;
             if (mt) {
@@ -672,18 +662,15 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             try {
               const mt = h.mtAvatar;
 
-              // ── Direct eye contact — eyes forward, chin level ──
               h.avatarIdleEyeContact = 1.0;
               h.avatarSpeakingEyeContact = 1.0;
               if (h.eyeTarget) { h.eyeTarget.x = 0; h.eyeTarget.y = 0; }
 
-              // Clamp eye bone rotations to near-zero
               for (const bone of eyeBones) {
                 bone.rotation.x = Math.max(-0.01, Math.min(0.01, bone.rotation.x));
                 bone.rotation.y = Math.max(-0.01, Math.min(0.01, bone.rotation.y));
               }
 
-              // Clamp eye look morphs
               if (mt) {
                 for (const m of eyeLookMorphs) {
                   if (mt[m] && mt[m].realtime != null) {
@@ -716,7 +703,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
                 h.setPoseFromTemplate(h.poseTemplates["straight"], 800);
               }
 
-              // ══════════════════════════════════════════════════════════
               // PHONEME-BASED LIP SYNC — AUDIO-DURATION SYNCED
               //
               // 1. Viseme sequence from text via lipsync-en NRL phoneme rules
@@ -724,13 +710,11 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
               // 3. Audio analyser detects playback start/stop
               // 4. Lips stop IMMEDIATELY when audio ends — no trailing animation
               // 5. Subtle, controlled intensity — no exaggerated mouth opening
-              // ══════════════════════════════════════════════════════════
 
               // SHAPES / ALL_MORPHS are module constants (LIP_SHAPES /
               // LIP_MORPHS) — rebuilt here they were two fresh allocations
               // per frame, ~60×/s for the whole interview.
 
-              // Rebuild viseme timeline when text changes
               const curText = fullTextRef.current;
               if (curText && curText !== lastBuiltTextRef.current) {
                 const lm = h.lipsync?.["en"];
@@ -814,7 +798,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
                   }
                 }
               } else if (mt) {
-                // Legacy pacing (no speech clock on this worklet).
                 const isSpeaking = speechStartRef.current !== null;
 
                 if (isSpeaking) {
@@ -831,10 +814,8 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
                     const exact = audioTotal / tlTotal;
                     if (audioCompleteRef.current) lastLipScaleRef.current = exact;
                     const scale = audioCompleteRef.current ? exact : Math.max(exact, lastLipScaleRef.current);
-                    // Map real elapsed time back to timeline position
                     const timelinePos = elapsed / scale;
 
-                    // Binary-style reverse search for current viseme
                     let found = false;
                     for (let ti = tl.length - 1; ti >= 0; ti--) {
                       if (timelinePos >= tl[ti].startMs && timelinePos < tl[ti].startMs + tl[ti].durMs) {
@@ -1121,10 +1102,8 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);
-      // Also route to screen recording mix (if active)
       const recordingDest = (window as any).__interviewRecordingDest as AudioNode | null;
       if (recordingDest) { try { src.connect(recordingDest); } catch {} }
-      // Gapless scheduling
       const now = ctx.currentTime;
       const startAt = Math.max(now, fbNextTimeRef.current);
       src.start(startAt);
@@ -1163,7 +1142,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
         fbNoMoreDataRef.current = false;
         fbPendingRef.current = 0;
         fbActiveRef.current = false;
-        // New turn → re-arm the audible-onset measurement.
         firstChunkAtRef.current = null;
         onsetMeasuredRef.current = false;
 
@@ -1202,7 +1180,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             console.log(`[TalkingHead] audible delay (fallback path) = ${fbDelay.toFixed(0)}ms`);
           } catch {}
           fbNextTimeRef.current = 0;
-          // Mark ready immediately — no worklet setup needed
           streamReadyRef.current = true;
           const queued = pendingRef.current.splice(0);
           for (const buf of queued) fbPlayChunk(buf);
@@ -1312,7 +1289,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
             pendingRef.current.push(pcmData);
           } else {
             fbPlayChunk(pcmData);
-            // Scheduled at ~now — audible immediately on this path.
             onAudibleRef.current?.();
           }
           return;
@@ -1329,7 +1305,6 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
         syncRef.current.finish();
         if (fbActiveRef.current) {
           fbNoMoreDataRef.current = true;
-          // If all buffers already finished, fire immediately
           if (fbPendingRef.current <= 0) {
             fbNoMoreDataRef.current = false;
             fbActiveRef.current = false;

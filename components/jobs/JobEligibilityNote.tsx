@@ -20,7 +20,6 @@ const SELECTABLE = 'bg-success-subtle text-success ring-success-line';
 const GREYED = 'bg-[var(--muted)] text-[var(--muted-foreground)] ring-[var(--border)]';
 const HIDDEN = 'bg-[var(--card)] text-[var(--text-muted)] ring-[var(--border)] line-through';
 
-/* The statuses the sentence names, as a glanceable legend. */
 const LEGEND: JobEligibilityLegendItem[] = [
   { label: 'Published', tone: SELECTABLE, Icon: Check, hint: 'Can be selected' },
   { label: 'Republished', tone: SELECTABLE, Icon: Check, hint: 'Can be selected' },

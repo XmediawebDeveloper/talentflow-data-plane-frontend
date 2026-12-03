@@ -29,9 +29,11 @@ import {
 import { formatIST, formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { Skeleton } from '@/components/ui/skeleton';
 import FilterSelect from '@/components/ui/filter-select';
+import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import { IconButton } from '@/components/ui/icon-button';
+import { FilterDecimalRange, FilterTextInput } from '@/components/ai-interview/ColumnFilterFields';
 
 const EXPORT_HEADERS = [
   'Date', 'Time', 'Unit Type', 'Units', 'Category', 'Status',
@@ -42,31 +44,57 @@ interface UsageTransparencyDashboardProps {
   onBack?: () => void;
 }
 
+const RANGE_KEYS: string[] = ['startDate', 'endDate', 'unitsMin', 'unitsMax', 'scoreMin', 'scoreMax'];
+
+/** A range end typed in the filter panel, as the number the API takes. */
+const asNumber = (v: string): number | undefined => {
+  const n = parseFloat(v);
+  return v !== '' && Number.isFinite(n) ? n : undefined;
+};
+
+const rangeLabel = (min: string, max: string, suffix = '') =>
+  min && max ? `${min}–${max}${suffix}` : min ? `≥ ${min}${suffix}` : `≤ ${max}${suffix}`;
+
 export default function UsageTransparencyDashboard({ onBack }: UsageTransparencyDashboardProps) {
-  // State
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<UsageTransparencyResponse | null>(null);
   const [summary, setSummary] = useState<UsageTransparencySummaryResponse | null>(null);
 
-  // Filters
   const [showFilters, setShowFilters] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
 
   // Pagination — declared before the hook so `onChange` can reset it.
   const [page, setPage] = useState(0);
 
-  // Shared search/filter state. The controls commit as you pick, so this uses
-  // `setFilter`. Defaults: 30 days, both deduction toggles on — anything else
+  // Shared search/filter state. The More Filters popup edits the draft and
+  // commits on Apply; the filter tags' X uses `setFilter`. Defaults: 30 days, both deduction toggles on — anything else
   // counts as a filter.
   const search = useListSearch({
     initialFilters: {
       unitType: '' as UnitType | '',
       category: '' as DeductionCategory | '',
       days: 30,
+      startDate: '',
+      endDate: '',
       includePartialDeductions: true,
       includeNonDeductions: true,
+      unitsMin: '',
+      unitsMax: '',
+      status: '',
+      scoreMin: '',
+      scoreMax: '',
+      user: '',
+      entityType: '',
+      entity: '',
     },
+    // Each range (Date, Units, Score) is one filter however many ends are set.
+    countFilters: (f, initial) =>
+      (Object.keys(initial) as (keyof typeof initial)[])
+        .filter((key) => !RANGE_KEYS.includes(key) && f[key] !== initial[key]).length
+      + (f.startDate || f.endDate ? 1 : 0)
+      + (f.unitsMin || f.unitsMax ? 1 : 0)
+      + (f.scoreMin || f.scoreMax ? 1 : 0),
     onChange: () => setPage(0),
   });
   const searchQuery = search.appliedQuery;
@@ -74,9 +102,27 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     unitType: selectedUnitType,
     category: selectedCategory,
     days,
+    startDate,
+    endDate,
     includePartialDeductions,
     includeNonDeductions,
+    unitsMin,
+    unitsMax,
+    status: selectedStatus,
+    scoreMin,
+    scoreMax,
+    user: userFilter,
+    entityType: selectedEntityType,
+    entity: entityFilter,
   } = search.filters;
+  // The More Filters popup's controls, read from the draft until Apply.
+  const draft = search.draftFilters;
+  const popupDraftActive = draft.unitType !== '' || draft.category !== '' || draft.days !== 30
+    || draft.startDate !== '' || draft.endDate !== ''
+    || !draft.includePartialDeductions || !draft.includeNonDeductions
+    || draft.unitsMin !== '' || draft.unitsMax !== '' || draft.status !== ''
+    || draft.scoreMin !== '' || draft.scoreMax !== '' || draft.user !== ''
+    || draft.entityType !== '' || draft.entity !== '';
 
   // Active filter tags — one per filter `activeFilterCount` counts (anything off
   // its default), labelled as the More Filters controls label them. Each X puts
@@ -88,8 +134,21 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     selectedUnitType !== '' && { key: 'unitType', label: 'Unit Type', value: UNIT_TYPE_LABELS[selectedUnitType] ?? String(selectedUnitType), onRemove: () => search.setFilter('unitType', '' as UnitType | '') },
     selectedCategory !== '' && { key: 'category', label: 'Deduction Category', value: CATEGORY_LABELS[selectedCategory] ?? String(selectedCategory), onRemove: () => search.setFilter('category', '' as DeductionCategory | '') },
     days !== 30 && { key: 'days', label: 'Time Period', value: DAYS_LABELS[days] ?? `Last ${days} Days`, onRemove: () => search.setFilter('days', 30) },
+    (startDate !== '' || endDate !== '') && {
+      key: 'date', label: 'Date',
+      value: startDate && endDate
+        ? `${formatISTDate(`${startDate}T00:00:00`)} – ${formatISTDate(`${endDate}T00:00:00`)}`
+        : startDate ? `From ${formatISTDate(`${startDate}T00:00:00`)}` : `Until ${formatISTDate(`${endDate}T00:00:00`)}`,
+      onRemove: () => search.setFilters({ ...search.filters, startDate: '', endDate: '' }),
+    },
     !includePartialDeductions && { key: 'includePartialDeductions', label: 'Partial Deductions', value: 'Excluded', onRemove: () => search.setFilter('includePartialDeductions', true) },
     !includeNonDeductions && { key: 'includeNonDeductions', label: 'Non-Deductions', value: 'Excluded', onRemove: () => search.setFilter('includeNonDeductions', true) },
+    (unitsMin !== '' || unitsMax !== '') && { key: 'units', label: 'Units', value: rangeLabel(unitsMin, unitsMax), onRemove: () => search.setFilters({ ...search.filters, unitsMin: '', unitsMax: '' }) },
+    selectedStatus !== '' && { key: 'status', label: 'Status', value: selectedStatus, onRemove: () => search.setFilter('status', '') },
+    (scoreMin !== '' || scoreMax !== '') && { key: 'score', label: 'Score', value: rangeLabel(scoreMin, scoreMax, '%'), onRemove: () => search.setFilters({ ...search.filters, scoreMin: '', scoreMax: '' }) },
+    userFilter !== '' && { key: 'user', label: 'User', value: userFilter, onRemove: () => search.setFilter('user', '') },
+    selectedEntityType !== '' && { key: 'entityType', label: 'Entity Type', value: selectedEntityType, onRemove: () => search.setFilter('entityType', '') },
+    entityFilter !== '' && { key: 'entity', label: 'Entity', value: entityFilter, onRemove: () => search.setFilter('entity', '') },
   ].filter(Boolean) as FilterChip[];
   const [limit] = useState(50);
 
@@ -110,7 +169,18 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     }
   };
 
-  // Fetch data
+  // The column filters the server applies (Units, Status, Score, User, Entity).
+  const columnFilterParams = {
+    units_min: asNumber(unitsMin),
+    units_max: asNumber(unitsMax),
+    status: selectedStatus || undefined,
+    score_min: asNumber(scoreMin),
+    score_max: asNumber(scoreMax),
+    user: userFilter.trim() || undefined,
+    entity_type: selectedEntityType || undefined,
+    entity: entityFilter.trim() || undefined,
+  };
+
   const fetchData = async () => {
     setLoading(true);
     setError(null);
@@ -119,8 +189,11 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
         unitPoolService.getUsageTransparency({
           unit_type: selectedUnitType || undefined,
           deduction_category: selectedCategory || undefined,
+          start_date: startDate || undefined,
+          end_date: endDate || undefined,
           include_non_deductions: includeNonDeductions,
           include_partial_deductions: includePartialDeductions,
+          ...columnFilterParams,
           limit,
           offset: page * limit,
         }),
@@ -137,9 +210,8 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
 
   useEffect(() => {
     fetchData();
-  }, [selectedUnitType, selectedCategory, includeNonDeductions, includePartialDeductions, page, days]);
+  }, [selectedUnitType, selectedCategory, startDate, endDate, includeNonDeductions, includePartialDeductions, unitsMin, unitsMax, selectedStatus, scoreMin, scoreMax, userFilter, selectedEntityType, entityFilter, page, days]);
 
-  // Filter entries by search query
   const filteredEntries = data?.items.filter(entry => {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
@@ -151,7 +223,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     );
   }) || [];
 
-  // Get icon for unit type
   const getUnitTypeIcon = (unitType: UnitType) => {
     switch (unitType) {
       case 'RS':
@@ -165,7 +236,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     }
   };
 
-  // Get icon for deduction category
   const getDeductionIcon = (category: DeductionCategory) => {
     switch (category) {
       case 'FULL':
@@ -185,8 +255,11 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     const exportData = await unitPoolService.getUsageTransparency({
       unit_type: selectedUnitType || undefined,
       deduction_category: selectedCategory || undefined,
+      start_date: startDate || undefined,
+      end_date: endDate || undefined,
       include_non_deductions: includeNonDeductions,
       include_partial_deductions: includePartialDeductions,
+      ...columnFilterParams,
       limit: 10000,
       offset: 0,
     });
@@ -213,7 +286,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
   if (loading && !data) {
     return (
       <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100/30">
-        {/* Header */}
         <div className="bg-white border-b border-gray-200 shadow-sm">
           <div className="max-w-7xl mx-auto px-6 py-6">
             <div className="flex items-center justify-between">
@@ -233,10 +305,8 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
         </div>
 
         <div className="max-w-7xl mx-auto px-6 py-8">
-          {/* Summary */}
           <div className="mb-8">
             <Skeleton className="h-6 w-64 mb-4" />
-            {/* Category Summary Cards */}
             <div className="grid grid-cols-3 gap-4 mb-6">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="bg-white border-2 border-gray-200 rounded-xl p-5">
@@ -249,7 +319,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 </div>
               ))}
             </div>
-            {/* Unit Type Breakdown */}
             <div className="grid grid-cols-3 gap-4">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="tf-panel p-4">
@@ -270,7 +339,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Filters Section */}
           <div className="tf-card-soft p-6 mb-6">
             <div className="flex items-center justify-between gap-4">
               <Skeleton className="h-10 w-64 rounded-lg" />
@@ -278,7 +346,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Data Table */}
           <div className="tf-card-soft p-6">
             <div className="flex items-center gap-3 mb-6">
               <Skeleton className="w-5 h-5 rounded" />
@@ -316,7 +383,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
 
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100/30">
-      {/* Header */}
       <div className="bg-white border-b border-gray-200 shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-6">
           <div className="flex items-center justify-between">
@@ -369,7 +435,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
       </div>
 
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Error Alert */}
         {error && (
           <div className="mb-6 p-4 bg-destructive-subtle border border-destructive-line rounded-xl flex items-center gap-3">
             <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0" />
@@ -380,7 +445,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           </div>
         )}
 
-        {/* Summary Cards */}
         {summary && (
           <div className="mb-8">
             <h2 className="tf-section-title mb-4 flex items-center gap-2">
@@ -388,9 +452,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
               Deduction Summary ({summary.period.days} Days)
             </h2>
 
-            {/* Category Summary Cards */}
             <div className="grid grid-cols-3 gap-4 mb-6">
-              {/* Full Deductions */}
               <div className="bg-white border-2 border-success-line rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-success">Full Deductions</span>
@@ -404,7 +466,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <p className="text-xs text-success mt-1">1.0 unit per action</p>
               </div>
 
-              {/* Partial Deductions */}
               <div className="bg-white border-2 border-warning-line rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-warning">Partial Deductions</span>
@@ -418,7 +479,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <p className="text-xs text-warning mt-1">0.5 unit per action</p>
               </div>
 
-              {/* Non-Deductions */}
               <div className="bg-white border-2 border-gray-200 rounded-xl p-5">
                 <div className="flex items-center justify-between mb-3">
                   <span className="tf-label">Non-Deductions</span>
@@ -433,7 +493,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
               </div>
             </div>
 
-            {/* Unit Type Breakdown */}
             <div className="grid grid-cols-3 gap-4">
               {(['RS', 'AS', 'AIU'] as UnitType[]).map(unitType => {
                 const typeData = summary.summary.by_unit_type?.[unitType];
@@ -474,7 +533,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           </div>
         )}
 
-        {/* Filters Section */}
         <div className="tf-card-soft p-6 mb-6">
           <ListToolbar
             searchValue={search.query}
@@ -482,7 +540,216 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             // The hook debounces into `appliedQuery`, so keystrokes pass through.
             searchDebounceMs={0}
             searchPlaceholder="Search usage records..."
-            onToggleFilters={() => setShowFilters(!showFilters)}
+            // More Filters opens a popup beside the button (a bottom sheet on
+            // phones). Its controls edit a draft: Apply commits it, closing
+            // without Apply drops it.
+            onFiltersOpenChange={(open) => {
+              if (!open) search.discardDraft();
+              setShowFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <div>
+                    <label className="block tf-label mb-2">Unit Type</label>
+                    <FilterSelect
+                      value={draft.unitType}
+                      onChange={(v) => search.setDraftFilter('unitType', v as UnitType | '')}
+                      ariaLabel="Unit Type"
+                      options={[
+                        { value: '', label: 'All Types' },
+                        { value: 'RS', label: 'Resume Scoring' },
+                        { value: 'AS', label: 'Assessment' },
+                        { value: 'AIU', label: 'AI Interview' },
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block tf-label mb-2">Deduction Category</label>
+                    <FilterSelect
+                      value={draft.category}
+                      onChange={(v) => search.setDraftFilter('category', v as DeductionCategory | '')}
+                      ariaLabel="Deduction Category"
+                      options={[
+                        { value: '', label: 'All Categories' },
+                        { value: 'FULL', label: 'Full Deduction (1.0)' },
+                        { value: 'PARTIAL', label: 'Partial Deduction (0.5)' },
+                        { value: 'NON_DEDUCTION', label: 'Non-Deduction (0)' },
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block tf-label mb-2">Time Period</label>
+                    <FilterSelect
+                      value={String(draft.days)}
+                      onChange={(v) => search.setDraftFilter('days', parseInt(v))}
+                      ariaLabel="Time Period"
+                      options={[
+                        { value: '7', label: 'Last 7 Days' },
+                        { value: '30', label: 'Last 30 Days' },
+                        { value: '90', label: 'Last 90 Days' },
+                        { value: '180', label: 'Last 6 Months' },
+                        { value: '365', label: 'Last Year' },
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  {/* Date — the Timestamp column's range, sent as start_date /
+                      end_date. Time Period above only drives the summary cards. */}
+                  <div className="sm:col-span-2">
+                    <label htmlFor="usage-date-from" className="block tf-label mb-2">Date</label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <DateField
+                        id="usage-date-from"
+                        aria-label="Date from"
+                        value={draft.startDate}
+                        max={draft.endDate || undefined}
+                        onChange={(v) => search.setDraftFilter('startDate', v)}
+                        className="sm:flex-1 sm:min-w-0"
+                      />
+                      <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                      <DateField
+                        aria-label="Date to"
+                        value={draft.endDate}
+                        min={draft.startDate || undefined}
+                        onChange={(v) => search.setDraftFilter('endDate', v)}
+                        className="sm:flex-1 sm:min-w-0"
+                      />
+                    </div>
+                  </div>
+
+                  <FilterDecimalRange
+                    idPrefix="usage-units"
+                    label="Units"
+                    min={draft.unitsMin}
+                    max={draft.unitsMax}
+                    onMinChange={(v) => search.setDraftFilter('unitsMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('unitsMax', v)}
+                  />
+
+                  <div>
+                    <label className="block tf-label mb-2">Status</label>
+                    <FilterSelect
+                      value={draft.status}
+                      onChange={(v) => search.setDraftFilter('status', v)}
+                      ariaLabel="Status"
+                      options={[
+                        { value: '', label: 'All Statuses' },
+                        ...(data?.filter_options?.statuses ?? []).map((st) => ({ value: st, label: st })),
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <FilterDecimalRange
+                    idPrefix="usage-score"
+                    label="Score (%)"
+                    min={draft.scoreMin}
+                    max={draft.scoreMax}
+                    onMinChange={(v) => search.setDraftFilter('scoreMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('scoreMax', v)}
+                  />
+
+                  <FilterTextInput
+                    id="usage-user"
+                    label="User"
+                    value={draft.user}
+                    placeholder="Name or email"
+                    onChange={(v) => search.setDraftFilter('user', v)}
+                  />
+
+                  <div>
+                    <label className="block tf-label mb-2">Entity Type</label>
+                    <FilterSelect
+                      value={draft.entityType}
+                      onChange={(v) => search.setDraftFilter('entityType', v)}
+                      ariaLabel="Entity Type"
+                      options={[
+                        { value: '', label: 'All Entity Types' },
+                        ...(data?.filter_options?.entity_types ?? []).map((et) => ({ value: et, label: et })),
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <FilterTextInput
+                    id="usage-entity"
+                    label="Entity Name"
+                    value={draft.entity}
+                    placeholder="Resume, assessment or interview name"
+                    onChange={(v) => search.setDraftFilter('entity', v)}
+                  />
+
+                  <div className="sm:col-span-2 flex flex-col gap-3 pt-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draft.includePartialDeductions}
+                        onChange={(e) => search.setDraftFilter('includePartialDeductions', e.target.checked)}
+                        className="tf-checkbox focus:ring-gray-500"
+                      />
+                      <span className="tf-body">Include Partial Deductions</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draft.includeNonDeductions}
+                        onChange={(e) => search.setDraftFilter('includeNonDeductions', e.target.checked)}
+                        className="tf-checkbox focus:ring-gray-500"
+                      />
+                      <span className="tf-body">Include Non-Deductions (Failed/Abandoned)</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!popupDraftActive}
+                  onClick={() => {
+                    search.setDraftFilter('unitType', '' as UnitType | '');
+                    search.setDraftFilter('category', '' as DeductionCategory | '');
+                    search.setDraftFilter('days', 30);
+                    search.setDraftFilter('startDate', '');
+                    search.setDraftFilter('endDate', '');
+                    search.setDraftFilter('includePartialDeductions', true);
+                    search.setDraftFilter('includeNonDeductions', true);
+                    search.setDraftFilter('unitsMin', '');
+                    search.setDraftFilter('unitsMax', '');
+                    search.setDraftFilter('status', '');
+                    search.setDraftFilter('scoreMin', '');
+                    search.setDraftFilter('scoreMax', '');
+                    search.setDraftFilter('user', '');
+                    search.setDraftFilter('entityType', '');
+                    search.setDraftFilter('entity', '');
+                  }}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    search.applyFilters();
+                    setShowFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             // Active filter tags: a popup on hovering More Filters (laptop / desktop).
             filterChips={activeFilterChips}
             filtersOpen={showFilters}
@@ -500,92 +767,8 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
               />
             }
           />
-
-          {showFilters && (
-            <div className="mt-4 sm:mt-5 pt-4 sm:pt-5 border-t border-brand-blue/10">
-            <div className="tf-grid-4">
-              {/* Unit Type Filter */}
-              <div>
-                <label className="block tf-label mb-2">Unit Type</label>
-                <FilterSelect
-                  value={selectedUnitType}
-                  onChange={(v) => search.setFilter('unitType', v as UnitType | '')}
-                  ariaLabel="Unit Type"
-                  options={[
-                    { value: '', label: 'All Types' },
-                    { value: 'RS', label: 'Resume Scoring' },
-                    { value: 'AS', label: 'Assessment' },
-                    { value: 'AIU', label: 'AI Interview' },
-                  ]}
-                  className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
-                />
-              </div>
-
-              {/* Category Filter */}
-              <div>
-                <label className="block tf-label mb-2">Deduction Category</label>
-                <FilterSelect
-                  value={selectedCategory}
-                  onChange={(v) => search.setFilter('category', v as DeductionCategory | '')}
-                  ariaLabel="Deduction Category"
-                  options={[
-                    { value: '', label: 'All Categories' },
-                    { value: 'FULL', label: 'Full Deduction (1.0)' },
-                    { value: 'PARTIAL', label: 'Partial Deduction (0.5)' },
-                    { value: 'NON_DEDUCTION', label: 'Non-Deduction (0)' },
-                  ]}
-                  className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
-                />
-              </div>
-
-              {/* Time Period */}
-              <div>
-                <label className="block tf-label mb-2">Time Period</label>
-                <FilterSelect
-                  value={String(days)}
-                  onChange={(v) => search.setFilter('days', parseInt(v))}
-                  ariaLabel="Time Period"
-                  options={[
-                    { value: '7', label: 'Last 7 Days' },
-                    { value: '30', label: 'Last 30 Days' },
-                    { value: '90', label: 'Last 90 Days' },
-                    { value: '180', label: 'Last 6 Months' },
-                    { value: '365', label: 'Last Year' },
-                  ]}
-                  className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
-                />
-              </div>
-
-              {/* Checkboxes */}
-              <div className="col-span-2 lg:col-span-4 flex gap-6 pt-2">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includePartialDeductions}
-                    onChange={(e) => search.setFilter('includePartialDeductions', e.target.checked)}
-                    className="tf-checkbox focus:ring-gray-500"
-                  />
-                  <span className="tf-body">Include Partial Deductions</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeNonDeductions}
-                    onChange={(e) => search.setFilter('includeNonDeductions', e.target.checked)}
-                    className="tf-checkbox focus:ring-gray-500"
-                  />
-                  <span className="tf-body">Include Non-Deductions (Failed/Abandoned)</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Active filter tags as the panel's last line — phones / tablets only. */}
-            <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          )}
         </div>
 
-        {/* Data Table */}
         <div className="tf-card-soft p-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
@@ -599,7 +782,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             </div>
           </div>
 
-          {/* Table */}
           <div className="overflow-x-auto tf-table-shell">
             <table className="w-full">
               <thead>
@@ -707,7 +889,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
             )}
           </div>
 
-          {/* Pagination */}
           {data && data.total > limit && (
             <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-200 max-sm:flex-col max-sm:justify-center max-sm:gap-2">
               <div className="tf-body-secondary max-sm:text-center">
@@ -736,7 +917,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <IconButton bare label="Previous page"
                   onClick={() => setPage(Math.max(0, page - 1))}
                   disabled={page === 0}
-                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
+                  className="tf-btn tf-btn-secondary w-8 h-8 sm:w-9 sm:h-9 border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
                 >
                   <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </IconButton>
@@ -746,7 +927,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                 <IconButton bare label="Next page"
                   onClick={() => setPage(page + 1)}
                   disabled={(page + 1) * limit >= data.total}
-                  className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors"
+                  className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[var(--surface)] disabled:hover:border-gray-200 dark:disabled:hover:border-[var(--border)] disabled:hover:text-gray-700 transition-colors"
                 >
                   <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </IconButton>
@@ -755,7 +936,6 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           )}
         </div>
 
-        {/* Legend */}
         <div className="tf-card-soft mt-6 p-6">
           <h4 className="tf-row-title mb-4">Deduction Categories Explained</h4>
           <div className="grid grid-cols-3 gap-4">

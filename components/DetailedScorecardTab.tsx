@@ -233,7 +233,6 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
     'Stability': TrendingUp,
   };
 
-  // Generate reasoning based on score
   const generateReasoning = (category: string, score: number): string => {
     const reasoningMap: Record<string, { high: string; medium: string; low: string }> = {
       'Title': {
@@ -313,7 +312,6 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
   // This is built by build_criteria_breakdown() in the router from scoring_details,
   // ensuring consistent data. criteriaScores (raw dict) is NOT used for display.
   if (resume.scoreBreakdown && resume.scoreBreakdown.length > 0) {
-    // Separate summary rows from regular criteria rows
     const regularItems: ScoreBreakdownItem[] = [];
     let requiredSummary: ScoreBreakdownItem | undefined;
     let preferredSummary: ScoreBreakdownItem | undefined;
@@ -636,7 +634,6 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
 
   return (
     <div className="space-y-4">
-      {/* Score Summary Header - Compact */}
       {/* Wraps: on one line the averages squeezed into each other in the
           modal on tablets and phones. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
@@ -715,7 +712,6 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
         <p className="tf-meta italic break-words">{resume.ratingSummaryText}</p>
       )}
 
-      {/* AI Analysis */}
       {aiReasoning && (
         <div className="tf-panel p-4">
           <h4 className="tf-row-title uppercase tracking-wide mb-2">AI Analysis</h4>

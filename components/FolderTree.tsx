@@ -85,7 +85,6 @@ const FOLDER_MENU_EDGE = 8; // smallest gap we leave to any viewport edge
 /** One keyboard nudge of the resize handle. */
 const RESIZE_STEP = 16;
 
-// Drag item type for resumes
 const RESUME_DRAG_TYPE = 'RESUME';
 
 interface DragItem {
@@ -93,7 +92,6 @@ interface DragItem {
   ids: string[];
 }
 
-// Droppable folder item component
 interface DroppableFolderItemProps {
   folder: FolderType;
   level: number;
@@ -217,8 +215,8 @@ function DroppableFolderItem({
           }}
           // Hover-reveal only on desktop (lg+). Phones and tablets have no
           // hover, so the button stays visible there instead of hiding.
-          className={`flex-shrink-0 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 p-1 rounded hover:bg-blue-100 text-blue-600 transition-opacity ${
-            hasMenu ? 'lg:opacity-100 bg-blue-100' : ''
+          className={`tf-kebab-btn opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity ${
+            hasMenu ? 'lg:opacity-100 border-gray-400 bg-gray-50 dark:bg-slate-800' : ''
           }`}
           aria-haspopup="menu"
           aria-expanded={hasMenu}
@@ -331,7 +329,6 @@ export default function FolderTree({
   const subFolderInputRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  // ---- Drag-to-resize for the folder column -------------------------------
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [isResizing, setIsResizing] = useState(false);
 
@@ -610,7 +607,6 @@ export default function FolderTree({
     if (!canCreateFolder) return;
 
     if (newFolderName.trim()) {
-      // Check depth limit if creating a subfolder
       if (actualParentId) {
         const parentDepth = getFolderDepth(actualParentId);
         // Parent at depth 2 means child would be at depth 3, which is the max
@@ -624,7 +620,6 @@ export default function FolderTree({
       setNewFolderName('');
       setIsCreatingFolder(false);
       setCreatingSubFolderFor(null);
-      // Expand parent folder if creating sub-folder
       if (actualParentId && !expandedFolders.includes(actualParentId)) {
         setExpandedFolders(prev => [...prev, actualParentId]);
       }
@@ -736,7 +731,6 @@ export default function FolderTree({
             </>
           )}
         {isRenaming ? (
-          // Inline rename mode
           <div className="relative px-3 py-2" style={{ paddingLeft: `${12 + level * 16}px` }}>
             <input
               type="text"

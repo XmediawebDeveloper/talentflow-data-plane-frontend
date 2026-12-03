@@ -31,9 +31,9 @@ export default function BrandingPage() {
     primary_color: '#2563eb',
     secondary_color: '#7c3aed',
     logo_url: '',
-    company_name: 'TalentFlow',
+    company_name: 'Talent72',
     favicon_url: '',
-    email_footer: 'Powered by TalentFlow',
+    email_footer: 'Powered by Talent72',
     custom_domain: '',
   });
 
@@ -152,7 +152,6 @@ export default function BrandingPage() {
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="tf-page-sheet">
-            {/* Hero */}
             <section className="tf-panel relative mb-4 sm:mb-6 overflow-hidden p-4 sm:p-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div className="flex items-start gap-3">
@@ -166,7 +165,6 @@ export default function BrandingPage() {
                 <Skeleton className="h-10 w-32 rounded-xl" />
               </div>
             </section>
-            {/* Section cards: header + fields, mirroring Logo / Colors / Domain */}
             {[2, 2, 1].map((fields, s) => (
               <div key={s} className="tf-panel mb-4 sm:mb-6 overflow-hidden">
                 <div className="flex items-center gap-3 border-b border-gray-100 bg-gray-50 px-5 py-4 sm:px-6">
@@ -200,7 +198,6 @@ export default function BrandingPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Branding & White Label' }]} />
 
-        {/* SaaS Hero Header */}
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-start gap-3">
@@ -417,7 +414,6 @@ export default function BrandingPage() {
               </Button>
             </div>
 
-            {/* DNS Instructions */}
             <div className="mt-3 p-3 rounded-xl bg-gradient-to-br from-brand-blue/[0.04] to-brand-cyan/[0.03] border border-brand-blue/15 ring-1 ring-brand-blue/5">
               <p className="text-xs font-semibold text-brand-blue mb-2">DNS Setup Instructions:</p>
               <div className="space-y-1 tf-meta font-mono">
@@ -496,7 +492,7 @@ export default function BrandingPage() {
               >
                 <span className="text-white text-xl sm:text-2xl font-bold">{branding.company_name?.[0] || 'T'}</span>
               </div>
-              <p className="tf-row-title sm:text-base">{branding.company_name || 'TalentFlow'}</p>
+              <p className="tf-row-title sm:text-base">{branding.company_name || 'Talent72'}</p>
               <p className="tf-body-secondary">Your branded career portal</p>
             </div>
           </div>
@@ -505,11 +501,9 @@ export default function BrandingPage() {
       </div>
       </div>
 
-      {/* Full Preview Modal */}
       {showPreviewModal && (
         <ModalA11y><div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl shadow-brand-blue/20 ring-1 ring-black/[0.03] w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            {/* Modal header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700 flex-shrink-0">
               <div>
                 <h3 className="tf-section-title">Branded Career Portal Preview</h3>
@@ -524,7 +518,6 @@ export default function BrandingPage() {
               </IconButton>
             </div>
 
-            {/* Simulated browser chrome */}
             <div className="bg-gray-100 dark:bg-slate-800 px-4 py-2 flex items-center gap-2 border-b border-gray-200 dark:border-slate-700 flex-shrink-0">
               <div className="flex gap-1.5">
                 <div className="w-3 h-3 rounded-full bg-red-400" />
@@ -538,9 +531,7 @@ export default function BrandingPage() {
               </div>
             </div>
 
-            {/* Portal preview content */}
             <div className="overflow-y-auto flex-1">
-              {/* Nav bar */}
               <div className="flex items-center justify-between px-6 py-3 border-b border-gray-100 dark:border-slate-700/60" style={{ backgroundColor: branding.primary_color }}>
                 <div className="flex items-center gap-3">
                   {branding.logo_url ? (
@@ -550,7 +541,7 @@ export default function BrandingPage() {
                       <span className="text-white font-bold text-sm">{branding.company_name?.[0] || 'T'}</span>
                     </div>
                   )}
-                  <span className="text-white font-semibold text-sm">{branding.company_name || 'TalentFlow'}</span>
+                  <span className="text-white font-semibold text-sm">{branding.company_name || 'Talent72'}</span>
                 </div>
                 <div
                   className="px-3 py-1.5 rounded-lg text-xs font-medium text-white border border-white/30"
@@ -560,7 +551,6 @@ export default function BrandingPage() {
                 </div>
               </div>
 
-              {/* Hero */}
               <div className="px-6 py-10 text-center" style={{ background: `linear-gradient(135deg, ${branding.primary_color}15, ${branding.secondary_color}15)` }}>
                 <h1 className="tf-page-title mb-2">Join Our Team</h1>
                 <p className="tf-body-secondary max-w-md mx-auto">
@@ -576,7 +566,6 @@ export default function BrandingPage() {
                 </div>
               </div>
 
-              {/* Job listings */}
               <div className="px-6 pb-8">
                 <h2 className="tf-row-title mb-3">Open Positions</h2>
                 {[
@@ -599,9 +588,8 @@ export default function BrandingPage() {
                 ))}
               </div>
 
-              {/* Footer */}
               <div className="px-6 py-4 border-t border-gray-100 dark:border-slate-700/60 text-center">
-                <p className="tf-hint">{branding.email_footer || 'Powered by TalentFlow'}</p>
+                <p className="tf-hint">{branding.email_footer || 'Powered by Talent72'}</p>
               </div>
             </div>
           </div>

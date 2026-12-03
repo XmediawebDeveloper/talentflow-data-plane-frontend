@@ -213,7 +213,6 @@ export default function HRQuestionImportDialog({
 
       {!preview ? (
         <div className="space-y-3">
-          {/* Format */}
           <div className="rounded-lg border border-gray-200 bg-slate-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/40">
             <p className="tf-label mb-1">Sheet format</p>
             <ul className="space-y-0.5 tf-meta">
@@ -227,7 +226,6 @@ export default function HRQuestionImportDialog({
             </button>
           </div>
 
-          {/* Drop / choose */}
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -243,7 +241,6 @@ export default function HRQuestionImportDialog({
         </div>
       ) : (
         <div className="space-y-3">
-          {/* Summary */}
           <div className="rounded-lg border border-gray-200 p-3 dark:border-slate-700">
             <p className="tf-row-title flex items-center gap-1.5 truncate" title={preview.fileName}>
               <FileSpreadsheet className="h-4 w-4 shrink-0 text-brand-blue" aria-hidden="true" />
@@ -270,7 +267,6 @@ export default function HRQuestionImportDialog({
             </div>
           </div>
 
-          {/* Rows */}
           {readyCount > 0 ? (
             <ul className="max-h-64 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-slate-800 dark:border-slate-700">
               {preview.ready.map((r, i) => (

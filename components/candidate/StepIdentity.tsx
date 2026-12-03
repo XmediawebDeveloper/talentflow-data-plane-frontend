@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { candidateAIInterviewService } from '@/lib/services/candidateAIInterviewService';
+import { candidateAIInterviewService, candidateErrorMessage, candidateErrorStatus, candidateOtpLock } from '@/lib/services/candidateAIInterviewService';
 import { loadFaceApiWithCpuBackend } from '@/lib/face-api-loader';
 import { FACE_API_MODEL_URLS, loadFaceApiNetWithFallback, assessCandidateFaceVisibility, type FaceRegion } from '@/lib/proctoring/faceDetection';
 // Side-effect import: global guard for face-api.js / TF.js WebGL backend crashes.
@@ -17,6 +17,7 @@ import { AUTH_THEME_CSS, OTP_LOTTIE_RESPONSIVE, OTP_STAGE_RESPONSIVE } from '@/c
 import SuccessAnimation from '@/components/ui/success-animation';
 import SubStepProgress from './SubStepProgress';
 import { candidateScrollBehavior, revealAfterPaint } from '@/lib/utils/candidateScroll';
+import { describeCameraError, getCameraStream, type CameraErrorInfo } from '@/lib/utils/cameraError';
 
 interface StepIdentityProps {
   token: string;
@@ -27,6 +28,9 @@ interface StepIdentityProps {
   submitting?: boolean;
   /** Returns the candidate to the previous pre-interview step (Job Details & Consent). */
   onBack?: () => void;
+  /** Offered every send/verify OTP failure first; return true when the parent
+   *  handled it (expired link, identity gate). */
+  onGateError?: (err: unknown) => boolean;
 }
 
 type OtpPhase = 'idle' | 'merge' | 'done';
@@ -94,6 +98,7 @@ export default function StepIdentity({
   position = 'this position',
   onVerify,
   submitting = false,
+  onGateError,
 }: StepIdentityProps) {
   const [phase, setPhase] = useState<'form' | 'photo_ready' | 'countdown' | 'verifying' | 'captured'>('form');
   const [name, setName] = useState(candidateName);
@@ -102,6 +107,7 @@ export default function StepIdentity({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(CAPTURE_COUNTDOWN_SECONDS);
   const [cameraError, setCameraError] = useState(false);
+  const [cameraErrorInfo, setCameraErrorInfo] = useState<CameraErrorInfo | null>(null);
   const [faceError, setFaceError] = useState<string | null>(null);
   // Live face status while framing (photo_ready) — gates the Capture button so
   // it's only clickable with exactly ONE face correctly placed in the oval.
@@ -109,7 +115,6 @@ export default function StepIdentity({
   const [liveFaceStatus, setLiveFaceStatus] = useState<'checking' | 'ok' | 'none' | 'multiple' | 'off_oval' | 'unavailable'>('checking');
   const liveDetectBusyRef = useRef(false);
 
-  // OTP states
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState<string[]>(['', '', '', '', '', '']);
   const [otpVerified, setOtpVerified] = useState(false);
@@ -117,6 +122,9 @@ export default function StepIdentity({
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  // Server lockout (429): seconds until the candidate may send / verify again.
+  const [otpLockSeconds, setOtpLockSeconds] = useState(0);
+  const otpLockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Bumped on every successful send — keys the OTP helper cards so their
   // flip-in replays on Resend, not only on the first Send OTP.
   const [otpSendCount, setOtpSendCount] = useState(0);
@@ -178,6 +186,9 @@ export default function StepIdentity({
   const faceApiLoadPromiseRef = useRef<Promise<typeof faceApiRef.current> | null>(null);
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const otpErrorText = otpError && otpLockSeconds > 0
+    ? `${otpError} Try again in ${Math.floor(otpLockSeconds / 60)}:${String(otpLockSeconds % 60).padStart(2, '0')}.`
+    : otpError;
   const isFormValid = name.trim() !== '' && email.trim() !== '' && isEmailValid && otpVerified;
 
   const startCooldown = useCallback(() => {
@@ -190,8 +201,34 @@ export default function StepIdentity({
     }, 1000);
   }, []);
 
+  const startOtpLock = useCallback((seconds: number) => {
+    if (otpLockRef.current) clearInterval(otpLockRef.current);
+    setOtpLockSeconds(seconds);
+    otpLockRef.current = setInterval(() => {
+      setOtpLockSeconds(prev => {
+        if (prev <= 1) {
+          clearInterval(otpLockRef.current!);
+          otpLockRef.current = null;
+          // The countdown text goes away with the lock.
+          setOtpError(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  }, []);
+
+  // Lockout / rate-limit (429) -> message + countdown. True when it was one.
+  const handleOtpLock = useCallback((err: unknown): boolean => {
+    const lock = candidateOtpLock(err);
+    if (!lock) return false;
+    setOtpError(lock.code === 'OTP_SEND_RATE_LIMITED' ? 'Too many codes requested.' : 'Too many incorrect codes.');
+    startOtpLock(lock.seconds);
+    return true;
+  }, [startOtpLock]);
+
   const handleSendOtp = useCallback(async () => {
-    if (!isEmailValid || otpSending) return;
+    if (!isEmailValid || otpSending || otpLockSeconds > 0) return;
     setOtpSending(true);
     setOtpError(null);
     try {
@@ -202,12 +239,14 @@ export default function StepIdentity({
       setOtpVerified(false);
       setOtpSendCount(count => count + 1);
       startCooldown();
-    } catch {
-      setOtpError('Failed to send OTP. Please try again.');
+    } catch (err) {
+      if (handleOtpLock(err)) return;
+      if (onGateError?.(err)) return;
+      setOtpError(candidateErrorMessage(err) || 'Failed to send OTP. Please try again.');
     } finally {
       setOtpSending(false);
     }
-  }, [isEmailValid, otpSending, token, email, startCooldown]);
+  }, [isEmailValid, otpSending, otpLockSeconds, token, email, startCooldown, handleOtpLock, onGateError]);
 
   // Synchronous in-flight guard: `otpVerifying` state is a stale closure for
   // a second call in the same tick, so a fast paste/typing burst (or a
@@ -216,7 +255,7 @@ export default function StepIdentity({
   const verifyingRef = useRef(false);
   const handleVerifyOtp = useCallback(async (codeOverride?: string) => {
     const code = (codeOverride ?? otpCode.join('')).trim();
-    if (code.length !== 6 || otpVerifying || verifyingRef.current) return;
+    if (code.length !== 6 || otpVerifying || verifyingRef.current || otpLockSeconds > 0) return;
     verifyingRef.current = true;
     setOtpVerifying(true);
     setOtpError(null);
@@ -232,15 +271,19 @@ export default function StepIdentity({
         setOtpCode(['', '', '', '', '', '']);
         otpRefs.current[0]?.focus({ preventScroll: true });
       }
-    } catch {
-      setOtpError('Invalid or expired OTP. Please try again.');
+    } catch (err) {
       setOtpCode(['', '', '', '', '', '']);
-      otpRefs.current[0]?.focus({ preventScroll: true });
+      if (!handleOtpLock(err) && !onGateError?.(err)) {
+        const status = candidateErrorStatus(err);
+        const gateMsg = (status === 403 || status === 410) ? candidateErrorMessage(err) : null;
+        setOtpError(gateMsg || 'Invalid or expired OTP. Please try again.');
+        otpRefs.current[0]?.focus({ preventScroll: true });
+      }
     } finally {
       verifyingRef.current = false;
       setOtpVerifying(false);
     }
-  }, [otpCode, otpVerifying, token, email, runOtpSuccess]);
+  }, [otpCode, otpVerifying, otpLockSeconds, token, email, runOtpSuccess, handleOtpLock, onGateError]);
 
   const handleOtpChange = useCallback((index: number, value: string) => {
     if (!/^\d*$/.test(value)) return;
@@ -288,6 +331,7 @@ export default function StepIdentity({
       stopStream();
       if (photoPreview) URL.revokeObjectURL(photoPreview);
       if (cooldownRef.current) clearInterval(cooldownRef.current);
+      if (otpLockRef.current) clearInterval(otpLockRef.current);
       clearOtpTimers();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -429,17 +473,24 @@ export default function StepIdentity({
   const startCamera = useCallback(async (deviceId?: string) => {
     try {
       setCameraError(false);
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: deviceId ? { deviceId: { exact: deviceId } } : true,
-      });
+      setCameraErrorInfo(null);
+      const stream = await getCameraStream(deviceId ? { deviceId: { exact: deviceId } } : true);
       streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); }
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        // Autoplay can be refused (e.g. a power-saving browser); the camera is
+        // still live, so a rejected play() is not a camera error.
+        videoRef.current.play().catch(() => {});
+      }
       activeDeviceIdRef.current = stream.getVideoTracks()[0]?.getSettings?.().deviceId ?? deviceId ?? null;
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         setVideoDevices(devices.filter(d => d.kind === 'videoinput'));
       } catch { /* enumeration is a nice-to-have for the switch-camera button only */ }
-    } catch { setCameraError(true); }
+    } catch (err) {
+      setCameraErrorInfo(describeCameraError(err));
+      setCameraError(true);
+    }
   }, []);
 
   const handleSwitchCamera = useCallback(() => {
@@ -676,13 +727,19 @@ export default function StepIdentity({
     // slower upload (client → backend) and slower base64 transit (backend →
     // OpenAI), which is what made "Continue" feel like it hung for 3-5s.
     canvas.toBlob(blob => {
-      if (blob) {
-        setPhotoBlob(blob);
-        setPhotoPreview(URL.createObjectURL(blob));
-        setPhase('captured');
-        streamRef.current?.getTracks().forEach(t => t.stop());
-        streamRef.current = null;
+      if (!blob) {
+        setFaceError("We couldn't capture the photo. Please try again.");
+        setPhase('photo_ready');
+        return;
       }
+      setPhotoBlob(blob);
+      setPhotoPreview(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
+      });
+      setPhase('captured');
+      streamRef.current?.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
     }, 'image/jpeg', 0.92);
   }, [detectFaceInfoFromCanvas]);
 
@@ -714,7 +771,6 @@ export default function StepIdentity({
     }, 1000);
   }, [cameraError, capturePhoto]);
 
-  // Double-click guard for photo Continue (see handleConfirmAndSubmit).
   const submittedRef = useRef(false);
 
   const handleRetake = useCallback(() => {
@@ -798,7 +854,6 @@ export default function StepIdentity({
     />
   );
 
-  // ── Privacy card ──
   const privacyCard = (
     <div className="bg-brand-blue/5 border border-brand-blue/15 rounded-xl p-4 flex items-start gap-3">
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white border border-brand-blue/20 text-brand-blue flex-shrink-0">
@@ -814,7 +869,6 @@ export default function StepIdentity({
     </div>
   );
 
-  // ── PHASE A: Form ──
   if (phase === 'form') {
     return (
       <div className="w-full max-w-6xl mx-auto space-y-6">
@@ -863,7 +917,7 @@ export default function StepIdentity({
                     type="button"
                     variant="primary"
                     onClick={handleSendOtp}
-                    disabled={!isEmailValid || otpSending}
+                    disabled={!isEmailValid || otpSending || otpLockSeconds > 0}
                     className="flex-shrink-0 whitespace-nowrap w-full xs:w-auto"
                   >
                     {otpSending
@@ -878,6 +932,10 @@ export default function StepIdentity({
                   </div>
                 )}
               </div>
+
+              {!otpSent && !otpVerified && (
+                <p className="tf-meta">We&apos;ll send a code to <span className="font-semibold break-all">{email}</span></p>
+              )}
 
               {/* OTP input — shown after OTP sent, hidden once verified. Six
                   individual cells that collapse into a green field with the
@@ -905,7 +963,7 @@ export default function StepIdentity({
                             aria-label={`Digit ${index + 1} of 6`}
                             placeholder="–"
                             className="tf-auth-otp tf-otp-cell"
-                            readOnly={otpPhase !== 'idle'}
+                            readOnly={otpPhase !== 'idle' || otpLockSeconds > 0}
                           />
                         ))}
                       </div>
@@ -927,7 +985,7 @@ export default function StepIdentity({
                   {/* Wrong / expired code — right under the cells it's about. */}
                   {otpError && (
                     <div ref={otpErrorRef} role="alert" className="flex items-center gap-2 text-destructive text-sm">
-                      <AlertCircle className="w-4 h-4 flex-shrink-0" /> {otpError}
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" /> {otpErrorText}
                     </div>
                   )}
 
@@ -943,7 +1001,6 @@ export default function StepIdentity({
                     <div className="flex items-center gap-3">
                       {resendCooldown > 0 ? (
                         <>
-                          {/* Circular countdown */}
                           <div className="relative flex-shrink-0 w-10 h-10">
                             <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
                               <circle cx="18" cy="18" r="15" fill="none" stroke="color-mix(in srgb, var(--color-brand-blue) 15%, transparent)" strokeWidth="3" />
@@ -975,7 +1032,7 @@ export default function StepIdentity({
                             <button
                               type="button"
                               onClick={handleSendOtp}
-                              disabled={otpSending}
+                              disabled={otpSending || otpLockSeconds > 0}
                               className="inline-flex items-center min-h-10 -my-2 px-1 -mx-1 text-base font-semibold text-brand-blue hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               {otpSending ? 'Sending…' : 'Resend OTP'}
@@ -998,10 +1055,9 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Send failed (before the cells exist). */}
               {otpError && !(otpSent && !otpVerified) && (
                 <div ref={otpErrorRef} role="alert" className="flex items-center gap-2 text-destructive text-sm">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {otpError}
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {otpErrorText}
                 </div>
               )}
             </div>
@@ -1035,7 +1091,6 @@ export default function StepIdentity({
     );
   }
 
-  // ── PHASES B-E: Live Photo Capture ──
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6">
       {progressStepper}
@@ -1051,7 +1106,6 @@ export default function StepIdentity({
 
         <div className="p-3 sm:p-4">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-4 sm:gap-5">
-            {/* Left: Video feed */}
             {/* 4:3 on phones; 16:9 from `md`, the webcam's own shape, at the
                 SAME height the 4:3 box had — the cap is the same height budget
                 (viewport height less the chrome) times 16/9 instead of 4/3, so
@@ -1071,8 +1125,8 @@ export default function StepIdentity({
               {cameraError && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 text-white gap-2">
                   <Camera className="w-10 h-10 text-gray-400" />
-                  <p className="text-sm text-gray-300">Camera access denied</p>
-                  <p className="tf-meta text-center px-4">Allow camera access in your browser&apos;s address bar, then retry.</p>
+                  <p className="text-sm text-gray-300">{cameraErrorInfo?.title ?? 'Camera access denied'}</p>
+                  <p className="tf-meta text-center px-4">{cameraErrorInfo?.hint ?? "Allow camera access in your browser's address bar, then retry."}</p>
                   <Button type="button" variant="secondary" size="sm" onClick={() => { void startCamera(); }} className="mt-1">
                     <RefreshCw className="w-4 h-4" /> Retry camera
                   </Button>
@@ -1121,7 +1175,6 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Countdown overlay */}
               {phase === 'countdown' && (
                 <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center">
                   <span className="text-7xl font-bold text-white drop-shadow-lg">{countdown}</span>
@@ -1139,7 +1192,6 @@ export default function StepIdentity({
                 </div>
               )}
 
-              {/* Status badges */}
               {phase !== 'captured' && !cameraError && (
                 <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full">
                   <span className="w-2 h-2 bg-success rounded-full animate-pulse" />
@@ -1173,7 +1225,6 @@ export default function StepIdentity({
               </div>
             </div>
 
-            {/* Right: Instructions / status */}
             <div className="h-full flex flex-col gap-4">
               {/* "How it works" — stays visible across the whole capture flow so
                   each step's badge can pop into a tick the moment it's actually
@@ -1272,7 +1323,7 @@ export default function StepIdentity({
                             hints already show on the camera itself. */}
                         {cameraError && (
                           <p role="status" className="tf-meta text-center">
-                            Camera access is blocked — allow it in the address bar, then retry.
+                            {cameraErrorInfo ? `${cameraErrorInfo.title} — ${cameraErrorInfo.hint}` : 'Camera access is blocked — allow it in the address bar, then retry.'}
                           </p>
                         )}
                       </>

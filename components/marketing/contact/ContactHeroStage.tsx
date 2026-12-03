@@ -25,7 +25,6 @@ export function ContactHeroStage() {
     const email = emailRef.current;
     const plane = planeRef.current;
 
-    // The plane takes off from the Send button.
     const placePlane = () => {
       const send = email?.querySelector<HTMLElement>(".chs-send");
       if (!send || !plane) return;
@@ -70,7 +69,7 @@ export function ContactHeroStage() {
   }, []);
 
   return (
-    <div ref={stageRef} className="chs-stage h-[470px] perspective-[1500px] max-xl:h-[440px] max-sm:h-[390px] max-sm:perspective-[2600px] max-xs:h-[360px]" role="img" aria-label="A call to TalentFlow Sales turning into an email that is sent">
+    <div ref={stageRef} className="chs-stage h-[470px] perspective-[1500px] max-xl:h-[440px] max-sm:h-[390px] max-sm:perspective-[2600px] max-xs:h-[360px]" role="img" aria-label="A call to Talent72 Sales turning into an email that is sent">
       <style>{CSS}</style>
       <div className="chs-halo" aria-hidden="true" />
       <div className="chs-shadow" aria-hidden="true" />
@@ -79,7 +78,6 @@ export function ContactHeroStage() {
         <span className="chs-chip chs-chip--call -left-[18px] top-[108px] max-sm:left-[4px] max-sm:top-[36px]"><i /> Talk to Sales</span>
         <span className="chs-chip chs-chip--email -right-[14px] max-sm:right-[4px]"><i /> Message sent</span>
 
-        {/* the phone */}
         <div className="chs-phone">
           <div className="chs-screen">
             <div className="chs-notch" />
@@ -93,7 +91,7 @@ export function ContactHeroStage() {
                 <div className="chs-avatar">TF</div>
               </div>
               <div className="chs-call-label">Incoming call</div>
-              <div className="chs-call-name">TalentFlow Sales</div>
+              <div className="chs-call-name">Talent72 Sales</div>
               <div className="chs-call-sub">Plans · demos · questions</div>
               <div className="chs-actions">
                 <div className="chs-btn chs-btn--decline">
@@ -107,7 +105,6 @@ export function ContactHeroStage() {
           </div>
         </div>
 
-        {/* the email */}
         <div ref={emailRef} className="chs-email">
           <div className="chs-em-head">
             <span className="chs-em-ico">
@@ -116,7 +113,7 @@ export function ContactHeroStage() {
             <span className="chs-em-title">New message</span>
             <span className="chs-em-badge"><i /> Ready</span>
           </div>
-          <div className="chs-em-field"><span className="k">To</span><span className="v">hello@talentflow.com</span></div>
+          <div className="chs-em-field"><span className="k">To</span><span className="v">hello@talent72.ai</span></div>
           <div className="chs-em-field"><span className="k">From</span><span className="v">you@yourcompany.com</span></div>
           <div className="chs-em-field"><span className="k">Subject</span><span className="v">A plan for our team</span></div>
           <div className="chs-em-body">

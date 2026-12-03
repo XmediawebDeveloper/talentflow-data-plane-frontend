@@ -5,12 +5,13 @@ import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Mail, Play, CheckCircle, Clock, Ban, Copy, Loader2, Users, Eye, Pencil, Check,
   MoreVertical, Monitor, History, XCircle, FileText, Timer, ChevronDown,
-  KeyRound, ScanFace, Mic, Languages, GraduationCap, AlertTriangle, RefreshCw,
+  KeyRound, ScanFace, Mic, Languages, GraduationCap, AlertTriangle, RefreshCw, Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_ITEM_DESTRUCTIVE_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, isInterviewConfigArchived, INTERVIEW_ARCHIVED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { JobVersionStatusPill, jobLockKindOf } from '@/components/jobs/JobLockNotice';
@@ -18,6 +19,9 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { TrackerCheckbox, TrackerTimeline, TrackerScorePill } from '@/components/ui/tracker-look';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
+import { PRODUCT_NAME } from '@/lib/constants/brand';
+import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
@@ -31,6 +35,7 @@ import {
 import { useAuth } from '@/components/providers/AuthProvider';
 import { invitedViaResume, useInviteResumePreview } from '@/components/ai-interview/useInviteResumePreview';
 import { IconButton } from '@/components/ui/icon-button';
+import { useUnitRefund, aiInterviewRefundTarget, AI_UNIT_USED_STATUSES } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /**
  * The candidate list for an AI interview's invite tracker.
@@ -113,6 +118,39 @@ const canEdit = (inv: any): boolean => inv.status === 'revoked' || inv.status ==
  * fresh link), and a revoked row's resend lives inside the Edit modal too.
  * As long as the candidate hasn't already started or completed.
  */
+/** Re-share: a new invitation and a brand-new interview for a candidate who
+ *  already started, finished or was terminated (Resend only covers expired). */
+export const canReshareInvite = (inv: any): boolean =>
+  !!(inv.started_at || inv.completed_at || inv.system_issue_at || ['completed', 'terminated'].includes(String(inv.status || '').toLowerCase()));
+
+/** Re-share confirmation, shared by the Interviews page and the Track popup. */
+export function ReshareSessionDialog({ target, onClose, onDone }: {
+  target: any | null;
+  onClose: () => void;
+  onDone: () => void | Promise<void>;
+}) {
+  return (
+    <ReshareModal
+      kind="interview"
+      target={target}
+      loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
+      onCancel={onClose}
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof aiInterviewService.reshareSession>>;
+        try {
+          res = await aiInterviewService.reshareSession(target.id, reason, dispute);
+        } catch (err: any) {
+          showReshareErrorToast(err, "Couldn't re-share the interview");
+          throw err;
+        }
+        toastReshareDispute(res?.dispute, `New interview invitation sent to ${target.candidate_email}`);
+        await onDone();
+        onClose();
+      }}
+    />
+  );
+}
+
 const canResendInvite = (inv: any): boolean =>
   isExpiredForActions(inv) &&
   !inv.started_at &&
@@ -742,6 +780,8 @@ export interface AIInterviewInviteTableProps {
   /** Row actions. Each omitted callback simply drops that action from the menu,
    *  which is how the Job Details tracker stays read-only. */
   onResend?: (inv: any) => void;
+  /** Re-share (fresh interview) for a candidate who already started or finished. */
+  onReshare?: (inv: any) => void;
   onEdit?: (inv: any) => void;
   onRevoke?: (inv: any) => void;
   onViewDetails?: (inv: any) => void;
@@ -792,6 +832,7 @@ export default function AIInterviewInviteTable({
   onToggleSelectAll,
   selectAllBlockedReason,
   onResend,
+  onReshare,
   onEdit,
   onRevoke,
   onViewDetails,
@@ -849,6 +890,8 @@ export default function AIInterviewInviteTable({
      buttons on the mobile card — so the two can't drift apart. */
   // Row ⋮ › View Resume (Via Resume invites): the result page's resume lookup and preview popup.
   const resumePreview = useInviteResumePreview();
+  // Row ⋮ › Request unit refund: a started interview used a unit (billing RBAC, greyed without it).
+  const unitRefund = useUnitRefund();
 
   const rowActions = (inv: any): RowAction[] => {
     const actions: RowAction[] = [];
@@ -900,6 +943,22 @@ export default function AIInterviewInviteTable({
         ...noInviteProps,
       });
     }
+    // Resend covers not-started rows, Re-share started/finished ones: never both.
+    if (onReshare && canReshareInvite(inv) && !(canResendInvite(inv) || inv.status === 'failed')) {
+      const recommended = !!inv.system_issue_at;
+      actions.push({
+        key: 'reshare',
+        label: 'Re-share',
+        Icon: RefreshCw,
+        run: () => onReshare(inv),
+        title: recommended
+          ? `A problem in the ${PRODUCT_NAME} application stopped this candidate. Re-share recommended.`
+          : 'Give this candidate a new invitation and a new interview',
+        iconClassName: recommended ? 'text-brand-orange' : 'text-menu-icon-share',
+        ...lockedProps,
+        ...noInviteProps,
+      });
+    }
     if (onEdit && canEdit(inv)) {
       actions.push({
         key: 'edit',
@@ -924,6 +983,17 @@ export default function AIInterviewInviteTable({
         busy: revokingId === inv.id,
         ...lockedProps,
         ...noInviteProps,
+      });
+    }
+    if (AI_UNIT_USED_STATUSES.has(inv.status) && inv.candidate_email) {
+      actions.push({
+        key: 'refund',
+        label: 'Request unit refund',
+        Icon: Shield,
+        run: () => unitRefund.request(aiInterviewRefundTarget(inv)),
+        disabled: !unitRefund.canFile,
+        title: unitRefund.deniedReason || 'Ask for the unit back if the interview failed because of a platform problem',
+        iconClassName: 'text-gray-500',
       });
     }
     return actions;
@@ -951,7 +1021,7 @@ export default function AIInterviewInviteTable({
     <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
-          className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -1020,9 +1090,7 @@ export default function AIInterviewInviteTable({
      standing in for is what removes that. */
   if (isLoading) {
     return (
-      <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-        <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-      </div>
+      <TrackerTableSkeleton grid={displayMode === 'grid'} />
     );
   }
 
@@ -1088,10 +1156,18 @@ export default function AIInterviewInviteTable({
                   <p className="tf-meta truncate" title={inv.candidate_email}>
                     {inv.candidate_email || '—'}
                   </p>
+                  <SystemIssueBadge inv={inv} />
                 </div>
                 {inv.candidate_cid && (
                   <span className="text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded shrink-0">
                     {inv.candidate_cid}
+                  </span>
+                )}
+                {/* Phones: the actions sit in a ⋮ menu (a bottom sheet) instead
+                    of the button row below, which stays from `sm` up. */}
+                {actions.length > 0 && (
+                  <span className="sm:hidden -mt-1 -mr-1 shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    {actionsMenu(actions)}
                   </span>
                 )}
               </div>
@@ -1147,9 +1223,8 @@ export default function AIInterviewInviteTable({
                 )}
               </div>
 
-              {/* Same inline action buttons as the mobile card. */}
               {actions.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap mt-auto">
+                <div className="max-sm:hidden flex items-center gap-1 flex-wrap mt-auto">
                   {actions.map(({ key, label, Icon, run, disabled, title, destructive, busy }) => (
                     <button
                       key={key}
@@ -1174,7 +1249,6 @@ export default function AIInterviewInviteTable({
       </div>
       ) : (
       <>
-      {/* ── Mobile cards ──────────────────────────────────────────────── */}
       <div className="tf-record-list lg:hidden flex-1 min-h-0 overflow-y-auto">
         {invitations.map((inv: any) => {
           const score = displayInviteScore(inv);
@@ -1193,7 +1267,7 @@ export default function AIInterviewInviteTable({
               aria-description={openable ? 'View candidate details' : undefined}
               tooltip={openable ? 'View candidate details' : undefined}
               /* Track popups: the top row keeps clear of the ⋮ in the corner. */
-              className={`${openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : ''} ${cardLook && actions.length > 0 ? '[&>.tf-jdv-top]:pr-8' : ''}`}
+              className={`${openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : ''} ${actions.length > 0 ? (cardLook ? '[&>.tf-jdv-top]:pr-8' : 'max-sm:[&>.tf-jdv-top]:pr-8 max-sm:[&_.tf-record-actions]:hidden') : ''}`}
               /* Only rows that can be ticked: SelectBox's empty spacer (kept for
                  the table's column) would leave a gap before the name here. */
               select={selectable && !rowLocked(inv) && (isSelectable ?? isRevocableInvite)(inv) ? <SelectBox inv={inv} /> : undefined}
@@ -1213,6 +1287,7 @@ export default function AIInterviewInviteTable({
               title={
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                  <SystemIssueBadge inv={inv} />
                 </span>
               }
               badges={
@@ -1223,8 +1298,10 @@ export default function AIInterviewInviteTable({
                   {/* Track popups: the row's actions in a ⋮ menu, pinned to the
                       card's top-right corner. The wrapper keeps clicks (the menu
                       is portalled, but React events still bubble) off the card. */}
-                  {cardLook && actions.length > 0 && (
-                    <span className="absolute top-2 right-2 xs:top-2.5 xs:right-2.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  {/* Invitation Status: the same corner ⋮ on phones only — the
+                      inline buttons below take over from `sm` up. */}
+                  {actions.length > 0 && (
+                    <span className={`absolute top-2 right-2 xs:top-2.5 xs:right-2.5 ${cardLook ? '' : 'sm:hidden'}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       {actionsMenu(actions)}
                     </span>
                   )}
@@ -1279,7 +1356,7 @@ export default function AIInterviewInviteTable({
                         onClick={(e) => { e.stopPropagation(); run(); }}
                         disabled={disabled}
                         title={title || label}
-                        className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        className={`max-sm:hidden flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           destructive
                             ? 'text-destructive bg-destructive-subtle ring-1 ring-destructive-line hover:bg-destructive-subtle'
                             : 'border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue'
@@ -1330,7 +1407,6 @@ export default function AIInterviewInviteTable({
         })}
       </div>
 
-      {/* ── Desktop table ─────────────────────────────────────────────── */}
       {/* Outer border on the scroll shell rather than the table: the shell is what
           stays put, so a border on the table itself would scroll away with the
           content. tf-table-shell--fill + flex-1/min-h-0 makes this shell the one
@@ -1427,6 +1503,7 @@ export default function AIInterviewInviteTable({
                         <p className="tf-meta truncate" title={inv.candidate_email}>
                           {inv.candidate_email}
                         </p>
+                        <SystemIssueBadge inv={inv} />
                       </div>
                     </div>
                   ),
@@ -1515,7 +1592,6 @@ export default function AIInterviewInviteTable({
                     ? (
                       <span className="inline-flex items-center gap-1.5">
                         <VersionPill kind="job" version={jobVersion ?? inv._jd_version} />
-                        {/* Only a Disabled / Archived job version gets its status. */}
                         {jobLockKindOf(inv._jd_status) && <JobVersionStatusPill status={jobLockKindOf(inv._jd_status)!} />}
                       </span>
                     )
@@ -1623,12 +1699,14 @@ export default function AIInterviewInviteTable({
           key={timelineTarget.id}
           candidateName={capitalizedCase(timelineTarget.candidate_name) || null}
           candidateEmail={timelineTarget.candidate_email}
+          candidateCid={timelineTarget.candidate_cid}
           load={() => loadInterviewHistory(timelineTarget)}
           onClose={() => setTimelineTarget(null)}
           subject="Interview"
         />
       )}
       {resumePreview.modal}
+      {unitRefund.modal}
     </>
   );
 }

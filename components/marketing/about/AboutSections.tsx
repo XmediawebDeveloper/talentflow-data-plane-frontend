@@ -28,7 +28,7 @@ const H3 = `${DISPLAY} text-lg font-bold tracking-[-0.02em] text-mkt-ink sm:text
 const BODY = "text-sm leading-relaxed text-slate-600 dark:text-slate-400 sm:text-[15px]";
 
 /* ------------------------------------------------------------------ *
- * Why TalentFlow (six cards)
+ * Why Talent72 (six cards)
  * ------------------------------------------------------------------ */
 
 const REASONS: Array<{ icon: LucideIcon; title: string; body: string }> = [
@@ -52,7 +52,7 @@ export function AboutWhy() {
     >
       <div className={SHELL}>
         <div className="max-w-2xl">
-          <RevealHeading id="about-why" text="Why TalentFlow" className={H2} />
+          <RevealHeading id="about-why" text="Why Talent72" className={H2} />
           <RevealGroup>
             <p data-reveal className={LEAD}>
               Screen less. Hire better.
@@ -155,7 +155,7 @@ const VALUES: Array<{ icon: LucideIcon; title: string; body: string }> = [
   {
     icon: Globe2,
     title: "Any industry, any role",
-    body: "TalentFlow works for IT, healthcare, finance, retail, manufacturing and more.",
+    body: "Talent72 works for IT, healthcare, finance, retail, manufacturing and more.",
   },
   {
     icon: ShieldCheck,

@@ -30,14 +30,17 @@ import { TRACKER_DIALOG_PANEL_CLASS } from '@/lib/constants/trackerDialog';
 import TabEmptyState from '@/components/ui/tab-empty-state';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
 import { useTrackerPoll } from '@/lib/hooks/useTrackerPoll';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 import { isValidCandidateName, NAME_FORMAT_ERROR } from '@/lib/utils/name';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { JobLockBadge, JobLockBanner, JobVersionsLockBanner, splitJobVersions } from '@/components/jobs/JobLockNotice';
 import { jdService, type JDLineageVersion } from '@/lib/services/jdService';
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import AIInterviewInviteTable, {
+  ReshareSessionDialog,
   isExpiredForActions,
   isRevocableInvite,
   displayInviteScore,
@@ -179,6 +182,10 @@ interface AIInterviewTrackInvitesModalProps {
    *  are merged newest first, each saying its own versions, and the cards add
    *  up across them. `configId` is then any one of them. */
   scope?: { configId: string; jobVersion: number; interviewVersion: number }[];
+  /** The popup reopened by the host after the user left from inside it (View
+   *  Result) and came back: the saved status, search, filters and page come
+   *  back. Off, the popup opens fresh as before. */
+  restoreView?: boolean;
 }
 
 const PAGE_SIZE = 10;
@@ -235,6 +242,7 @@ export default function AIInterviewTrackInvitesModal({
   paginationBelowTable = !embedded,
   guided = !embedded,
   scope,
+  restoreView = false,
 }: AIInterviewTrackInvitesModalProps) {
   // Export uses the module's export permission (`ai_interview:export`), greyed when missing.
   const { isTenantAdmin, hasPermissionCode } = useAuth();
@@ -355,6 +363,31 @@ export default function AIInterviewTrackInvitesModal({
   const [versionFilter, setVersionFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [resultFilter, setResultFilter] = useState('');
+  /* Embedded (the interview's Invites tab): page, page size, search, status,
+     dates and the extra filters come back as left after View Result / Back or
+     a tab switch, kept per interview. The popup saves the same, but puts it
+     back only when the host reopens it on the way back from a result
+     (`restoreView`); a fresh open drops the old one. A host-given
+     `initialSearch` wins over the saved view. */
+  const viewStorageKey = embedded ? `ai-interview-invites:${configId}` : `ai-interview-invites-popup:${configId}`;
+  const listStateRestored = useListStatePersistence(
+    viewStorageKey,
+    { page, pageSize, filters, jobVersionFilter, versionFilter, sourceFilter, resultFilter },
+    (s) => {
+      if (!embedded && !restoreView) {
+        try { sessionStorage.removeItem(`listState:${viewStorageKey}`); } catch { /* ignore */ }
+        return;
+      }
+      if (initialSearch) return;
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_INVITE_FILTERS, ...s.filters });
+      if (typeof s.jobVersionFilter === 'string') setJobVersionFilter(s.jobVersionFilter);
+      if (typeof s.versionFilter === 'string') setVersionFilter(s.versionFilter);
+      if (typeof s.sourceFilter === 'string') setSourceFilter(s.sourceFilter);
+      if (typeof s.resultFilter === 'string') setResultFilter(s.resultFilter);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
   const fetchAllForClientFilters = !!(sourceFilter || resultFilter);
   const [totalPages, setTotalPages] = useState(1);
   const [filteredTotal, setFilteredTotal] = useState(0);
@@ -374,6 +407,7 @@ export default function AIInterviewTrackInvitesModal({
   });
   // Resend flow — confirm first (the old link stops working), then send.
   const [resendTarget, setResendTarget] = useState<any | null>(null);
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
   // Revoke (single + bulk) and Edit — the same flows the AI Interviews page's
   // tracker runs, against the same endpoints.
@@ -606,7 +640,6 @@ export default function AIInterviewTrackInvitesModal({
           cancelled: sum((o) => o.cancelled),
           revoked: sum((o) => o.revoked),
           expired: sum((o) => o.expired),
-          // The overview endpoint has no failed-invite count.
           failed: 0,
         });
         setLoadedAt(Date.now());
@@ -732,17 +765,18 @@ export default function AIInterviewTrackInvitesModal({
       const data = rows.map((inv) => picked.map((c) => c.value(inv, ctx)));
       const statusPart = filters.status !== 'all' ? `-${filters.status}` : '';
       const baseName = `${(jdShortId || 'ai-interview').replace(/\s+/g, '_')}-invites${statusPart}-${new Date().toISOString().slice(0, 10)}`;
-      await exportRows(format, picked.map((c) => c.label), data, baseName, {
-        sheetName: 'Invite Status',
-        title: `AI Interview Invites — ${jdShortId ? `${jdShortId} - ` : ''}${jdTitle}`,
-      });
-      // Audit trail through the module's existing export-log endpoint.
-      void aiInterviewService.logListExport({
+      // Server authorisation + audit trail BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await aiInterviewService.logListExport({
         format: format === 'csv' ? 'csv' : 'excel',
         recordCount: rows.length,
         tab: filters.status,
         ids: rows.map((inv) => String(inv.id)),
         exportType: 'ai_interview_invites',
+      }, { strict: true });
+      await exportRows(format, picked.map((c) => c.label), data, baseName, {
+        sheetName: 'Invite Status',
+        title: `AI Interview Invites — ${jdShortId ? `${jdShortId} - ` : ''}${jdTitle}`,
       });
       toast.success(`Exported ${rows.length} ${rows.length === 1 ? 'invite' : 'invites'} to ${format === 'csv' ? 'CSV' : 'Excel'}`);
       setShowExportModal(false);
@@ -802,9 +836,10 @@ export default function AIInterviewTrackInvitesModal({
   };
 
   useEffect(() => {
-    if (!isOpen || !configId) return;
+    // Waits for the saved view, so it loads once with it rather than the defaults first.
+    if (!isOpen || !configId || !listStateRestored) return;
     loadInvitations();
-  }, [isOpen, configId, loadInvitations]);
+  }, [isOpen, configId, loadInvitations, listStateRestored]);
   // Same silent refresh the assessment tracker uses — candidates move through
   // an interview while the recruiter watches this list.
   useTrackerPoll(isOpen && !!configId, () => loadInvitations(true));
@@ -860,7 +895,6 @@ export default function AIInterviewTrackInvitesModal({
              the table's sticky header / pinned columns paint that same surface. */
           ? 'bg-white dark:bg-[var(--surface)] [--tf-sticky-surface:var(--surface)] w-full flex flex-col'
           : `${TRACKER_DIALOG_PANEL_CLASS} ${look ? TRACKER_LOOK_PANEL_CLASS : paginationBelowTable ? NO_INNER_SCROLL_PANEL : ''}`}>
-        {/* Header */}
         <div className={`${paginationBelowTable || look ? 'tf-tracker-header ' : ''}px-3 sm:px-6 py-2.5 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 flex items-center justify-between flex-shrink-0`}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 sm:gap-3">
@@ -880,7 +914,6 @@ export default function AIInterviewTrackInvitesModal({
                     </>
                   )}
                 </h2>
-                {/* JD ID · job title · job version */}
                 {/* overflow-hidden: on phones nothing here may run under the
                     Refresh / Export buttons; the scope note truncates. */}
                 <p className="flex items-center gap-2 tf-body-muted mt-0.5 min-w-0 overflow-hidden">
@@ -923,7 +956,6 @@ export default function AIInterviewTrackInvitesModal({
               aria-label="Refresh"
               icon={<RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isRefreshing ? 'animate-spin' : ''}`} />}
             >
-              {/* Label hugs its text — no reserved width. */}
               <span className="hidden sm:inline">
                 {isRefreshing ? 'Refreshing...' : 'Refresh'}
               </span>
@@ -1019,6 +1051,10 @@ export default function AIInterviewTrackInvitesModal({
         )}
 
         <InviteFilterBar
+          // Its search box copies `filters.search` once, on mount: remount it
+          // when the saved view lands so the restored search shows (and isn't
+          // debounced back to empty).
+          key={listStateRestored ? 'restored' : 'initial'}
           moreFilters={guided}
           compact={look}
           beforeSearch={look && !initialLoading && invitations.length > 0 && !(jdDisabled || configArchived) ? (
@@ -1058,15 +1094,15 @@ export default function AIInterviewTrackInvitesModal({
             ...(hideVersionDetails ? [] : [...(hideJobVersionFilter ? [] : [{
               key: 'job-version', ariaLabel: 'Job Version', anyLabel: 'All Job Versions', value: jobVersionFilter,
               options: jobScope
-                ? [...new Set(jobScope.map((entry) => entry.jobVersion))].sort((a, b) => a - b).map((v) => ({ value: String(v), label: `Job V${v}` }))
-                : jobVersion != null ? [{ value: String(jobVersion), label: `Job V${jobVersion}` }] : [],
+                ? [...new Set(jobScope.map((entry) => entry.jobVersion))].sort((a, b) => a - b).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `Job V${v}` }))
+                : jobVersion != null && isAllowedVersion(jobVersion) ? [{ value: String(jobVersion), label: `Job V${jobVersion}` }] : [],
               onChange: (value: string) => { setJobVersionFilter(value); setPage(1); },
             }]),
             {
               key: 'interview-version', ariaLabel: 'Interview Version', anyLabel: 'All Interview Versions', value: versionFilter,
               options: jobScope
-                ? [...new Set(jobScope.map((entry) => entry.interviewVersion))].sort((a, b) => a - b).map((v) => ({ value: String(v), label: `Interview V${v}` }))
-                : interviewVersion != null ? [{ value: String(interviewVersion), label: `Interview V${interviewVersion}` }] : [],
+                ? [...new Set(jobScope.map((entry) => entry.interviewVersion))].sort((a, b) => a - b).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `Interview V${v}` }))
+                : interviewVersion != null && isAllowedVersion(interviewVersion) ? [{ value: String(interviewVersion), label: `Interview V${interviewVersion}` }] : [],
               onChange: (value: string) => { setVersionFilter(value); setPage(1); },
             }]),
             {
@@ -1175,6 +1211,7 @@ export default function AIInterviewTrackInvitesModal({
             interviewVersion={interviewVersion}
             showRowVersions={!!jobScope}
             onResend={(inv) => setResendTarget(inv)}
+            onReshare={(inv) => setReshareTarget(inv)}
             resendingId={resendingId}
             onEdit={(inv) => {
               setEditForm({ candidate_name: inv.candidate_name || '', candidate_email: inv.candidate_email || '' });
@@ -1244,6 +1281,12 @@ export default function AIInterviewTrackInvitesModal({
           />
         )}
 
+        <ReshareSessionDialog
+          target={reshareTarget}
+          onClose={() => setReshareTarget(null)}
+          onDone={async () => { setSelectedIds(new Set()); await loadInvitations(true); await onChanged?.(); }}
+        />
+
         {/* Resend confirmation — regenerates the interview token, so the old
             link stops working the moment the new email goes out. Mirrors the
             AI Interviews page tracker's dialog and endpoint. */}
@@ -1273,7 +1316,6 @@ export default function AIInterviewTrackInvitesModal({
           isLoading={!!(resendingId && resendingId === resendTarget?.id)}
         />
 
-        {/* Revoke — the old link stops working immediately. */}
         <RevokeLinkModal
           isOpen={!!revokeTarget}
           kind="interview"
@@ -1299,7 +1341,6 @@ export default function AIInterviewTrackInvitesModal({
           }}
         />
 
-        {/* Bulk revoke — selected Invited candidates only. */}
         <RevokeLinkModal
           isOpen={showBulkRevokeConfirm}
           kind="interview"
@@ -1310,7 +1351,6 @@ export default function AIInterviewTrackInvitesModal({
           isLoading={isBulkRevoking}
         />
 
-        {/* Bulk resend confirmation — selected Expired candidates only. */}
         <ResendLinkModal
           isOpen={showBulkResendConfirm}
           kind="interview"

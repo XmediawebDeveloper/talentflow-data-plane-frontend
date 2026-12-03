@@ -19,7 +19,7 @@ interface PdfDocumentViewerProps {
  *
  * Why: links inside Chrome's native PDF viewer (iframe) navigate the CURRENT
  * tab — clicking a candidate's GitHub/LinkedIn in the resume preview replaced
- * TalentFlow itself, and the page has no way to change that. Here each page is
+ * Talent72 itself, and the page has no way to change that. Here each page is
  * painted to a canvas and every link annotation becomes a real <a
  * target="_blank">, so links always open in a new tab.
  */
@@ -39,7 +39,6 @@ export default function PdfDocumentViewer({ url, onLoaded, onError, className }:
 
     const render = async () => {
       const pdfjs = await import('pdfjs-dist');
-      // Same worker wiring as lib/utils/localResumeText.ts.
       pdfjs.GlobalWorkerOptions.workerSrc = new URL(
         'pdfjs-dist/build/pdf.worker.min.mjs',
         import.meta.url

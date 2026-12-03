@@ -20,7 +20,7 @@ interface SuspendedAccountBlockProps {
 export default function SuspendedAccountBlock({
   suspensionReason = 'Your account has been suspended by the administrator.',
   suspendedAt,
-  contactEmail = 'support@talentflow.com'
+  contactEmail = 'support@talent72.ai'
 }: SuspendedAccountBlockProps) {
   const router = useRouter();
   const { logout } = useAuth();
@@ -38,9 +38,7 @@ export default function SuspendedAccountBlock({
   return (
     <div className="min-h-[100dvh] bg-gradient-to-br from-red-50 via-orange-50 to-yellow-50 flex items-center justify-center p-4">
       <div className="max-w-2xl w-full">
-        {/* Main Card */}
         <div className="bg-white rounded-2xl shadow-2xl border-2 border-red-200 overflow-hidden">
-          {/* Header */}
           <div className="bg-gradient-to-r from-red-600 to-orange-600 px-8 py-6">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center">
@@ -53,9 +51,7 @@ export default function SuspendedAccountBlock({
             </div>
           </div>
 
-          {/* Content */}
           <div className="px-8 py-8">
-            {/* Suspension Message */}
             <div className="bg-red-50 border-l-4 border-red-500 p-6 rounded-r-lg mb-8">
               <p className="text-red-800 font-medium mb-2">
                 {suspensionReason}
@@ -67,7 +63,6 @@ export default function SuspendedAccountBlock({
               )}
             </div>
 
-            {/* Information */}
             <div className="space-y-4 mb-8">
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 bg-orange-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -94,7 +89,6 @@ export default function SuspendedAccountBlock({
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-4">
               <button
                 onClick={handleContactSupport}
@@ -114,7 +108,6 @@ export default function SuspendedAccountBlock({
               </button>
             </div>
 
-            {/* Support Info */}
             <div className="mt-8 pt-6 border-t border-gray-200">
               <p className="text-center tf-body-muted">
                 Need immediate assistance? Email us at{' '}
@@ -129,7 +122,6 @@ export default function SuspendedAccountBlock({
           </div>
         </div>
 
-        {/* Additional Info */}
         <div className="mt-6 text-center">
           <p className="tf-body-secondary">
             This is an automated system message. Your account data is safe and secure.
