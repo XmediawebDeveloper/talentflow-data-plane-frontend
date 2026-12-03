@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { getAccessToken } from '@/lib/services/api';
 
 interface QuotaCheckResult {
@@ -19,6 +19,7 @@ interface QuotaCheckResult {
   total_remaining: number;
   can_fulfill: boolean;
   source?: string;
+  error?: string;
 }
 
 interface QuotaStatus {
@@ -50,12 +51,15 @@ export function useQuotaCheck() {
     canProceed: true,
   });
 
+  const lastErrorRef = useRef<string | null>(null);
+
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
   const checkQuota = useCallback(async (
     quotaType: string,
     amount: number = 1
   ): Promise<boolean> => {
+    lastErrorRef.current = null;
     setStatus(prev => ({ ...prev, loading: true, error: null }));
 
     try {
@@ -85,10 +89,14 @@ export function useQuotaCheck() {
         const result = await response.json();
         const data = result.data as QuotaCheckResult;
         const canProceed = data.can_fulfill || data.available;
+        lastErrorRef.current = data.error ?? null;
 
+        // The server reports a failed check (quota service unreachable) with
+        // a friendly message; keep it so the UI can say so instead of
+        // claiming the plan limit was reached.
         setStatus({
           loading: false,
-          error: null,
+          error: data.error ?? null,
           data,
           canProceed,
         });
@@ -132,6 +140,7 @@ export function useQuotaCheck() {
 
   return {
     checkQuota,
+    lastErrorRef,
     status,
     canProceed: status.canProceed,
     isChecking: status.loading,

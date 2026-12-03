@@ -1096,7 +1096,17 @@ export function ensureArchivedFolder(): Promise<Folder> {
     ensureArchivedFolderInFlight = (async () => {
       const all = await folderService.list();
       const archived = all.filter(isArchivedFolder);
-      if (archived.length === 0) return folderService.create(ARCHIVED_FOLDER_NAME);
+      if (archived.length === 0) {
+        try {
+          return await folderService.create(ARCHIVED_FOLDER_NAME);
+        } catch (error: any) {
+          // 409: another tab/request created it first — use that one.
+          if (error?.response?.status !== 409) throw error;
+          const existing = (await folderService.list()).find(isArchivedFolder);
+          if (!existing) throw error;
+          return existing;
+        }
+      }
       const [keep, ...extras] = [...archived].sort(
         (a, b) =>
           (b.resume_count || 0) - (a.resume_count || 0) ||
