@@ -19,7 +19,7 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { TrackerCheckbox, TrackerTimeline, TrackerScorePill } from '@/components/ui/tracker-look';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
-import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
@@ -135,14 +135,15 @@ export function ReshareSessionDialog({ target, onClose, onDone }: {
       target={target}
       loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
       onCancel={onClose}
-      onConfirm={async (reason) => {
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof aiInterviewService.reshareSession>>;
         try {
-          await aiInterviewService.reshareSession(target.id, reason);
+          res = await aiInterviewService.reshareSession(target.id, reason, dispute);
         } catch (err: any) {
           showReshareErrorToast(err, "Couldn't re-share the interview");
           throw err;
         }
-        toast.success(`New interview invitation sent to ${target.candidate_email}`);
+        toastReshareDispute(res?.dispute, `New interview invitation sent to ${target.candidate_email}`);
         await onDone();
         onClose();
       }}

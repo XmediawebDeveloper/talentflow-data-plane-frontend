@@ -29,6 +29,7 @@ import { aiInterviewService, isJdDisabled, jdActionLockReason, JD_DISABLED_ACTIO
 import type { AIInterviewResponse, AIInterviewListResponse, AIInterviewStatsResponse, AIInterviewSettingsResponse } from '@/lib/services/aiInterviewService';
 import api from '@/lib/services/api';
 import { toast } from 'sonner';
+import { exportRows as exportToFile } from '@/lib/utils/exportUtils';
 import { useBackgroundResend } from '@/components/bulk-invite/useBackgroundResend';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
@@ -3986,7 +3987,7 @@ export default function AIInterview() {
               the same shape as the Assessments page's "All Assessments"
               table, as opposed to the Total Jobs tab's one-card-per-job
               (collapsed lineage) list below. */}
-          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
+          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
 
           {/* Active/Draft/Archived, Ungrouped — the same flat table as All
               Interviews, locked to this tab's own status so no other status's
@@ -4007,7 +4008,7 @@ export default function AIInterview() {
               onDisplayModeChange={setListDisplayMode}
               bulkActions={interviewBulkActions}
               canExport={canExportAIInterviews}
-              onExported={(info) => void aiInterviewService.logListExport(info)}
+              onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })}
               onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }}
             />
           )}
@@ -4871,41 +4872,27 @@ export default function AIInterview() {
                     default: return '';
                   }
                 };
-                const handleStatusExport = (ids: string[]) => {
+                const handleStatusExport = async (ids: string[]) => {
                   const rows = selectedStatusRows;
                   if (rows.length === 0) { toast.warning('No invitations to export'); return; }
                   const cols = STATUS_EXPORT_COLUMNS.filter((c) => ids.includes(c.id));
                   const headers = cols.map((c) => c.label);
                   const data = rows.map((inv) => cols.map((c) => statusExportCell(inv, c.id)));
                   const baseName = `AI_Interview_Invitations_${statusBucketName}_${new Date().toISOString().slice(0, 10)}`;
-                  let blob: Blob;
-                  let fileName: string;
-                  if (statusExportFormat === 'csv') {
-                    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-                    const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-                    blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-                    fileName = `${baseName}.csv`;
-                  } else {
-                    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-                    blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-                    fileName = `${baseName}.xls`;
+                  try {
+                    // Audit BEFORE the file exists: a 403 or network failure aborts the export.
+                    await aiInterviewService.logListExport({
+                      format: statusExportFormat,
+                      recordCount: rows.length,
+                      tab: `invitation-status:${inviteStatusFilters.status}`,
+                      ids: rows.map((inv) => inv.id),
+                      exportType: 'ai_interview_invitation_status',
+                    }, { strict: true });
+                    await exportToFile(statusExportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+                  } catch (error) {
+                    showErrorToast(error, "Couldn't export invitations");
+                    return;
                   }
-                  const url = window.URL.createObjectURL(blob);
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.download = fileName;
-                  document.body.appendChild(link);
-                  link.click();
-                  document.body.removeChild(link);
-                  window.URL.revokeObjectURL(url);
-                  void aiInterviewService.logListExport({
-                    format: statusExportFormat,
-                    recordCount: rows.length,
-                    tab: `invitation-status:${inviteStatusFilters.status}`,
-                    ids: rows.map((inv) => inv.id),
-                    exportType: 'ai_interview_invitation_status',
-                  });
                   toast.success(`Exported ${rows.length} records to ${statusExportFormat === 'csv' ? 'CSV' : 'Excel'}`);
                   setShowStatusExportModal(false);
                   // Export done — clear the ticks, which also hides the Actions bar.
@@ -5294,7 +5281,7 @@ export default function AIInterview() {
                         recordCount={selectedStatusRows.length}
                         formats={[
                           { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-                          { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+                          { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
                         ]}
                         format={statusExportFormat}
                         onFormatChange={setStatusExportFormat}

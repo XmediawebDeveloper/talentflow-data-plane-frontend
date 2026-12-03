@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
-import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
@@ -908,14 +908,15 @@ export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDo
       target={target}
       loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
       onCancel={onClose}
-      onConfirm={async (reason) => {
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof assessmentService.reshareInvitation>>;
         try {
-          await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason);
+          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute);
         } catch (err: any) {
           showErrorToast(err, "Couldn't re-share the assessment");
           throw err;
         }
-        toast.success(`New invitation sent to ${target.candidate_email}`);
+        toastReshareDispute(res?.dispute, `New invitation sent to ${target.candidate_email}`);
         await onDone();
         onClose();
       }}

@@ -355,6 +355,15 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           activity.candidate_email ?? '',
           activity.score !== null && activity.score !== undefined ? formatScore(activity.score) : '',
         ]);
+        // Server authorisation + audit row BEFORE the file exists: a 403 or a
+        // network failure aborts the export instead of leaving an unaudited file.
+        await assessmentService.logListExport({
+          format: exportFormat,
+          record_count: rows.length,
+          export_type: 'assessment_activity_logs_selected',
+          tab: 'audit',
+          ids: picked.map((activity) => String(activity.id ?? '')).filter(Boolean),
+        }, { strict: true });
         await exportRows(
           exportFormat === 'excel' ? 'xlsx' : 'csv',
           ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate ID', 'Candidate Email', 'Score'],
@@ -363,15 +372,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           { sheetName: 'Activity Logs', title: 'Assessment Activity Logs' },
         );
         toast.success(`Exported ${rows.length} activity log entries as ${exportFormat === 'excel' ? 'Excel' : 'CSV'}`);
-        // Built in the browser, so the audit row comes from this call. (The
-        // nothing-ticked path below is a server export that audits itself.)
-        void assessmentService.logListExport({
-          format: exportFormat,
-          record_count: rows.length,
-          export_type: 'assessment_activity_logs_selected',
-          tab: 'audit',
-          ids: picked.map((activity) => String(activity.id ?? '')).filter(Boolean),
-        });
         // Export done — clear the ticked rows; nothing changed, so no reload.
         setSelectedKeys(new Set());
       } catch (error) {

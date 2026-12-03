@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { downloadSessionReports, canTryReport } from './evaluation-dashboard/downloadSessionReport';
 import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
+import { exportRows as exportToFile } from '@/lib/utils/exportUtils';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
@@ -433,7 +435,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
   // Exports the ticked rows (Export lives in the Actions menu, which only
   // shows once a row is ticked), with the columns picked in the popup.
-  const handleExport = (ids: string[]) => {
+  const handleExport = async (ids: string[]) => {
     if (!canExport) return;
     const exportRows = selectedRows;
     if (exportRows.length === 0) {
@@ -443,35 +445,21 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     const headers = exportHeaders(ids);
     const data = exportRows.map((row) => exportRow(row, ids));
     const baseName = `AI_Interview_Candidate_Results_${new Date().toISOString().slice(0, 10)}`;
-    let blob: Blob;
-    let fileName: string;
-    if (exportFormat === 'csv') {
-      const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-      const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-      blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-      fileName = `${baseName}.csv`;
-    } else {
-      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-      blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      fileName = `${baseName}.xls`;
+    try {
+      // Server authorisation + audit trail BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await aiInterviewService.logListExport({
+        format: exportFormat,
+        recordCount: exportRows.length,
+        tab: 'candidate-results',
+        ids: exportRows.map((row) => row.id),
+        exportType: 'ai_interview_candidate_results',
+      }, { strict: true });
+      await exportToFile(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+    } catch (error) {
+      showErrorToast(error, "Couldn't export results");
+      return;
     }
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-    // Audit trail: the file is built here, so record the export server-side.
-    void aiInterviewService.logListExport({
-      format: exportFormat,
-      recordCount: exportRows.length,
-      tab: 'candidate-results',
-      ids: exportRows.map((row) => row.id),
-      exportType: 'ai_interview_candidate_results',
-    });
     toast.success(`Exported ${exportRows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
     setShowExportModal(false);
     // Export done — clear the ticks, which also hides the Actions bar.
@@ -1464,7 +1452,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         recordCount={selectedRows.length}
         formats={[
           { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-          { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+          { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
         ]}
         format={exportFormat}
         onFormatChange={setExportFormat}

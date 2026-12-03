@@ -58,6 +58,7 @@ import { ROW_ACTION_BUTTON_CLASS, ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, R
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
+import { exportRows } from '@/lib/utils/exportUtils';
 import type { AIInterviewResponse, AIInterviewInvitationListResponse } from '@/lib/services/aiInterviewService';
 import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { isAllowedVersion } from '@/lib/utils/versionLimit';
@@ -895,35 +896,16 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       const headers = exportHeaders(columnIds);
       const data = rows.map((row) => exportRow(row, columnIds));
       const baseName = `${(configTitle || jdTitle || 'AI_Interview').replace(/\s+/g, '_')}_Results_${new Date().toISOString().slice(0, 10)}`;
-      let blob: Blob;
-      let fileName: string;
-      if (exportFormat === 'csv') {
-        const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-        const csv = [headers.map(q).join(','), ...data.map((row) => row.map(q).join(','))].join('\n');
-        blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-        fileName = `${baseName}.csv`;
-      } else {
-        const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-        blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-        fileName = `${baseName}.xls`;
-      }
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      // Audit trail: the file is built here, so record the export server-side.
-      void aiInterviewService.logListExport({
+      // Server authorisation + audit trail BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await aiInterviewService.logListExport({
         format: exportFormat,
         recordCount: rows.length,
         tab: configId,
         ids: rows.map((row: any) => row.id),
         exportType: 'ai_interview_results',
-      });
+      }, { strict: true });
+      await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
       toast.success(`Exported ${rows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
       setShowExportModal(false);
       // Export done — clear the ticks, which also hides the bulk bar.
@@ -947,12 +929,13 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     ? selectedSessions.filter(isRevocableInvite) : [];
   const resendableSelected = showInviteActions && statusFilter === 'expired'
     ? selectedSessions.filter((s) => isExpiredForActions(s) && !s.started_at && !s.completed_at) : [];
+  const INVITE_ACTION_DENIED = "You can view invitations, but your role can't resend, edit or revoke them";
   const [bulkAction, setBulkAction] = useState<'revoke' | 'resend' | null>(null);
   const [isBulkWorking, setIsBulkWorking] = useState(false);
   const runBulkAction = async () => {
     const action = bulkAction;
     const targets = action === 'revoke' ? revocableSelected : resendableSelected;
-    if (!action || targets.length === 0) { setBulkAction(null); return; }
+    if (!action || targets.length === 0 || !canInviteRows) { setBulkAction(null); return; }
     setIsBulkWorking(true);
     let done = 0;
     let failed = 0;
@@ -1741,9 +1724,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 </DropdownMenuItem>
                 {revocableSelected.length > 0 && (
                   <DropdownMenuItem
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-destructive"
+                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer text-destructive' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                     disabled={isBulkWorking}
-                    onSelect={() => setBulkAction('revoke')}
+                    aria-disabled={!canInviteRows || undefined}
+                    title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                    onSelect={(e) => {
+                      if (!canInviteRows) { e.preventDefault(); return; }
+                      setBulkAction('revoke');
+                    }}
                   >
                     <Ban className="w-4 h-4" />
                     <span>Revoke ({revocableSelected.length})</span>
@@ -1751,9 +1739,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 )}
                 {resendableSelected.length > 0 && (
                   <DropdownMenuItem
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer"
+                    className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                     disabled={isBulkWorking}
-                    onSelect={() => setBulkAction('resend')}
+                    aria-disabled={!canInviteRows || undefined}
+                    title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                    onSelect={(e) => {
+                      if (!canInviteRows) { e.preventDefault(); return; }
+                      setBulkAction('resend');
+                    }}
                   >
                     <Mail className="w-4 h-4 text-menu-icon-score" />
                     <span>Resend ({resendableSelected.length})</span>
@@ -1860,9 +1853,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   </div>
                   {revocableSelected.length > 0 && (
                     <DropdownMenuItem
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-destructive"
+                      className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer text-destructive' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                       disabled={isBulkWorking}
-                      onSelect={() => setBulkAction('revoke')}
+                      aria-disabled={!canInviteRows || undefined}
+                      title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                      onSelect={(e) => {
+                        if (!canInviteRows) { e.preventDefault(); return; }
+                        setBulkAction('revoke');
+                      }}
                     >
                       <Ban className="w-4 h-4" />
                       <span>Revoke ({revocableSelected.length})</span>
@@ -1870,9 +1868,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   )}
                   {resendableSelected.length > 0 && (
                     <DropdownMenuItem
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer"
+                      className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canInviteRows ? 'cursor-pointer' : 'cursor-not-allowed opacity-60 text-gray-400'}`}
                       disabled={isBulkWorking}
-                      onSelect={() => setBulkAction('resend')}
+                      aria-disabled={!canInviteRows || undefined}
+                      title={canInviteRows ? undefined : INVITE_ACTION_DENIED}
+                      onSelect={(e) => {
+                        if (!canInviteRows) { e.preventDefault(); return; }
+                        setBulkAction('resend');
+                      }}
                     >
                       <Mail className="w-4 h-4 text-menu-icon-score" />
                       <span>Resend ({resendableSelected.length})</span>
@@ -2541,7 +2544,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           recordCount={selected.size > 0 ? selected.size : versionMatches ? totalSessions : 0}
           formats={[
             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
           ]}
           format={exportFormat}
           onFormatChange={setExportFormat}

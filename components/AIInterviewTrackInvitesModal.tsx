@@ -765,17 +765,18 @@ export default function AIInterviewTrackInvitesModal({
       const data = rows.map((inv) => picked.map((c) => c.value(inv, ctx)));
       const statusPart = filters.status !== 'all' ? `-${filters.status}` : '';
       const baseName = `${(jdShortId || 'ai-interview').replace(/\s+/g, '_')}-invites${statusPart}-${new Date().toISOString().slice(0, 10)}`;
-      await exportRows(format, picked.map((c) => c.label), data, baseName, {
-        sheetName: 'Invite Status',
-        title: `AI Interview Invites — ${jdShortId ? `${jdShortId} - ` : ''}${jdTitle}`,
-      });
-      // Audit trail through the module's existing export-log endpoint.
-      void aiInterviewService.logListExport({
+      // Server authorisation + audit trail BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await aiInterviewService.logListExport({
         format: format === 'csv' ? 'csv' : 'excel',
         recordCount: rows.length,
         tab: filters.status,
         ids: rows.map((inv) => String(inv.id)),
         exportType: 'ai_interview_invites',
+      }, { strict: true });
+      await exportRows(format, picked.map((c) => c.label), data, baseName, {
+        sheetName: 'Invite Status',
+        title: `AI Interview Invites — ${jdShortId ? `${jdShortId} - ` : ''}${jdTitle}`,
       });
       toast.success(`Exported ${rows.length} ${rows.length === 1 ? 'invite' : 'invites'} to ${format === 'csv' ? 'CSV' : 'Excel'}`);
       setShowExportModal(false);
