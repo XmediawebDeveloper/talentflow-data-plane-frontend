@@ -25,6 +25,7 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import ScoringStatusChip from '@/components/ScoringStatusChip';
 
 // AS-24: localStorage key for column preferences (v2 with new columns)
 // v3: Result Status split into Score + Result, Completed became Status —
@@ -100,9 +101,11 @@ interface AssessmentResultsTableProps {
    * only includes it once an assessment exists to invite people to.
    */
   emptyStateAction?: React.ReactNode;
+  /** Called after a scoring retry was accepted, so the owner can refetch the results. */
+  onScoringRetried?: (resultId: string) => void;
 }
 
-export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-1', onViewResultDetail, canDownloadPDF = false, canBatchDownload = false, toolbarActions, emptyStateAction }: AssessmentResultsTableProps) {
+export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-1', onViewResultDetail, canDownloadPDF = false, canBatchDownload = false, toolbarActions, emptyStateAction, onScoringRetried }: AssessmentResultsTableProps) {
   const router = useRouter();
   const dialog = useGlobalDialog();
   const [searchTerm, setSearchTerm] = useState('');
@@ -253,7 +256,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
 
     if (!confirmed) return;
 
-    console.log('[DELETE] Starting delete:', { assessmentId: result.assessmentId, resultId: result.id });
     setIsDeleting(result.id);
 
     try {
@@ -343,6 +345,29 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
      greyed, with this reason. */
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   const canExportAssessments = isTenantAdmin || hasPermissionCode('assessments:export');
+  /* Retry scoring re-dispatches a result's scoring job — a mutating action, so
+     it needs the same Edit permission as the other result changes. */
+  const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  /* Rows whose retry was accepted: shown as "Scoring…" until the owner's own
+     refresh brings back a fresh scoring_status. */
+  const [retriedScoring, setRetriedScoring] = useState<Set<string>>(() => new Set());
+  const renderScoringState = (result: AssessmentResult): React.ReactNode => {
+    if (getResultStatus(result) !== 'Complete') return null;
+    const st = result.scoring_status === 'error' && retriedScoring.has(result.id) ? 'processing' : result.scoring_status;
+    if (st === 'completed') return null;
+    return (
+      <ScoringStatusChip
+        status={st ?? 'pending'}
+        assessmentId={result.assessmentId}
+        resultId={result.id}
+        canRetry={canRetryScoring}
+        onRetried={() => {
+          setRetriedScoring(prev => new Set(prev).add(result.id));
+          onScoringRetried?.(result.id);
+        }}
+      />
+    );
+  };
   const EXPORT_DENIED_REASON = 'You do not have permission to export assessments';
   const showExportError = (error: unknown, retry: () => unknown) => {
     const msg = error instanceof Error ? error.message : '';
@@ -466,7 +491,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
     }
     const assessmentId = result?.assessmentId || jobId;
 
-    console.log('[PDF] Starting download:', { assessmentId, resultId, hasAssessmentId: !!result?.assessmentId });
     toast.info('Generating PDF report... Please wait.');
     setDownloadingPDF(resultId);
 
@@ -486,7 +510,6 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      console.log('[PDF] Download complete:', safeIdentifier);
       toast.success('PDF downloaded successfully!');
     } catch (error: any) {
       console.error('[PDF] Failed to download:', error);
@@ -959,7 +982,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                             <td key={col.id} className="tf-td text-center">
                               <div className="flex flex-col items-center gap-1">
                                 <span className={`${SCORE_CELL_TEXT} ${scoringDone && techPct !== null ? (techPct >= 70 ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                                  {scoringDone && techPct !== null ? `${Math.round(techPct)}%` : '—'}
+                                  {scoringDone && techPct !== null ? `${Math.round(techPct)}%` : (renderScoringState(result) ?? '—')}
                                 </span>
                                 {scoringDone && techPct !== null && (
                                   <span className={`text-xs font-medium ${techPct >= 70 ? 'text-success' : 'text-destructive'}`}>
@@ -978,7 +1001,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                             <td key={col.id} className="tf-td text-center">
                               <div className="flex flex-col items-center gap-1">
                                 <span className={`${SCORE_CELL_TEXT} ${scoringDone && codingPct !== null ? (codingPct >= 70 ? 'text-success' : 'text-destructive') : 'text-gray-500'}`}>
-                                  {scoringDone && codingPct !== null ? `${Math.round(codingPct)}%` : '—'}
+                                  {scoringDone && codingPct !== null ? `${Math.round(codingPct)}%` : (renderScoringState(result) ?? '—')}
                                 </span>
                                 {scoringDone && codingPct !== null && (
                                   <span className={`text-xs font-medium ${codingPct >= 70 ? 'text-success' : 'text-destructive'}`}>
@@ -1235,6 +1258,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                         {result.passFail}
                       </span>
                     )}
+                    {!scoringDone && renderScoringState(result)}
                   </div>
 
                   {scoringDone && (
@@ -1336,8 +1360,9 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                   label: result.duration || (result.completionTime ? `${result.completionTime} min` : '-'),
                 }] : []),
               ]}
-              footer={showTech || showCoding ? (
+              footer={showTech || showCoding || (!scoringDone && getResultStatus(result) === 'Complete') ? (
                 <>
+                  {!scoringDone && renderScoringState(result)}
                   {showTech && techPct !== null && (
                     <MobileStatChip tone={techPct >= 70 ? 'success' : 'danger'} icon={<BarChart3 />}>
                       Tech {Math.round(techPct)}%

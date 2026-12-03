@@ -1000,7 +1000,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
 
                     {/* Same View / Download Report pair as the table row's Actions. */}
                     <div className="flex justify-end">
-                      <ResultRowActions session={row} onView={() => openSession(row)} refund />
+                      <ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />
                     </div>
                   </div>
                 );
@@ -1336,7 +1336,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
-                    actions={<ResultRowActions session={row} onView={() => openSession(row)} refund />}
+                    actions={<ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },
                       { icon: <Briefcase className="w-3.5 h-3.5" />, label: row._config_title },
@@ -1466,6 +1466,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
       <TimelineHistoryDialog
         candidateName={capitalizedCase(historyFor.candidate_name) || null}
         candidateEmail={historyFor.candidate_email}
+        candidateCid={historyFor.candidate_cid}
         load={() => loadInterviewHistory(historyFor)}
         onClose={() => setHistoryFor(null)}
       />

@@ -79,11 +79,9 @@ export default function ResumeRowMenu({
         }}
         aria-haspopup="menu"
         aria-expanded={!!anchor}
-        className={`shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-md border transition-colors ${anchor
-          ? 'border-gray-400 bg-gray-50 dark:bg-slate-800 dark:border-slate-500'
-          : 'border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-gray-50 hover:border-gray-400 dark:hover:bg-slate-800'}`}
+        className={`tf-kebab-btn ${anchor ? 'border-gray-400 bg-gray-50 dark:bg-slate-800' : ''}`}
       >
-        <MoreVertical className="w-3.5 h-3.5 text-gray-600 dark:text-slate-300" aria-hidden="true" />
+        <MoreVertical className="w-4 h-4" aria-hidden="true" />
       </IconButton>
       {anchor && typeof document !== 'undefined' && createPortal(
         <div

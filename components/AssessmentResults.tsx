@@ -18,12 +18,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import RowInviteItems from '@/components/talent-match-invite/RowInviteItems';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
-import { ROW_ACTION_BUTTON_CLASS, ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
+import { ROW_MENU_CONTENT_CLASS, ROW_MENU_ITEM_CLASS, RowDetailsPanel, RowDetailsToggle } from '@/components/ResultRowDetails';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import CandidateResultCard, { CANDIDATE_RESULT_CARD_ICON_ACTION_CLASS } from '@/components/assessments/CandidateResultCard';
 import { MobileRecordCard, MobileStatChip, useMobileRecordCardVariant } from '@/components/ui/mobile-record-card';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import ScoringStatusChip from '@/components/ScoringStatusChip';
 import { useAuth } from '@/lib/hooks/useAuth';
 import ColumnCustomizationModal from '@/components/ColumnCustomizationModal';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
@@ -207,6 +208,7 @@ interface CandidateResult {
   hr_score?: number; // HR round score percentage
   status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending';
   scoring_status?: string;  // "pending", "processing", "completed", "error"
+  scoring_error?: string | null;
   completedDate: string;
   duration: string;
   sent_at?: string;
@@ -1260,6 +1262,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               review_rounds: scoringDone ? item.review_rounds ?? [] : [],
               status,
               scoring_status: scoringStatus,
+              scoring_error: item.scoring_error ?? null,
               sent_at: item.sent_at || undefined,
               started_at: item.started_at || undefined,
               completed_at: item.completed_at || undefined,
@@ -1380,9 +1383,31 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const RESULT_STATUS_KIND: Record<CandidateResult['status'], InviteStatusKind> = {
     Completed: 'completed', 'In Progress': 'in_progress', Terminated: 'terminated', Pending: 'invited',
   };
-  const resultStatusChip = (status: CandidateResult['status']) => (
-    <InviteStatusChip kind={RESULT_STATUS_KIND[status] ?? 'other'} label={statusLabel(status)} />
-  );
+  /* Rows whose scoring retry was accepted — read "Scoring…" until the next
+     10s refresh brings the fresh scoring_status. */
+  const [retriedScoring, setRetriedScoring] = useState<Set<string>>(() => new Set());
+  const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  const resultStatusChip = (status: CandidateResult['status'], candidate?: CandidateResult) => {
+    const chip = <InviteStatusChip kind={RESULT_STATUS_KIND[status] ?? 'other'} label={statusLabel(status)} />;
+    if (!candidate || candidate.scoring_status !== 'error' || status === 'Terminated' || status === 'Pending') return chip;
+    return (
+      <span className="inline-flex flex-col items-start gap-1">
+        {chip}
+        <ScoringStatusChip
+          status={retriedScoring.has(candidate.id) ? 'processing' : 'error'}
+          error={candidate.scoring_error}
+          assessmentId={candidate.assessmentId}
+          resultId={candidate.id}
+          canRetry={canRetryScoring}
+          onRetried={() => {
+            setRetriedScoring(prev => new Set(prev).add(candidate.id));
+            silentRefreshRef.current = true;
+            setRefreshTick((t) => t + 1);
+          }}
+        />
+      </span>
+    );
+  };
 
   const formatTimelineDate = (dateStr: string | undefined) => {
     if (!dateStr) return '';
@@ -1592,7 +1617,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     enabledColumnIds: string[],
   ) => {
     const sorting = { sort_by: sortField, sort_order: sortDirection };
-    console.log('[EXPORT] Exporting columns:', enabledColumnIds, 'from assessments:', [...groups.keys()]);
     const extension = selectedFormat === 'csv' ? 'csv' : 'xlsx';
     const stamp = new Date().toISOString().slice(0, 10);
 
@@ -1634,7 +1658,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
       if (passFailFilter === 'pass') filters.passed = true;
       else if (passFailFilter === 'fail') filters.passed = false;
 
-      console.log('[EXPORT] Filters:', filters);
 
       /* Every assessment in scope, each exporting everything the filters
          match — which under All Versions is the whole job, not just the
@@ -1689,7 +1712,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         <DropdownMenuTrigger asChild>
           <IconButton bare label={`Actions for ${candidate.name || 'candidate'}`} tooltip="Actions"
             type="button"
-            className={portaled ? ROW_ACTION_BUTTON_CLASS : 'h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30'}
+            className="tf-kebab-btn"
           >
             <MoreVertical className="w-4 h-4" />
           </IconButton>
@@ -3024,7 +3047,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   jobTitle={jdTitle}
                   jobVersion={candidate.jobVersion}
                   assessmentVersion={candidate.assessmentVersion}
-                  statusBadge={resultStatusChip(candidate.status)}
+                  statusBadge={resultStatusChip(candidate.status, candidate)}
                   /* Only the rounds this assessment runs, as the table's
                      score columns. */
                   scores={[
@@ -3085,7 +3108,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           className="tf-checkbox focus:ring-brand-blue/40"
                         />
                       }
-                      badges={resultStatusChip(candidate.status)}
+                      badges={resultStatusChip(candidate.status, candidate)}
                       /* CID chip right after the name (the table's CID chip). */
                       title={
                         <span className="flex items-center gap-2 min-w-0">
@@ -3142,7 +3165,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                             {showName(candidate.name) || 'Unknown'}
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            {resultStatusChip(candidate.status)}
+                            {resultStatusChip(candidate.status, candidate)}
                             {renderRowMenu(candidate)}
                           </div>
                         </div>
@@ -3440,7 +3463,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       )}
                       {isColumnEnabled('status') && (
                         <td className={`${cellPad}`}>
-                          {resultStatusChip(candidate.status)}
+                          {resultStatusChip(candidate.status, candidate)}
                         </td>
                       )}
                       {isColumnEnabled('techScore') && assessmentDetails?.technical_enabled && (

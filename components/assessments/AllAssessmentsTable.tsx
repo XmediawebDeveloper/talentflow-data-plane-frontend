@@ -1419,7 +1419,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.title}`} tooltip="Actions"
           type="button"
-          className="h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>

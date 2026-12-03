@@ -391,9 +391,9 @@ export default function JobApplicants({ jobTitle, applicants, onBack }: JobAppli
                       </Button>
                       <IconButton bare label="More actions" 
                         onClick={(e) => e.stopPropagation()}
-                        className="p-2.5 hover:bg-gray-100 rounded-lg transition-colors"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-5 h-5 text-gray-500" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </div>
                   </div>

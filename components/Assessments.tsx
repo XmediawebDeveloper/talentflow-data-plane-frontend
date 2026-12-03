@@ -6602,13 +6602,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
    * card is the latest version, and the panel lists that version too), and
    * keying on the id alone opened both dropdowns at once.
    */
-  const QUICK_ACTION_BASE =
-    'h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 border rounded-md transition-all';
-
-  /* `variant` is the trigger's chrome, not its behaviour:
-       'default' — the borderless 32px button the Job List row carries;
-       'compact' — the 32px bordered square the Assessment Versions table's
-                   Action column uses, where this menu is the only control.
+  /* `variant` (the trigger itself is the shared `tf-kebab-btn` either way):
+       'default' — the Job List row's menu;
+       'compact' — the Assessment Versions table's Action column, where this
+                   menu is the only control (it drops up sooner).
      No `ml-auto` on the wrapper: inside the version table's Action cell it
      would push the menu to the far edge of the column. */
   /* `leadingItems` go at the top of the menu, above a divider. The Assessment
@@ -6641,13 +6638,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             }
             setOpenMenuId(willOpen ? menuKey : null);
           }}
-          className={
-            variant === 'compact'
-              ? `${QUICK_ACTION_BASE} text-gray-600 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-400`
-              : 'p-2 bg-white rounded-lg hover:bg-gray-50 transition-all'
-          }
+          className="tf-kebab-btn"
         >
-          <MoreVertical className={variant === 'compact' ? 'w-4 h-4' : 'w-4 h-4 text-gray-600'} />
+          <MoreVertical className="w-4 h-4" />
         </IconButton>
 
       {openMenuId === menuKey && menuAnchor && typeof document !== 'undefined' && createPortal(
@@ -7801,7 +7794,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
              while a pill can only ever show a fixed total. It also widened
              every pill enough to wrap the row onto a third line. */
           const TABS = ([
-            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', count: totalJobs },
+            // Full name on phones too (the strip scrolls sideways); "Jobs" only from lg to 2xl.
+            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', fullOnPhone: true, count: totalJobs },
             { key: 'all', label: 'All Assessments', short: 'All', count: stats.total_assessments },
             { key: 'active', label: 'Active', count: stats.active_assessments },
             { key: 'draft', label: 'Draft', count: stats.draft_assessments },
@@ -7879,8 +7873,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                      laptop at 150% display scale) the full labels wrapped the
                      row, leaving Activity Logs · Settings and Refresh alone. */
                   <>
-                    <span className="hidden sm:inline lg:max-2xl:hidden">{tab.label}</span>
-                    <span className="sm:hidden lg:max-2xl:inline">{tab.short}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'inline' : 'hidden sm:inline'} lg:max-2xl:hidden`}>{tab.label}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'hidden' : 'sm:hidden'} lg:max-2xl:inline`}>{tab.short}</span>
                   </>
                 ) : (
                   tab.label
