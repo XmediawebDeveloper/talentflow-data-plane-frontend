@@ -8,7 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ROW_ACTION_BUTTON_CLASS } from '@/components/ResultRowDetails';
 import { toast } from '@/components/ui/enhanced-toast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -583,7 +582,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         <div className="lg:hidden flex justify-center">
                         <DropdownMenu mobileSheet>
                           <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
-                            <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
+                            <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                               {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
                             </IconButton>
                           </DropdownMenuTrigger>
@@ -655,7 +654,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 ) : (
                   <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
-                      <IconButton bare label="Actions" type="button" className={`${ROW_ACTION_BUTTON_CLASS} !p-1.5 sm:!p-2.5`}>
+                      <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                         {togglingId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="h-4 w-4" />}
                       </IconButton>
                     </DropdownMenuTrigger>

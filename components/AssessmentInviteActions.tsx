@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
-import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { TimelineHistoryDialog, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { Button } from '@/components/ui/button';
@@ -674,7 +674,7 @@ export function InvitationActionsMenu({ actions, extraItems, className }: {
     <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
-          className="h-8 w-8 shrink-0 inline-flex items-center justify-center text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded-md transition-colors"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -908,14 +908,15 @@ export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDo
       target={target}
       loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
       onCancel={onClose}
-      onConfirm={async (reason) => {
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof assessmentService.reshareInvitation>>;
         try {
-          await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason);
+          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute);
         } catch (err: any) {
           showErrorToast(err, "Couldn't re-share the assessment");
           throw err;
         }
-        toast.success(`New invitation sent to ${target.candidate_email}`);
+        toastReshareDispute(res?.dispute, `New invitation sent to ${target.candidate_email}`);
         await onDone();
         onClose();
       }}

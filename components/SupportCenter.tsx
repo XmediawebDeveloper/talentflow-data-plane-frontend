@@ -14,7 +14,7 @@ import {
   FileText, Upload, Trash2, Search, X, ArrowLeft, Filter, Download, ExternalLink,
   CheckCircle2, Circle, Clock3, XCircle, ChevronDown, Mail, Phone, Globe, Book,
   Video, FileQuestion, Tag, User, Calendar, Paperclip, Loader2, Inbox,
-  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, Lock,
+  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, MoreVertical, Lock,
   Headphones, CircleDashed, BarChart3, Eye, ChevronRight, Check, ChevronLeft, Copy, Flag, Settings2, Info, UploadCloud, History, Bold, Italic, List, ListOrdered, Link2, Smile, Forward, Shield
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -2664,9 +2664,9 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                         type="button"
                         onClick={() => setTicketMenuOpen(o => !o)}
                         aria-expanded={ticketMenuOpen}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="tf-kebab-btn"
                       >
-                        <MoreHorizontal className="h-4 w-4" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {ticketMenuOpen && (
                         <>

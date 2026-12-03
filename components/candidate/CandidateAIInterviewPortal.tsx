@@ -11,7 +11,7 @@ import { requestFullscreen, isFullscreen, getFullscreenChangeEvent, exitFullscre
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { openFrameSource, targetSize, grabFreshFrame, type CaptureMeta } from '@/lib/utils/shareBarCapture';
-import { candidateAIInterviewService, getAiClientSessionId } from '@/lib/services/candidateAIInterviewService';
+import { candidateAIInterviewService, candidateErrorMessage, candidateErrorStatus, getAiClientSessionId } from '@/lib/services/candidateAIInterviewService';
 import type { CandidateInterviewInfo } from '@/lib/services/candidateAIInterviewService';
 import dynamic from 'next/dynamic';
 import type { InterviewTimerSnapshot } from '@/components/ai-interview/InterviewUI';
@@ -1414,6 +1414,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     'video/webm;codecs=vp8,opus',
     'video/webm;codecs=vp9,opus',
     'video/webm',
+    'video/mp4',
   ];
 
   /** Enter fullscreen after the screen-share picker's Share click. That click
@@ -1503,6 +1504,31 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }, []);
 
 
+  // Gate failures shared by consent / OTP / identity / start. Returns true when
+  // handled: an expired link ends on the expired screen; a 403 "verify first"
+  // message goes back to the identity step; a 402 shows its user message.
+  const handleGateError = (err: unknown): boolean => {
+    const status = candidateErrorStatus(err);
+    const msg = candidateErrorMessage(err);
+    if (status === 410) {
+      setIsExpiredError(true);
+      setErrorMessage(msg || 'This interview link has expired.');
+      setStep('error');
+      return true;
+    }
+    if (status === 403 && msg && /verify (the code sent to your email|your identity)/i.test(msg)) {
+      clearInterviewStep(token);
+      toast.error(msg, { id: 'ai-interview-gate-error', duration: 8000 });
+      setStep('identity');
+      return true;
+    }
+    if (status === 402 && msg) {
+      toast.error(msg, { id: 'ai-interview-start-error', duration: 8000 });
+      return true;
+    }
+    return false;
+  };
+
   const handleConsentAccept = async (consents: {
     consent_video: boolean;
     consent_audio: boolean;
@@ -1517,6 +1543,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       setInterview(result);
       setStep('identity');
     } catch (err: any) {
+      if (handleGateError(err)) return;
       showErrorToast(err, "Couldn't record your consent", { id: 'ai-interview-consent-error' });
     } finally {
       setConsentSubmitting(false);
@@ -1551,6 +1578,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
       setStep('system_check');
     } catch (err: any) {
+      if (handleGateError(err)) return;
       showErrorToast(err, "Couldn't verify your identity", { id: 'ai-interview-identity-error' });
     } finally {
       setIdentitySubmitting(false);
@@ -2147,7 +2175,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       setIsFullscreenActive(isFullscreen());
       setStep('interview');
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || 'Failed to start interview';
+      if (handleGateError(err)) return;
+      const rawDetail = err?.response?.data?.detail;
+      const detail: string = typeof rawDetail === 'string' && rawDetail ? rawDetail : (candidateErrorMessage(err) || 'Failed to start interview');
       if (detail.includes('completed') || detail.includes('cancelled') || detail.includes('expired')) {
         await loadInterview();
       } else if (detail.includes('system check')) {
@@ -2897,7 +2927,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   if (step === 'reauth') {
     const candidateEmail = interview?.candidate_email || '';
-    const maskedEmail = candidateEmail.replace(/(.{2})[^@]+(@.+)/, '$1***$2');
+    // Already masked by the server - shown as is, never re-masked or edited.
+    const maskedEmail = candidateEmail;
 
     const startReauthCooldown = () => {
       setReauthCooldown(60);
@@ -2924,6 +2955,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           if (prev <= 1) {
             clearInterval(reauthLockoutRef.current!);
             reauthLockoutRef.current = null;
+            // The lockout message goes away with the lock.
+            setReauthOtpError(null);
             return 0;
           }
           return prev - 1;
@@ -2966,7 +2999,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     };
 
     const handleReauthVerifyOtp = async () => {
-      if (!reauthOtpCode.trim() || reauthOtpVerifying || reauthLockoutSeconds > 0) return;
+      if (reauthOtpCode.trim().length !== 6 || reauthOtpVerifying || reauthLockoutSeconds > 0) return;
       setReauthOtpVerifying(true);
       setReauthOtpError(null);
       try {
@@ -3055,7 +3088,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                   maxLength={6}
                   value={reauthOtpCode}
                   onChange={(e) => setReauthOtpCode(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && reauthOtpCode.length >= 4) handleReauthVerifyOtp(); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && reauthOtpCode.length === 6) handleReauthVerifyOtp(); }}
                   // Mounts when the OTP is sent — put the cursor straight in it.
                   autoFocus
                   placeholder="6-digit code"
@@ -3070,7 +3103,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               )}
               <button
                 onClick={handleReauthVerifyOtp}
-                disabled={reauthOtpVerifying || reauthOtpCode.length < 4 || reauthLockoutSeconds > 0}
+                disabled={reauthOtpVerifying || reauthOtpCode.length < 6 || reauthLockoutSeconds > 0}
                 className="w-full flex items-center justify-center gap-2 bg-brand-blue hover:bg-brand-blue-2 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all"
               >
                 {reauthLockoutSeconds > 0
@@ -3960,6 +3993,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           submitting={identitySubmitting}
           position={interview.position}
           onBack={goBack}
+          onGateError={handleGateError}
         />
       </PreInterviewLayout>
     );

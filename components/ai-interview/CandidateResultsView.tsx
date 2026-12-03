@@ -4108,6 +4108,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   });
 
                   if (format === 'pdf') {
+                    await aiInterviewService.logClientDownload(liveSession.id, 'transcript_pdf');
                     const detail = (label: string) => details.find(([l]) => l === label)?.[1] || '';
                     await downloadChatTranscriptPdf({
                       candidateName,
@@ -4122,8 +4123,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       result,
                       messages,
                     }, fileName);
-                    // Audit the browser-built PDF; fire-and-forget so the download never breaks.
-                    api.post(`/ai-interview/${liveSession.id}/log-client-download`, { kind: 'transcript_pdf' }).catch(() => {});
                     return;
                   }
 

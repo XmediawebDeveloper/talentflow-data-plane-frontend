@@ -3266,9 +3266,9 @@ Best regards`);
                   <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
-                        className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-4 h-4 text-gray-600" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
@@ -3547,9 +3547,9 @@ Best regards`);
                             <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
-                                  className="p-2 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all shrink-0"
+                                  className="tf-kebab-btn"
                                 >
-                                  <MoreVertical className="w-4 h-4 text-gray-600" />
+                                  <MoreVertical className="w-4 h-4" />
                                 </IconButton>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
@@ -3711,9 +3711,9 @@ Best regards`);
                           <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
                               <IconButton bare label="Actions"
-                                className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                                className="tf-kebab-btn"
                               >
-                                <MoreVertical className="w-4 h-4 text-gray-600" />
+                                <MoreVertical className="w-4 h-4" />
                               </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
@@ -3778,9 +3778,9 @@ Best regards`);
                                         <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
                                             <IconButton bare label="Actions"
-                                              className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                                              className="tf-kebab-btn"
                                             >
-                                              <MoreVertical className="w-4 h-4 text-gray-600" />
+                                              <MoreVertical className="w-4 h-4" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
                                           <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
@@ -3878,9 +3878,9 @@ Best regards`);
                     <DropdownMenu mobileSheet>
                       <DropdownMenuTrigger asChild>
                         <IconButton bare label="Actions"
-                          className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                          className="tf-kebab-btn"
                         >
-                          <MoreVertical className="w-4 h-4 text-gray-600" />
+                          <MoreVertical className="w-4 h-4" />
                         </IconButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
@@ -3926,9 +3926,9 @@ Best regards`);
                             <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
-                                  className="h-8 w-8 inline-flex items-center justify-center rounded-md bg-gray-100 border border-gray-200 hover:bg-gray-200 data-[state=open]:bg-gray-200 transition-colors dark:bg-slate-800 dark:border-slate-700"
+                                  className="tf-kebab-btn"
                                 >
-                                  <MoreVertical className="w-4 h-4 text-gray-600 dark:text-slate-300" />
+                                  <MoreVertical className="w-4 h-4" />
                                 </IconButton>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
@@ -4054,9 +4054,9 @@ Best regards`);
                   <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild>
                       <IconButton bare label="Actions"
-                        className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-4 h-4 text-gray-600" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
@@ -4253,9 +4253,9 @@ Best regards`);
               <DropdownMenu mobileSheet>
                 <DropdownMenuTrigger asChild>
                   <IconButton bare label="Actions"
-                    className="p-2.5 bg-gray-100 rounded-lg border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 transition-all"
+                    className="tf-kebab-btn"
                   >
-                    <MoreVertical className="w-4 h-4 text-gray-600" />
+                    <MoreVertical className="w-4 h-4" />
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent

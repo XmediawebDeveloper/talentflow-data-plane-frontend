@@ -983,54 +983,6 @@ export const aiInterviewService = {
   },
 
   /**
-   * Record consent
-   */
-  async recordConsent(id: string, data: ConsentRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/consent`, data);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Record system check
-   */
-  async recordSystemCheck(id: string, data: SystemCheckRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/system-check`, data);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Start interview
-   */
-  async startInterview(id: string): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/start`);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Complete interview
-   */
-  async completeInterview(id: string, data?: CompleteInterviewRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/complete`, data || {});
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
    * Cancel interview
    */
   async cancelInterview(id: string): Promise<AIInterviewResponse> {
@@ -1429,6 +1381,20 @@ export const aiInterviewService = {
   },
 
   /**
+   * Audit-before-download for the browser-built PDFs (evaluation report, chat
+   * transcript). Throws on a 403 (no download_report) or when the audit write
+   * fails, so the caller aborts before generating the file.
+   */
+  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf'): Promise<void> {
+    try {
+      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind });
+    } catch (error) {
+      const { response, status } = error as { response?: unknown; status?: number };
+      throw Object.assign(new Error(handleApiError(error)), { response, status });
+    }
+  },
+
+  /**
    * The "Export to CSV" button on the interview detail page header
    * (AIInterviewDetailsView.tsx) builds the CSV entirely client-side from
    * data already on screen - there's no file-generation request for the
@@ -1664,8 +1630,10 @@ export const aiInterviewService = {
   },
 
   /** Puts an All / Active / Draft / Archived list export (Actions → Export)
-   *  on the audit trail. Best-effort: the file is already downloaded, so a
-   *  failure here only warns — it never blocks or undoes the export. */
+   *  on the audit trail. Best-effort by default (the file is already
+   *  downloaded, a failure only warns). With `strict` the call is the export's
+   *  authorisation: it throws on a 403 or network error so the caller can
+   *  abort BEFORE generating the file. */
   async logListExport(info: {
     format: 'csv' | 'xls' | 'excel';
     recordCount: number;
@@ -1673,7 +1641,7 @@ export const aiInterviewService = {
     ids: string[];
     /** Which page's export — 'ai_interview_list' (default), 'ai_interview_candidate_results', 'ai_interview_results', … */
     exportType?: string;
-  }): Promise<void> {
+  }, options: { strict?: boolean } = {}): Promise<void> {
     try {
       await api.post('/ai-interview/export/log', {
         format: info.format,
@@ -1683,6 +1651,7 @@ export const aiInterviewService = {
         ids: info.ids,
       });
     } catch (error) {
+      if (options.strict) throw new Error(handleApiError(error));
       console.warn('[aiInterviewService] list export audit log failed:', error);
     }
   },
@@ -2140,8 +2109,8 @@ export const aiInterviewService = {
   },
 
   /** Re-share: a new invitation and a brand-new interview for a candidate who already started or finished. */
-  async reshareSession(sessionId: string, reason: string): Promise<{ message: string; session_id: string }> {
-    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin });
+  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
+    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}) });
     return response.data;
   },
 
@@ -2264,10 +2233,6 @@ withListCacheInvalidation(aiInterviewService, [
   'discardPendingEdits',
   'delete',
   'sendInvite',
-  'recordConsent',
-  'recordSystemCheck',
-  'startInterview',
-  'completeInterview',
   'cancelInterview',
   'saveSettings',
   'publishConfig',

@@ -1419,8 +1419,10 @@ export default function AssessmentVersionHistoryPanel({
                   ...(vocabulary.childCompletedColumn ? [{ label: 'Completed', value: typeof assessment.completed_count === 'number' ? assessment.completed_count.toLocaleString() : '—' }] : []),
                 ];
                 return (
-                  <div {...(onRowClick ? clickableProps : {})}
-                    key={assessment.id}
+                  /* `key` before the spread: after it, the compiler hands the
+                     children over as a plain array and React asks each one for a key. */
+                  <div key={assessment.id}
+                    {...(onRowClick ? clickableProps : {})}
                     data-tf-assessment-selected={isPicked ? 'true' : undefined}
                     className={`px-3 py-2.5 transition-all ${
                       isPicked

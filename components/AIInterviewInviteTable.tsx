@@ -19,7 +19,7 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { VersionPill } from '@/components/ai-interview/AllInterviewsTable';
 import { TrackerCheckbox, TrackerTimeline, TrackerScorePill } from '@/components/ui/tracker-look';
 import InviteStatusChip from '@/components/ui/invite-status-chip';
-import ReshareModal, { SystemIssueBadge } from '@/components/recruitment/ReshareModal';
+import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/components/recruitment/ReshareModal';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
@@ -135,14 +135,15 @@ export function ReshareSessionDialog({ target, onClose, onDone }: {
       target={target}
       loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
       onCancel={onClose}
-      onConfirm={async (reason) => {
+      onConfirm={async ({ reason, dispute }) => {
+        let res: Awaited<ReturnType<typeof aiInterviewService.reshareSession>>;
         try {
-          await aiInterviewService.reshareSession(target.id, reason);
+          res = await aiInterviewService.reshareSession(target.id, reason, dispute);
         } catch (err: any) {
           showReshareErrorToast(err, "Couldn't re-share the interview");
           throw err;
         }
-        toast.success(`New interview invitation sent to ${target.candidate_email}`);
+        toastReshareDispute(res?.dispute, `New interview invitation sent to ${target.candidate_email}`);
         await onDone();
         onClose();
       }}
@@ -1020,7 +1021,7 @@ export default function AIInterviewInviteTable({
     <DropdownMenu mobileSheet>
       <DropdownMenuTrigger asChild>
         <IconButton bare label="Actions"
-          className="p-1.5 text-gray-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-700 dark:hover:text-slate-200 rounded transition-colors"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -1162,6 +1163,13 @@ export default function AIInterviewInviteTable({
                     {inv.candidate_cid}
                   </span>
                 )}
+                {/* Phones: the actions sit in a ⋮ menu (a bottom sheet) instead
+                    of the button row below, which stays from `sm` up. */}
+                {actions.length > 0 && (
+                  <span className="sm:hidden -mt-1 -mr-1 shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    {actionsMenu(actions)}
+                  </span>
+                )}
               </div>
 
               {showJobColumn && (inv._jd_short_id || inv._config_title) && (
@@ -1216,7 +1224,7 @@ export default function AIInterviewInviteTable({
               </div>
 
               {actions.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap mt-auto">
+                <div className="max-sm:hidden flex items-center gap-1 flex-wrap mt-auto">
                   {actions.map(({ key, label, Icon, run, disabled, title, destructive, busy }) => (
                     <button
                       key={key}
@@ -1259,7 +1267,7 @@ export default function AIInterviewInviteTable({
               aria-description={openable ? 'View candidate details' : undefined}
               tooltip={openable ? 'View candidate details' : undefined}
               /* Track popups: the top row keeps clear of the ⋮ in the corner. */
-              className={`${openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : ''} ${cardLook && actions.length > 0 ? '[&>.tf-jdv-top]:pr-8' : ''}`}
+              className={`${openable ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40' : ''} ${actions.length > 0 ? (cardLook ? '[&>.tf-jdv-top]:pr-8' : 'max-sm:[&>.tf-jdv-top]:pr-8 max-sm:[&_.tf-record-actions]:hidden') : ''}`}
               /* Only rows that can be ticked: SelectBox's empty spacer (kept for
                  the table's column) would leave a gap before the name here. */
               select={selectable && !rowLocked(inv) && (isSelectable ?? isRevocableInvite)(inv) ? <SelectBox inv={inv} /> : undefined}
@@ -1290,8 +1298,10 @@ export default function AIInterviewInviteTable({
                   {/* Track popups: the row's actions in a ⋮ menu, pinned to the
                       card's top-right corner. The wrapper keeps clicks (the menu
                       is portalled, but React events still bubble) off the card. */}
-                  {cardLook && actions.length > 0 && (
-                    <span className="absolute top-2 right-2 xs:top-2.5 xs:right-2.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  {/* Invitation Status: the same corner ⋮ on phones only — the
+                      inline buttons below take over from `sm` up. */}
+                  {actions.length > 0 && (
+                    <span className={`absolute top-2 right-2 xs:top-2.5 xs:right-2.5 ${cardLook ? '' : 'sm:hidden'}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       {actionsMenu(actions)}
                     </span>
                   )}
@@ -1346,7 +1356,7 @@ export default function AIInterviewInviteTable({
                         onClick={(e) => { e.stopPropagation(); run(); }}
                         disabled={disabled}
                         title={title || label}
-                        className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        className={`max-sm:hidden flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           destructive
                             ? 'text-destructive bg-destructive-subtle ring-1 ring-destructive-line hover:bg-destructive-subtle'
                             : 'border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue'
@@ -1689,6 +1699,7 @@ export default function AIInterviewInviteTable({
           key={timelineTarget.id}
           candidateName={capitalizedCase(timelineTarget.candidate_name) || null}
           candidateEmail={timelineTarget.candidate_email}
+          candidateCid={timelineTarget.candidate_cid}
           load={() => loadInterviewHistory(timelineTarget)}
           onClose={() => setTimelineTarget(null)}
           subject="Interview"

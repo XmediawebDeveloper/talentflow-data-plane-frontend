@@ -939,7 +939,9 @@ export const assessmentService = {
 
   /**
    * Audit-log a client-side export of the assessment list (All / Active /
-   * Draft / Archived bulk Export). Best-effort: never blocks the download.
+   * Draft / Archived bulk Export). Best-effort by default; with `strict` the
+   * call is the export's authorisation and throws on a 403 / network error so
+   * the caller can abort BEFORE building the file.
    */
   async logListExport(payload: {
     format: 'csv' | 'xls' | 'excel';
@@ -952,10 +954,11 @@ export const assessmentService = {
       | 'assessment_results';
     tab?: string;
     ids: string[];
-  }): Promise<void> {
+  }, options: { strict?: boolean } = {}): Promise<void> {
     try {
       await api.post('/assessments/export/log', payload);
     } catch (error) {
+      if (options.strict) throw new Error(handleApiError(error));
       console.warn('[assessmentService] export audit log failed:', error);
     }
   },
@@ -1510,9 +1513,9 @@ export const assessmentService = {
   },
 
   /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
-  async reshareInvitation(assessmentId: string, invitationId: string, reason: string): Promise<any> {
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }): Promise<any> {
     try {
-      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, { reason });
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, dispute ? { reason, dispute } : { reason });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));

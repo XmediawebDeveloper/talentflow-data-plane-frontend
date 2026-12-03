@@ -221,7 +221,7 @@ export default function InviteFolderTree({
             }}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className={`shrink-0 p-0.5 rounded text-blue-600 hover:bg-blue-100 dark:hover:bg-slate-700 transition-opacity focus:opacity-100 ${menuOpen ? 'opacity-100 bg-blue-100 dark:bg-slate-700' : 'opacity-0 group-hover:opacity-100 max-md:opacity-100'}`}
+            className={`tf-kebab-btn transition-opacity focus:opacity-100 ${menuOpen ? 'opacity-100 border-gray-400 bg-gray-50 dark:bg-slate-800' : 'opacity-0 group-hover:opacity-100 max-md:opacity-100'}`}
           >
             <MoreVertical className="w-3.5 h-3.5" />
           </IconButton>

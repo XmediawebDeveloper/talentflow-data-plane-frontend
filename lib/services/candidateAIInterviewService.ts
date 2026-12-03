@@ -172,6 +172,37 @@ export function getAiClientSessionId(token: string): string {
   }
 }
 
+type CandidateApiError = { response?: { status?: number; data?: { detail?: unknown } } } | null | undefined;
+
+/** HTTP status of a candidate-API error, if it has one. */
+export function candidateErrorStatus(err: unknown): number | undefined {
+  return (err as CandidateApiError)?.response?.status;
+}
+
+/** The readable message in a candidate-API error. `detail` is either a string
+ *  or an object ({ message, user_message, ... }) - user_message wins. */
+export function candidateErrorMessage(err: unknown): string | null {
+  const detail = (err as CandidateApiError)?.response?.data?.detail;
+  if (typeof detail === 'string') return detail || null;
+  if (detail && typeof detail === 'object') {
+    const d = detail as { user_message?: unknown; message?: unknown };
+    const m = d.user_message || d.message;
+    if (typeof m === 'string' && m) return m;
+  }
+  return null;
+}
+
+/** Lockout from a 429 (OTP_LOCKED / OTP_SEND_RATE_LIMITED): the error code and
+ *  seconds to wait, or null when this was not a lockout response. */
+export function candidateOtpLock(err: unknown): { code: string; seconds: number } | null {
+  if (candidateErrorStatus(err) !== 429) return null;
+  const detail = (err as CandidateApiError)?.response?.data?.detail as { retry_after_seconds?: unknown; error?: unknown; code?: unknown } | undefined;
+  if (!detail || typeof detail !== 'object') return null;
+  const seconds = Number(detail.retry_after_seconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return { code: String(detail.error || detail.code || ''), seconds: Math.ceil(seconds) };
+}
+
 export const candidateAIInterviewService = {
   /** Claim/refresh ('acquire') or drop ('release') the pre-interview
    *  single-active-session lease. held=true → this browser owns the session;
@@ -383,7 +414,7 @@ export const candidateAIInterviewService = {
     // Non-final segments must be >= 5 MiB; the final segment (isFinal) triggers
     // CompleteMultipartUpload on the backend, assembling the single object.
     const formData = new FormData();
-    formData.append('file', blob, 'screen.webm');
+    formData.append('file', blob, `screen.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
     formData.append('segment_index', String(segmentIndex));
     formData.append('is_final', isFinal ? 'true' : 'false');
     const uploadUrl = `${API_BASE_URL}/candidate/ai-interview/${token}/upload-screen-recording`;
@@ -402,7 +433,7 @@ export const candidateAIInterviewService = {
     isFinal = false,
   ): Promise<{ message: string; path: string | null; completed?: boolean }> {
     const formData = new FormData();
-    formData.append('file', blob, 'recording.webm');
+    formData.append('file', blob, `recording.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
     formData.append('segment_index', String(segmentIndex));
     formData.append('is_final', isFinal ? 'true' : 'false');
     // Use native fetch (not axios) for video upload:

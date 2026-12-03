@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import {
   Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, Bug, CheckCircle2, ChevronDown, ChevronUp, Circle, CircleDashed, Clock3, CreditCard,
   Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, Keyboard, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
-  MessageSquare, Minimize2, MoreHorizontal, Paperclip, RefreshCw, ShieldCheck, Smile, Upload, User, UserCheck, Users, WifiOff, X,
+  MessageSquare, Minimize2, MoreHorizontal, MoreVertical, Paperclip, RefreshCw, ShieldCheck, Smile, Upload, User, UserCheck, Users, WifiOff, X,
   XCircle, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -563,8 +563,8 @@ export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton bare label="Ticket actions" disabled={!!busy} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-            {working ? <Loader2 className="h-5 w-5 animate-spin" /> : <MoreHorizontal className="h-5 w-5" />}
+          <IconButton bare label="Ticket actions" disabled={!!busy} className="tf-kebab-btn">
+            {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={`!z-[60] w-52 ${MENU_PANEL_BORDER_CLASS}`}>

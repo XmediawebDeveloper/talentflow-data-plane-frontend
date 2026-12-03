@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { exportRows } from '@/lib/utils/exportUtils';
 import { listAssessmentsBatched } from '@/lib/utils/jobAssessmentHierarchy';
 import { assessmentJobLockMessage, loadJobVersionLineages, jobVersionStatusesFrom, checkAssessmentJobLock, ASSESSMENT_JOB_DISABLED_MESSAGE, ASSESSMENT_JOB_ARCHIVED_MESSAGE } from '@/lib/utils/assessmentJobLock';
 import JobStatusBadge, { jobLockBadgeFor, type JobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
@@ -1022,7 +1023,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   ];
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<'csv' | 'xls'>('csv');
-  const handleExport = (ids: string[]) => {
+  const handleExport = async (ids: string[]) => {
     if (!canExport) return;
     if (selectedRows.length === 0) {
       toast.warning('No assessments to export');
@@ -1045,37 +1046,23 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       }
     }));
     const baseName = `Assessments_${fixedLabel || 'All'}_${new Date().toISOString().slice(0, 10)}`;
-    let blob: Blob;
-    let fileName: string;
-    if (exportFormat === 'csv') {
-      const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-      const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-      blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-      fileName = `${baseName}.csv`;
-    } else {
-      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-      blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      fileName = `${baseName}.xls`;
+    try {
+      // Server authorisation + audit row BEFORE the file exists: a 403 or a
+      // network failure aborts the export instead of leaving an unaudited file.
+      await assessmentService.logListExport({
+        format: exportFormat,
+        record_count: selectedRows.length,
+        export_type: 'assessment_list',
+        tab: fixedStatus || 'all',
+        ids: selectedRows.map((row) => row.id),
+      }, { strict: true });
+      await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+    } catch (error) {
+      showErrorToast(error, "Couldn't export assessments", { retry: () => { void handleExport(ids); } });
+      return;
     }
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
     toast.success(`Exported ${selectedRows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
     setShowExportModal(false);
-    // Audit trail for the export — best-effort, after the file is on its way.
-    void assessmentService.logListExport({
-      format: exportFormat,
-      record_count: selectedRows.length,
-      export_type: 'assessment_list',
-      tab: fixedStatus || 'all',
-      ids: selectedRows.map((row) => row.id),
-    });
     // Export done — clear the selection (hides the Actions menu); no refresh.
     setSelectedIds(new Set());
   };
@@ -1432,7 +1419,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.title}`} tooltip="Actions"
           type="button"
-          className="h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -2134,7 +2121,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           recordCount={selectedRows.length}
           formats={[
             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
           ]}
           format={exportFormat}
           onFormatChange={setExportFormat}

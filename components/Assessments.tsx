@@ -154,6 +154,7 @@ import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { toast } from 'sonner';
 import { useBackgroundResend } from '@/components/bulk-invite/useBackgroundResend';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { exportRows } from '@/lib/utils/exportUtils';
 import { assessmentJobLockMessage, loadJobVersionLineages, jobVersionStatusesFrom, checkAssessmentJobLock, isJdDisabled } from '@/lib/utils/assessmentJobLock';
 import JobStatusBadge, { jobLockBadgeFor, type JobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -2835,67 +2836,49 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     return `${dd}-${mm}-${date.getFullYear()}`;
   };
 
-  const inviteExportFileName = (ext: string) =>
-    `Completed_Invitations_${inviteExportFileDate(new Date())}.${ext}`;
-
-  /* Both writers are the Resume Scoring export's, unchanged in behaviour: a
-     Blob, an <a download> clicked and revoked, then a toast naming the count.
-     CSV leads with a BOM so Excel opens UTF-8 correctly, and XLS is the same
-     HTML-table-Excel-reads trick rather than a real workbook. */
-  const downloadInviteExport = (blob: Blob, filename: string, count: number, label: string) => {
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-    toast.success(`Exported ${count} record${count === 1 ? '' : 's'} to ${label}`);
-    setShowInviteExportModal(false);
+  /* The audit row is written FIRST and is the export's authorisation: a 403
+     or a network failure aborts before any file is built. Then the shared
+     writer (formula-safe cells; Excel is a real .xlsx). Returns whether the
+     file was written. */
+  const writeAuditedExport = async (
+    audit: Parameters<typeof assessmentService.logListExport>[0],
+    format: 'csv' | 'xls',
+    headers: string[],
+    data: string[][],
+    baseName: string,
+    retry: () => void,
+  ): Promise<boolean> => {
+    try {
+      await assessmentService.logListExport(audit, { strict: true });
+      await exportRows(format === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+    } catch (error) {
+      showErrorToast(error, "Couldn't export", { retry });
+      return false;
+    }
+    toast.success(`Exported ${data.length} record${data.length === 1 ? '' : 's'} to ${format === 'csv' ? 'CSV' : 'Excel'}`);
+    return true;
   };
 
   /* `cols` — the columns picked in the Export popup (all by default). */
-  const exportInvitesToCSV = (rows: any[], cols = INVITE_EXPORT_COLUMNS) => {
-    const headers = cols.map((col) => `"${col.label}"`).join(',');
-    const body = rows.map((inv) =>
-      cols.map((col) => `"${col.value(inv).replace(/"/g, '""')}"`).join(',')
+  const exportInvites = async (rows: any[], cols = INVITE_EXPORT_COLUMNS) => {
+    const ok = await writeAuditedExport(
+      {
+        format: inviteExportFormat,
+        record_count: rows.length,
+        export_type: 'assessment_invitation_status',
+        tab: `invitation-status:${inviteStatusFilters.status}`,
+        ids: rows.map((inv: any) => String(inv.id ?? '')).filter(Boolean),
+      },
+      inviteExportFormat,
+      cols.map((col) => col.label),
+      rows.map((inv) => cols.map((col) => col.value(inv))),
+      `Completed_Invitations_${inviteExportFileDate(new Date())}`,
+      () => { void exportInvites(rows, cols); },
     );
-    const csv = [headers, ...body].join('\n');
-    downloadInviteExport(
-      new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }),
-      inviteExportFileName('csv'),
-      rows.length,
-      'CSV',
-    );
-  };
-
-  const exportInvitesToXLS = (rows: any[], cols = INVITE_EXPORT_COLUMNS) => {
-    const escape = (value: string) =>
-      value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const html = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
-      <head><meta charset="UTF-8" /></head>
-      <body>
-        <h3>Completed Invitations</h3>
-        <p>Exported: ${formatIST(new Date().toISOString())}</p>
-        <p>Total Records: ${rows.length}</p>
-        <table border="1">
-          <thead>
-            <tr>${cols.map((col) => `<th>${escape(col.label)}</th>`).join('')}</tr>
-          </thead>
-          <tbody>
-            ${rows.map((inv) => `<tr>${cols.map((col) => `<td>${escape(col.value(inv))}</td>`).join('')}</tr>`).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>`;
-    downloadInviteExport(
-      new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' }),
-      inviteExportFileName('xls'),
-      rows.length,
-      'Excel',
-    );
+    if (!ok) return;
+    setShowInviteExportModal(false);
+    // Export done — clear the selection (hides the Actions bar); no reload.
+    setSelectedInviteIds(new Set());
   };
 
   /* ── Candidate Results: Actions (N) — Export and Download PDF Reports ──
@@ -2943,7 +2926,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     { id: 'resumeVersion', label: 'Resume Version', headers: ['Resume Version'], cells: (r) => [r._resume_version ? `V${r._resume_version}` : ''] },
   ];
 
-  const handleResultsExport = (ids: string[]) => {
+  const handleResultsExport = async (ids: string[]) => {
     if (!canExportAssessments) return;
     const rows = selectedResultRows;
     if (rows.length === 0) {
@@ -2954,23 +2937,21 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     const headers = cols.flatMap((col) => col.headers);
     const data = rows.map((row) => cols.flatMap((col) => col.cells(row)));
     const baseName = `Assessment_Candidate_Results_${inviteExportFileDate(new Date())}`;
-    if (resultsExportFormat === 'csv') {
-      const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-      const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-      downloadInviteExport(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }), `${baseName}.csv`, rows.length, 'CSV');
-    } else {
-      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8" /></head><body><table border="1"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-      downloadInviteExport(new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' }), `${baseName}.xls`, rows.length, 'Excel');
-    }
-    // Built in the browser, so the audit row comes from this call (fire and forget).
-    void assessmentService.logListExport({
-      format: resultsExportFormat,
-      record_count: rows.length,
-      export_type: 'assessment_candidate_results',
-      tab: 'completed-candidates',
-      ids: rows.map((row) => String(row.id ?? '')).filter(Boolean),
-    });
+    const ok = await writeAuditedExport(
+      {
+        format: resultsExportFormat,
+        record_count: rows.length,
+        export_type: 'assessment_candidate_results',
+        tab: 'completed-candidates',
+        ids: rows.map((row) => String(row.id ?? '')).filter(Boolean),
+      },
+      resultsExportFormat,
+      headers,
+      data,
+      baseName,
+      () => { void handleResultsExport(ids); },
+    );
+    if (!ok) return;
     setShowResultsExportModal(false);
     // Export done — clear the selection (hides the Actions bar); no reload.
     setSelectedResultKeys(new Set());
@@ -6621,13 +6602,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
    * card is the latest version, and the panel lists that version too), and
    * keying on the id alone opened both dropdowns at once.
    */
-  const QUICK_ACTION_BASE =
-    'h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 border rounded-md transition-all';
-
-  /* `variant` is the trigger's chrome, not its behaviour:
-       'default' — the borderless 32px button the Job List row carries;
-       'compact' — the 32px bordered square the Assessment Versions table's
-                   Action column uses, where this menu is the only control.
+  /* `variant` (the trigger itself is the shared `tf-kebab-btn` either way):
+       'default' — the Job List row's menu;
+       'compact' — the Assessment Versions table's Action column, where this
+                   menu is the only control (it drops up sooner).
      No `ml-auto` on the wrapper: inside the version table's Action cell it
      would push the menu to the far edge of the column. */
   /* `leadingItems` go at the top of the menu, above a divider. The Assessment
@@ -6660,13 +6638,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             }
             setOpenMenuId(willOpen ? menuKey : null);
           }}
-          className={
-            variant === 'compact'
-              ? `${QUICK_ACTION_BASE} text-gray-600 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-400`
-              : 'p-2 bg-white rounded-lg hover:bg-gray-50 transition-all'
-          }
+          className="tf-kebab-btn"
         >
-          <MoreVertical className={variant === 'compact' ? 'w-4 h-4' : 'w-4 h-4 text-gray-600'} />
+          <MoreVertical className="w-4 h-4" />
         </IconButton>
 
       {openMenuId === menuKey && menuAnchor && typeof document !== 'undefined' && createPortal(
@@ -7820,7 +7794,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
              while a pill can only ever show a fixed total. It also widened
              every pill enough to wrap the row onto a third line. */
           const TABS = ([
-            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', count: totalJobs },
+            // Full name on phones too (the strip scrolls sideways); "Jobs" only from lg to 2xl.
+            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', fullOnPhone: true, count: totalJobs },
             { key: 'all', label: 'All Assessments', short: 'All', count: stats.total_assessments },
             { key: 'active', label: 'Active', count: stats.active_assessments },
             { key: 'draft', label: 'Draft', count: stats.draft_assessments },
@@ -7898,8 +7873,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                      laptop at 150% display scale) the full labels wrapped the
                      row, leaving Activity Logs · Settings and Refresh alone. */
                   <>
-                    <span className="hidden sm:inline lg:max-2xl:hidden">{tab.label}</span>
-                    <span className="sm:hidden lg:max-2xl:inline">{tab.short}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'inline' : 'hidden sm:inline'} lg:max-2xl:hidden`}>{tab.label}</span>
+                    <span className={`${'fullOnPhone' in tab ? 'hidden' : 'sm:hidden'} lg:max-2xl:inline`}>{tab.short}</span>
                   </>
                 ) : (
                   tab.label
@@ -8935,7 +8910,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       recordCount={selectedResultRows.length}
                       formats={[
                         { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-                        { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+                        { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
                       ]}
                       format={resultsExportFormat}
                       onFormatChange={setResultsExportFormat}
@@ -10261,7 +10236,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           recordCount={selectedInviteRows.length}
                           formats={[
                             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-                            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+                            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
                           ]}
                           format={inviteExportFormat}
                           onFormatChange={setInviteExportFormat}
@@ -10270,18 +10245,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           onExport={(ids) => {
                             if (!canExportAssessments) return;
                             const cols = INVITE_EXPORT_COLUMNS.filter((col) => ids.includes(col.label));
-                            if (inviteExportFormat === 'csv') exportInvitesToCSV(selectedInviteRows, cols);
-                            else exportInvitesToXLS(selectedInviteRows, cols);
-                            // Built in the browser, so the audit row comes from this call.
-                            void assessmentService.logListExport({
-                              format: inviteExportFormat,
-                              record_count: selectedInviteRows.length,
-                              export_type: 'assessment_invitation_status',
-                              tab: `invitation-status:${inviteStatusFilters.status}`,
-                              ids: selectedInviteRows.map((inv: any) => String(inv.id ?? '')).filter(Boolean),
-                            });
-                            // Export done — clear the selection (hides the Actions bar); no reload.
-                            setSelectedInviteIds(new Set());
+                            void exportInvites(selectedInviteRows, cols);
                           }}
                           onClose={() => setShowInviteExportModal(false)}
                         />

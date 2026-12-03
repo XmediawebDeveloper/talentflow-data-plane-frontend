@@ -33,6 +33,8 @@ import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { toast } from 'sonner';
+import { showErrorToast } from '@/lib/utils/errorToast';
+import { exportRows as exportToFile } from '@/lib/utils/exportUtils';
 import { formatISTStamp, parseIST } from '@/lib/utils/dateUtils';
 import JobStatusBadge, { jobLockBadgeFor, jobStatusBadgeKind, type JobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import { useJobStatusRefresh } from '@/lib/hooks/useJobStatusRefresh';
@@ -321,8 +323,6 @@ export interface AllInterviewsTableProps {
    * Interviews" tab, which spans every status.
    */
   fixedStatus?: 'published' | 'draft' | 'archived';
-  /** Drawn right after the search box (the page's phone status menu). */
-  afterSearch?: React.ReactNode;
   /**
    * The Actions cell for one row. The AI Interview page passes the same 3-dot
    * menu its Total Jobs Interview Versions table uses, so both tabs offer the
@@ -346,7 +346,7 @@ export interface AllInterviewsTableProps {
    *  the reason (RBAC rule: grey out, never hide). Defaults to allowed. */
   canExport?: boolean;
   /** Called after an export file is handed to the browser — the host audits it. */
-  onExported?: (info: { format: 'csv' | 'xls'; recordCount: number; tab: string; ids: string[] }) => void;
+  onBeforeExport?: (info: { format: 'csv' | 'xls'; recordCount: number; tab: string; ids: string[] }) => Promise<void>;
   /** Told the configs on screen each time a page lands — the host reads the
    *  versions of THESE jobs for its row menus instead of every config. */
   onVisibleRowsChange?: (rows: AIInterviewResponse[]) => void;
@@ -411,7 +411,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, afterSearch, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onExported, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onBeforeExport, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -713,7 +713,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     { id: 'completed', label: 'Completed' },
     { id: 'created', label: 'Created' },
   ];
-  const handleExport = (ids: string[]) => {
+  const handleExport = async (ids: string[]) => {
     if (selectedRows.length === 0) return;
     const cols = EXPORT_COLUMNS.filter((c) => ids.includes(c.id));
     const headers = cols.flatMap((c) => (c.id === 'created' ? ['Created On', 'Created By'] : [c.label]));
@@ -733,29 +733,15 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     }));
     const tab = fixedStatus === 'published' ? 'Active' : fixedStatus === 'draft' ? 'Draft' : fixedStatus === 'archived' ? 'Archived' : 'All';
     const baseName = `AI_Interviews_${tab}_${new Date().toISOString().slice(0, 10)}`;
-    let blob: Blob;
-    let fileName: string;
-    if (exportFormat === 'csv') {
-      const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-      const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-      blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-      fileName = `${baseName}.csv`;
-    } else {
-      const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-      blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      fileName = `${baseName}.xls`;
+    try {
+      // Audit BEFORE the file exists: a 403 or network failure aborts the export.
+      await onBeforeExport?.({ format: exportFormat, recordCount: selectedRows.length, tab, ids: selectedRows.map((row) => row.id) });
+      await exportToFile(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+    } catch (error) {
+      showErrorToast(error, "Couldn't export interviews");
+      return;
     }
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
     toast.success(`Exported ${selectedRows.length} records to ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`);
-    onExported?.({ format: exportFormat, recordCount: selectedRows.length, tab, ids: selectedRows.map((row) => row.id) });
     setShowExportModal(false);
     // Export done — clear the ticks, which also hides the Actions bar.
     setSelectedIds(new Set());
@@ -918,7 +904,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
       <DropdownMenuTrigger asChild>
         <IconButton bare label={`Actions for ${row.jobName}`} tooltip="Actions"
           type="button"
-          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-gray-500 dark:text-slate-400 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>
@@ -1131,7 +1117,6 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
               </IconButton>
             )}
           </div>
-          {afterSearch}
 
           {/* More Filters: a popup beside the button (a bottom sheet on phones);
               hovering it shows the active filter tags (lg+). */}
@@ -1749,7 +1734,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
           recordCount={selectedRows.length}
           formats={[
             { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-            { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+            { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
           ]}
           format={exportFormat}
           onFormatChange={setExportFormat}

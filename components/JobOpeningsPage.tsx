@@ -522,9 +522,9 @@ export default function JobOpeningsPage() {
                               e.stopPropagation();
                               setActiveDropdown(activeDropdown === job.id ? null : job.id);
                             }}
-                            className="p-1 sm:p-2 hover:bg-gray-100 rounded transition-colors border border-gray-200"
+                            className="tf-kebab-btn"
                           >
-                            <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-500" />
+                            <MoreVertical className="w-4 h-4" />
                           </IconButton>
                           {activeDropdown === job.id && (
                             <>
