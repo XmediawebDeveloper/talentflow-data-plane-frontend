@@ -150,12 +150,65 @@ const DECORATIVE_PUNCTUATION_RE = /[!?|,;:~^*"'`]/;
 /** Returns the first disallowed character found in a candidate skill name, or
  *  null if it is clean. A period is fine mid-word ("Node.js", "ASP.NET") but
  *  not used as sentence punctuation: a trailing full stop, or one next to a
- *  space. */
-export function findInvalidSkillPunctuation(name: string): string | null {
-  const decorative = (name || '').match(DECORATIVE_PUNCTUATION_RE);
+ *  space.
+ *
+ *  `allowComma` / `allowPeriod`: the Configure page's skill input accepts commas
+ *  and periods (pasted skill lists and AI-written skill names). Every other
+ *  caller keeps the default. */
+export function findInvalidSkillPunctuation(
+  name: string,
+  { allowComma = false, allowPeriod = false }: { allowComma?: boolean; allowPeriod?: boolean } = {},
+): string | null {
+  const text = allowComma ? (name || '').replace(/,/g, ' ') : (name || '');
+  const decorative = text.match(DECORATIVE_PUNCTUATION_RE);
   if (decorative) return decorative[0];
-  if (name.endsWith('.') || /\.\s|\s\./.test(name)) return '.';
+  if (!allowPeriod && (name.endsWith('.') || /\.\s|\s\./.test(name))) return '.';
   return null;
+}
+
+/** Words that make a phrase introduce a list of what it covers. */
+const LIST_INTRO_RE = /\b(?:with|of|for|including|such as|like|using|via|through|across|between|among)\b/i;
+
+/** Split a pasted comma list into separate skill names. Mirrors the backend's
+ *  `_split_comma_bundle_safely` (openai_service.py), so a paste splits the same
+ *  way a JD's skill list does:
+ *    "Java, Spring Boot, or Kafka"             -> ["Java", "Spring Boot", "Kafka"]
+ *    "Basic Programming (Java, Python)"        -> kept whole (commas in brackets)
+ *    "Design, build, and test services daily." -> kept whole (a sentence)
+ *  A part longer than 5 words means the text is a sentence, so it is kept whole.
+ *  A FIRST part that introduces a list ("with", "of", "for", "including", ...)
+ *  means the later commas enumerate what that one skill covers, so it is kept
+ *  whole too — splitting it dropped the skill and left fragments:
+ *    "Resilient service design with timeouts, retries, and circuit breakers"
+ *      -> kept whole (was "...with timeouts" + "retries" + "circuit breakers")
+ *  Empty parts (a trailing or doubled comma) are dropped, so "Java," -> ["Java"].
+ *  Only commas split here: other punctuation is still rejected by the caller. */
+export function splitPastedSkillList(raw: string): string[] {
+  const text = (raw || '').trim();
+  const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+  const parts: string[] = [];
+  const stack: string[] = [];
+  let buf = '';
+  for (const ch of text) {
+    if (ch === '(' || ch === '[' || ch === '{') stack.push(ch);
+    else if (ch in pairs) {
+      if (stack.length && stack[stack.length - 1] === pairs[ch]) stack.pop();
+    } else if (ch === ',' && stack.length === 0) {
+      parts.push(buf);
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  parts.push(buf);
+  const cleaned = parts
+    .map(p => p.trim().replace(/^(?:and|or)\s+/i, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (cleaned.length < 2) return cleaned;
+  if (/[.!?]\s*$/.test(text)) return [text];
+  if (cleaned.some(p => p.split(' ').length > 5)) return [text];
+  if (LIST_INTRO_RE.test(cleaned[0])) return [text];
+  return cleaned;
 }
 
 /** Punctuation/space-stripped form (keeps # and + so C# ≠ C++). */
