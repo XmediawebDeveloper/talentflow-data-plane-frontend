@@ -2120,6 +2120,7 @@ export default function AITalentMatchPage({
       if (typeof s.historyCurrentPage === 'number') setHistoryCurrentPage(s.historyCurrentPage);
       if (typeof s.candidateSearchQuery === 'string') candidateSearch.setQuery(s.candidateSearchQuery);
       candidateSearch.setFilters({
+        ...CANDIDATE_FILTERS_INITIAL,
         location: typeof s.candidateFilterLocation === 'string' ? s.candidateFilterLocation : 'all',
         job: typeof s.candidateFilterJob === 'string' ? s.candidateFilterJob : 'all',
         minScore: typeof s.candidateFilterMinScore === 'number' ? s.candidateFilterMinScore : 0,

@@ -421,14 +421,13 @@ export default function AIInterview() {
   // This page filters through always-visible inline selects rather than a
   // collapsible panel, so there is no "Done" step — but it had no way to reset
   // either. Mirrors job-openings' clearAllFilters()/filtersActive pair.
-  const aiFiltersActive =
-    searchQuery !== '' || modeFilter !== 'all' || creatorFilter !== 'all' ||
-    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly || (activeTab === 'all' && Object.values(jobCountFilters).some(Boolean));
-
   const [showAIFilters, setShowAIFilters] = useState(false);
   /* Count-column ranges apply to the Configured Jobs (Total Jobs) tab only —
      the one list whose rows carry per-job totals the server can filter on. */
   const [jobCountFilters, setJobCountFilters] = useState(EMPTY_JOB_COUNT_FILTERS);
+  const aiFiltersActive =
+    searchQuery !== '' || modeFilter !== 'all' || creatorFilter !== 'all' ||
+    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly || (activeTab === 'all' && Object.values(jobCountFilters).some(Boolean));
   const jobCountsApply = activeTab === 'all';
   const jobCountRanges = JOB_COUNT_FIELDS.filter((f) => jobCountsApply
     && (jobCountFilters[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS] !== ''
