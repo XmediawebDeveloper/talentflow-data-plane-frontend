@@ -15,6 +15,15 @@ export interface InviteFilterState {
   status: string;
   dateFrom: string;
   dateTo: string;
+  /** Column filters of the cross-assessment Invitation Status tab (strings,
+   *  '' / undefined = any). Unused by the per-assessment Track popups. */
+  techMin?: string;
+  techMax?: string;
+  codingMin?: string;
+  codingMax?: string;
+  inviteSource?: string;
+  jdVersion?: string;
+  assessmentVersion?: string;
 }
 
 export interface InviteStatusOption {

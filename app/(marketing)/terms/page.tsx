@@ -68,6 +68,7 @@ const GLANCE: LegalGlance[] = [
 export default function TermsPage() {
   return (
     <LegalPage
+      docType="TERMS_AND_CONDITIONS"
       title="Terms of Service"
       updated="January 1, 2026"
       sections={SECTIONS}

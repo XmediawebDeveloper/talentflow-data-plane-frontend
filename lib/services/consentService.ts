@@ -177,6 +177,10 @@ export const consentService = {
     consent_status?: boolean;
     start_date?: string;
     end_date?: string;
+    jd_short_id?: string;
+    job_role?: string;
+    device?: string;
+    ip_address?: string;
     limit?: number;
     offset?: number;
   }): Promise<PaginatedResponse<ConsentLog>> {

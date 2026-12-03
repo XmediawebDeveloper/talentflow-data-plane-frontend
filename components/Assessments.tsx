@@ -101,6 +101,8 @@ import TabEmptyState from '@/components/ui/tab-empty-state';
 import SearchableSelect, { type SearchableSelectOption } from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { FilterNumberRange, rangeLabel, rangeNumber } from '@/components/assessments/FilterNumberRange';
+import { FilterSelect as ColumnFilterSelect, INVITE_SOURCE_FILTER_OPTIONS } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import type { AssessmentAttemptResponse, InvitationStatusStats, InvitationStatusPageQuery } from '@/lib/services/assessmentService';
 import { isAssessmentArchived, ASSESSMENT_PAGE_INCLUDE } from '@/lib/services/assessmentService';
@@ -1572,7 +1574,23 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       createdBy: 'all',
       createdFrom: '',
       createdTo: '',
+      /* Count-column ranges (strings, '' = open), served by the backend. On
+         Total Jobs they bound the JOB's totals, as that row shows them. */
+      invitationsMin: '',
+      invitationsMax: '',
+      completedMin: '',
+      completedMax: '',
+      jobVersionsMin: '',
+      jobVersionsMax: '',
     },
+    /* A min/max pair reads as ONE filter, like the date range. */
+    countFilters: (f, i) => (
+      (f.type !== i.type ? 1 : 0) + (f.status !== i.status ? 1 : 0) + (f.createdBy !== i.createdBy ? 1 : 0)
+      + (f.createdFrom || f.createdTo ? 1 : 0)
+      + (f.invitationsMin || f.invitationsMax ? 1 : 0)
+      + (f.completedMin || f.completedMax ? 1 : 0)
+      + (f.jobVersionsMin || f.jobVersionsMax ? 1 : 0)
+    ),
     debounceMs: 350,
     onChange: () => setAssessmentCurrentPage(1),
   });
@@ -1584,6 +1602,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     createdBy: filterCreatedBy,
     createdFrom: filterCreatedFrom,
     createdTo: filterCreatedTo,
+    invitationsMin: filterInvitationsMin,
+    invitationsMax: filterInvitationsMax,
+    completedMin: filterCompletedMin,
+    completedMax: filterCompletedMax,
+    jobVersionsMin: filterJobVersionsMin,
+    jobVersionsMax: filterJobVersionsMax,
   } = assessmentListSearch.filters;
   // AS units from the shared QuotaContext — the same fetch as the header and AI
   // Interview, kept live by the units-consumed event. (This page used to fetch
@@ -1637,7 +1661,23 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       outcome: 'all' as 'all' | 'pass' | 'fail',
       completedFrom: '',
       completedTo: '',
+      /* Column filters served by the backend: score ranges (strings, '' =
+         open), the invite source and the version numbers. */
+      techMin: '',
+      techMax: '',
+      codingMin: '',
+      codingMax: '',
+      inviteSource: '',
+      jobVersion: '',
+      assessmentVersion: '',
     },
+    /* A min/max pair reads as ONE filter, like the date range. */
+    countFilters: (f, i) => (
+      (f.job !== i.job ? 1 : 0) + (f.outcome !== i.outcome ? 1 : 0)
+      + (f.completedFrom || f.completedTo ? 1 : 0)
+      + (f.techMin || f.techMax ? 1 : 0) + (f.codingMin || f.codingMax ? 1 : 0)
+      + (f.inviteSource ? 1 : 0) + (f.jobVersion ? 1 : 0) + (f.assessmentVersion ? 1 : 0)
+    ),
     debounceMs: 350,
     onChange: () => setCompletedCandidatesPage(1),
   });
@@ -1876,6 +1916,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       filterCreatedBy,
       filterCreatedFrom,
       filterCreatedTo,
+      filterInvitationsMin,
+      filterInvitationsMax,
+      filterCompletedMin,
+      filterCompletedMax,
+      filterJobVersionsMin,
+      filterJobVersionsMax,
       // The cards<->list drill-in. Everything else here was already restored,
       // but pageView reset to 'cards' on every remount, so returning from a
       // detail/results page hid the whole list behind the stat tiles.
@@ -1960,6 +2006,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           createdBy: typeof s.filterCreatedBy === 'string' ? s.filterCreatedBy : 'all',
           createdFrom: typeof s.filterCreatedFrom === 'string' ? s.filterCreatedFrom : '',
           createdTo: typeof s.filterCreatedTo === 'string' ? s.filterCreatedTo : '',
+          invitationsMin: typeof s.filterInvitationsMin === 'string' ? s.filterInvitationsMin : '',
+          invitationsMax: typeof s.filterInvitationsMax === 'string' ? s.filterInvitationsMax : '',
+          completedMin: typeof s.filterCompletedMin === 'string' ? s.filterCompletedMin : '',
+          completedMax: typeof s.filterCompletedMax === 'string' ? s.filterCompletedMax : '',
+          jobVersionsMin: typeof s.filterJobVersionsMin === 'string' ? s.filterJobVersionsMin : '',
+          jobVersionsMax: typeof s.filterJobVersionsMax === 'string' ? s.filterJobVersionsMax : '',
         });
         /* After the search and filters: restoring them fires their "back to
            page 1" `onChange`, and the page update queued last is the one kept. */
@@ -1977,6 +2029,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             outcome: cf.outcome === 'pass' || cf.outcome === 'fail' ? cf.outcome : 'all',
             completedFrom: typeof cf.completedFrom === 'string' ? cf.completedFrom : '',
             completedTo: typeof cf.completedTo === 'string' ? cf.completedTo : '',
+            techMin: typeof cf.techMin === 'string' ? cf.techMin : '',
+            techMax: typeof cf.techMax === 'string' ? cf.techMax : '',
+            codingMin: typeof cf.codingMin === 'string' ? cf.codingMin : '',
+            codingMax: typeof cf.codingMax === 'string' ? cf.codingMax : '',
+            inviteSource: cf.inviteSource === 'email' || cf.inviteSource === 'resume' ? cf.inviteSource : '',
+            jobVersion: typeof cf.jobVersion === 'string' ? cf.jobVersion : '',
+            assessmentVersion: typeof cf.assessmentVersion === 'string' ? cf.assessmentVersion : '',
           });
         }
         if (typeof s.completedCandidatesPageSize === 'number' && s.completedCandidatesPageSize > 0) {
@@ -3243,6 +3302,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     created_by: filterCreatedBy !== 'all' ? filterCreatedBy : undefined,
     created_from: filterCreatedFrom || undefined,
     created_to: filterCreatedTo || undefined,
+    invitations_min: rangeNumber(filterInvitationsMin),
+    invitations_max: rangeNumber(filterInvitationsMax),
+    completed_min: rangeNumber(filterCompletedMin),
+    completed_max: rangeNumber(filterCompletedMax),
+    job_versions_min: rangeNumber(filterJobVersionsMin),
+    job_versions_max: rangeNumber(filterJobVersionsMax),
     sort_dir: listSortBy === 'oldest' ? 'asc' : undefined,
     status_first: listSortBy === 'active' ? 'published' : listSortBy === 'draft' ? 'draft' : undefined,
     page: assessmentCurrentPage,
@@ -3269,6 +3334,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     void loadAssessmentsForVisibleJobs(totalJobsPaged.items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverTotalJobs, totalJobsPaged.items]);
+  /* The Invitation Status tab's version filters: the job / assessment version
+     numbers that exist, read once when its filter panel first opens. */
+  const [inviteVersionOptions, setInviteVersionOptions] = useState<{ job: number[]; assessment: number[] } | null>(null);
+  useEffect(() => {
+    if (!showInviteStatusFilters || inviteVersionOptions) return;
+    assessmentService.getFilterOptions()
+      .then((opts) => setInviteVersionOptions({ job: opts.job_versions || [], assessment: opts.versions || [] }))
+      .catch(() => { /* the selects keep their "All versions" choice */ });
+  }, [showInviteStatusFilters, inviteVersionOptions]);
   /* The Created By filter's names: every author, from the server, when the
      panel opens (the page no longer holds every assessment). */
   const [serverCreators, setServerCreators] = useState<string[]>([]);
@@ -3551,6 +3625,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     outcome: completedFilterOutcome,
     completedFrom: completedFilterFrom,
     completedTo: completedFilterTo,
+    techMin: completedFilterTechMin,
+    techMax: completedFilterTechMax,
+    codingMin: completedFilterCodingMin,
+    codingMax: completedFilterCodingMax,
+    inviteSource: completedFilterSource,
+    jobVersion: completedFilterJobVersion,
+    assessmentVersion: completedFilterAsVersion,
   } = completedCandidatesSearch.filters;
   const completedResultsFilters: AssessmentResultsPageFilters = {
     search: completedCandidatesSearch.appliedQuery.trim() || undefined,
@@ -3558,6 +3639,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     outcome: completedFilterOutcome !== 'all' ? completedFilterOutcome : undefined,
     completed_from: completedFilterFrom || undefined,
     completed_to: completedFilterTo || undefined,
+    technical_score_min: rangeNumber(completedFilterTechMin),
+    technical_score_max: rangeNumber(completedFilterTechMax),
+    coding_score_min: rangeNumber(completedFilterCodingMin),
+    coding_score_max: rangeNumber(completedFilterCodingMax),
+    invite_source: completedFilterSource === 'email' || completedFilterSource === 'resume' ? completedFilterSource : undefined,
+    jd_version: rangeNumber(completedFilterJobVersion),
+    assessment_version: rangeNumber(completedFilterAsVersion),
   };
   const completedResultsSort: 'newest' | 'oldest' = listSortBy === 'oldest' ? 'oldest' : 'newest';
   const completedResultsQuery: AssessmentResultsPageQuery = {
@@ -3643,11 +3731,16 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      from the server when the panel first opens (not on landing), so the
      control never offers a value that selects nothing. */
   const [resultJobTitles, setResultJobTitles] = useState<string[] | null>(null);
+  const [resultVersionOptions, setResultVersionOptions] = useState<{ job: number[]; assessment: number[] }>({ job: [], assessment: [] });
   useEffect(() => {
     if (!showCompletedCandidateFilters || resultJobTitles) return;
     let alive = true;
     assessmentService.getResultsPageFilterOptions()
-      .then((opts) => { if (alive) setResultJobTitles(opts.jobs || []); })
+      .then((opts) => {
+        if (!alive) return;
+        setResultJobTitles(opts.jobs || []);
+        setResultVersionOptions({ job: opts.jd_versions || [], assessment: opts.assessment_versions || [] });
+      })
       .catch(() => { /* the control keeps its "All jobs" choice */ });
     return () => { alive = false; };
   }, [showCompletedCandidateFilters, resultJobTitles]);
@@ -3681,6 +3774,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const inviteFilterKey = [
     inviteStatusFilters.status, inviteAppliedSearch.trim(), inviteStatusFilters.dateFrom,
     inviteStatusFilters.dateTo, listSortBy === 'oldest' ? 'asc' : 'desc',
+    inviteStatusFilters.techMin, inviteStatusFilters.techMax, inviteStatusFilters.codingMin,
+    inviteStatusFilters.codingMax, inviteStatusFilters.inviteSource, inviteStatusFilters.jdVersion,
+    inviteStatusFilters.assessmentVersion,
   ].join('|');
   const inviteQueryRef = useRef({ page: 1, pageSize: 10, filterKey: '' });
   inviteQueryRef.current = { page: inviteStatusPage, pageSize: inviteStatusPageSize, filterKey: inviteFilterKey };
@@ -3691,6 +3787,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     status: inviteStatusFilters.status !== 'all' ? inviteStatusFilters.status : undefined,
     invite_date_from: inviteStatusFilters.dateFrom || undefined,
     invite_date_to: inviteStatusFilters.dateTo || undefined,
+    technical_score_min: rangeNumber(inviteStatusFilters.techMin ?? ''),
+    technical_score_max: rangeNumber(inviteStatusFilters.techMax ?? ''),
+    coding_score_min: rangeNumber(inviteStatusFilters.codingMin ?? ''),
+    coding_score_max: rangeNumber(inviteStatusFilters.codingMax ?? ''),
+    invite_source: inviteStatusFilters.inviteSource === 'email' || inviteStatusFilters.inviteSource === 'resume' ? inviteStatusFilters.inviteSource : undefined,
+    jd_version: rangeNumber(inviteStatusFilters.jdVersion ?? ''),
+    assessment_version: rangeNumber(inviteStatusFilters.assessmentVersion ?? ''),
     sort_dir: listSortBy === 'oldest' ? 'asc' : undefined,
     ...extra,
   });
@@ -5089,6 +5192,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     if (filterCreatedFrom && assessment.created < filterCreatedFrom) return false;
     if (filterCreatedTo && assessment.created > filterCreatedTo) return false;
 
+    /* Count columns: per assessment on these tabs (Total Jobs, which bounds
+       the job's totals, is filtered on the server). */
+    if (!serverTotalJobs) {
+      const within = (value: number, lo: string, hi: string) => {
+        const min = rangeNumber(lo);
+        const max = rangeNumber(hi);
+        return (min === undefined || value >= min) && (max === undefined || value <= max);
+      };
+      if (!within(assessment.invitations_count ?? 0, filterInvitationsMin, filterInvitationsMax)) return false;
+      if (!within(assessment.completed_count ?? 0, filterCompletedMin, filterCompletedMax)) return false;
+    }
+
     return true;
   });
 
@@ -5300,6 +5415,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     filterCreatedBy !== 'all' && { key: 'createdBy', label: 'Created by', value: String(filterCreatedBy), onRemove: () => assessmentListSearch.setFilter('createdBy', 'all') },
     filterCreatedFrom !== '' && { key: 'createdFrom', label: 'Created from', value: formatChipDate(filterCreatedFrom), onRemove: () => assessmentListSearch.setFilter('createdFrom', '') },
     filterCreatedTo !== '' && { key: 'createdTo', label: 'Created to', value: formatChipDate(filterCreatedTo), onRemove: () => assessmentListSearch.setFilter('createdTo', '') },
+    (filterInvitationsMin !== '' || filterInvitationsMax !== '') && { key: 'invitations', label: 'Invitations', value: rangeLabel(filterInvitationsMin, filterInvitationsMax), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, invitationsMin: '', invitationsMax: '' }) },
+    (filterCompletedMin !== '' || filterCompletedMax !== '') && { key: 'completed', label: 'Completed', value: rangeLabel(filterCompletedMin, filterCompletedMax), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, completedMin: '', completedMax: '' }) },
+    (filterJobVersionsMin !== '' || filterJobVersionsMax !== '') && { key: 'jobVersions', label: 'Job versions', value: rangeLabel(filterJobVersionsMin, filterJobVersionsMax), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, jobVersionsMin: '', jobVersionsMax: '' }) },
   ].filter(Boolean) as FilterChip[];
 
 
@@ -7552,6 +7670,33 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           className="min-w-0"
                         />
                       </div>
+
+                      <FilterNumberRange
+                        idPrefix="assessment-invitations"
+                        label="Invitations"
+                        min={assessmentListSearch.draftFilters.invitationsMin}
+                        max={assessmentListSearch.draftFilters.invitationsMax}
+                        onMinChange={(v) => assessmentListSearch.setDraftFilter('invitationsMin', v)}
+                        onMaxChange={(v) => assessmentListSearch.setDraftFilter('invitationsMax', v)}
+                      />
+                      <FilterNumberRange
+                        idPrefix="assessment-completed"
+                        label="Completed"
+                        min={assessmentListSearch.draftFilters.completedMin}
+                        max={assessmentListSearch.draftFilters.completedMax}
+                        onMinChange={(v) => assessmentListSearch.setDraftFilter('completedMin', v)}
+                        onMaxChange={(v) => assessmentListSearch.setDraftFilter('completedMax', v)}
+                      />
+                      {serverTotalJobs && (
+                        <FilterNumberRange
+                          idPrefix="assessment-job-versions"
+                          label="Job versions"
+                          min={assessmentListSearch.draftFilters.jobVersionsMin}
+                          max={assessmentListSearch.draftFilters.jobVersionsMax}
+                          onMinChange={(v) => assessmentListSearch.setDraftFilter('jobVersionsMin', v)}
+                          onMaxChange={(v) => assessmentListSearch.setDraftFilter('jobVersionsMax', v)}
+                        />
+                      )}
                     </div>
                     <FilterChipsPanelLine chips={assessmentListChips} />
                   </>
@@ -7562,13 +7707,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       type="button"
                       variant="secondary"
                       size="sm"
-                      disabled={assessmentListSearch.draftFilters.type === 'all' && assessmentListSearch.draftFilters.status === 'all' && assessmentListSearch.draftFilters.createdBy === 'all' && !assessmentListSearch.draftFilters.createdFrom && !assessmentListSearch.draftFilters.createdTo}
+                      disabled={assessmentListSearch.draftFilters.type === 'all' && assessmentListSearch.draftFilters.status === 'all' && assessmentListSearch.draftFilters.createdBy === 'all' && !assessmentListSearch.draftFilters.createdFrom && !assessmentListSearch.draftFilters.createdTo && !assessmentListSearch.draftFilters.invitationsMin && !assessmentListSearch.draftFilters.invitationsMax && !assessmentListSearch.draftFilters.completedMin && !assessmentListSearch.draftFilters.completedMax && !assessmentListSearch.draftFilters.jobVersionsMin && !assessmentListSearch.draftFilters.jobVersionsMax}
                       onClick={() => {
                         assessmentListSearch.setDraftFilter('type', 'all');
                         assessmentListSearch.setDraftFilter('status', 'all');
                         assessmentListSearch.setDraftFilter('createdBy', 'all');
                         assessmentListSearch.setDraftFilter('createdFrom', '');
                         assessmentListSearch.setDraftFilter('createdTo', '');
+                        (['invitationsMin', 'invitationsMax', 'completedMin', 'completedMax', 'jobVersionsMin', 'jobVersionsMax'] as const)
+                          .forEach((key) => assessmentListSearch.setDraftFilter(key, ''));
                       }}
                     >
                       Clear all
@@ -7946,6 +8093,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 outcome: filterResultOutcome,
                 completedFrom: filterResultFrom,
                 completedTo: filterResultTo,
+                techMin: filterResultTechMin,
+                techMax: filterResultTechMax,
+                codingMin: filterResultCodingMin,
+                codingMax: filterResultCodingMax,
+                inviteSource: filterResultSource,
+                jobVersion: filterResultJobVersion,
+                assessmentVersion: filterResultAsVersion,
               } = completedCandidatesSearch.filters;
               /* One tag per filter the More Filters badge counts. */
               const completedCandidateChips: FilterChip[] = [
@@ -7953,6 +8107,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 filterResultOutcome !== 'all' && { key: 'outcome', label: 'Outcome', value: filterResultOutcome === 'pass' ? 'Passed' : 'Failed', onRemove: () => completedCandidatesSearch.setFilter('outcome', 'all') },
                 filterResultFrom !== '' && { key: 'completedFrom', label: 'Completed from', value: formatChipDate(filterResultFrom), onRemove: () => completedCandidatesSearch.setFilter('completedFrom', '') },
                 filterResultTo !== '' && { key: 'completedTo', label: 'Completed to', value: formatChipDate(filterResultTo), onRemove: () => completedCandidatesSearch.setFilter('completedTo', '') },
+                (filterResultTechMin !== '' || filterResultTechMax !== '') && { key: 'tech', label: 'Technical score', value: rangeLabel(filterResultTechMin, filterResultTechMax), onRemove: () => completedCandidatesSearch.setFilters({ ...completedCandidatesSearch.filters, techMin: '', techMax: '' }) },
+                (filterResultCodingMin !== '' || filterResultCodingMax !== '') && { key: 'coding', label: 'Coding score', value: rangeLabel(filterResultCodingMin, filterResultCodingMax), onRemove: () => completedCandidatesSearch.setFilters({ ...completedCandidatesSearch.filters, codingMin: '', codingMax: '' }) },
+                filterResultSource !== '' && { key: 'inviteSource', label: 'Invite source', value: INVITE_SOURCE_FILTER_OPTIONS.find((o) => o.value === filterResultSource)?.label ?? filterResultSource, onRemove: () => completedCandidatesSearch.setFilter('inviteSource', '') },
+                filterResultJobVersion !== '' && { key: 'jobVersion', label: 'Job version', value: `V${filterResultJobVersion}`, onRemove: () => completedCandidatesSearch.setFilter('jobVersion', '') },
+                filterResultAsVersion !== '' && { key: 'assessmentVersion', label: 'Assessment version', value: `V${filterResultAsVersion}`, onRemove: () => completedCandidatesSearch.setFilter('assessmentVersion', '') },
               ].filter(Boolean) as FilterChip[];
               /* No results anywhere (not narrowed by this tab's own search or
                  filters) — the tab empty state rather than "no matches". */
@@ -8089,6 +8248,49 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   className="min-w-0"
                                 />
                               </div>
+
+                              <FilterNumberRange
+                                idPrefix="result-tech-score"
+                                label="Technical score (%)"
+                                min={completedCandidatesSearch.draftFilters.techMin}
+                                max={completedCandidatesSearch.draftFilters.techMax}
+                                onMinChange={(v) => completedCandidatesSearch.setDraftFilter('techMin', v)}
+                                onMaxChange={(v) => completedCandidatesSearch.setDraftFilter('techMax', v)}
+                                highest={100}
+                              />
+                              <FilterNumberRange
+                                idPrefix="result-coding-score"
+                                label="Coding score (%)"
+                                min={completedCandidatesSearch.draftFilters.codingMin}
+                                max={completedCandidatesSearch.draftFilters.codingMax}
+                                onMinChange={(v) => completedCandidatesSearch.setDraftFilter('codingMin', v)}
+                                onMaxChange={(v) => completedCandidatesSearch.setDraftFilter('codingMax', v)}
+                                highest={100}
+                              />
+                              <ColumnFilterSelect
+                                id="result-invite-source"
+                                label="Invite source"
+                                value={completedCandidatesSearch.draftFilters.inviteSource}
+                                onChange={(v) => completedCandidatesSearch.setDraftFilter('inviteSource', v)}
+                                options={INVITE_SOURCE_FILTER_OPTIONS}
+                                anyLabel="All sources"
+                              />
+                              <ColumnFilterSelect
+                                id="result-job-version"
+                                label="Job version"
+                                value={completedCandidatesSearch.draftFilters.jobVersion}
+                                onChange={(v) => completedCandidatesSearch.setDraftFilter('jobVersion', v)}
+                                options={resultVersionOptions.job.map((n) => ({ value: String(n), label: `V${n}` }))}
+                                anyLabel="All versions"
+                              />
+                              <ColumnFilterSelect
+                                id="result-assessment-version"
+                                label="Assessment version"
+                                value={completedCandidatesSearch.draftFilters.assessmentVersion}
+                                onChange={(v) => completedCandidatesSearch.setDraftFilter('assessmentVersion', v)}
+                                options={resultVersionOptions.assessment.map((n) => ({ value: String(n), label: `V${n}` }))}
+                                anyLabel="All versions"
+                              />
                             </div>
                             <FilterChipsPanelLine chips={completedCandidateChips} />
                           </>
@@ -8099,12 +8301,14 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               type="button"
                               variant="secondary"
                               size="sm"
-                              disabled={completedCandidatesSearch.draftFilters.job === '' && completedCandidatesSearch.draftFilters.outcome === 'all' && !completedCandidatesSearch.draftFilters.completedFrom && !completedCandidatesSearch.draftFilters.completedTo}
+                              disabled={completedCandidatesSearch.draftFilters.job === '' && completedCandidatesSearch.draftFilters.outcome === 'all' && !completedCandidatesSearch.draftFilters.completedFrom && !completedCandidatesSearch.draftFilters.completedTo && !completedCandidatesSearch.draftFilters.techMin && !completedCandidatesSearch.draftFilters.techMax && !completedCandidatesSearch.draftFilters.codingMin && !completedCandidatesSearch.draftFilters.codingMax && !completedCandidatesSearch.draftFilters.inviteSource && !completedCandidatesSearch.draftFilters.jobVersion && !completedCandidatesSearch.draftFilters.assessmentVersion}
                               onClick={() => {
                                 completedCandidatesSearch.setDraftFilter('job', '');
                                 completedCandidatesSearch.setDraftFilter('outcome', 'all');
                                 completedCandidatesSearch.setDraftFilter('completedFrom', '');
                                 completedCandidatesSearch.setDraftFilter('completedTo', '');
+                                (['techMin', 'techMax', 'codingMin', 'codingMax', 'inviteSource', 'jobVersion', 'assessmentVersion'] as const)
+                                  .forEach((key) => completedCandidatesSearch.setDraftFilter(key, ''));
                               }}
                             >
                               Clear all
@@ -8812,6 +9016,21 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   ].filter(Boolean).join(' ').toLowerCase();
                   if (!haystack.includes(search)) return false;
                 }
+                {
+                  const f = inviteStatusFilters;
+                  const inRange = (value: unknown, lo?: string, hi?: string) => {
+                    const min = rangeNumber(lo ?? '');
+                    const max = rangeNumber(hi ?? '');
+                    if (min === undefined && max === undefined) return true;
+                    if (typeof value !== 'number') return false;
+                    return (min === undefined || value >= min) && (max === undefined || value <= max);
+                  };
+                  if (!inRange(inv.technical_score, f.techMin, f.techMax)) return false;
+                  if (!inRange(inv.coding_score, f.codingMin, f.codingMax)) return false;
+                  if (f.inviteSource && (inv.resume_id ? 'resume' : 'email') !== f.inviteSource) return false;
+                  if (f.jdVersion && String(inv._jd_version) !== f.jdVersion) return false;
+                  if (f.assessmentVersion && String(inv._assessment_version) !== f.assessmentVersion) return false;
+                }
                 if (fromTime !== null || toTime !== null) {
                   const sentAt = new Date(inv.sent_at || inv.created_at || 0).getTime();
                   if (!sentAt) return false;
@@ -8944,7 +9163,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                  bar this replaces. */
               const inviteStatusFilterCount =
                 (inviteStatusFilters.status !== 'all' ? 1 : 0)
-                + (inviteStatusFilters.dateFrom || inviteStatusFilters.dateTo ? 1 : 0);
+                + (inviteStatusFilters.dateFrom || inviteStatusFilters.dateTo ? 1 : 0)
+                + (inviteStatusFilters.techMin || inviteStatusFilters.techMax ? 1 : 0)
+                + (inviteStatusFilters.codingMin || inviteStatusFilters.codingMax ? 1 : 0)
+                + (inviteStatusFilters.inviteSource ? 1 : 0)
+                + (inviteStatusFilters.jdVersion ? 1 : 0)
+                + (inviteStatusFilters.assessmentVersion ? 1 : 0);
               const clearInviteStatusFilters = () => {
                 setInviteStatusFilters(EMPTY_INVITE_FILTERS);
                 setInviteStatusPage(1);
@@ -8969,6 +9193,29 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     setInviteStatusFilters({ ...inviteStatusFilters, dateFrom: '', dateTo: '' });
                     setInviteStatusPage(1);
                   },
+                },
+                (inviteStatusFilters.techMin || inviteStatusFilters.techMax) && {
+                  key: 'tech', label: 'Technical score',
+                  value: rangeLabel(inviteStatusFilters.techMin ?? '', inviteStatusFilters.techMax ?? ''),
+                  onRemove: () => { setInviteStatusFilters({ ...inviteStatusFilters, techMin: '', techMax: '' }); setInviteStatusPage(1); },
+                },
+                (inviteStatusFilters.codingMin || inviteStatusFilters.codingMax) && {
+                  key: 'coding', label: 'Coding score',
+                  value: rangeLabel(inviteStatusFilters.codingMin ?? '', inviteStatusFilters.codingMax ?? ''),
+                  onRemove: () => { setInviteStatusFilters({ ...inviteStatusFilters, codingMin: '', codingMax: '' }); setInviteStatusPage(1); },
+                },
+                inviteStatusFilters.inviteSource && {
+                  key: 'inviteSource', label: 'Invite source',
+                  value: INVITE_SOURCE_FILTER_OPTIONS.find((o) => o.value === inviteStatusFilters.inviteSource)?.label ?? String(inviteStatusFilters.inviteSource),
+                  onRemove: () => { setInviteStatusFilters({ ...inviteStatusFilters, inviteSource: '' }); setInviteStatusPage(1); },
+                },
+                inviteStatusFilters.jdVersion && {
+                  key: 'jdVersion', label: 'Job version', value: `V${inviteStatusFilters.jdVersion}`,
+                  onRemove: () => { setInviteStatusFilters({ ...inviteStatusFilters, jdVersion: '' }); setInviteStatusPage(1); },
+                },
+                inviteStatusFilters.assessmentVersion && {
+                  key: 'assessmentVersion', label: 'Assessment version', value: `V${inviteStatusFilters.assessmentVersion}`,
+                  onRemove: () => { setInviteStatusFilters({ ...inviteStatusFilters, assessmentVersion: '' }); setInviteStatusPage(1); },
                 },
               ].filter(Boolean) as FilterChip[];
 
@@ -9160,6 +9407,49 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 className="min-w-0"
                               />
                             </div>
+
+                            <FilterNumberRange
+                              idPrefix="invite-tech-score"
+                              label="Technical score (%)"
+                              min={inviteStatusDraft.techMin ?? ''}
+                              max={inviteStatusDraft.techMax ?? ''}
+                              onMinChange={(v) => setInviteStatusDraft((d) => ({ ...d, techMin: v }))}
+                              onMaxChange={(v) => setInviteStatusDraft((d) => ({ ...d, techMax: v }))}
+                              highest={100}
+                            />
+                            <FilterNumberRange
+                              idPrefix="invite-coding-score"
+                              label="Coding score (%)"
+                              min={inviteStatusDraft.codingMin ?? ''}
+                              max={inviteStatusDraft.codingMax ?? ''}
+                              onMinChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMin: v }))}
+                              onMaxChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMax: v }))}
+                              highest={100}
+                            />
+                            <ColumnFilterSelect
+                              id="invite-source-filter"
+                              label="Invite source"
+                              value={inviteStatusDraft.inviteSource ?? ''}
+                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, inviteSource: v }))}
+                              options={INVITE_SOURCE_FILTER_OPTIONS}
+                              anyLabel="All sources"
+                            />
+                            <ColumnFilterSelect
+                              id="invite-job-version-filter"
+                              label="Job version"
+                              value={inviteStatusDraft.jdVersion ?? ''}
+                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, jdVersion: v }))}
+                              options={(inviteVersionOptions?.job ?? []).map((n) => ({ value: String(n), label: `V${n}` }))}
+                              anyLabel="All versions"
+                            />
+                            <ColumnFilterSelect
+                              id="invite-assessment-version-filter"
+                              label="Assessment version"
+                              value={inviteStatusDraft.assessmentVersion ?? ''}
+                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, assessmentVersion: v }))}
+                              options={(inviteVersionOptions?.assessment ?? []).map((n) => ({ value: String(n), label: `V${n}` }))}
+                              anyLabel="All versions"
+                            />
                           </div>
                         }
                         filtersPopoverFooter={
@@ -9168,8 +9458,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               type="button"
                               variant="secondary"
                               size="sm"
-                              disabled={inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
-                              onClick={() => setInviteStatusDraft((d) => ({ ...d, status: 'all', dateFrom: '', dateTo: '' }))}
+                              disabled={inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo && !inviteStatusDraft.techMin && !inviteStatusDraft.techMax && !inviteStatusDraft.codingMin && !inviteStatusDraft.codingMax && !inviteStatusDraft.inviteSource && !inviteStatusDraft.jdVersion && !inviteStatusDraft.assessmentVersion}
+                              onClick={() => setInviteStatusDraft((d) => ({ ...d, status: 'all', dateFrom: '', dateTo: '', techMin: '', techMax: '', codingMin: '', codingMax: '', inviteSource: '', jdVersion: '', assessmentVersion: '' }))}
                             >
                               Clear all
                             </Button>
@@ -9177,7 +9467,19 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               type="button"
                               size="sm"
                               onClick={() => {
-                                setInviteStatusFilters((f) => ({ ...f, status: inviteStatusDraft.status, dateFrom: inviteStatusDraft.dateFrom, dateTo: inviteStatusDraft.dateTo }));
+                                setInviteStatusFilters((f) => ({
+                                  ...f,
+                                  status: inviteStatusDraft.status,
+                                  dateFrom: inviteStatusDraft.dateFrom,
+                                  dateTo: inviteStatusDraft.dateTo,
+                                  techMin: inviteStatusDraft.techMin,
+                                  techMax: inviteStatusDraft.techMax,
+                                  codingMin: inviteStatusDraft.codingMin,
+                                  codingMax: inviteStatusDraft.codingMax,
+                                  inviteSource: inviteStatusDraft.inviteSource,
+                                  jdVersion: inviteStatusDraft.jdVersion,
+                                  assessmentVersion: inviteStatusDraft.assessmentVersion,
+                                }));
                                 setInviteStatusPage(1);
                                 setShowInviteStatusFilters(false);
                               }}

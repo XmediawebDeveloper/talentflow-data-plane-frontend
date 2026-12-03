@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { termsService, type DocumentType } from "@/lib/services/termsService";
+import { sanitizeHtml } from "@/lib/utils/sanitizeHtml";
+import type { TermsAndConditions } from "@/lib/types/terms";
 import { ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { DISPLAY } from "./fonts";
 import { SECTION, SHELL } from "./layout";
@@ -89,7 +92,11 @@ export function LegalPage({
   aside,
   glance,
   compact = false,
+  docType,
 }: {
+  /** When set, the document published in the Control Plane replaces the built-in text below
+   *  (which stays as the fallback if nothing is published or the fetch fails). */
+  docType?: DocumentType;
   title: string;
   updated: string;
   sections: LegalSection[];
@@ -105,6 +112,24 @@ export function LegalPage({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const [published, setPublished] = useState<TermsAndConditions | null>(null);
+  useEffect(() => {
+    if (!docType) return;
+    let cancelled = false;
+    termsService
+      .getCurrentTermsPublic(docType)
+      .then((res) => {
+        // The API wraps the document as { status, data, ... }; `data` is null when nothing is published.
+        const doc = ((res as { data?: TermsAndConditions | null })?.data ?? res) as TermsAndConditions | null;
+        if (!cancelled && doc?.content_html) setPublished(doc);
+      })
+      .catch(() => { /* keep the built-in text */ });
+    return () => { cancelled = true; };
+  }, [docType]);
+  const publishedDate = published?.effective_date || published?.published_at;
+  const shownUpdated = published && publishedDate
+    ? `${new Date(publishedDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })} (version ${published.version})`
+    : updated;
 
   useGSAP(
     () => {
@@ -131,11 +156,11 @@ export function LegalPage({
             <>
               {lead}
               <span className="mt-3 block text-sm font-medium text-slate-500 dark:text-slate-400">
-                Last updated: {updated}
+                Last updated: {shownUpdated}
               </span>
             </>
           ) : (
-            `Last updated: ${updated}`
+            `Last updated: ${shownUpdated}`
           )
         }
         actions={actions}
@@ -143,7 +168,7 @@ export function LegalPage({
         compact={compact}
       />
 
-      {glance && <AtAGlance items={glance} />}
+      {glance && !published && <AtAGlance items={glance} />}
 
       <section
         className={`${SECTION} border-t border-slate-900/[0.07] dark:border-white/[0.08] ${
@@ -152,7 +177,7 @@ export function LegalPage({
       >
         <div ref={root} className={`${SHELL} grid grid-cols-1 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] ${compact ? "gap-4 lg:gap-16" : "gap-10 lg:gap-20"}`}>
           {/* Contents on phones/tablets: a row of chips that scrolls sideways. */}
-          {compact && (
+          {compact && !published && (
             <nav aria-label="On this page" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:hidden [&::-webkit-scrollbar]:hidden">
               <ol className="flex w-max gap-2 pb-1">
                 {sections.map((section, i) => (
@@ -169,7 +194,7 @@ export function LegalPage({
               </ol>
             </nav>
           )}
-          <nav aria-label="On this page" className="hidden lg:block">
+          <nav aria-label="On this page" className={published ? "hidden" : "hidden lg:block"}>
             <div className="sticky top-28">
               <p className={`${compact ? "text-[13px]" : "text-sm"} font-medium text-slate-500 dark:text-slate-400`}>On this page</p>
               <ol className="mt-4 space-y-0.5 border-l border-slate-900/10 dark:border-white/10">
@@ -192,6 +217,14 @@ export function LegalPage({
             </div>
           </nav>
 
+          {published ? (
+            <div
+              // Same anchor as the built-in first section, so the hero's "Read the ..." button still lands here
+              id={sections[0] ? slug(sections[0].title) : undefined}
+              className="scroll-mt-24 max-w-3xl text-[15px] leading-relaxed text-slate-600 dark:text-slate-400 sm:text-[17px] lg:col-span-2 [&_a]:text-mkt-accent [&_h1]:mb-3 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:mt-3"
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(published.content_html) }}
+            />
+          ) : (
           <RevealGroup stagger={0.05} y={18} className="max-w-3xl">
             {sections.map((section, i) => (
               <article
@@ -234,6 +267,7 @@ export function LegalPage({
               </article>
             ))}
           </RevealGroup>
+          )}
         </div>
       </section>
     </MarketingPage>

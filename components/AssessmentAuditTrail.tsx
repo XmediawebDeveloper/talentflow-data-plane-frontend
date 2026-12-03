@@ -32,6 +32,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { FilterSelect, FilterDecimalRange } from '@/components/ai-interview/ColumnFilterFields';
 
 type CategoryFilter = 'all' | 'assessment_lifecycle' | 'candidate_activity';
 
@@ -91,6 +92,24 @@ const ACTIVITY_COLORS: Record<string, { bg: string; text: string; icon: string; 
   invite_bounced: { bg: 'bg-destructive-subtle', text: 'text-destructive', icon: 'text-destructive', border: 'border-destructive-line' },
   invite_revoked: { bg: 'bg-destructive-subtle', text: 'text-destructive', icon: 'text-destructive', border: 'border-destructive-line' },
   invite_edited: { bg: 'bg-brand-cyan/5', text: 'text-brand-cyan', icon: 'text-brand-cyan', border: 'border-brand-cyan/20' },
+};
+
+/** "assessment_created" -> "Assessment Created". */
+const activityTypeLabel = (type: string) =>
+  type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// Every type the API can return: the coloured ones plus the few it emits
+// without a colour of their own.
+const ACTIVITY_TYPE_OPTIONS = Array.from(new Set([
+  ...Object.keys(ACTIVITY_COLORS),
+  'assessment_unarchived', 'assessment_closed', 'assessment_moved_to_draft', 'candidate_terminated',
+]))
+  .map((type) => ({ value: type, label: activityTypeLabel(type) }))
+  .sort((a, b) => a.label.localeCompare(b.label));
+
+/** A score bound typed in the panel, as the number the API takes. */
+const scoreBound = (v: string): number | undefined => {
+  const n = parseFloat(v);
+  return v !== '' && Number.isFinite(n) ? n : undefined;
 };
 
 export interface AssessmentAuditTrailProps {
@@ -170,13 +189,16 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   // query, the staged panel, the active count and the reset. The category
   // segments stay local — they are their own control, not part of the panel.
   const search = useListSearch({
-    initialFilters: { dateFrom: '', dateTo: '' },
+    initialFilters: { dateFrom: '', dateTo: '', activityType: '', scoreMin: '', scoreMax: '' },
     onChange: () => setPage(1),
     // From and To are one date range, so they read as a single filter.
-    countFilters: (filters) => (filters.dateFrom || filters.dateTo ? 1 : 0),
+    countFilters: (filters) =>
+      (filters.dateFrom || filters.dateTo ? 1 : 0)
+      + (filters.activityType ? 1 : 0)
+      + (filters.scoreMin || filters.scoreMax ? 1 : 0),
   });
   const searchTerm = search.appliedQuery;
-  const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
+  const { dateFrom: filterDateFrom, dateTo: filterDateTo, activityType: filterActivityType, scoreMin: filterScoreMin, scoreMax: filterScoreMax } = search.filters;
 
   // Keep the category, search, dates and page across Settings sub-tab switches
   // and navigation. The search/filter setters reset the page through
@@ -184,7 +206,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   const restoredQueryRef = useRef<string | null>(null);
   useListStatePersistence(
     'assessment-audit-trail',
-    { categoryFilter, query: search.query, dateFrom: filterDateFrom, dateTo: filterDateTo, page },
+    { categoryFilter, query: search.query, dateFrom: filterDateFrom, dateTo: filterDateTo, activityType: filterActivityType, scoreMin: filterScoreMin, scoreMax: filterScoreMax, page },
     (s) => {
       if (s.categoryFilter === 'all' || s.categoryFilter === 'assessment_lifecycle' || s.categoryFilter === 'candidate_activity') setCategoryFilter(s.categoryFilter);
       if (typeof s.query === 'string' && s.query) {
@@ -195,7 +217,10 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
       }
       const dateFrom = typeof s.dateFrom === 'string' ? s.dateFrom : '';
       const dateTo = typeof s.dateTo === 'string' ? s.dateTo : '';
-      if (dateFrom || dateTo) search.setFilters({ dateFrom, dateTo });
+      const activityType = typeof s.activityType === 'string' ? s.activityType : '';
+      const scoreMin = typeof s.scoreMin === 'string' ? s.scoreMin : '';
+      const scoreMax = typeof s.scoreMax === 'string' ? s.scoreMax : '';
+      if (dateFrom || dateTo || activityType || scoreMin || scoreMax) search.setFilters({ dateFrom, dateTo, activityType, scoreMin, scoreMax });
       if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
     },
   );
@@ -229,6 +254,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         search: searchTerm || undefined,
         date_from: filterDateFrom || undefined,
         date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
         page,
         page_size: pageSize,
       });
@@ -292,7 +320,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
     const restoredSearchSettled = restoredQueryRef.current !== null && searchTerm === restoredQueryRef.current;
     if (restoredSearchSettled) restoredQueryRef.current = null;
     if (page === 1 || restoredSearchSettled) loadAuditTrail();
-  }, [searchTerm, filterDateFrom, filterDateTo]);
+  }, [searchTerm, filterDateFrom, filterDateTo, filterActivityType, filterScoreMin, filterScoreMax]);
 
   const [isExporting, setIsExporting] = useState(false);
   // "Export Logs" opens the format dialog rather than downloading straight
@@ -360,6 +388,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         search: searchTerm || undefined,
         date_from: filterDateFrom || undefined,
         date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
         format: exportFormat,
       });
       const url = window.URL.createObjectURL(blob);
@@ -607,6 +638,18 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                 : filterDateFrom ? `From ${formatChipDate(filterDateFrom)}` : `Until ${formatChipDate(filterDateTo)}`,
               onRemove: () => search.setFilters({ ...search.filters, dateFrom: '', dateTo: '' }),
             },
+            filterActivityType && {
+              key: 'activityType',
+              label: 'Activity Type',
+              value: activityTypeLabel(filterActivityType),
+              onRemove: () => search.setFilter('activityType', ''),
+            },
+            (filterScoreMin || filterScoreMax) && {
+              key: 'score',
+              label: 'Score',
+              value: filterScoreMin && filterScoreMax ? `${filterScoreMin}–${filterScoreMax}%` : filterScoreMin ? `≥ ${filterScoreMin}%` : `≤ ${filterScoreMax}%`,
+              onRemove: () => search.setFilters({ ...search.filters, scoreMin: '', scoreMax: '' }),
+            },
           ].filter(Boolean) as FilterChip[];
           const toolbarEl = (
           <ListToolbar
@@ -648,6 +691,22 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                       className="min-w-0 h-9"
                     />
                   </div>
+                  <FilterSelect
+                    id="audit-activity-type"
+                    label="Activity Type"
+                    value={search.draftFilters.activityType}
+                    onChange={(v) => search.setDraftFilter('activityType', v)}
+                    options={ACTIVITY_TYPE_OPTIONS}
+                    anyLabel="All Activity Types"
+                  />
+                  <FilterDecimalRange
+                    idPrefix="audit-score"
+                    label="Score (%)"
+                    min={search.draftFilters.scoreMin}
+                    max={search.draftFilters.scoreMax}
+                    onMinChange={(v) => search.setDraftFilter('scoreMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('scoreMax', v)}
+                  />
                 </div>
 
                 {/* Active filter tags — the popup's last line (phones / tablets). */}
@@ -660,10 +719,13 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={!search.draftFilters.dateFrom && !search.draftFilters.dateTo}
+                  disabled={!search.draftFilters.dateFrom && !search.draftFilters.dateTo && !search.draftFilters.activityType && !search.draftFilters.scoreMin && !search.draftFilters.scoreMax}
                   onClick={() => {
                     search.setDraftFilter('dateFrom', '');
                     search.setDraftFilter('dateTo', '');
+                    search.setDraftFilter('activityType', '');
+                    search.setDraftFilter('scoreMin', '');
+                    search.setDraftFilter('scoreMax', '');
                   }}
                 >
                   Clear all

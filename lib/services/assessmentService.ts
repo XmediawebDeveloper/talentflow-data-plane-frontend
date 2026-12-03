@@ -239,6 +239,15 @@ export interface AssessmentResultsPageFilters {
   outcome?: 'all' | 'pass' | 'fail';
   completed_from?: string;
   completed_to?: string;
+  /** Score ranges (0-100, inclusive) on the row's shown scores. */
+  technical_score_min?: number;
+  technical_score_max?: number;
+  coding_score_min?: number;
+  coding_score_max?: number;
+  invite_source?: 'email' | 'resume';
+  /** The job / assessment version number the row shows. */
+  jd_version?: number;
+  assessment_version?: number;
 }
 
 export interface AssessmentResultsPageQuery extends AssessmentResultsPageFilters {
@@ -318,6 +327,13 @@ export interface InvitationStatusPageQuery {
   sort_dir?: 'asc' | 'desc';
   include_stats?: boolean;
   id_list?: boolean;
+  invite_source?: 'email' | 'resume';
+  jd_version?: number;
+  assessment_version?: number;
+  technical_score_min?: number;
+  technical_score_max?: number;
+  coding_score_min?: number;
+  coding_score_max?: number;
 }
 
 export interface InvitationStatusStats {
@@ -542,6 +558,14 @@ export interface AssessmentListFilterParams {
   invited_only?: boolean;
   /** The Total Jobs Type filter: 'Technical' | 'Behavioral' | 'Aptitude'. */
   type?: string;
+  /** Count-column ranges, inclusive. On Total Jobs they apply to the job's
+   *  totals (invitations / completed summed over its assessments). */
+  invitations_min?: number;
+  invitations_max?: number;
+  completed_min?: number;
+  completed_max?: number;
+  job_versions_min?: number;
+  job_versions_max?: number;
 }
 
 export type AssessmentListSortKey =
@@ -1163,9 +1187,9 @@ export const assessmentService = {
   },
 
   /** Results tab Job filter options — fetched when the panel opens. */
-  async getResultsPageFilterOptions(): Promise<{ jobs: string[] }> {
+  async getResultsPageFilterOptions(): Promise<{ jobs: string[]; jd_versions?: number[]; assessment_versions?: number[] }> {
     try {
-      const response = await api.get<{ jobs: string[] }>('/assessments/results-page/filter-options');
+      const response = await api.get<{ jobs: string[]; jd_versions?: number[]; assessment_versions?: number[] }>('/assessments/results-page/filter-options');
       return response.data || { jobs: [] };
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1669,6 +1693,10 @@ export const assessmentService = {
     date_from?: string;
     date_to?: string;
     search?: string;
+    /** Exact activity type, e.g. 'candidate_completed'. */
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
     page?: number;
     page_size?: number;
   }): Promise<CombinedAuditTrailResponse> {
@@ -1690,6 +1718,9 @@ export const assessmentService = {
     date_from?: string;
     date_to?: string;
     search?: string;
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
     /** Only these two — the endpoint rejects anything else. Defaults to CSV
      *  server-side; the tab's export dialog always sends one explicitly. */
     format?: 'csv' | 'excel';

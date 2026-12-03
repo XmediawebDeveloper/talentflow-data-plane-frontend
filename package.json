@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3003",
+    "check:guide": "node scripts/check-guide-coverage.mjs",
+    "prebuild": "node scripts/check-guide-coverage.mjs",
     "build": "NODE_OPTIONS=--max-old-space-size=8192 next build",
     "rebuild": "node -e \"require('fs').rmSync('.next', { recursive: true, force: true })\" && NODE_OPTIONS=--max-old-space-size=8192 next build",
     "start": "next start",

@@ -33,6 +33,7 @@ import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import { IconButton } from '@/components/ui/icon-button';
+import { FilterDecimalRange, FilterTextInput } from '@/components/ai-interview/ColumnFilterFields';
 
 const EXPORT_HEADERS = [
   'Date', 'Time', 'Unit Type', 'Units', 'Category', 'Status',
@@ -42,6 +43,17 @@ const EXPORT_HEADERS = [
 interface UsageTransparencyDashboardProps {
   onBack?: () => void;
 }
+
+const RANGE_KEYS: string[] = ['startDate', 'endDate', 'unitsMin', 'unitsMax', 'scoreMin', 'scoreMax'];
+
+/** A range end typed in the filter panel, as the number the API takes. */
+const asNumber = (v: string): number | undefined => {
+  const n = parseFloat(v);
+  return v !== '' && Number.isFinite(n) ? n : undefined;
+};
+
+const rangeLabel = (min: string, max: string, suffix = '') =>
+  min && max ? `${min}–${max}${suffix}` : min ? `≥ ${min}${suffix}` : `≤ ${max}${suffix}`;
 
 export default function UsageTransparencyDashboard({ onBack }: UsageTransparencyDashboardProps) {
   const [loading, setLoading] = useState(true);
@@ -67,12 +79,22 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
       endDate: '',
       includePartialDeductions: true,
       includeNonDeductions: true,
+      unitsMin: '',
+      unitsMax: '',
+      status: '',
+      scoreMin: '',
+      scoreMax: '',
+      user: '',
+      entityType: '',
+      entity: '',
     },
-    // The Date range is one filter however many ends are set.
+    // Each range (Date, Units, Score) is one filter however many ends are set.
     countFilters: (f, initial) =>
       (Object.keys(initial) as (keyof typeof initial)[])
-        .filter((key) => key !== 'startDate' && key !== 'endDate' && f[key] !== initial[key]).length
-      + (f.startDate || f.endDate ? 1 : 0),
+        .filter((key) => !RANGE_KEYS.includes(key) && f[key] !== initial[key]).length
+      + (f.startDate || f.endDate ? 1 : 0)
+      + (f.unitsMin || f.unitsMax ? 1 : 0)
+      + (f.scoreMin || f.scoreMax ? 1 : 0),
     onChange: () => setPage(0),
   });
   const searchQuery = search.appliedQuery;
@@ -84,12 +106,23 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     endDate,
     includePartialDeductions,
     includeNonDeductions,
+    unitsMin,
+    unitsMax,
+    status: selectedStatus,
+    scoreMin,
+    scoreMax,
+    user: userFilter,
+    entityType: selectedEntityType,
+    entity: entityFilter,
   } = search.filters;
   // The More Filters popup's controls, read from the draft until Apply.
   const draft = search.draftFilters;
   const popupDraftActive = draft.unitType !== '' || draft.category !== '' || draft.days !== 30
     || draft.startDate !== '' || draft.endDate !== ''
-    || !draft.includePartialDeductions || !draft.includeNonDeductions;
+    || !draft.includePartialDeductions || !draft.includeNonDeductions
+    || draft.unitsMin !== '' || draft.unitsMax !== '' || draft.status !== ''
+    || draft.scoreMin !== '' || draft.scoreMax !== '' || draft.user !== ''
+    || draft.entityType !== '' || draft.entity !== '';
 
   // Active filter tags — one per filter `activeFilterCount` counts (anything off
   // its default), labelled as the More Filters controls label them. Each X puts
@@ -110,6 +143,12 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     },
     !includePartialDeductions && { key: 'includePartialDeductions', label: 'Partial Deductions', value: 'Excluded', onRemove: () => search.setFilter('includePartialDeductions', true) },
     !includeNonDeductions && { key: 'includeNonDeductions', label: 'Non-Deductions', value: 'Excluded', onRemove: () => search.setFilter('includeNonDeductions', true) },
+    (unitsMin !== '' || unitsMax !== '') && { key: 'units', label: 'Units', value: rangeLabel(unitsMin, unitsMax), onRemove: () => search.setFilters({ ...search.filters, unitsMin: '', unitsMax: '' }) },
+    selectedStatus !== '' && { key: 'status', label: 'Status', value: selectedStatus, onRemove: () => search.setFilter('status', '') },
+    (scoreMin !== '' || scoreMax !== '') && { key: 'score', label: 'Score', value: rangeLabel(scoreMin, scoreMax, '%'), onRemove: () => search.setFilters({ ...search.filters, scoreMin: '', scoreMax: '' }) },
+    userFilter !== '' && { key: 'user', label: 'User', value: userFilter, onRemove: () => search.setFilter('user', '') },
+    selectedEntityType !== '' && { key: 'entityType', label: 'Entity Type', value: selectedEntityType, onRemove: () => search.setFilter('entityType', '') },
+    entityFilter !== '' && { key: 'entity', label: 'Entity', value: entityFilter, onRemove: () => search.setFilter('entity', '') },
   ].filter(Boolean) as FilterChip[];
   const [limit] = useState(50);
 
@@ -130,6 +169,18 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
     }
   };
 
+  // The column filters the server applies (Units, Status, Score, User, Entity).
+  const columnFilterParams = {
+    units_min: asNumber(unitsMin),
+    units_max: asNumber(unitsMax),
+    status: selectedStatus || undefined,
+    score_min: asNumber(scoreMin),
+    score_max: asNumber(scoreMax),
+    user: userFilter.trim() || undefined,
+    entity_type: selectedEntityType || undefined,
+    entity: entityFilter.trim() || undefined,
+  };
+
   const fetchData = async () => {
     setLoading(true);
     setError(null);
@@ -142,6 +193,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
           end_date: endDate || undefined,
           include_non_deductions: includeNonDeductions,
           include_partial_deductions: includePartialDeductions,
+          ...columnFilterParams,
           limit,
           offset: page * limit,
         }),
@@ -158,7 +210,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
 
   useEffect(() => {
     fetchData();
-  }, [selectedUnitType, selectedCategory, startDate, endDate, includeNonDeductions, includePartialDeductions, page, days]);
+  }, [selectedUnitType, selectedCategory, startDate, endDate, includeNonDeductions, includePartialDeductions, unitsMin, unitsMax, selectedStatus, scoreMin, scoreMax, userFilter, selectedEntityType, entityFilter, page, days]);
 
   const filteredEntries = data?.items.filter(entry => {
     if (!searchQuery) return true;
@@ -207,6 +259,7 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
       end_date: endDate || undefined,
       include_non_deductions: includeNonDeductions,
       include_partial_deductions: includePartialDeductions,
+      ...columnFilterParams,
       limit: 10000,
       offset: 0,
     });
@@ -570,6 +623,68 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                     </div>
                   </div>
 
+                  <FilterDecimalRange
+                    idPrefix="usage-units"
+                    label="Units"
+                    min={draft.unitsMin}
+                    max={draft.unitsMax}
+                    onMinChange={(v) => search.setDraftFilter('unitsMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('unitsMax', v)}
+                  />
+
+                  <div>
+                    <label className="block tf-label mb-2">Status</label>
+                    <FilterSelect
+                      value={draft.status}
+                      onChange={(v) => search.setDraftFilter('status', v)}
+                      ariaLabel="Status"
+                      options={[
+                        { value: '', label: 'All Statuses' },
+                        ...(data?.filter_options?.statuses ?? []).map((st) => ({ value: st, label: st })),
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <FilterDecimalRange
+                    idPrefix="usage-score"
+                    label="Score (%)"
+                    min={draft.scoreMin}
+                    max={draft.scoreMax}
+                    onMinChange={(v) => search.setDraftFilter('scoreMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('scoreMax', v)}
+                  />
+
+                  <FilterTextInput
+                    id="usage-user"
+                    label="User"
+                    value={draft.user}
+                    placeholder="Name or email"
+                    onChange={(v) => search.setDraftFilter('user', v)}
+                  />
+
+                  <div>
+                    <label className="block tf-label mb-2">Entity Type</label>
+                    <FilterSelect
+                      value={draft.entityType}
+                      onChange={(v) => search.setDraftFilter('entityType', v)}
+                      ariaLabel="Entity Type"
+                      options={[
+                        { value: '', label: 'All Entity Types' },
+                        ...(data?.filter_options?.entity_types ?? []).map((et) => ({ value: et, label: et })),
+                      ]}
+                      className="w-full sm:w-full px-4 sm:px-4 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-base sm:text-base"
+                    />
+                  </div>
+
+                  <FilterTextInput
+                    id="usage-entity"
+                    label="Entity Name"
+                    value={draft.entity}
+                    placeholder="Resume, assessment or interview name"
+                    onChange={(v) => search.setDraftFilter('entity', v)}
+                  />
+
                   <div className="sm:col-span-2 flex flex-col gap-3 pt-2">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -611,6 +726,14 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
                     search.setDraftFilter('endDate', '');
                     search.setDraftFilter('includePartialDeductions', true);
                     search.setDraftFilter('includeNonDeductions', true);
+                    search.setDraftFilter('unitsMin', '');
+                    search.setDraftFilter('unitsMax', '');
+                    search.setDraftFilter('status', '');
+                    search.setDraftFilter('scoreMin', '');
+                    search.setDraftFilter('scoreMax', '');
+                    search.setDraftFilter('user', '');
+                    search.setDraftFilter('entityType', '');
+                    search.setDraftFilter('entity', '');
                   }}
                 >
                   Clear all

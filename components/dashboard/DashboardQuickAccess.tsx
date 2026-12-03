@@ -274,6 +274,7 @@ export default function DashboardQuickAccess() {
   return (
     <section
       aria-label="Dashboard"
+      data-tour="dashboard-tools"
       className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_12px_rgba(15,23,42,0.06),0_20px_40px_-16px_rgba(15,23,42,0.18)] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_18px_42px_-28px_rgba(0,0,0,0.75)]"
     >
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-white px-3 py-3 dark:bg-slate-900 sm:px-4 sm:py-4 md:px-8">
@@ -309,7 +310,7 @@ export default function DashboardQuickAccess() {
             with the row, and the usual 8 tiles always fill whole rows. */}
         <ul className="grid grid-cols-1 gap-3 sm:gap-4 @lg:grid-cols-2 @5xl:grid-cols-4">
           {tiles.map((item, index) => (
-            <li key={item.id}>
+            <li key={item.id} data-tour={`tile-${item.id}`}>
               <TileCard item={item} tone={toneForTool(item.id, index)} />
             </li>
           ))}

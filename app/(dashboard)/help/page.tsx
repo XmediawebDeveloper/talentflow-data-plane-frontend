@@ -31,6 +31,10 @@ import {
   Send,
   ShieldCheck,
   X,
+  Key,
+  Palette,
+  Lock,
+  Building2,
   type LucideIcon,
 } from 'lucide-react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -234,6 +238,7 @@ const helpArticles: Record<string, Article> = {
             ['Units pill (header)', 'Shows how many units you have left. Open it to see each unit type, or click "Purchase Add-ons".'],
             ['Chat & notifications (header)', 'The chat icon opens Team Chat with its own unread badge; the bell shows system notifications.'],
           ]} />
+          <NavPath items={['Dashboard']} href="/dashboard" />
           <Tip type="info">
             Items you cannot use are never hidden — they are greyed out, and hovering them tells you why (missing
             permission or not in your plan). Ask your account owner if you need access.
@@ -283,7 +288,7 @@ const helpArticles: Record<string, Article> = {
     category: 'recruitment',
     readTime: '7 min',
     icon: Briefcase,
-    keywords: 'jd job opening create new job ai generated manual extract review publish republish draft disable archive version must-have nice-to-have skills salary',
+    keywords: 'jd job opening job openings jobs list create new job ai generated manual extract review publish republish draft disable archive version must-have nice-to-have skills salary status tabs filter sort config configuration experience levels education levels industry types publishing limit quota bulk delete cannot delete in use export',
     content: (
       <>
         <Section title="Overview">
@@ -333,6 +338,42 @@ const helpArticles: Record<string, Article> = {
             'A JD that is not in use yet is edited in place.',
             <>A JD already used for scoring, matching, assessments or interviews cannot be changed — choose <strong>“Create New Version”</strong>. The new version starts as a draft; publishing it makes it the latest.</>,
             'A job can have at most 5 versions. Click "View Versions" on a row to see its version history.',
+          ]} />
+        </Section>
+
+        <Section title="The Jobs list (Job Openings)">
+          <P>
+            The <strong>Jobs</strong> page (“Create and manage your job postings”) lists every job in your organisation. It is greyed out in the menu
+            if your role has none of the job permissions (view, create, update or delete).
+          </P>
+          <NavPath items={['Recruitment', 'Jobs']} href="/recruitment/job-openings" />
+          <CardGrid items={[
+            ['Stat cards', 'Total Jobs, Published, Drafts and Archived — click a card to filter the list to it.'],
+            ['Status tabs', <>All Jobs · Published · Draft · Disabled · Archived, plus an <strong>AI Generated</strong> / <strong>Manual</strong> toggle for how the JD was created.</>],
+            ['Search, filters and sort', 'Filter by Location, Industry, Created by, Work Mode, Job Type, Experience, Version, Posted From and Posted To. Sort by Date Posted, Scored, Assessed, Interviewed, Job Title, Status or Industry Type.'],
+            ['Per-job counts', 'Each job shows how many candidates are Scored, Assessed and Interviewed.'],
+          ]} />
+          <P>
+            <strong>“Config”</strong> (next to Create New Job) opens <strong>Job Description Configuration</strong> with the Experience Levels,
+            Education Levels and Industry Types lists that jobs use. Everyone can open it; without the Manage Settings permission it is read-only.
+          </P>
+          <Tip type="info">
+            Every action has a permission. Without it the button stays visible but greyed, and hovering says what is missing — for example
+            “You do not have permission to create job descriptions” on <strong>Create New Job</strong>.
+          </Tip>
+          <RefTable head={['When you…', 'What happens']} rows={[
+            ['Click Disable Job', <>A confirmation, <strong>“Disable Job Description?”</strong>, lists what the JD will no longer be available for: AI Talent Match, Resume Scoring, Assessment and AI Interview. It says you can re-enable it at any time and no data is lost; confirm with “Yes, Disable”.</>],
+            ['Click Re-enable JD', 'The job goes back to Published.'],
+            ['Click Archive Job', <>“Archive Job?” explains the job will leave the active lists, stop new candidate flow, pause its AI Talent Match, Scoring, Assessments and AI Interviews and keep all data. Confirm with “Yes, Archive”; the job moves to Archived and its details, reports and history stay viewable.</>],
+            ['Click Unarchive Job', 'The job goes back to Published.'],
+            ['Click Delete Job', <>A confirmation says it cannot be undone. Deleting a later version removes that version only — earlier versions and what they were used in are kept. A job that is already used in Resume Scoring, Assessments, AI Talent Match or AI Interview cannot be deleted: <strong>“Cannot Delete Job Description”</strong> lists where it is active — click “I Understand” and disable it instead.</>],
+            ['Edit a job that is in use', <><strong>“Cannot Edit Job Description”</strong> lists the modules using it. Choose <strong>“Create New Version”</strong>; if the job already has 5 versions the dialog says “Maximum versions reached”.</>],
+            ['Publish when your plan’s limit is reached', <>A banner reads “Job publishing limit reached (used/limit)” with an <strong>Upgrade your plan</strong> link, and publishing is refused with “Job publishing quota exhausted. Please upgrade your plan.”</>],
+          ]} />
+          <Features items={[
+            <>Tick jobs (<strong>Select All</strong>, or “Select all on this page”) to use the bulk bar: <strong>Disable Selected, Re-enable Selected, Archive Selected, Unarchive Selected, Export Selected, Delete Selected</strong>. Choose whether status changes apply to the <strong>Selected version</strong> or <strong>All versions</strong>.</>,
+            'A bulk status change shows one summary at the end — for example “2 archived · 1 failed” — and only jobs in a matching status are eligible (only Published jobs can be disabled; only Archived jobs can be unarchived).',
+            'A Draft only opens in the JD editor, so you need edit permission to open it from the list.',
           ]} />
         </Section>
 
@@ -770,6 +811,32 @@ const helpArticles: Record<string, Article> = {
           </P>
         </Section>
 
+        <Section title="Roles & Permissions page">
+          <P>
+            “A role decides what people can do. Changing a role changes it for everyone who has that role.” It is the <strong>Roles &amp; Permissions</strong> tab
+            next to Users on the User Management page. You need the Roles view or manage permission, or User Management access, to open it; changing roles needs the manage permission.
+          </P>
+          <NavPath items={['User Management', 'Roles & Permissions']} href="/organization/role-management" />
+          <Features items={[
+            <>Switch between <strong>Roles</strong> and <strong>Activity Log</strong> (role created, updated or deleted, user roles changed, permission updated — with who did it, when, and an <strong>Export</strong>).</>,
+            <>Search roles, filter by <strong>All · System · Custom · Unused</strong>, and sort by Name A–Z, Most users or Fewest users. “Unused” roles are ones nobody has.</>,
+            <>A counter shows “N of 25 roles used”. At the limit, <strong>Create Role</strong> and <strong>Duplicate</strong> are disabled until you delete an unused role.</>,
+            <><strong>Compare</strong> shows two roles side by side (needs at least two roles); each role card shows how many areas have full or partial access.</>,
+          ]} />
+          <RefTable head={['Action', 'What it does']} rows={[
+            ['Open a role', 'Read-only view of its access and the people who have it. System roles say “its access can’t be changed”.'],
+            ['Create Role', 'Give it a name (required, must be unique), choose Start from “Blank (no access)” or copy an existing role, add an optional description (200 characters), choose what it can do and, optionally, the people who get it. Saving a role with no access asks you to confirm (“Create anyway”).'],
+            ['Edit role', 'Custom roles only. Saving changes access right away for everyone who has the role. If only some of them should change, create a new role for them instead.'],
+            ['Duplicate', 'Makes an editable copy of a role, including a system role — except Viewer, which can’t be copied.'],
+            ['Delete role', 'Custom roles nobody has only. A system role cannot be deleted, and a role that people still have shows “Move them to another role first.” Deleting cannot be undone.'],
+          ]} />
+          <Tip type="info">
+            Each person has one role, so giving someone a role from here replaces their current role.
+            An older <strong>Permissions &amp; Roles</strong> screen (<code>/settings/permissions</code>) is not linked from the current menus;
+            it only toggles individual permissions of custom roles, so use Roles &amp; Permissions instead.
+          </Tip>
+        </Section>
+
         <Section title="Managing a user">
           <RefTable head={['Action', 'What it does']} rows={[
             ['Activate / Deactivate', 'Turn access on or off without deleting the user'],
@@ -790,14 +857,279 @@ const helpArticles: Record<string, Article> = {
     ),
   },
 
+  'company-profile': {
+    id: 'company-profile',
+    title: 'Company Profile',
+    subtitle: 'Your organisation’s contact, company and headquarters details',
+    category: 'organization',
+    readTime: '3 min',
+    icon: Building2,
+    keywords: 'company profile organization organisation edit profile website industry company size founded year address city state country zip description about completeness logo use current location save changes',
+    content: (
+      <>
+        <Section title="What it is">
+          <P>
+            Company Profile holds the details of your organisation — contact, company and headquarters information and an About text — with a
+            <strong> Profile completeness</strong> percentage that shows what is still missing. Your logo comes from
+            <strong> Branding &amp; White Label</strong> and is shown at the top.
+          </P>
+          <NavPath items={['Organization', 'Company Profile']} href="/organization/company-profile" />
+          <Features items={[
+            <>The page opens for the account owner, or for users whose role has the settings view, update or manage permission. Anyone else is sent back to the dashboard with “You do not have permission to access Company Profile”.</>,
+            <>Editing needs the account owner or the general-settings permission; without it <strong>Edit Profile</strong> and the section edit buttons are greyed out.</>,
+            'The Profile menu also has a Company Profile link.',
+          ]} />
+        </Section>
+
+        <Section title="Editing the profile">
+          <Step number={1} title="Click &quot;Edit Profile&quot;">
+            <p>Or use the edit button on one section (Contact, Company details, Headquarters; <strong>“Update”</strong> on About) to jump straight to it.</p>
+          </Step>
+          <Step number={2} title="Fill in the fields">
+            <RefTable head={['Field', 'Rule']} rows={[
+              ['Company Name', 'Required, at least 2 characters'],
+              ['Website', 'Must start with http:// or https://'],
+              ['Contact Email · Phone', 'A valid email address; a valid phone number for the selected country'],
+              ['Industry', 'Pick from the list; choose Other and “Specify your industry”'],
+              ['Company Size', 'Pick a range, or “Enter custom value...” (for example 250 or 1000-2000)'],
+              ['Founded', 'A four-digit year between 1800 and the current year'],
+              ['Street Address · City · State · Country · ZIP / postal code', 'ZIP: 3–10 letters, numbers, spaces or dashes. “Use current location” fills the address from your device — check it before saving'],
+              ['About the company', 'Up to 2000 characters'],
+            ]} />
+          </Step>
+          <Step number={3} title="Click &quot;Save Changes&quot;">
+            <p>The button stays disabled until something changes (“No changes to save”). <strong>Cancel</strong> discards your edits.</p>
+          </Step>
+          <Tip type="warning">
+            Leaving with unsaved edits asks “Leave without saving?” / “Discard your changes?”. If another administrator saved the profile while you were editing, a banner warns
+            “Saving will replace their changes” — click <strong>“Discard my edits &amp; reload”</strong> to start from their version.
+          </Tip>
+        </Section>
+      </>
+    ),
+  },
+
+  'general-settings': {
+    id: 'general-settings',
+    title: 'Profile Settings (General Settings)',
+    subtitle: 'Your profile, notifications and privacy — and the gateway to workspace settings',
+    category: 'organization',
+    readTime: '4 min',
+    icon: Settings,
+    keywords: 'general settings profile settings my profile picture photo full name phone time zone timezone notifications email push digest privacy visibility security workspace admin branding legal compliance view-only',
+    content: (
+      <>
+        <Section title="What it is">
+          <P>
+            <strong>Profile Settings</strong> (the General Settings page) is where each person manages their own account. It is open to every user —
+            no permission is needed to see it. On the left are the personal tabs and, below them, <strong>Workspace &amp; Admin</strong> links.
+          </P>
+          <NavPath items={['Settings', 'Profile Settings']} href="/settings/general-settings" />
+          <RefTable head={['Tab / link', 'Use it to']} rows={[
+            ['My Profile', 'Update your name, phone, picture and time zone'],
+            ['Notifications', 'Choose which email, push and digest notifications you want'],
+            ['Privacy & Security', 'Choose who sees your profile details; links to Security Settings for password, 2FA and sessions'],
+            ['Workspace & Admin links', 'Security Settings, Branding & White Label and Legal & Compliance — greyed with a hover reason if you lack access'],
+          ]} />
+        </Section>
+
+        <Section title="My Profile">
+          <Features items={[
+            <><strong>Profile Picture</strong> — JPG or PNG up to 10 MB. A new or removed photo only counts after you click <strong>Save Changes</strong>.</>,
+            <><strong>Full Name</strong> is required. <strong>Email Address</strong> cannot be changed. <strong>Role</strong> is shown, not editable — it is assigned in User Management.</>,
+            <><strong>Time Zone</strong> — Auto-detect uses your device’s zone, or pick a fixed one. The ⓘ explains that dates and times are currently shown in India Standard Time (IST) for everyone.</>,
+          ]} />
+          <Tip type="warning">Leaving with unsaved edits asks you to stay or leave — click Stay, then Save Changes to keep them.</Tip>
+        </Section>
+
+        <Section title="Notifications and privacy">
+          <RefTable head={['Group', 'Switches']} rows={[
+            ['Email Notifications', 'New applicant submitted · Assessment completed · Interview scheduled · Candidate messages · Job expiring soon'],
+            ['Push Notifications', 'New applicant alerts · Assessment completion · Interview reminders · Candidate profile views'],
+            ['Digest & Reports', 'Weekly activity digest · Monthly performance report'],
+            ['Privacy Settings', 'Profile Visibility (Team Only or Private) · Show email in profile · Show phone number · Show activity status'],
+          ]} />
+          <P className="mb-0">
+            Click <strong>Save Changes</strong> to store them (“Settings saved successfully”). If you only have view-only access to these settings you can read them but not change them
+            (“You have view-only access to these settings”).
+          </P>
+        </Section>
+
+        <Section title="Workspace & Admin" last>
+          <Features items={[
+            <><strong>Security Settings</strong> — see <Link href="/help?article=security-settings" className="text-brand-blue hover:underline">Security Settings</Link>.</>,
+            <><strong>Branding &amp; White Label</strong> — see <Link href="/help?article=branding-white-label" className="text-brand-blue hover:underline">Branding &amp; White Label</Link>.</>,
+            <><strong>Legal &amp; Compliance</strong> — opens for the account owner or users who can manage settings.</>,
+            <>API Management is not linked from this menu in the current release; see <Link href="/help?article=api-management" className="text-brand-blue hover:underline">API Management</Link> for its address and rules.</>,
+          ]} />
+        </Section>
+      </>
+    ),
+  },
+
+  'security-settings': {
+    id: 'security-settings',
+    title: 'Security Settings',
+    subtitle: 'Password, two-factor authentication, session timeout and active sessions',
+    category: 'support',
+    readTime: '5 min',
+    icon: Lock,
+    keywords: 'security settings change password strength two-factor 2fa authenticator qr code secret key session timeout inactivity auto log out sso single sign-on active sessions revoke revoke all other sessions continue session',
+    content: (
+      <>
+        <Section title="Where to find it">
+          <NavPath items={['Settings', 'Profile Settings', 'Security Settings']} href="/settings/security" />
+          <Features items={[
+            'Opens for the account owner or users with the view-security-settings permission; the link is greyed out otherwise.',
+            'Changing anything (password, 2FA, timeout, sessions) needs the manage-security-settings permission. Without it the controls are greyed with “You do not have permission to manage security settings”.',
+          ]} />
+        </Section>
+
+        <Section title="Password">
+          <Step number={1} title="Enter Current Password, New Password and Confirm New Password">
+            <p>The new password needs at least 8 characters, must match the confirmation and must include 2 of: uppercase, lowercase, number, special character. A strength meter and checklist update as you type.</p>
+          </Step>
+          <Step number={2} title="Click &quot;Change Password&quot;">
+            <p>You are told to log in again with the new password.</p>
+          </Step>
+        </Section>
+
+        <Section title="Two-Factor Authentication">
+          <Step number={1} title="Switch the toggle on">
+            <p>Install an authenticator app (Google Authenticator, Microsoft Authenticator or Authy) and scan the QR code — or copy the secret key.</p>
+          </Step>
+          <Step number={2} title="Enter the 6-digit code and click &quot;Verify and Enable&quot;">
+            <p>From then on, signing in asks for your password and then the current code. To turn it off, switch the toggle off and confirm with a current code.</p>
+          </Step>
+        </Section>
+
+        <Section title="Session Timeout">
+          <P>
+            Choose how long you can be inactive before you are signed out: 15 minutes, 30 minutes, 1 hour, 2 hours, 8 hours or 24 hours. It saves as soon as you pick it
+            (“Session timeout updated”) and applies to your account on every device.
+          </P>
+          <Features items={[
+            'Activity means moving the mouse, clicking, typing, scrolling or touching the screen in Talent72 — an idle open tab still times out.',
+            <>One minute before the end a countdown appears; click <strong>Continue Session</strong> to stay signed in.</>,
+            'Anything unsaved, such as a half-filled form, may be lost when you are signed out.',
+          ]} />
+        </Section>
+
+        <Section title="Single Sign-On (SSO)">
+          <P>
+            If your plan includes SSO, a card says so — but it cannot be switched on from this page. Ask your administrator to contact Talent72 support with your IT team’s details.
+            Until then everyone signs in with email and password.
+          </P>
+        </Section>
+
+        <Section title="Active Sessions" last>
+          <Features items={[
+            'Each session shows the device, location and when it was last active; yours is marked “Current session”.',
+            <><strong>Revoke</strong> removes one session after you confirm “Revoke this session?”. <strong>Revoke All Other Sessions</strong> (then “Revoke All”) signs you out everywhere except this device.</>,
+          ]} />
+          <Tip type="warning">
+            A revoked device that is already signed in can keep working until its current sign-in expires — up to 8 hours. If you don’t recognise a session,
+            revoke it, change your password, turn on two-factor authentication and tell your administrator.
+          </Tip>
+        </Section>
+      </>
+    ),
+  },
+
+  'api-management': {
+    id: 'api-management',
+    title: 'API Management',
+    subtitle: 'Create, rotate and delete the keys used to call the Talent72 API',
+    category: 'organization',
+    readTime: '3 min',
+    icon: Key,
+    keywords: 'api management api key create regenerate rotate delete revoke expiry never expires key prefix last used api access plan feature integration',
+    content: (
+      <>
+        <Section title="Who can use it">
+          <NavPath items={['Settings', 'API Management']} href="/settings/api-management" />
+          <Features items={[
+            <>It is a <strong>plan feature</strong> (“api_access”). If your plan does not include it, the page shows the plan-locked message and an <strong>Upgrade Plan</strong> link instead of your keys.</>,
+            'Creating, regenerating and deleting keys needs the manage-API-management permission; without it those buttons are greyed with a hover reason.',
+            'In the current release this page is not linked from the Profile Settings menu, so open it by its address.',
+          ]} />
+        </Section>
+
+        <Section title="Creating a key">
+          <Step number={1} title="Click &quot;Create API Key&quot;">
+            <p>Enter a <strong>Key Name</strong> (required, for example “Production API Key”) and an optional <strong>Expiry</strong>: Never expires, 30 days, 90 days, 180 days or 1 year.</p>
+          </Step>
+          <Step number={2} title="Click &quot;Create Key&quot;, then copy the key">
+            <p>The full key is shown once, under “Save this key now — you won’t be able to see it again!”. Copy it, store it safely and click <strong>Done</strong>.</p>
+          </Step>
+        </Section>
+
+        <Section title="Managing keys" last>
+          <P>Each key shows its name, status, a key prefix (you can copy it), Created, Last used and — if set — Expires dates.</P>
+          <RefTable head={['Action', 'What happens']} rows={[
+            ['Regenerate key', 'Confirm “Regenerate”: the current key stops working immediately and every integration using it must be updated with the new key.'],
+            ['Delete key', 'Confirm “Delete”: any integration using the key stops working immediately. This cannot be undone.'],
+          ]} />
+          <Tip type="tip">Use one key per integration and a short expiry, so you can rotate or remove one without breaking the others.</Tip>
+        </Section>
+      </>
+    ),
+  },
+
+  'branding-white-label': {
+    id: 'branding-white-label',
+    title: 'Branding & White Label',
+    subtitle: 'Logo, brand colours and a custom domain for your candidate portal',
+    category: 'organization',
+    readTime: '4 min',
+    icon: Palette,
+    keywords: 'branding white label logo upload brand colors primary secondary color presets custom domain cname verify dns cloudflare preview career portal candidate portal',
+    content: (
+      <>
+        <Section title="Who can use it">
+          <NavPath items={['Settings', 'Profile Settings', 'Branding & White Label']} href="/settings/branding" />
+          <Features items={[
+            'Opens for the account owner or users with the view-branding permission; the link is greyed out otherwise.',
+            'Changing branding needs the manage-branding permission; without it Save Changes, Upload Logo and the other controls are greyed with “You do not have permission to manage branding”.',
+          ]} />
+        </Section>
+
+        <Section title="Setting it up">
+          <Step number={1} title="Logo">
+            <p>Click <strong>“Upload Logo”</strong>: PNG, SVG, JPG or WebP, up to 2 MB (200x200 px recommended). The upload is stored when it finishes (“Logo uploaded successfully”); use the remove icon to clear it. Your logo is also shown on the Company Profile page.</p>
+          </Step>
+          <Step number={2} title="Brand Colors">
+            <p>Pick a <strong>Color Preset</strong> (Blue, Green, Purple, Orange) or set the <strong>Primary Color</strong> and <strong>Secondary Color</strong> yourself.</p>
+          </Step>
+          <Step number={3} title="Custom Domain">
+            <p>Enter your <strong>Domain URL</strong> (for example careers.yourcompany.com), add the CNAME record shown under “DNS Setup Instructions” (Type, Name, Value) at your DNS provider, then click <strong>“Verify DNS”</strong> (<strong>“Re-verify”</strong> afterwards). A badge shows Verified or Not verified.</p>
+          </Step>
+          <Step number={4} title="Click &quot;Save Changes&quot;">
+            <p>The button shows “Saved!” when your colours, domain and logo are stored.</p>
+          </Step>
+          <Tip type="warning">
+            If your domain is on Cloudflare, verification fails while the proxy is on (“Cloudflare proxy detected — switch to DNS only”). In Cloudflare open DNS → Records,
+            click the orange cloud so it turns grey (DNS only), wait about a minute and click Verify DNS again.
+          </Tip>
+        </Section>
+
+        <Section title="Preview" last>
+          <P>
+            <strong>“Open Full Preview”</strong> shows a “Branded Career Portal Preview” of how candidates will see the portal. It uses sample content (such as example job titles), not your real jobs.
+          </P>
+        </Section>
+      </>
+    ),
+  },
+
   'subscription-billing': {
     id: 'subscription-billing',
     title: 'Understanding Your Subscription & Units',
-    subtitle: 'Plans, units, add-ons and billing history',
+    subtitle: 'Plans, units, add-ons, payments, invoices, refunds and disputes',
     category: 'billing',
-    readTime: '5 min',
+    readTime: '10 min',
     icon: CreditCard,
-    keywords: 'units credits plan upgrade downgrade add-on purchase usage quotas billing history invoice refund dispute unit dispute payment methods seats',
+    keywords: 'units credits plan upgrade downgrade current plan upgrade plans apply now queued trial expired locked add-on purchase usage quotas billing history invoice download refund history dispute payment disputes unit dispute request unit refund payment methods card default razorpay seats gst retry activation',
     content: (
       <>
         <Section title="How units work">
@@ -814,22 +1146,125 @@ const helpArticles: Record<string, Article> = {
           </Tip>
         </Section>
 
-        <Section title="Your plan">
-          <NavPath items={['Profile menu', 'Upgrade Plans']} href="/subscription/current-plan" />
-          <Features items={[
-            'Compare Starter, Professional and Enterprise plans with the Monthly / Yearly toggle, then "Upgrade" or "Downgrade".',
-            'Plans set your Team Seats and Job Postings limits as well as your unit allowance.',
-            <>Need units mid-cycle? Open the units pill and click <strong>“Purchase Add-ons”</strong> — add-on units are available immediately.</>,
+        <Section title="Current Plan">
+          <P>
+            <strong>Current Plan</strong> shows what you are on and lets you change it. The page itself is titled <strong>Upgrade Plans</strong>
+            (the Profile menu’s “Upgrade Plans” opens the same page). The menu item needs the view-current-plan permission; changing a plan needs the
+            <strong> Upgrade Plan</strong> permission — without it the plan buttons are greyed (“You do not have permission to change the subscription plan”).
+          </P>
+          <NavPath items={['Subscription & Billing', 'Current Plan']} href="/subscription/current-plan" />
+          <RefTable head={['Area', 'What you see']} rows={[
+            ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Valid till” / “Trial ends”, Plan Start, Plan Expires, “Renews in” and a progress bar.'],
+            ['Your Plan Limits', 'Team Seats, Job Postings, Resume Storage, Resume Scores, Assessments and AI Interviews — plus the Plan Features you have and those Not included.'],
+            ['Plan Expiring Soon · Plan Expired', 'A banner counts down the days. A plan can be renewed once it expires.'],
+            ['Account Locked', 'Shown when a trial ended and payment was not completed — choose a plan and pay to continue.'],
+            ['Payment Pending', 'Payment was received or started but the plan is not active yet (“Plan activation needs attention” / “Your new plan is being set up”).'],
+            ['Pending Plan Changes', 'A paid plan change waiting to start: it shows Scheduled / Queued, Amount Paid, Billing and “Auto-applies: On plan expiry”.'],
           ]} />
         </Section>
 
-        <Section title="Billing pages" last>
-          <RefTable head={['Page', 'Use it to']} rows={[
-            ['Usage & Quotas', 'See plan and add-on units used and remaining per feature'],
-            ['Billing History', 'View and download invoices'],
-            ['Payment Methods', 'Add or manage cards (account owner)'],
-            ['Refund History · Payment Disputes', 'Follow refunds and payment disputes'],
-            ['Unit Disputes', 'Ask for units back when a system error used them (also a tab in Support Tickets)'],
+        <Section title="Changing your plan">
+          <Step number={1} title="Pick a plan">
+            <p>Plans are grouped as Starter, Professional and Enterprise. Use the <strong>Monthly / Yearly</strong> toggle; each plan lists Max Users, Max Jobs, Resume Storage, Resume Scores, Assessments, AI Interviews and recording availability. Enterprise plans with custom pricing show <strong>“Contact Sales”</strong>.</p>
+          </Step>
+          <Step number={2} title="Click Choose Plan, Upgrade or Downgrade">
+            <p>The card’s button reads “Current Plan” on your plan, “Yearly Not Available” / “Monthly Not Available” when that billing period is not offered, and “Upgrade Queued” / “Downgrade Queued” once one is waiting.</p>
+          </Step>
+          <Step number={3} title="Review the Billing Summary and pay">
+            <p>It shows the price, Subtotal, GST (18%) and Total (incl. GST), and an optional <strong>Dedicated Database</strong> add-on. Click <strong>“Pay ₹…”</strong> to pay securely with Razorpay.</p>
+          </Step>
+          <Step number={4} title="Let it start, or apply it now">
+            <p>A paid change is shown as “Upgrade Queued!” / “Downgrade Queued!” and starts automatically when your current plan expires. To switch immediately click <strong>“Apply Now”</strong>, tick <strong>“I accept the terms and conditions”</strong> and click <strong>“Apply Upgrade Now”</strong> (or “Apply Downgrade Now”).</p>
+          </Step>
+          <Tip type="warning">
+            Applying now forfeits any remaining credits and unused quota on your current plan, gives no prorated refund, resets your billing cycle to today and cannot be undone.
+          </Tip>
+          <Features items={[
+            'While a plan change is queued, apply it or let it activate before choosing a different plan (“A plan change is already in progress”).',
+            'Choosing the same plan while it is still active is refused before any charge (“Renewal not available yet”).',
+            'A downgrade fails if you have more active users than the new plan allows — deactivate the stated number of users in User Management, then retry.',
+          ]} />
+        </Section>
+
+        <Section title="The billing pages">
+          <P>
+            The Subscription &amp; Billing menu has one item, Current Plan. The other billing pages are tabs in the strip at the top of that page; a tab you lack permission for stays visible but greyed, with a hover reason.
+          </P>
+          <RefTable head={['Tab', 'Use it to']} rows={[
+            ['Upgrade Plans', 'Compare and change plans (above)'],
+            ['Usage & Quotas', 'See plan and add-on units used and remaining; buy add-ons'],
+            ['Billing History', 'Find, view and download invoices; see add-on purchases and billing reports'],
+            ['Refund History', 'Follow refunds issued to you'],
+            ['Payment Disputes', 'See chargebacks raised against a payment'],
+            ['Unit Disputes', 'Ask for units back after a platform problem (also a tab in Support Tickets)'],
+            ['Payment Methods', 'Keep the cards you use'],
+          ]} />
+        </Section>
+
+        <Section title="Usage & Quotas">
+          <NavPath items={['Current Plan', 'Usage & Quotas']} href="/subscription/usage-quotas" />
+          <Features items={[
+            <>The <strong>Current Subscription</strong> card repeats your plan, then <strong>Usage &amp; Quotas</strong> (“Track your plan units and add-on units usage”) lists each module with Plan units, Add-on units and Remaining. Usage is deducted from the combined units.</>,
+            <>A banner, “Some units are running low or used up”, and the badges <strong>Running low</strong> / <strong>No units left</strong> tell you when to add units.</>,
+            <><strong>Add-on Units</strong> are extra unit packs. Click <strong>“Purchase Now”</strong>, pick a quantity (max 100 packs), check the Order Summary (pack size, quantity, subtotal, total incl. taxes) and click <strong>“Pay ₹…”</strong>. Add-ons activate instantly and are valid till your plan expires.</>,
+            <>If a pack can’t be bought the button reads “Not in plan”, “Upgrade Plan” or “Renew Plan” (for example “Upgrade to a paid plan to purchase addons”).</>,
+          ]} />
+          <Tip type="info">
+            If payment goes through but activation fails you see “Payment Captured — Check Billing History”. Open Billing History → Purchase History and click <strong>Retry</strong>.
+          </Tip>
+        </Section>
+
+        <Section title="Payment Methods">
+          <NavPath items={['Current Plan', 'Payment Methods']} href="/subscription/payment-methods" />
+          <P>“Add and manage the cards used to pay for your plan.” Seeing the tab needs the view-payment-methods permission; adding, editing (setting a default) and deleting each have their own permission and are greyed with a hover reason without it.</P>
+          <Step number={1} title="Click &quot;Add Payment Method&quot;">
+            <p>Enter Cardholder Name, Card Number (13–19 digits), expiry month and year and CVV; billing address, city, ZIP code and country are optional.</p>
+          </Step>
+          <Step number={2} title="Click &quot;Add Card&quot;">
+            <p>Tick <strong>“Set as default payment method”</strong> if wanted — the first card you add becomes the default anyway. Later use <strong>“Set as Default”</strong> on a card, or the delete icon (confirm “Delete Payment Method”; it cannot be undone).</p>
+          </Step>
+          <Tip type="warning">
+            Cards added on this page are kept in this browser only — just the card type, last four digits, expiry and billing address, never the full number or CVV — so they do not follow you to another browser or device. Plan and add-on payments are made in the secure Razorpay checkout.
+          </Tip>
+        </Section>
+
+        <Section title="Billing History">
+          <NavPath items={['Current Plan', 'Billing History']} href="/subscription/billing-history" />
+          <CardGrid items={[
+            ['Invoices', 'Cards for Total Paid and Open / Pending. Search by invoice number, plan name or description, set From / To dates and filter by All Status, Paid, Open / Pending, Failed or Refunded. Click “View” to open the invoice page (“Back to Billing History” returns), or “Download Invoice” for the PDF.'],
+            ['Purchase History', 'Add-on purchases with an Activation column (Activated, Failed, Processing). A failed activation shows “Retry”, which needs the Upgrade Plan permission.'],
+            ['Reports', 'Charts of Monthly or Quarterly Billing Amount, Amount by Module and Invoices by Status; choose Group by, Year and Module.'],
+          ]} />
+          <Features items={[
+            'Export (Excel or CSV) of the filtered invoices or purchases needs the account owner or the export-usage permission (“Your role can’t export billing records”).',
+            'The invoice number can be copied from the list (“Invoice number copied”).',
+          ]} />
+        </Section>
+
+        <Section title="Refund History and Payment Disputes">
+          <NavPath items={['Current Plan', 'Refund History · Payment Disputes']} />
+          <P>Both pages are read-only records — nothing is requested or filed from them.</P>
+          <RefTable head={['Page', 'What it shows']} rows={[
+            ['Refund History', <>Refunds issued to your account: Total Refunded, Completed and Pending cards; search and filter by status (Completed, Pending, Processing, Failed, Rejected) and dates. “View” opens Refund Details (method, reason, refund percentage, processed by, Razorpay Refund ID); “Download Receipt” saves it. Refunds appear when you cancel a subscription or request a refund. Export needs the export-usage permission. <Link href="/subscription/refund-history" className="text-brand-blue hover:underline">Open</Link></>],
+            ['Payment Disputes', <>Chargebacks and payment disputes raised against your account: Total Disputed, Open Disputes and Resolved cards; statuses Open, Pending, Under Review, Won, Lost, Resolved. “View” opens Dispute Details with the deadline, customer claim and bank reference; “Download Record” saves it. If you have a concern, contact support. <Link href="/subscription/dispute-history" className="text-brand-blue hover:underline">Open</Link></>],
+          ]} />
+        </Section>
+
+        <Section title="Unit Disputes" last>
+          <NavPath items={['Current Plan', 'Unit Disputes']} href="/subscription/unit-disputes" />
+          <P>
+            Ask for units back when a session or charge failed because of a problem on the platform. The Unit Disputes list is also the <strong>Unit Disputes</strong> tab in Support Tickets.
+            Seeing it needs the view-usage permission; filing needs the Upgrade Plan permission (“You do not have permission to request unit refunds”).
+          </P>
+          <Step number={1} title="Open the ⋮ menu on the charged item and click &quot;Request unit refund&quot;">
+            <p>It is on assessment and AI interview results and invitation rows. Or open the form from the list and pick the interview, assessment, scoring or resume upload (filter by AI Interviews, Assessments, Resume Scoring or Resume Storage). Items that can’t be picked say “Can’t be disputed”, “Already refunded” or “Dispute open”.</p>
+          </Step>
+          <Step number={2} title="Say why, describe what went wrong and click &quot;Send dispute&quot;">
+            <p>Choose a reason that fits the charge (such as Platform error, Technical problem, Session was interrupted or Charged by mistake), describe what happened (at least 10 characters) and confirm the units. If approved, the units go back to your balance.</p>
+          </Step>
+          <Features items={[
+            <>You get a <strong>Reference</strong> to quote to support. The list shows All Disputes, Under Review and Decided cards; statuses are Under review, Approved or Not approved, with any review note and the units restored.</>,
+            'A dispute that is already open for the same charge can’t be filed again.',
           ]} />
         </Section>
       </>
@@ -843,23 +1278,41 @@ const helpArticles: Record<string, Article> = {
     category: 'support',
     readTime: '4 min',
     icon: ShieldCheck,
-    keywords: 'support ticket help desk two-factor 2fa authenticator sessions password audit log audit trail activity notifications profile settings',
+    keywords: 'support tickets new ticket new request my requests team support tickets forward to support kanban table priority urgent category unit disputes help desk two-factor 2fa authenticator sessions password audit log audit trail activity notifications profile settings',
     content: (
       <>
         <Section title="Getting help">
+          <NavPath items={['Support', 'Support Tickets']} href="/support-tickets" />
           <CardGrid items={[
-            ['Support Tickets', <>Contact the Talent72 team: “Submit New Ticket”, choose a category and priority, and follow it through Open → In Progress → Resolved. <Link href="/support-tickets" className="text-brand-blue hover:underline">Open</Link></>],
-            ['Help Desk', <>Ask your own administrator for access or help inside your organisation. <Link href="/help-desk" className="text-brand-blue hover:underline">Open</Link></>],
+            ['Support Tickets', <>One page for every role. The account owner sees <strong>My Support Tickets</strong> (to the Talent72 team), <strong>Team Support Tickets</strong> (requests from your users) and <strong>Unit Disputes</strong>; everyone else sees <strong>My Requests</strong> (to their administrator) and Unit Disputes. Unit Disputes is greyed without usage access. <Link href="/support-tickets" className="text-brand-blue hover:underline">Open</Link></>],
+            ['Help Desk', <>For users who are not the account owner: ask your own administrator for access or help inside your organisation. <Link href="/help-desk" className="text-brand-blue hover:underline">Open</Link></>],
+          ]} />
+        </Section>
+
+        <Section title="Raising and following a ticket">
+          <Step number={1} title="Click &quot;New ticket&quot; (or &quot;New request&quot; under My Requests)">
+            <p>The window is <strong>Create Support Ticket</strong> or <strong>Raise a Request</strong>. Enter a <strong>Subject</strong> and <strong>Description</strong> (both required), choose a <strong>Category</strong> and <strong>Priority</strong> (Low, Medium, High — and Urgent for tickets to Talent72), and attach files by clicking, dropping or pasting a screenshot. <strong>“Use a template”</strong> fills the description for common cases such as a bug report or billing question.</p>
+          </Step>
+          <Step number={2} title="Click &quot;Submit ticket&quot;">
+            <p>You are told the ticket number — “We’ll respond within 24 hours” for Talent72 support, “Your administrator will respond soon” for a request. An unsent draft is saved on this device and offered again, with “Discard draft”.</p>
+          </Step>
+          <Step number={3} title="Follow it to the end">
+            <p>Status moves Open → In Progress → Resolved → Closed. Use <strong>Table</strong> or <strong>Kanban</strong> view, and reply from the ticket (“Add a Reply”). On a ticket you can <strong>Close ticket</strong> or <strong>Reopen</strong> it, except on your own My Requests.</p>
+          </Step>
+          <Features items={[
+            'Team Support Tickets (account owner): assign a ticket, then Resolve it, Close ticket, or Forward to support — a forwarded ticket then also appears under My Support Tickets for the Talent72 team.',
+            'My Support Tickets also shows the support contact line: support@talent72.ai, 1-800-TALENT-1, Mon-Fri, 9AM-6PM EST.',
           ]} />
           <Tip type="tip">Mark a ticket Urgent only when you or your team cannot use Talent72 at all.</Tip>
         </Section>
 
         <Section title="Securing your account">
-          <NavPath items={['Profile menu', 'Profile Settings']} href="/settings/general-settings" />
+          <NavPath items={['Profile Settings', 'Security Settings']} href="/settings/security" />
           <Features items={[
             <>Turn on <strong>Two-Factor Authentication</strong> with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy).</>,
             <>Review <strong>Active Sessions</strong> and revoke the ones you don’t recognise.</>,
-            'Choose which email and push notifications you receive under the Notifications tab.',
+            <>Choose which email and push notifications you receive under <strong>Profile Settings → Notifications</strong>.</>,
+            <>Full steps are in <Link href="/help?article=security-settings" className="text-brand-blue hover:underline">Security Settings</Link>.</>,
           ]} />
         </Section>
 
@@ -868,6 +1321,36 @@ const helpArticles: Record<string, Article> = {
             ['Audit Log', 'Audited actions and live activity across your organisation (Profile menu → Audit Log)'],
             ['Audit Trail', 'Every change with user, module, status and units used — account owner only'],
           ]} />
+
+          <NavPath items={['Audit Trail']} href="/audits/trail" />
+          <P>
+            Audit Trail is a record of what was done in your workspace, by whom and when. Use it to answer
+            “who changed this?” and to check where units were used. Only the account owner (tenant admin) sees it in the menu.
+          </P>
+          <Step number={1} title="Read the summary cards">
+            <p>The top row shows <strong>Total Actions</strong>, <strong>Active Users</strong>, <strong>Action Types</strong> and <strong>Entity Types</strong> for the period you have selected.</p>
+          </Step>
+          <Step number={2} title="Narrow the list with filters">
+            <p>Use <strong>All Actions</strong>, <strong>All Entities</strong>, <strong>All Users</strong> and <strong>All Error Codes</strong> to pick one value each, and the <strong>From date</strong> / <strong>To date</strong> boxes for a date range.</p>
+          </Step>
+          <Step number={3} title="Read each row">
+            <RefTable head={['Column', 'Meaning']} rows={[
+              ['User', 'Who did it. Candidates have no user ID, so none is shown for them.'],
+              ['Action', 'What was done.'],
+              ['Details', 'A short description of the change.'],
+              ['Status', 'Whether the action succeeded.'],
+              ['Error Origin / Error Code', 'Filled in when the action failed: where the failure came from and its code.'],
+              ['Refund Flag', 'Marks records that are linked to a refund of units.'],
+              ['Units', 'Units used by the action.'],
+            ]} />
+            <p>Click <strong>View details</strong> on a row to open the full record.</p>
+          </Step>
+          <Step number={4} title="Export records">
+            <p>Click <strong>Export</strong> and choose CSV or Excel. A window lets you pick the date range (a preset number of days, or a custom From/To) and which columns to include, then download the file. Use <strong>Refresh</strong> to reload the list.</p>
+          </Step>
+          <Tip type="info">
+            Activity Logs, the live activity view, is opened from a quick link on the Audit Trail page.
+          </Tip>
         </Section>
       </>
     ),

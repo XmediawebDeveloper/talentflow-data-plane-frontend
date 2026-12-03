@@ -6,6 +6,7 @@ import { getLoginUrl } from '@/lib/services/authService';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useEffect, useState, useCallback, Suspense, useRef } from 'react';
 import Header from '@/components/Header';
+import FeatureTour from '@/components/FeatureTour';
 import { SessionTimeoutProvider } from '@/components/SessionTimeoutProvider';
 import { toast } from 'sonner';
 import { scoringService } from '@/lib/services/scoringService';
@@ -219,6 +220,8 @@ export default function DashboardLayout({
 
   // Mobile menu state — retained because Header still reads the prop, but no longer toggled.
   const [isMobileMenuOpen] = useState(false);
+  // Product tour: opened only from the profile menu ("Take a Tour"), never automatically.
+  const [tourOpen, setTourOpen] = useState(false);
 
   // Track whether the session-expired modal is showing.
   // While true, the dashboard's "redirect to login if not authenticated" effect
@@ -490,11 +493,17 @@ export default function DashboardLayout({
                 tenant={tenant}
                 onLogout={logout}
                 onOpenSettings={() => router.push('/settings')}
+                onOpenTour={() => {
+                  // The tour points at the dashboard's tiles, so start there.
+                  if (pathname !== '/dashboard') router.push('/dashboard');
+                  setTourOpen(true);
+                }}
                 onMenuClick={undefined}
                 isMobileMenuOpen={isMobileMenuOpen}
                 subscriptionExpired={subscriptionExpired === true}
               />
 
+              <FeatureTour isOpen={tourOpen} onClose={() => setTourOpen(false)} />
               <TermsReminderBanner />
               <PlanChangeReviewBanner />
               <AdminAssignedPlanBanner />
