@@ -303,7 +303,7 @@ export default function AboutPage({ onNavigate }: AboutPageProps) {
           <div>
             <h2 style={{ ...sectionTitleStyle, textAlign: 'left', marginBottom: '24px' }}>Our Story</h2>
             <p style={storyTextStyle}>
-              TalentFlow was born from frustration. Our founders spent years in recruiting, watching talented candidates get lost in broken processes and overworked recruiters drown in repetitive tasks.
+              Talent72 was born from frustration. Our founders spent years in recruiting, watching talented candidates get lost in broken processes and overworked recruiters drown in repetitive tasks.
               <br /><br />
               In 2020, we set out to build something better. Using the latest advances in AI, we created a platform that handles the busywork so recruiters can focus on what matters: connecting with people.
               <br /><br />

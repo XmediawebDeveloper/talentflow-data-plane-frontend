@@ -18,8 +18,7 @@ import {
 } from 'lucide-react';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import ListToolbar from '@/components/ui/list-toolbar';
-import { type FilterChip } from '@/components/ui/filter-chips';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
+import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListCountBadge from '@/components/ui/list-count-badge';
 /* Renders the toolbar into the host page's reserved position — on the
    Assessments page, the one row above the tab pills. The AI Interview page
@@ -28,6 +27,7 @@ import { ListToolbarPortal } from '@/components/ui/list-toolbar-slot';
 import ListPagination from '@/components/ListPagination';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
+import { FilterField, FILTER_FIELD_CLASS } from '@/components/ai-interview/ColumnFilterFields';
 import consentService, { ConsentLog, ConsentAuditLog } from '@/lib/services/consentService';
 import { assessmentService } from '@/lib/services/assessmentService';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -38,11 +38,18 @@ import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/compon
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 
 interface ConsentLogsProps {
   compact?: boolean;
   defaultFeature?: string;
 }
+
+/* The Feature column's labels, keyed by the API's `feature_name`
+   (ConsentFeature). */
+const FEATURE_LABELS: Record<string, string> = { ASSESSMENT: 'Assessment', AI_INTERVIEW: 'AI Interview' };
 
 export default function ConsentLogs({ compact = false, defaultFeature = '' }: ConsentLogsProps) {
   const [isLoading, setIsLoading] = useState(true);
@@ -90,8 +97,13 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   const [emailFilter, setEmailFilter] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  /* Column filters, matched on the server (contains, case-insensitive). */
+  const [colFilters, setColFilters] = useState({ jdId: '', jobRole: '', device: '', ip: '' });
 
   const [showFilters, setShowFilters] = useState(false);
+  /* What the More Filters popup edits: copied from the filters when it opens,
+     written back on Apply, dropped when it closes without Apply. */
+  const [filtersDraft, setFiltersDraft] = useState({ feature: defaultFeature, status: '', start: '', end: '', jdId: '', jobRole: '', device: '', ip: '' });
 
   /* What the count badge reads as its "before narrowing" figure.
 
@@ -116,15 +128,37 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(showAssessmentColumns ? 10 : 20);
 
+  /* Keep the filters, search and page across sub-tab switches and navigation —
+     one entry per host (its pinned feature and compact variant). The baseline
+     count comes back with them, since a restored narrowed list can't take it. */
+  const listStateRestored = useListStatePersistence(
+    `consent-logs:${defaultFeature || 'all'}:${compact ? 'compact' : 'full'}`,
+    { featureFilter, statusFilter, emailFilter, startDate, endDate, colFilters, page, limit, baselineTotal },
+    (s) => {
+      if (typeof s.featureFilter === 'string') setFeatureFilter(s.featureFilter);
+      if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
+      if (typeof s.emailFilter === 'string') setEmailFilter(s.emailFilter);
+      if (typeof s.startDate === 'string') setStartDate(s.startDate);
+      if (typeof s.endDate === 'string') setEndDate(s.endDate);
+      if (s.colFilters && typeof s.colFilters === 'object') setColFilters((p) => ({ ...p, ...s.colFilters }));
+      if (typeof s.page === 'number' && s.page >= 0) setPage(s.page);
+      if (typeof s.limit === 'number' && s.limit >= 1) setLimit(s.limit);
+      if (typeof s.baselineTotal === 'number') setBaselineTotal(s.baselineTotal);
+    },
+  );
+
   /* `emailFilter` joins the dependency list. It has been in this component's
      state since it was written and was passed to the API, but no control ever
      set it — the filter row had a Search BUTTON and no search box, so the
      candidate filter the backend supports could not be reached. The toolbar's
      search box writes it now, debounced, exactly like every other tab's. */
   useEffect(() => {
+    // Wait for the saved filters/page so the first load uses them.
+    if (!listStateRestored) return;
     loadLogs();
-  }, [page, limit, featureFilter, statusFilter, emailFilter, startDate, endDate]);
+  }, [listStateRestored, page, limit, featureFilter, statusFilter, emailFilter, startDate, endDate, colFilters]);
 
+  const anyColFilter = Object.values(colFilters).some((v) => v.trim() !== '');
   const loadLogs = async () => {
     setIsLoading(true);
     try {
@@ -137,6 +171,10 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
       if (emailFilter) params.candidate_email = emailFilter;
       if (startDate) params.start_date = startDate;
       if (endDate) params.end_date = endDate;
+      if (colFilters.jdId.trim()) params.jd_short_id = colFilters.jdId.trim();
+      if (colFilters.jobRole.trim()) params.job_role = colFilters.jobRole.trim();
+      if (colFilters.device.trim()) params.device = colFilters.device.trim();
+      if (colFilters.ip.trim()) params.ip_address = colFilters.ip.trim();
 
       const result = await consentService.getConsentLogs(params);
       setLogs(result.items);
@@ -144,7 +182,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
       /* Only an unnarrowed load can set the baseline — see `baselineTotal`.
          `featureFilter` is excluded from that test for the same reason
          `hasNarrowingFilters` excludes it: the host page pins it. */
-      if (!statusFilter && !emailFilter.trim() && !startDate && !endDate) {
+      if (featureFilter === defaultFeature && !statusFilter && !emailFilter.trim() && !startDate && !endDate && !anyColFilter) {
         setBaselineTotal(result.total);
       }
     } catch (error: any) {
@@ -183,6 +221,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     setEmailFilter('');
     setStartDate('');
     setEndDate('');
+    setColFilters({ jdId: '', jobRole: '', device: '', ip: '' });
     setPage(0);
   };
 
@@ -196,7 +235,8 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     statusFilter !== '' ||
     emailFilter.trim() !== '' ||
     startDate !== '' ||
-    endDate !== '';
+    endDate !== '' ||
+    anyColFilter;
 
   /* Active filter tags — one per filter the More Filters badge counts: Status,
      and the consent date range as ONE tag (it counts once). Each X clears only
@@ -209,6 +249,12 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
   };
   const STATUS_LABELS: Record<string, string> = { accepted: 'Accepted', declined: 'Declined' };
   const activeFilterChips: FilterChip[] = [
+    featureFilter !== defaultFeature && {
+      key: 'feature',
+      label: 'Feature',
+      value: FEATURE_LABELS[featureFilter] ?? featureFilter,
+      onRemove: () => { setFeatureFilter(defaultFeature); setPage(0); },
+    },
     !!statusFilter && {
       key: 'status',
       label: 'Status',
@@ -225,12 +271,63 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
           : `Until ${formatChipDate(endDate)}`,
       onRemove: () => { setStartDate(''); setEndDate(''); setPage(0); },
     },
+    ...([['jdId', 'JD ID'], ['jobRole', 'Job Role'], ['device', 'Device'], ['ip', 'IP Address']] as const)
+      .filter(([k]) => !!colFilters[k].trim() && (showAssessmentColumns || (k !== 'jdId' && k !== 'jobRole')))
+      .map(([k, label]) => ({
+        key: k, label, value: colFilters[k],
+        onRemove: () => { setColFilters((p) => ({ ...p, [k]: '' })); setPage(0); },
+      })),
   ].filter(Boolean) as FilterChip[];
 
   if (isLoading && !hasLoadedOnce) {
+    /* The loaded card's shape: header, then the table from `lg` and record
+       cards below it. */
     return (
-      <div className="flex items-center justify-center py-12 tf-loader-center">
-        <RefreshCw className="w-6 h-6 animate-spin text-gray-500" />
+      <div className="tf-card-soft" aria-busy="true" aria-label="Loading consent logs">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-gray-200 flex items-center gap-2 sm:gap-3">
+          <Skeleton className="h-7 w-7 sm:h-9 sm:w-9 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-5 w-48 max-w-full" />
+            <Skeleton className="h-3.5 w-80 max-w-full" />
+          </div>
+        </div>
+        <div className={DESKTOP_TABLE_ONLY}>
+          <div className="flex items-center gap-6 border-b border-gray-200 dark:border-slate-700 px-4 py-3">
+            {['w-24', 'w-28', 'w-20', 'w-16', 'w-20', 'w-20', 'w-24'].map((w, i) => (
+              <Skeleton key={i} className={`h-3.5 ${w}`} />
+            ))}
+          </div>
+          <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-6 px-4 py-3.5">
+                <Skeleton className="h-3.5 w-24" />
+                <div className="w-28 flex items-center gap-2">
+                  <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+                  <Skeleton className="h-3.5 flex-1" />
+                </div>
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="tf-record-list lg:hidden">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="tf-record-card space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+                <Skeleton className="h-4 flex-1" />
+                <Skeleton className="h-5 w-20 shrink-0 rounded-full" />
+              </div>
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -285,9 +382,9 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
           this component has always sent to the API was unreachable.
 
           Now: the same `ListToolbar` as every other tab (search, More
-          Filters, Reset, count badge, in that order) over the same
-          `ListFilterPanel`. The fields are the ones that were already here,
-          and each still commits as it changes — Done only closes the panel.
+          Filters, Reset, count badge, in that order). The fields are the ones
+          that were already here, and they now edit a draft in the More Filters
+          popup — Apply commits it.
 
           `compact` (the AI Interview page) had no filter row before and has
           none now. */}
@@ -300,10 +397,129 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
               setPage(0);
             }}
             searchPlaceholder="Search by candidate email..."
-            onToggleFilters={() => setShowFilters(!showFilters)}
+            // More Filters opens a popup beside the button (a bottom sheet on
+            // phones). Its controls edit a draft: Apply commits it, closing
+            // without Apply drops it.
+            onFiltersOpenChange={(open) => {
+              if (open) setFiltersDraft({ feature: featureFilter, status: statusFilter, start: startDate, end: endDate, ...colFilters });
+              setShowFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {/* Feature — only when no host pins it (`defaultFeature`). */}
+                  {!defaultFeature && (
+                    <div>
+                      <label htmlFor="consent-feature" className="block tf-caption mb-1.5">
+                        Feature
+                      </label>
+                      <FilterSelect
+                        id="consent-feature"
+                        value={filtersDraft.feature}
+                        onChange={(v) => setFiltersDraft((d) => ({ ...d, feature: v }))}
+                        options={[
+                          { value: '', label: 'All features' },
+                          ...Object.entries(FEATURE_LABELS).map(([value, label]) => ({ value, label })),
+                        ]}
+                        className="w-full sm:w-full min-w-0 h-9 data-[size=default]:h-[38px] sm:data-[size=default]:h-[38px] px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label htmlFor="consent-status" className="block tf-caption mb-1.5">
+                      Status
+                    </label>
+                    <FilterSelect
+                      id="consent-status"
+                      value={filtersDraft.status}
+                      onChange={(v) => setFiltersDraft((d) => ({ ...d, status: v }))}
+                      options={[
+                        { value: '', label: 'All statuses' },
+                        { value: 'accepted', label: 'Accepted' },
+                        { value: 'declined', label: 'Declined' },
+                      ]}
+                      className="w-full sm:w-full min-w-0 h-9 data-[size=default]:h-[38px] sm:data-[size=default]:h-[38px] px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="consent-from" className="block tf-caption mb-1.5">
+                      Consented from
+                    </label>
+                    <DateField
+                      id="consent-from"
+                      value={filtersDraft.start}
+                      max={filtersDraft.end || undefined}
+                      onChange={(v) => setFiltersDraft((d) => ({ ...d, start: v }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="consent-to" className="block tf-caption mb-1.5">
+                      Consented to
+                    </label>
+                    <DateField
+                      id="consent-to"
+                      value={filtersDraft.end}
+                      min={filtersDraft.start || undefined}
+                      onChange={(v) => setFiltersDraft((d) => ({ ...d, end: v }))}
+                    />
+                  </div>
+
+                  {([
+                    ['jdId', 'JD ID', 'e.g. JD-014', showAssessmentColumns],
+                    ['jobRole', 'Job Role', 'Job title', showAssessmentColumns],
+                    ['device', 'Device', 'Desktop, Chrome...', true],
+                    ['ip', 'IP Address', 'e.g. 203.0.113', true],
+                  ] as const).filter(([, , , show]) => show).map(([k, label, ph]) => (
+                    <FilterField key={k} id={`consent-${k}`} label={label}>
+                      <input
+                        id={`consent-${k}`}
+                        type="text"
+                        placeholder={ph}
+                        value={filtersDraft[k]}
+                        onChange={(e) => setFiltersDraft((d) => ({ ...d, [k]: e.target.value }))}
+                        className={FILTER_FIELD_CLASS}
+                      />
+                    </FilterField>
+                  ))}
+                </div>
+                {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={filtersDraft.feature === defaultFeature && !filtersDraft.status && !filtersDraft.start && !filtersDraft.end && !filtersDraft.jdId && !filtersDraft.jobRole && !filtersDraft.device && !filtersDraft.ip}
+                  onClick={() => setFiltersDraft({ feature: defaultFeature, status: '', start: '', end: '', jdId: '', jobRole: '', device: '', ip: '' })}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setFeatureFilter(filtersDraft.feature);
+                    setStatusFilter(filtersDraft.status);
+                    setStartDate(filtersDraft.start);
+                    setEndDate(filtersDraft.end);
+                    setColFilters({ jdId: filtersDraft.jdId, jobRole: filtersDraft.jobRole, device: filtersDraft.device, ip: filtersDraft.ip });
+                    setPage(0);
+                    setShowFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             filtersOpen={showFilters}
-            activeFilterCount={(statusFilter ? 1 : 0) + (startDate || endDate ? 1 : 0)}
-            filtersApplied={!!statusFilter || !!startDate || !!endDate}
+            activeFilterCount={(featureFilter !== defaultFeature ? 1 : 0) + (statusFilter ? 1 : 0) + (startDate || endDate ? 1 : 0) + Object.entries(colFilters).filter(([k, v]) => !!v.trim() && (showAssessmentColumns || (k !== 'jdId' && k !== 'jobRole'))).length}
+            filtersApplied={featureFilter !== defaultFeature || !!statusFilter || !!startDate || !!endDate || anyColFilter}
             onClearFilters={clearFilters}
             /* Active filter tags: hover popup on More Filters (lg+). */
             filterChips={activeFilterChips}
@@ -317,62 +533,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
               />
             }
           />
-
-          {showFilters && (
-            <ListFilterPanel
-              chips={activeFilterChips}
-            >
-              <div>
-                <label htmlFor="consent-status" className="block tf-caption mb-1.5">
-                  Status
-                </label>
-                <FilterSelect
-                  id="consent-status"
-                  value={statusFilter}
-                  onChange={(v) => {
-                    setStatusFilter(v);
-                    setPage(0);
-                  }}
-                  options={[
-                    { value: '', label: 'All statuses' },
-                    { value: 'accepted', label: 'Accepted' },
-                    { value: 'declined', label: 'Declined' },
-                  ]}
-                  className="w-full sm:w-full min-w-0 h-9 data-[size=default]:h-[38px] sm:data-[size=default]:h-[38px] px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="consent-from" className="block tf-caption mb-1.5">
-                  Consented from
-                </label>
-                <DateField
-                  id="consent-from"
-                  value={startDate}
-                  max={endDate || undefined}
-                  onChange={(v) => {
-                    setStartDate(v);
-                    setPage(0);
-                  }}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="consent-to" className="block tf-caption mb-1.5">
-                  Consented to
-                </label>
-                <DateField
-                  id="consent-to"
-                  value={endDate}
-                  min={startDate || undefined}
-                  onChange={(v) => {
-                    setEndDate(v);
-                    setPage(0);
-                  }}
-                />
-              </div>
-            </ListFilterPanel>
-          )}
         </ListToolbarPortal>
       )}
 

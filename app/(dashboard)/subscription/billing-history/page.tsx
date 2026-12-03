@@ -176,7 +176,7 @@ export default function BillingHistoryPage() {
   const rootRef = useScrollRestoration<HTMLElement>('sub-billing-history', !loading, [pageView]);
   useListStatePersistence(
     'sub-billing-history',
-    { pageView, billingTab, statusFilter, searchQuery, dateFrom, dateTo, addonSearch, invoicePage, invoicePageSize, addonPage, addonPageSize },
+    { pageView, billingTab, statusFilter, searchQuery, dateFrom, dateTo, addonSearch, invoicePage, invoicePageSize, addonPage, addonPageSize, invoiceSort, addonActivation, addonDateFrom, addonDateTo },
     (s) => {
       if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
       if (s.billingTab === 'invoices' || s.billingTab === 'purchases' || s.billingTab === 'reports') setBillingTab(s.billingTab);
@@ -189,6 +189,11 @@ export default function BillingHistoryPage() {
       if (typeof s.invoicePageSize === 'number') setInvoicePageSize(s.invoicePageSize);
       if (typeof s.addonPage === 'number') setAddonPage(s.addonPage);
       if (typeof s.addonPageSize === 'number') setAddonPageSize(s.addonPageSize);
+      const sort = s.invoiceSort as { key?: unknown; dir?: unknown } | null | undefined;
+      if (sort && (sort.key === 'date' || sort.key === 'amount') && (sort.dir === 'asc' || sort.dir === 'desc')) setInvoiceSort({ key: sort.key, dir: sort.dir });
+      if (ACTIVATION_FILTERS.some(f => f.value === s.addonActivation)) setAddonActivation(s.addonActivation as ActivationFilter);
+      if (typeof s.addonDateFrom === 'string') setAddonDateFrom(s.addonDateFrom);
+      if (typeof s.addonDateTo === 'string') setAddonDateTo(s.addonDateTo);
     },
   );
 

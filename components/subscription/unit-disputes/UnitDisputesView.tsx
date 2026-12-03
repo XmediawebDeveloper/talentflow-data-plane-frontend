@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import AppModal from '@/components/ui/app-modal';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
@@ -165,7 +166,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   const persistKey = embedded ? 'support-unit-disputes' : 'sub-unit-disputes';
   const rootRef = useScrollRestoration<HTMLElement>(persistKey, !loading, [pageView]);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     persistKey,
     { pageView, statusFilter, typeFilter, userFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
     (s) => {
@@ -223,7 +224,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
 
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
+  useResetPageOnChange([searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate], () => setCurrentPage(1), listStateRestored);
 
 
   const stats = useMemo(() => ({

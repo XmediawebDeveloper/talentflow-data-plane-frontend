@@ -129,13 +129,31 @@ export const FILTER_CHIPS_HOVER_CLASS =
  * hovering it shows the active tags. `children` must be a single element that
  * accepts a ref (a <button> or Button). With no chips it renders the button as is.
  */
-export function FilterChipsHover({ chips, children }: { chips: FilterChip[]; children: React.ReactElement }) {
-  if (chips.length === 0) return children;
+export function FilterChipsHover({
+  chips,
+  children,
+  content,
+  suppress = false,
+}: {
+  chips: FilterChip[];
+  children: React.ReactElement;
+  /** What the card shows instead of the tags (ListToolbar's `filtersHoverContent`). */
+  content?: React.ReactNode;
+  /** True while the More Filters popup is open: the card stays shut, so it never
+   *  sits over (or under) the popup. */
+  suppress?: boolean;
+}) {
+  // Held here, not left to Radix: a hover that began before the popup opened
+  // would otherwise show the card again the moment the popup closes.
+  const [open, setOpen] = React.useState(false);
+  if (suppress && open) setOpen(false);
+  const body = content ?? (chips.length > 0 ? <FilterChipsHoverContent chips={chips} /> : null);
+  if (!body) return children;
   return (
-    <HoverCard openDelay={150} closeDelay={120}>
+    <HoverCard openDelay={150} closeDelay={120} open={open && !suppress} onOpenChange={(next) => setOpen(next && !suppress)}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent align="start" className={FILTER_CHIPS_HOVER_CLASS}>
-        <FilterChipsHoverContent chips={chips} />
+        {body}
       </HoverCardContent>
     </HoverCard>
   );

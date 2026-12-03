@@ -34,11 +34,12 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     links: [
       { label: "Privacy policy", href: "/privacy" },
       { label: "Terms of service", href: "/terms" },
+      { label: "Cookies policy", href: "/cookies" },
     ],
   },
 ];
 
-const WORDMARK = "TalentFlow";
+const WORDMARK = "Talent72";
 
 /** A footer link: brightens on hover while a small arrow slides in. */
 function FooterLink({ label, href }: { label: string; href: string }) {
@@ -160,7 +161,7 @@ export function SiteFooter() {
               className="inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
             >
               {/* The colour logo disappears on navy; shown as a white mark here. */}
-              <img src="/logos/talent_flow_logo.png" alt="TalentFlow" className="h-7 w-auto brightness-0 invert sm:h-8" />
+              <img src="/logos/talent_flow_logo.png" alt="Talent72" className="h-7 w-auto brightness-0 invert sm:h-8" />
             </Link>
             <p className="max-w-sm text-[13px] text-white/50 sm:text-sm">
               From JD to hire, all with AI. Any industry, any role.

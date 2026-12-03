@@ -6,7 +6,7 @@ import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoad
 
 export default function AIInterviewPreviewPage() {
   return (
-    <Suspense fallback={<AIInterviewFlowLoader message="Loading preview…" />}>
+    <Suspense fallback={<AIInterviewFlowLoader message="Loading preview…" variant="preview" />}>
       <AIInterviewPreview />
     </Suspense>
   );

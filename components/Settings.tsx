@@ -783,7 +783,7 @@ export default function Settings() {
                           <div>
                             <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What this setting is</h4>
                             <p>
-                              Your time zone tells TalentFlow where you work, so your account knows your local time.
+                              Your time zone tells Talent72 where you work, so your account knows your local time.
                               It is saved to your profile, so it follows you to every device you sign in on.
                             </p>
                           </div>
@@ -804,7 +804,7 @@ export default function Settings() {
                           <div>
                             <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">How dates and times are shown today</h4>
                             <p>
-                              For now, TalentFlow shows dates and times across the app — activity and audit logs, tickets, invites, results and
+                              For now, Talent72 shows dates and times across the app — activity and audit logs, tickets, invites, results and
                               reports — in <span className="font-medium text-gray-900 dark:text-slate-50">India Standard Time (IST, UTC+05:30)</span> for everyone,
                               whatever zone is selected here. Keep this in mind if you work in another zone: a time shown as 6:00 PM is 6:00 PM IST.
                             </p>
@@ -1184,7 +1184,7 @@ export default function Settings() {
                 <div className="flex items-center justify-between mb-6">
                   <div>
                     <h2 className="tf-section-title mb-1">Appearance Settings</h2>
-                    <p className="tf-body-secondary">Customize how TalentFlow looks and feels</p>
+                    <p className="tf-body-secondary">Customize how Talent72 looks and feels</p>
                   </div>
                 </div>
 

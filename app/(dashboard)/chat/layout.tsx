@@ -22,7 +22,7 @@ export default function ChatLayout({ children }: { children: React.ReactNode }) 
         <div className={`my-0 xl:my-2 w-full rounded-none xl:rounded-2xl bg-white shadow-none xl:shadow-2xl p-1.5 sm:p-2 dark:bg-slate-900 ${fill}`}>
           <PageBreadcrumb
             className="mb-1.5 shrink-0 sm:mb-2"
-            items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Chat' }]}
+            items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Team Chats' }]}
           />
           {/* The chat window is the panel, edge to edge; the border frames it. */}
           <div className={`overflow-hidden rounded-xl border border-gray-200 bg-white p-0 dark:border-slate-700 dark:bg-slate-900 ${fill}`}>

@@ -369,7 +369,7 @@ export async function exportAssessmentReportPDF(opts: AssessmentReportOptions): 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); txt(sub); doc.text(ls, M + 4, y + 4.5);
     if (opts.resultUrl) {
       doc.setFont('helvetica', 'bold'); txt(indigo);
-      doc.textWithLink('View the full result in TalentFlow (answers, recording, violations)', M + 4, y + 4.5 + ls.length * 3.6 + 0.6, { url: opts.resultUrl });
+      doc.textWithLink('View the full result in Talent72 (answers, recording, violations)', M + 4, y + 4.5 + ls.length * 3.6 + 0.6, { url: opts.resultUrl });
     }
     y += boxH + 4;
   }

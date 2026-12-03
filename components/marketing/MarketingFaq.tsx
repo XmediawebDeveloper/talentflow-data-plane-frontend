@@ -32,7 +32,7 @@ function faqItems(trialDays: number | null) {
     },
     {
       q: "Does it work outside IT?",
-      a: "Yes. TalentFlow works for any industry and any role.",
+      a: "Yes. Talent72 works for any industry and any role.",
     },
     {
       q: "How is pricing calculated?",

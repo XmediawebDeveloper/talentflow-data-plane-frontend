@@ -283,7 +283,7 @@ export default function AssessmentsForJD({ jdId, jdTitle }: AssessmentsForJDProp
       <div className="relative">
         <IconButton bare label="More actions"
           onClick={() => setOpenMenuId(openMenuId === assessment.id ? null : assessment.id)}
-          className="h-8 w-8 inline-flex items-center justify-center shrink-0 text-gray-600 hover:bg-slate-100 rounded-lg transition-colors"
+          className="tf-kebab-btn"
         >
           <MoreVertical className="w-4 h-4" />
         </IconButton>

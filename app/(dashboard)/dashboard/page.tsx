@@ -52,7 +52,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import DashboardQuickAccess from '@/components/dashboard/DashboardQuickAccess';
-import GettingStartedChecklist from '@/components/dashboard/GettingStartedChecklist';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import { useAuth } from '@/lib/hooks/useAuth';
 import {
@@ -350,7 +349,7 @@ function KpiCard({ label, value, note, icon: Icon, accent, bar, loading, trendVa
   return (
     <Wrapper
       {...wrapperProps}
-      className="group relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all motion-reduce:transition-none hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-12px_rgba(15,23,42,0.15)]"
+      className="group relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-12px_rgba(15,23,42,0.15)]"
     >
       <span className={`absolute inset-x-0 top-0 h-0.5 ${bar} opacity-80`} />
       <div className="flex items-start justify-between gap-2">
@@ -365,7 +364,7 @@ function KpiCard({ label, value, note, icon: Icon, accent, bar, loading, trendVa
       </div>
       <p className="mt-3 text-2xs font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-500">{label}</p>
       <p className="mt-0.5 text-xl font-semibold leading-tight tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-        {loading ? <span className="inline-block h-6 w-14 animate-pulse motion-reduce:animate-none rounded bg-slate-100 dark:bg-slate-800" /> : formatCompactNumber(value)}
+        {loading ? <span className="inline-block h-6 w-14 animate-pulse rounded bg-slate-100 dark:bg-slate-800" /> : formatCompactNumber(value)}
       </p>
       <p className="mt-0.5 line-clamp-1 text-2xs text-slate-500 dark:text-slate-500">{note}</p>
     </Wrapper>
@@ -614,71 +613,70 @@ export default function DashboardPage() {
   }
 
   // ───── KPI definitions (real fields only) ─────
-  const canSeeInterviewKpi = isTenantAdmin || hasPermission('canViewAIInterviews') || hasPermission('canRunAiInterviews');
-  const metricCards: KpiCardProps[] = [
-    {
-      label: 'Active jobs',
-      value: stats?.active_jds ?? null,
-      note:
-        typeof stats?.draft_jds === 'number' && stats.draft_jds > 0
-          ? `${stats.draft_jds} draft in progress`
-          : 'Published roles in market',
-      icon: Briefcase,
-      accent: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/15',
-      bar: 'bg-brand-blue',
-      loading,
-      trendValue:
-        typeof stats?.draft_jds === 'number' && stats.draft_jds > 0 ? `${stats.draft_jds} drafts` : undefined,
-      href: '/recruitment/job-openings',
-    },
-    {
-      label: 'Resume volume',
-      value: stats?.total_resumes ?? null,
-      note:
-        typeof stats?.resumes_this_week === 'number'
-          ? `${stats.resumes_this_week} added this week`
-          : 'Candidate inventory',
-      icon: FileText,
-      accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
-      bar: 'bg-brand-cyan',
-      loading,
-      trendValue:
-        typeof stats?.resumes_this_week === 'number' && stats.resumes_this_week > 0
-          ? `+${stats.resumes_this_week} 7d`
-          : undefined,
-      href: '/recruitment/my-resumes',
-    },
-    {
-      label: 'Assessments',
-      value: stats?.total_assessments ?? null,
-      note:
-        typeof stats?.assessment_completed_count === 'number'
-          ? `${stats.assessment_completed_count} completed`
-          : 'Evaluation workflow',
-      icon: ClipboardList,
-      accent: 'bg-brand-orange/10 text-brand-orange ring-brand-orange/15',
-      bar: 'bg-brand-orange',
-      loading,
-      trendValue: assessmentCompletion > 0 ? `${assessmentCompletion}%` : undefined,
-      href: '/recruitment/assessments',
-    },
-    {
-      label: 'AI interviews',
-      value: interviewTotal,
-      note:
-        interviewCompleted > 0
-          ? `${interviewCompleted} completed`
-          : interviewTotal && interviewTotal > 0
-            ? 'Pipeline live'
-            : 'Ready to schedule',
-      icon: Video,
-      accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
-      bar: 'bg-brand-cyan',
-      loading,
-      trendValue: interviewScheduled > 0 ? `${interviewScheduled} upcoming` : undefined,
-      href: '/recruitment/ai-interviews',
-    },
-  ];
+  // const metricCards: KpiCardProps[] = [
+  //   {
+  //     label: 'Active jobs',
+  //     value: stats?.active_jds ?? null,
+  //     note:
+  //       typeof stats?.draft_jds === 'number' && stats.draft_jds > 0
+  //         ? `${stats.draft_jds} draft in progress`
+  //         : 'Published roles in market',
+  //     icon: Briefcase,
+  //     accent: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/15',
+  //     bar: 'bg-brand-blue',
+  //     loading,
+  //     trendValue:
+  //       typeof stats?.draft_jds === 'number' && stats.draft_jds > 0 ? `${stats.draft_jds} drafts` : undefined,
+  //     href: '/recruitment/job-openings',
+  //   },
+  //   {
+  //     label: 'Resume volume',
+  //     value: stats?.total_resumes ?? null,
+  //     note:
+  //       typeof stats?.resumes_this_week === 'number'
+  //         ? `${stats.resumes_this_week} added this week`
+  //         : 'Candidate inventory',
+  //     icon: FileText,
+  //     accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
+  //     bar: 'bg-brand-cyan',
+  //     loading,
+  //     trendValue:
+  //       typeof stats?.resumes_this_week === 'number' && stats.resumes_this_week > 0
+  //         ? `+${stats.resumes_this_week} 7d`
+  //         : undefined,
+  //     href: '/recruitment/my-resumes',
+  //   },
+  //   {
+  //     label: 'Assessments',
+  //     value: stats?.total_assessments ?? null,
+  //     note:
+  //       typeof stats?.assessment_completed_count === 'number'
+  //         ? `${stats.assessment_completed_count} completed`
+  //         : 'Evaluation workflow',
+  //     icon: ClipboardList,
+  //     accent: 'bg-brand-orange/10 text-brand-orange ring-brand-orange/15',
+  //     bar: 'bg-brand-orange',
+  //     loading,
+  //     trendValue: assessmentCompletion > 0 ? `${assessmentCompletion}%` : undefined,
+  //     href: '/recruitment/assessments',
+  //   },
+  //   {
+  //     label: 'AI interviews',
+  //     value: interviewTotal,
+  //     note:
+  //       interviewCompleted > 0
+  //         ? `${interviewCompleted} completed`
+  //         : interviewTotal && interviewTotal > 0
+  //           ? 'Pipeline live'
+  //           : 'Ready to schedule',
+  //     icon: Video,
+  //     accent: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/15',
+  //     bar: 'bg-brand-cyan',
+  //     loading,
+  //     trendValue: interviewScheduled > 0 ? `${interviewScheduled} upcoming` : undefined,
+  //     href: '/recruitment/ai-interviews',
+  //   },
+  // ];
 
   const pipelineSteps = [
     { key: 'resumes', label: 'Resumes', value: stats?.total_resumes ?? 0, color: 'var(--raw-0f3c99)' },
@@ -818,21 +816,14 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* Headline numbers — each card opens its list. The AI interviews card
-            needs the same access as its stats call (see the fetch above). */}
-        <div className="tf-grid-4">
-          {metricCards
-            .filter((card) => card.href !== '/recruitment/ai-interviews' || canSeeInterviewKpi)
-            .map((card) => (
-              <KpiCard key={card.label} {...card} />
-            ))}
-        </div>
-
-        <GettingStartedChecklist stats={stats} />
-
         <DashboardQuickAccess />
         </div>
 
+        {/* <div className="tf-grid-4">
+          {metricCards.map((card) => (
+            <KpiCard key={card.label} {...card} />
+          ))}
+        </div> */}
 
         {/* <div className="grid gap-6 xl:grid-cols-[1.3fr_0.9fr]">
           <SectionShell

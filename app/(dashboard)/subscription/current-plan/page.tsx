@@ -2138,7 +2138,7 @@ function CurrentPlanContent() {
                     Refresh Status
                   </Button>
                   <a
-                    href="mailto:support@talentflow.com"
+                    href="mailto:support@talent72.ai"
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-brand-blue/25 transition-all hover:-translate-y-0.5 hover:shadow-lg"
                   >
                     <Mail className="h-4 w-4" />

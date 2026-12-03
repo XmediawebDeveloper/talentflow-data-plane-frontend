@@ -14,7 +14,7 @@ import {
   FileText, Upload, Trash2, Search, X, ArrowLeft, Filter, Download, ExternalLink,
   CheckCircle2, Circle, Clock3, XCircle, ChevronDown, Mail, Phone, Globe, Book,
   Video, FileQuestion, Tag, User, Calendar, Paperclip, Loader2, Inbox,
-  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, Lock,
+  Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, MoreVertical, Lock,
   Headphones, CircleDashed, BarChart3, Eye, ChevronRight, Check, ChevronLeft, Copy, Flag, Settings2, Info, UploadCloud, History, Bold, Italic, List, ListOrdered, Link2, Smile, Forward, Shield
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -39,6 +39,7 @@ import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import FilterSelect from '@/components/ui/filter-select';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
@@ -74,7 +75,7 @@ const PRIORITY_GUIDANCE: { label: string; text: string }[] = [
   { label: 'Low', text: 'General question or minor issue; no impact on your work.' },
   { label: 'Medium', text: 'Something is not working as expected, but you can continue working.' },
   { label: 'High', text: 'An important feature is blocked and it is affecting your work.' },
-  { label: 'Urgent', text: 'Critical: you or your team cannot use TalentFlow at all.' },
+  { label: 'Urgent', text: 'Critical: you or your team cannot use Talent72 at all.' },
 ];
 
 const DESCRIPTION_TEMPLATES: { label: string; text: string }[] = [
@@ -379,7 +380,7 @@ interface SupportCenterProps {
 }
 
 export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
-  // Active tab: 'external' for TalentFlow support, 'team' for internal team tickets,
+  // Active tab: 'external' for Talent72 support, 'team' for internal team tickets,
   // 'unit-disputes' for the shared Unit Disputes screen (also under Subscription).
   const [activeTab, setActiveTab] = useState<'external' | 'team' | 'unit-disputes'>('external');
   const [view, setView] = useState<'overview' | 'submit' | 'tickets' | 'detail' | 'knowledge-base'>('overview');
@@ -623,7 +624,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   // 'detail'/'submit' are excluded from restore since they depend on a selected
   // ticket / in-progress form that don't survive the remount.
   const rootRef = useScrollRestoration('support-tickets', !loading);
-  useListStatePersistence(
+  const listStateRestored = useListStatePersistence(
     'support-tickets',
     { activeTab, view, searchQuery, filterStatus, filterPriority, myCategoryFilter,
       teamSearchQuery, teamFilterStatus, teamFilterPriority, internalFilterAssignment,
@@ -802,7 +803,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
         fresh.ticketNumber,
         (fresh.responses ?? [])
           .filter((r) => r.from === 'support' && Date.parse(r.timestamp) > since)
-          .map((r) => ({ name: r.agentName || 'TalentFlow Support', message: r.message })),
+          .map((r) => ({ name: r.agentName || 'Talent72 Support', message: r.message })),
       );
     }
   });
@@ -1352,13 +1353,17 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
   const paginatedTickets = tickets;
 
   // Back to page 1 when a tab's own filters change.
-  useEffect(() => {
-    setMyCurrentPage(1);
-  }, [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab]);
+  useResetPageOnChange(
+    [debouncedSearch, filterStatus, filterPriority, myCategoryFilter, ticketSort, activeTab],
+    () => setMyCurrentPage(1),
+    listStateRestored && searchQuery.trim() === debouncedSearch,
+  );
 
-  useEffect(() => {
-    setTeamCurrentPage(1);
-  }, [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort]);
+  useResetPageOnChange(
+    [debouncedTeamSearch, teamFilterStatus, teamFilterPriority, internalFilterAssignment, activeTab, teamCategoryFilter, teamSort],
+    () => setTeamCurrentPage(1),
+    listStateRestored && teamSearchQuery.trim() === debouncedTeamSearch,
+  );
 
 
   /* Card counts come only from the stats endpoints. They used to fall back to
@@ -1405,7 +1410,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           </div>
           <div className="min-w-0">
             <h1 className="tf-page-title">Support Center</h1>
-            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the TalentFlow support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
+            <p className="mt-0.5 tf-body-secondary">{activeTab === 'external' ? 'Get help from the Talent72 support team.' : activeTab === 'team' ? 'Manage help requests from your team in one place.' : 'Ask for units back when a session failed because of a platform problem.'}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1765,7 +1770,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               <h3 className="mb-3 tf-section-title">Need Immediate Help?</h3>
               <div className="tf-grid-3 sm:divide-x sm:divide-gray-200 dark:sm:divide-slate-700">
                 {[
-                  { label: 'Email', value: 'support@talentflow.com', icon: Mail, href: 'mailto:support@talentflow.com' },
+                  { label: 'Email', value: 'support@talent72.ai', icon: Mail, href: 'mailto:support@talent72.ai' },
                   { label: 'Phone', value: '1-800-TALENT-1', icon: Phone, href: undefined },
                   { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST', icon: Clock, href: undefined },
                 ].map((c, i) => {
@@ -2659,9 +2664,9 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                         type="button"
                         onClick={() => setTicketMenuOpen(o => !o)}
                         aria-expanded={ticketMenuOpen}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="tf-kebab-btn"
                       >
-                        <MoreHorizontal className="h-4 w-4" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {ticketMenuOpen && (
                         <>

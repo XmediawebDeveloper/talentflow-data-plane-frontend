@@ -6,6 +6,7 @@ import PdfDocumentViewer from '@/components/resumes/PdfDocumentViewer';
 import { openLinksInNewTab } from '@/lib/utils/externalUrl';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface DuplicateFile {
   fileName: string;
@@ -94,7 +95,7 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
           renderFooters: true,
           renderFootnotes: true,
         });
-        // Word links must open in a new tab, not replace TalentFlow.
+        // Word links must open in a new tab, not replace Talent72.
         openLinksInNewTab(docxContainerRef.current);
       } catch (err) {
         console.error('DOCX render error:', err);
@@ -546,8 +547,17 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
             {previewUrl ? (
               <div className="relative w-full h-full">
                 {!(pdfJsFailed ? pdfFrameLoaded : pdfJsLoaded) && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white dark:bg-slate-900 z-10">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  <div aria-busy="true" aria-label="Loading resume preview" className="absolute inset-0 bg-white dark:bg-slate-900 z-10 p-5 sm:p-8 overflow-hidden">
+                    <div className="max-w-2xl mx-auto space-y-4">
+                      <Skeleton className="h-6 w-1/2" />
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-5/6" />
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-4/5" />
+                    </div>
                   </div>
                 )}
                 {pdfJsFailed ? (
@@ -575,8 +585,17 @@ export default function DuplicateResolutionModal({ duplicateFiles, onResolve, on
             ) : (
               <div className="relative w-full h-full">
                 {!docxReady && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white dark:bg-slate-900">
-                    <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+                  <div aria-busy="true" aria-label="Loading resume preview" className="absolute inset-0 bg-white dark:bg-slate-900 p-5 sm:p-8 overflow-hidden">
+                    <div className="max-w-2xl mx-auto space-y-4">
+                      <Skeleton className="h-6 w-1/2" />
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-5/6" />
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-4/5" />
+                    </div>
                   </div>
                 )}
                 <div

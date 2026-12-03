@@ -31,9 +31,9 @@ export default function BrandingPage() {
     primary_color: '#2563eb',
     secondary_color: '#7c3aed',
     logo_url: '',
-    company_name: 'TalentFlow',
+    company_name: 'Talent72',
     favicon_url: '',
-    email_footer: 'Powered by TalentFlow',
+    email_footer: 'Powered by Talent72',
     custom_domain: '',
   });
 
@@ -492,7 +492,7 @@ export default function BrandingPage() {
               >
                 <span className="text-white text-xl sm:text-2xl font-bold">{branding.company_name?.[0] || 'T'}</span>
               </div>
-              <p className="tf-row-title sm:text-base">{branding.company_name || 'TalentFlow'}</p>
+              <p className="tf-row-title sm:text-base">{branding.company_name || 'Talent72'}</p>
               <p className="tf-body-secondary">Your branded career portal</p>
             </div>
           </div>
@@ -541,7 +541,7 @@ export default function BrandingPage() {
                       <span className="text-white font-bold text-sm">{branding.company_name?.[0] || 'T'}</span>
                     </div>
                   )}
-                  <span className="text-white font-semibold text-sm">{branding.company_name || 'TalentFlow'}</span>
+                  <span className="text-white font-semibold text-sm">{branding.company_name || 'Talent72'}</span>
                 </div>
                 <div
                   className="px-3 py-1.5 rounded-lg text-xs font-medium text-white border border-white/30"
@@ -589,7 +589,7 @@ export default function BrandingPage() {
               </div>
 
               <div className="px-6 py-4 border-t border-gray-100 dark:border-slate-700/60 text-center">
-                <p className="tf-hint">{branding.email_footer || 'Powered by TalentFlow'}</p>
+                <p className="tf-hint">{branding.email_footer || 'Powered by Talent72'}</p>
               </div>
             </div>
           </div>

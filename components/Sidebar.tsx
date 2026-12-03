@@ -175,7 +175,7 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
         { id: 'user-management', label: 'User Management', icon: Users, adminOnly: true },
         { id: 'role-management', label: 'Roles & Permissions', icon: Shield, adminOnly: true },
         { id: 'team-management', label: 'Teams', icon: Users, permission: 'canViewTeams' },
-        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // ✅ Available to ALL users
+        { id: 'team-chat', label: 'Chat', icon: MessageCircle },  // Available to ALL users
       ]
     },
 
@@ -316,7 +316,7 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
           <div className="w-10 h-10 bg-brand-blue rounded-lg flex items-center justify-center">
             <Sparkles className="w-6 h-6 text-white" />
           </div>
-          <span className="text-xl font-bold text-gray-900">TalentFlow</span>
+          <span className="text-xl font-bold text-gray-900">Talent72</span>
         </div>
       </div>
 
@@ -380,7 +380,7 @@ export default function Sidebar({ activeSection, onSectionChange, user, tenant }
 
       <div className="p-4 border-t border-gray-200">
         <p className="tf-hint text-center">
-          {tenant?.name || 'TalentFlow'} v1.0
+          {tenant?.name || 'Talent72'} v1.0
         </p>
       </div>
     </aside>

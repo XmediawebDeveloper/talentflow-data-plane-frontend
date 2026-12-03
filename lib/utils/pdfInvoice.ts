@@ -2,7 +2,7 @@
  * PDF Invoice/Receipt/Dispute generation utilities.
  * Uses html2pdf.js with the same pattern as JobDetailView.tsx.
  *
- * All three documents share one A4 layout (the TalentFlow invoice design):
+ * All three documents share one A4 layout (the Talent72 invoice design):
  * brand bar, logo + title / number / status pill, a key-dates strip, From and
  * Bill-to cards, the items table, amount in words + payment details beside
  * the totals, and a terms / signatory footer.
@@ -147,7 +147,7 @@ export function billToFromAuth(
  * Place of supply when `sac` / `placeOfSupply` are empty) is simply omitted.
  */
 export const SELLER = {
-  name: 'TalentFlow',
+  name: 'Talent72',
   address: [] as string[],
   email: '',
   phone: '',

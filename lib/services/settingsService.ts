@@ -1,5 +1,5 @@
 /**
- * TalentFlow Settings Service
+ * Talent72 Settings Service
  * Handles all settings-related API calls
  */
 

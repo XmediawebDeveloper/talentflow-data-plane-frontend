@@ -12,6 +12,8 @@ export interface TeamMember {
   initials: string;
   avatar_url?: string;
   role?: string;
+  /** false = the user was deactivated but is still in the team until an admin removes them */
+  is_active?: boolean;
 }
 
 export interface Team {

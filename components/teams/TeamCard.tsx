@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/components/ui/utils';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import NameAvatar from '@/components/ui/name-avatar';
+import { inactiveSuffix } from './teamHelpText';
 import { UNIT_KEYS, UNIT_LABELS, UNIT_CHART_COLOR, type UnitKey } from '@/lib/constants/unitColors';
 
 export const teamInitials = (name: string) => {
@@ -202,7 +203,7 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
   const created = formatTeamDate(team.created_at);
   // Members + units only — the Teams module is about people and unit usage.
   const metrics = [
-    { icon: Users, value: team.member_count, label: plural(team.member_count, 'member') },
+    { icon: Users, value: team.member_count, label: plural(team.member_count, 'member') + inactiveSuffix(team) },
   ];
 
   return (

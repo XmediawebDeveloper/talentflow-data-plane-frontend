@@ -244,6 +244,8 @@ export interface UsageTransparencyResponse {
   limit: number;
   offset: number;
   summary: UsageTransparencySummary;
+  /** Values the Status / Entity filters can offer. */
+  filter_options?: { statuses: string[]; entity_types: string[] };
 }
 
 export interface UsageTransparencySummaryResponse {
@@ -312,6 +314,8 @@ export const unitPoolService = {
     status?: string;
     limit?: number;
     offset?: number;
+    /** 'audit' = same source as the Team usage totals (includes RS/RU); default = consumption log table */
+    source?: 'audit';
   }): Promise<PaginatedResponse<ConsumptionLogEntry>> {
     try {
       const response = await api.get('/unit-pool/consumption-history', { params });
@@ -706,6 +710,16 @@ export const unitPoolService = {
     deduction_category?: DeductionCategory;
     limit?: number;
     offset?: number;
+    units_min?: number;
+    units_max?: number;
+    status?: string;
+    score_min?: number;
+    score_max?: number;
+    /** Partial match on user name or email. */
+    user?: string;
+    entity_type?: string;
+    /** Partial match on entity name. */
+    entity?: string;
   }): Promise<UsageTransparencyResponse> {
     try {
       const response = await api.get('/unit-pool/usage-transparency', {
@@ -718,6 +732,14 @@ export const unitPoolService = {
           deduction_category: params?.deduction_category,
           limit: params?.limit || 100,
           offset: params?.offset || 0,
+          units_min: params?.units_min,
+          units_max: params?.units_max,
+          status: params?.status || undefined,
+          score_min: params?.score_min,
+          score_max: params?.score_max,
+          user: params?.user || undefined,
+          entity_type: params?.entity_type || undefined,
+          entity: params?.entity || undefined,
         },
       });
       return response.data;

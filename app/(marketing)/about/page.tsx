@@ -10,7 +10,7 @@ import {
 export const metadata: Metadata = {
   title: "About",
   description:
-    "TalentFlow takes you from job description to final interview on one AI hiring platform, for any industry and any role.",
+    "Talent72 takes you from job description to final interview on one AI hiring platform, for any industry and any role.",
 };
 
 export default function AboutPage() {
@@ -18,7 +18,7 @@ export default function AboutPage() {
     <MarketingPage>
       <PageHero
         lines={["From JD to hire,", "all with AI."]}
-        lead="TalentFlow puts your whole hiring process on one platform. AI writes your JD, finds the best resumes, scores them, tests skills and interviews candidates, so your team only meets the best."
+        lead="Talent72 puts your whole hiring process on one platform. AI writes your JD, finds the best resumes, scores them, tests skills and interviews candidates, so your team only meets the best."
         aside={<AboutHeroStage />}
       />
       <AboutWhy />

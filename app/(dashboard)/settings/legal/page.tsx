@@ -103,8 +103,9 @@ export default function LegalCompliancePage() {
   const rootRef = useScrollRestoration<HTMLElement>('settings-legal', !loading);
   useListStatePersistence(
     'settings-legal',
-    { currentPage, itemsPerPage },
+    { currentPage, itemsPerPage, filter },
     (s) => {
+      if (FILTERS.some((f) => f.key === s.filter)) setFilter(s.filter as 'all' | DocumentType);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
     },
@@ -255,11 +256,13 @@ export default function LegalCompliancePage() {
             </span>
             <div className="min-w-0">
               <h2 className="tf-section-title">Acceptance History</h2>
-              <p className="tf-meta">
-                {loading
-                  ? 'Loading…'
-                  : `${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
-              </p>
+              {loading ? (
+                <Skeleton className="mt-1 h-3 w-40" aria-busy="true" aria-label="Loading acceptance count" />
+              ) : (
+                <p className="tf-meta">
+                  {`${history.length} ${history.length === 1 ? 'acceptance' : 'acceptances'}${lastAcceptedAt ? ` · last on ${formatIST(lastAcceptedAt)}` : ''}`}
+                </p>
+              )}
             </div>
           </div>
           {!loading && !error && history.length > 0 && (

@@ -10,7 +10,7 @@ export default function HomePage() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xl sm:text-2xl">💼</span>
-              <span className="tf-section-title sm:text-xl truncate">TalentFlow</span>
+              <span className="tf-section-title sm:text-xl truncate">Talent72</span>
             </div>
             <div className="flex items-center gap-1.5 sm:gap-3">
               <Link
@@ -102,7 +102,7 @@ export default function HomePage() {
       <footer className="bg-white border-t border-gray-200 mt-12 sm:mt-16 md:mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <p className="text-center tf-body-secondary">
-            © 2026 TalentFlow. All rights reserved.
+            © 2026 Talent72. All rights reserved.
           </p>
         </div>
       </footer>

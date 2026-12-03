@@ -9,6 +9,7 @@ import { createVideoFrameCanvas, filterMultipleFaceCandidates, type FaceRegion }
 import { createMediaPipeFaceCounter, type MediaPipeFaceCounter } from '@/lib/proctoring/mediapipeFaceCounter';
 import { MicDisconnectedDuringRecordingError } from '@/lib/utils/pcmEnroll';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { describeCameraError, getCameraStream } from '@/lib/utils/cameraError';
 import {
   Monitor,
   Globe,
@@ -36,7 +37,7 @@ import {
   Shield,
   Info,
 } from 'lucide-react';
-import { candidateAIInterviewService } from '@/lib/services/candidateAIInterviewService';
+import { candidateAIInterviewService, candidateErrorStatus } from '@/lib/services/candidateAIInterviewService';
 import { prefetchObjectDetectionModel } from '@/components/ai-interview/proctoring/InterviewObjectDetection';
 import { checkVirtualCamera, isVirtualCameraLabel, INVALID_CAMERA_SELECTION_MESSAGE } from '@/lib/proctoring/virtualCameraDetection';
 import { canOpenDevice, enumerateAudioInputIds, saveVerifiedAudioInputs, currentAudioInputId } from '@/lib/utils/mediaDeviceProbe';
@@ -1134,7 +1135,7 @@ export default function StepSystemCheck({
         : defaultCameraDeviceIdRef.current
         ? { deviceId: { exact: defaultCameraDeviceIdRef.current } }
         : true;
-      const videoStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint });
+      const videoStream = await getCameraStream(videoConstraint);
 
       // Reject mobile-camera-relay virtual drivers (Motorola Smart Connect,
       // DroidCam, Iriun, EpocCam, Camo, OBS Virtual Camera, etc.) before this
@@ -1183,8 +1184,9 @@ export default function StepSystemCheck({
         ? { status: 'pass', detail: 'Webcam producing video' }
         : { status: 'fail', detail: 'Camera connected but no video signal — check if lens is covered' });
       void refreshDeviceLists();
-    } catch {
-      updateSystemCheck('webcam', { status: 'fail', detail: 'Webcam access denied' });
+    } catch (err) {
+      const { title, hint } = describeCameraError(err);
+      updateSystemCheck('webcam', { status: 'fail', detail: `${title} — ${hint}` });
     }
   }, [updateSystemCheck, refreshDeviceLists]);
 
@@ -2232,6 +2234,8 @@ export default function StepSystemCheck({
             return;
           } catch (err) {
             recordFailure = err;
+            const status = candidateErrorStatus(err);
+            if (status && status >= 400 && status < 500 && status !== 429) return;
             if (attempt < 3) await new Promise((r) => setTimeout(r, 1000 * attempt));
           }
         }

@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import type { OpenInviteRequest } from '@/components/talent-match-invite/InviteDialogProvider';
-import type { PickerSelection } from '@/components/talent-match-invite/ServerCandidatePicker';
+import type { PickerListState, PickerSelection } from '@/components/talent-match-invite/ServerCandidatePicker';
 import type { ExtraMode } from '@/components/talent-match-invite/ExtraCandidatesInput';
 import type { BulkExtraCandidate } from '@/lib/services/bulkInviteService';
 
@@ -29,6 +29,8 @@ export interface InviteUnitsRestore {
   selection: PickerSelection;
   extras: BulkExtraCandidate[];
   addTab: ExtraMode | null;
+  /** The candidate list's tab, search and filters, as left. */
+  list?: PickerListState;
   /** Only when the recruiter had typed in it. */
   message?: string;
   expiryDays?: number;

@@ -1,5 +1,5 @@
 /**
- * TalentFlow API Client
+ * Talent72 API Client
  * Base configuration and axios instance
  */
 
@@ -631,7 +631,11 @@ const ACCOUNT_INACTIVE_ERROR_CODES = [
 
 // Codes that must NEVER be treated as an account restriction — they own their
 // own handling/modals further down this interceptor.
-const NON_ACCOUNT_ERROR_CODES = ['SUBSCRIPTION_INACTIVE', 'PAYMENT_PENDING', 'QUOTA_EXCEEDED'];
+const NON_ACCOUNT_ERROR_CODES = ['SUBSCRIPTION_INACTIVE', 'PAYMENT_PENDING', 'QUOTA_EXCEEDED', 'TERMS_ACCEPTANCE_REQUIRED'];
+
+// Fired when the backend blocks a request because updated legal documents
+// must be accepted; TermsProvider listens and shows the acceptance overlay.
+export const TERMS_REQUIRED_EVENT = 'tf:terms-acceptance-required';
 
 // Account-scoped phrases. Each requires account/user/access context so a bare
 // "inactive" (subscription) or "disabled" (feature) can't false-match.
@@ -817,7 +821,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.trial_end_date,
             action_required: 'upgrade_plan',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }
@@ -832,7 +836,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.plan_expiry_date,
             action_required: 'renew_subscription',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }
@@ -850,7 +854,7 @@ api.interceptors.response.use(
             status: 'EXPIRED',
             expired_at: quotaData.billing_period.end,
             action_required: 'renew_subscription',
-            support_email: 'support@talentflow.com',
+            support_email: 'support@talent72.ai',
           });
         }
       }
@@ -916,6 +920,13 @@ api.interceptors.response.use(
     // Handle SUBSCRIPTION_INACTIVE error (403 with specific error_code)
     if (error.response?.status === 403) {
       const detail = error.response.data as { detail?: SubscriptionInactiveDetail & { error_type?: string } };
+
+      if ((detail?.detail as { error_code?: string } | undefined)?.error_code === 'TERMS_ACCEPTANCE_REQUIRED') {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(TERMS_REQUIRED_EVENT, { detail: detail?.detail }));
+        }
+        return Promise.reject(error);
+      }
 
       // Check if suspension is due to plan changes (SUSPENDED error_type)
       if (detail?.detail?.error_type === 'SUSPENDED') {

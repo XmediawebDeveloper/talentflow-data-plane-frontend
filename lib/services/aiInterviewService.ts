@@ -531,6 +531,9 @@ export interface AllInvitationsQuery {
   result?: string;
   invite_date_from?: string;
   invite_date_to?: string;
+  /** Score range (0-100), on the Score the row shows (Must-Have %). */
+  score_min?: number;
+  score_max?: number;
   /** Comma-separated session ids. */
   ids?: string;
   /** desc (newest, default) | asc */
@@ -583,6 +586,17 @@ export interface AIConfigListFilters {
   created_from?: string;
   created_to?: string;
   invited_only?: boolean;
+  /** Count ranges (Configured Jobs columns). Interviews / invitations / completed
+   *  are the job's totals over the configs the other filters keep; job_versions
+   *  is the job's non-draft version count. */
+  job_versions_min?: number;
+  job_versions_max?: number;
+  interviews_min?: number;
+  interviews_max?: number;
+  invitations_min?: number;
+  invitations_max?: number;
+  completed_min?: number;
+  completed_max?: number;
 }
 
 export interface AIConfigListQuery extends AIConfigListFilters {
@@ -622,6 +636,9 @@ export interface AICandidateResultsFilters {
   risk?: 'High' | 'Medium' | 'Low' | 'None';
   completed_from?: string;
   completed_to?: string;
+  /** Score range (0-100), on the Score the table shows (Must-Have %). */
+  score_min?: number;
+  score_max?: number;
 }
 
 export interface AICandidateResultsQuery extends AICandidateResultsFilters {
@@ -959,54 +976,6 @@ export const aiInterviewService = {
         `/ai-interview/${id}/send-invite`,
         data,
       );
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Record consent
-   */
-  async recordConsent(id: string, data: ConsentRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/consent`, data);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Record system check
-   */
-  async recordSystemCheck(id: string, data: SystemCheckRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/system-check`, data);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Start interview
-   */
-  async startInterview(id: string): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/start`);
-      return response.data;
-    } catch (error) {
-      throw new Error(handleApiError(error));
-    }
-  },
-
-  /**
-   * Complete interview
-   */
-  async completeInterview(id: string, data?: CompleteInterviewRequest): Promise<AIInterviewResponse> {
-    try {
-      const response = await api.post<AIInterviewResponse>(`/ai-interview/${id}/complete`, data || {});
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1412,6 +1381,20 @@ export const aiInterviewService = {
   },
 
   /**
+   * Audit-before-download for the browser-built PDFs (evaluation report, chat
+   * transcript). Throws on a 403 (no download_report) or when the audit write
+   * fails, so the caller aborts before generating the file.
+   */
+  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf'): Promise<void> {
+    try {
+      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind });
+    } catch (error) {
+      const { response, status } = error as { response?: unknown; status?: number };
+      throw Object.assign(new Error(handleApiError(error)), { response, status });
+    }
+  },
+
+  /**
    * The "Export to CSV" button on the interview detail page header
    * (AIInterviewDetailsView.tsx) builds the CSV entirely client-side from
    * data already on screen - there's no file-generation request for the
@@ -1615,6 +1598,10 @@ export const aiInterviewService = {
     /** YYYY-MM-DD, inclusive, app timezone. */
     date_from?: string;
     date_to?: string;
+    /** Exact activity type, e.g. 'candidate_completed'. */
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
   }): Promise<AIInterviewAuditTrailResponse> {
     try {
       const response = await api.get<AIInterviewAuditTrailResponse>('/ai-interview/audit-trail/combined', { params });
@@ -1643,8 +1630,10 @@ export const aiInterviewService = {
   },
 
   /** Puts an All / Active / Draft / Archived list export (Actions → Export)
-   *  on the audit trail. Best-effort: the file is already downloaded, so a
-   *  failure here only warns — it never blocks or undoes the export. */
+   *  on the audit trail. Best-effort by default (the file is already
+   *  downloaded, a failure only warns). With `strict` the call is the export's
+   *  authorisation: it throws on a 403 or network error so the caller can
+   *  abort BEFORE generating the file. */
   async logListExport(info: {
     format: 'csv' | 'xls' | 'excel';
     recordCount: number;
@@ -1652,7 +1641,7 @@ export const aiInterviewService = {
     ids: string[];
     /** Which page's export — 'ai_interview_list' (default), 'ai_interview_candidate_results', 'ai_interview_results', … */
     exportType?: string;
-  }): Promise<void> {
+  }, options: { strict?: boolean } = {}): Promise<void> {
     try {
       await api.post('/ai-interview/export/log', {
         format: info.format,
@@ -1662,6 +1651,7 @@ export const aiInterviewService = {
         ids: info.ids,
       });
     } catch (error) {
+      if (options.strict) throw new Error(handleApiError(error));
       console.warn('[aiInterviewService] list export audit log failed:', error);
     }
   },
@@ -2112,6 +2102,18 @@ export const aiInterviewService = {
     return response.data;
   },
 
+  /** What the Re-share confirmation shows: last status, problem on our side, cost. */
+  async getReshareSessionPreview(sessionId: string): Promise<any> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/reshare-preview`);
+    return response.data;
+  },
+
+  /** Re-share: a new invitation and a brand-new interview for a candidate who already started or finished. */
+  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
+    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}) });
+    return response.data;
+  },
+
   /**
    * Revoke a sent invitation. The candidate's existing link stops working
    * immediately; the invitation row/token are kept so it can be edited and
@@ -2231,10 +2233,6 @@ withListCacheInvalidation(aiInterviewService, [
   'discardPendingEdits',
   'delete',
   'sendInvite',
-  'recordConsent',
-  'recordSystemCheck',
-  'startInterview',
-  'completeInterview',
   'cancelInterview',
   'saveSettings',
   'publishConfig',
@@ -2245,6 +2243,7 @@ withListCacheInvalidation(aiInterviewService, [
   'generateShareLink',
   'createInviteLink',
   'sendSessionEmail',
+  'reshareSession',
   'revokeInvitation',
   'revokePendingInvitations',
   'updateInvitation',

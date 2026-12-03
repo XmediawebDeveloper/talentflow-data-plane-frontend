@@ -68,7 +68,7 @@ export default function GettingStartedChecklist({ stats }: { stats: DashboardSta
           </div>
           <div className="min-w-0">
             <h2 id="getting-started-title" className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg">
-              Get started with TalentFlow
+              Get started with Talent72
             </h2>
             <p className="tf-meta mt-0.5">
               {doneCount} of {steps.length} done — finish these to set up your workspace.

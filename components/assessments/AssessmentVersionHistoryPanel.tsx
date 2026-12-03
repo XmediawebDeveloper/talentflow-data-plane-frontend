@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { scrollHandoffRef } from '@/lib/scrollHandoff';
-import { ChevronDown, Eye, FileText, Layers, Plus, RefreshCw, X } from 'lucide-react';
+import { ChevronDown, Eye, FileText, Layers, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Pagination from '@/components/Pagination';
 import type { ReactNode } from 'react';
@@ -15,6 +15,7 @@ import { ASSESSMENT_JOB_LOCK_MESSAGE } from '@/lib/utils/assessmentJobLock';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * Job Versions for an assessment row, expanded in place beneath it.
@@ -1418,8 +1419,10 @@ export default function AssessmentVersionHistoryPanel({
                   ...(vocabulary.childCompletedColumn ? [{ label: 'Completed', value: typeof assessment.completed_count === 'number' ? assessment.completed_count.toLocaleString() : '—' }] : []),
                 ];
                 return (
-                  <div {...(onRowClick ? clickableProps : {})}
-                    key={assessment.id}
+                  /* `key` before the spread: after it, the compiler hands the
+                     children over as a plain array and React asks each one for a key. */
+                  <div key={assessment.id}
+                    {...(onRowClick ? clickableProps : {})}
                     data-tf-assessment-selected={isPicked ? 'true' : undefined}
                     className={`px-3 py-2.5 transition-all ${
                       isPicked
@@ -1743,9 +1746,24 @@ export default function AssessmentVersionHistoryPanel({
           array, empty at worst), so the spinner never showed and the panel
           printed "No version history" until the lineage request landed. */}
       {loading && groups.length === 0 ? (
-        <div className="flex items-center gap-2 py-2 tf-meta">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-          Loading versions...
+        /* The table shell's shape: "Job Versions" heading, then one row per
+           job version (version chip, status, values, action). */
+        <div aria-busy="true" aria-label="Loading versions" className="rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden">
+          <div className="px-3 sm:px-4 pt-3 pb-2">
+            <Skeleton className="h-4 w-32" />
+          </div>
+          <div className="divide-y divide-gray-100 dark:divide-slate-800">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-3 sm:px-4 py-3">
+                <Skeleton className="h-6 w-10 shrink-0 rounded" />
+                <Skeleton className="h-5 w-16 shrink-0 rounded-full" />
+                <Skeleton className="h-3.5 w-24 max-sm:hidden" />
+                <Skeleton className="h-3.5 w-20 max-sm:hidden" />
+                <Skeleton className="h-3.5 flex-1 sm:flex-none sm:w-24" />
+                <Skeleton className="ml-auto h-8 w-20 shrink-0 rounded-lg" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : groups.length === 0 ? (
         <p className="py-2 tf-meta">

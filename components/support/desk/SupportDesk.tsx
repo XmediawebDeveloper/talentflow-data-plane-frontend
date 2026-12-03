@@ -1,11 +1,11 @@
 'use client';
 
 /* Support Tickets (/support-tickets) — one page for every role:
-     tenant admin  My Support Tickets (to TalentFlow) · Team Support Tickets · Unit Disputes
+     tenant admin  My Support Tickets (to Talent72) · Team Support Tickets · Unit Disputes
      others        My Requests (to their administrator) · Unit Disputes (with canViewUsage)
    Two views of the same tickets — Table (default) and Kanban — and the
    ticket in a resizable right-side drawer. A user's ticket goes ONLY to Team
-   Support Tickets (their tenant admin) and reaches TalentFlow only when the
+   Support Tickets (their tenant admin) and reaches Talent72 only when the
    admin forwards it.
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
@@ -42,7 +42,7 @@ const readStored = <T extends string>(key: string, allowed: readonly T[], fallba
 };
 const store = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* private mode */ } };
 
-/** One area's tickets (keyed by area, so filters start fresh on each). */
+/** One area's tickets (keyed by area; each area restores its own saved filters, search and page — see useDesk). */
 function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: ViewMode; userId?: string; openTicketId: string | null }) {
   const desk = useDesk(scope, userId, view);
   const [creating, setCreating] = useState(false);
@@ -132,7 +132,7 @@ export default function SupportDesk() {
   const tab: Tab = tabChoice && allowed.includes(tabChoice) ? tabChoice : allowed[0];
   const setTab = (next: Tab) => { setTabChoice(next); store(TAB_KEY, next); };
   const setView = (next: ViewMode) => { setViewState(next); store(VIEW_KEY, next); };
-  const subtitle = tab === 'support' ? 'Get help from the TalentFlow support team.'
+  const subtitle = tab === 'support' ? 'Get help from the Talent72 support team.'
     : tab === 'team' ? 'Manage help requests from your team in one place.'
       : tab === 'requests' ? 'Raise a request to your administrator and follow it to resolution.'
         : 'Ask for units back when a session failed because of a platform problem.';

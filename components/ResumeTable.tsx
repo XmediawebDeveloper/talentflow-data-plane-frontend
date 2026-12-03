@@ -3,7 +3,7 @@
 // `Folder` is already taken by the type imported below, so the icon comes in
 // under an alias.
 import { RESUME_EMAIL_SHARE_ENABLED } from '@/lib/constants/featureFlags';
-import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical, Loader2 } from 'lucide-react';
+import { Eye, Briefcase, Download, MoreVertical, Paperclip, Upload, Zap, FileSearch, Edit3, FolderOpen, Folder as FolderIcon, Trash2, Copy, Share2, Send, Star, Archive, ArchiveRestore, Clock, GripVertical } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -307,6 +307,13 @@ interface ResumeTableProps {
   /** Reports the ids of the rows on the current page, so a toolbar
    *  "Select all on this page" can act on exactly what is shown. */
   onPageItemsChange?: (ids: string[]) => void;
+  /** Page / page size to start on (a list kept across a round trip). Defaults
+   *  to page 1 and the style's default size. */
+  initialPage?: number;
+  initialItemsPerPage?: number;
+  /** Reports the page and page size whenever either changes (and on mount),
+   *  so a caller can save them. */
+  onPaginationChange?: (page: number, itemsPerPage: number) => void;
 }
 
 const highlightText = (text: string, query: string): React.ReactNode => {
@@ -377,6 +384,9 @@ export default function ResumeTable({
   tableFrom = 'lg',
   hideHeaderSelectAll = false,
   onPageItemsChange,
+  initialPage,
+  initialItemsPerPage,
+  onPaginationChange,
 }: ResumeTableProps) {
   const router = useRouter();
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
@@ -591,7 +601,14 @@ export default function ResumeTable({
     totalItems,
     startIndex,
     endIndex,
-  } = usePagination({ items: orderedResumes, initialItemsPerPage: paginationStyle === 'list' ? 20 : 25 });
+  } = usePagination({
+    items: orderedResumes,
+    initialItemsPerPage: initialItemsPerPage ?? (paginationStyle === 'list' ? 20 : 25),
+    initialPage,
+  });
+  // A restored start page is held until rows exist, so an empty first render
+  // (rows still loading) does not clamp it back to page 1.
+  const holdInitialPageRef = useRef((initialPage ?? 1) > 1);
 
   /* Keep the current page inside the row set. `usePagination` holds the page
      number on its own and never re-clamps it when `items` shrinks, so
@@ -600,11 +617,18 @@ export default function ResumeTable({
      table with no way back except the pager. No effect when the parent
      paginates server-side. */
   useEffect(() => {
+    if (holdInitialPageRef.current && totalPages === 0) return;
+    holdInitialPageRef.current = false;
     if (!disablePagination && currentPage > 1 && currentPage > totalPages) {
       goToPage(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disablePagination, currentPage, totalPages]);
+
+  useEffect(() => {
+    onPaginationChange?.(currentPage, itemsPerPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, itemsPerPage]);
 
   // When pagination is disabled (server-side pagination), render all passed items
   const paginatedItems = disablePagination ? orderedResumes : paginatedItemsFromHook;
@@ -642,10 +666,14 @@ export default function ResumeTable({
      view with nothing to diff. */
   const handleShowVersionHistory = async (resume: Resume) => {
     setIsLoadingVersions(true);
+    // Open the dialog at once; it shows skeleton rows until the versions land.
+    setVersionHistoryResume(resume);
     try {
       const versions = await resumeService.getVersions(resume.id);
-      setVersionHistoryResume({ ...resume, versions });
+      // Closed while loading: don't reopen it.
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? { ...resume, versions } : prev));
     } catch (error) {
+      setVersionHistoryResume((prev) => (prev?.id === resume.id ? null : prev));
       console.error('Failed to fetch versions:', error);
       showErrorToast(error, "Couldn't load version history", { retry: () => handleShowVersionHistory(resume) });
     } finally {
@@ -981,10 +1009,10 @@ export default function ResumeTable({
                 <div className="flex items-center justify-end gap-1">
                   {isBlocked ? (
                     <span
-                      className="h-7 w-7 flex items-center justify-center text-gray-300 cursor-not-allowed"
+                      className="tf-kebab-btn cursor-not-allowed opacity-50"
                       title="This email belongs to an existing team member — no actions are available."
                     >
-                      <MoreVertical className="w-3.5 h-3.5" />
+                      <MoreVertical className="w-4 h-4" />
                     </span>
                   ) : selectionMode ? (
                     <Button
@@ -1015,9 +1043,9 @@ export default function ResumeTable({
                               closeActionMenu();
                             }
                           }}
-                          className="h-7 w-7 flex items-center justify-center bg-white border border-gray-300 rounded-md hover:bg-gray-50 hover:border-gray-400 transition-all"
+                          className="tf-kebab-btn"
                         >
-                          <MoreVertical className="w-3.5 h-3.5 text-gray-600" />
+                          <MoreVertical className="w-4 h-4" />
                         </IconButton>
                         {openActionMenu === resume.id && typeof document !== 'undefined' && createPortal(
                           <div
@@ -1309,6 +1337,7 @@ export default function ResumeTable({
             resumeId: versionHistoryResume.id,
           }}
           versions={(versionHistoryResume.versions as any[]) || []}
+          loading={isLoadingVersions}
           onClose={() => setVersionHistoryResume(null)}
           onApplyToJob={onApplyToJob ? () => {
             if (onApplyToJobDisabled) return;
@@ -1318,15 +1347,6 @@ export default function ResumeTable({
           onApplyToJobDisabled={onApplyToJobDisabled}
           onApplyToJobDisabledReason={onApplyToJobDisabledReason}
         />
-      )}
-
-      {isLoadingVersions && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 flex items-center gap-3 shadow-xl shadow-brand-blue/20 ring-1 ring-brand-blue/10">
-            <Loader2 className="w-5 h-5 text-brand-blue animate-spin" />
-            <span className="text-gray-700">Loading versions...</span>
-          </div>
-        </div>
       )}
 
       {showEditModal && selectedResumeForAction && (

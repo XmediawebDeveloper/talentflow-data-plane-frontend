@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Check, Copy, HelpCircle, Mail } from 'lucide-react';
 import brandLogo from '@/assets/brand/talent-flow-logo-header.webp';
 import { RECRUITER_BAR_ROW, RECRUITER_HEADER_H, RECRUITER_LOGO_H, ICON_INLINE } from '@/lib/constants/candidateLayout';
+import { SUPPORT_EMAIL as BRAND_SUPPORT_EMAIL } from '@/lib/constants/brand';
 
 /**
  * The header bar on every candidate-facing assessment page.
@@ -42,7 +43,7 @@ import { RECRUITER_BAR_ROW, RECRUITER_HEADER_H, RECRUITER_LOGO_H, ICON_INLINE } 
  * same column, so the logo, the stepper and the page card share one left edge
  * — and it is the same edge a recruiter sees.
  */
-const SUPPORT_EMAIL = 'support@talentflow.com';
+const SUPPORT_EMAIL = BRAND_SUPPORT_EMAIL;
 
 /**
  * "Need help?" that stays on the page: a small panel with the support address
@@ -138,7 +139,7 @@ export default function CandidateHeader({
       <div className={`${RECRUITER_BAR_ROW} flex h-full items-center justify-between gap-3`}>
         <Image
           src={brandLogo}
-          alt="TalentFlow"
+          alt="Talent72"
           className={`${RECRUITER_LOGO_H} shrink-0`}
           priority
         />
@@ -150,7 +151,7 @@ export default function CandidateHeader({
           {showHelp && helpPopover && <HelpPopover />}
           {showHelp && !helpPopover && (
             <a
-              href="mailto:support@talentflow.com"
+              href="mailto:support@talent72.ai"
               aria-label="Need help? Email support"
               // On phones the link is the bare icon: pad it out to a 40px tap
               // target (negative margin keeps the row's alignment unchanged).

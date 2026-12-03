@@ -70,7 +70,7 @@ import { TeamMemberEmailBadge } from '@/components/ui/team-member-badge';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
-import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { Cell, Pie, PieChart as RechartsPieChart, ResponsiveContainer } from 'recharts';
 /* The shared formatters, so a JD's industry and employment type read the same
    here as on the Resume Scoring rows this list is modelled on. */
@@ -87,9 +87,11 @@ import { DateField } from '@/components/ui/date-field';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { mapJDToJob } from '@/lib/utils/jobOpeningDisplay';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
@@ -311,13 +313,6 @@ interface MatchHistory {
   matchedByName?: string;
 }
 
-/** Set just before leaving for a resume, so returning keeps the active filters. */
-const AI_MATCH_KEEP_FILTERS_KEY = 'aiTalentMatchKeepFilters';
-
-function markAIMatchReturnTrip() {
-  try { sessionStorage.setItem(AI_MATCH_KEEP_FILTERS_KEY, '1'); } catch { /* ignore */ }
-}
-
 /** Local calendar day as YYYY-MM-DD, for comparing against <input type="date">. */
 function toLocalDateKey(value: Date | string): string {
   const date = value instanceof Date ? value : new Date(value);
@@ -374,10 +369,33 @@ const RESULTS_COLUMNS: { id: string; label: string }[] = [
 ];
 const RESULTS_COLUMNS_STORAGE_KEY = 'aiTalentMatch.results.hiddenColumns';
 
+/* View by Candidates / All Resumes filters, unfiltered — also what the More
+   Filters popup's Clear all puts back. */
+const CANDIDATE_FILTERS_INITIAL = {
+  location: 'all',
+  job: 'all',
+  minScore: 0,
+  multiJob: false,
+  phone: '',
+  expMin: '' as number | '',
+  expMax: '' as number | '',
+  dateFrom: '',
+  dateTo: '',
+  // Server-side (GET /ai-match/candidates): resume-level columns of the best match.
+  scored: '' as '' | 'scored' | 'not_scored',
+  cid: '',
+  jobCode: '',
+  skills: '',
+  uploadedBy: '',
+  uploadedFrom: '',
+  uploadedTo: '',
+  resumeVersion: '',
+  versionCountMin: '' as number | '',
+  versionCountMax: '' as number | '',
+};
+
 /* Results page More Filters panel — the same field metrics as Resume
    Scoring's panel (ScoredResumesTable), so the two read as one design. */
-const RESULTS_FILTER_FIELD_CLASS = 'w-full sm:w-auto sm:grow sm:basis-[170px] sm:max-w-[280px]';
-const RESULTS_FILTER_FIELD_WIDE_CLASS = 'w-full sm:w-auto sm:grow-[1.5] sm:basis-[240px] sm:max-w-[380px]';
 const RESULTS_FILTER_LABEL_CLASS = 'block text-sm text-gray-700 dark:text-slate-300 mb-1 truncate';
 const RESULTS_FILTER_CONTROL_CLASS =
   'w-full px-3 py-2 text-sm text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-blue/40 bg-white dark:bg-slate-900';
@@ -512,20 +530,6 @@ function toCandidateRow(item: AIMatchCandidateItem): CandidateMatchRow {
   };
 }
 
-/** True only for the first call in a document that was loaded by a browser
- *  refresh — see the view restore in `useListStatePersistence` below. */
-let reloadChecked = false;
-function isFirstMountAfterReload(): boolean {
-  if (reloadChecked) return false;
-  reloadChecked = true;
-  try {
-    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    return nav?.type === 'reload';
-  } catch {
-    return false;
-  }
-}
-
 interface AITalentMatchPageProps {
   jobs: Job[];
   matchHistory?: MatchHistory[];
@@ -650,6 +654,21 @@ export default function AITalentMatchPage({
   const [filterExperienceMin, setFilterExperienceMin] = useState<number | ''>('');
   const [filterExperienceMax, setFilterExperienceMax] = useState<number | ''>('');
   const [sortBy, setSortBy] = useState<'rank' | 'name' | 'score' | 'experience'>('rank'); // Sort by highest rating first (DevRMS style)
+  const [filterCandidateId, setFilterCandidateId] = useState('');
+  const [filterUploadedBy, setFilterUploadedBy] = useState('all');
+  const [filterResumeVersion, setFilterResumeVersion] = useState('all');
+  const [filterUploadDateFrom, setFilterUploadDateFrom] = useState('');
+  const [filterUploadDateTo, setFilterUploadDateTo] = useState('');
+  /* The results page's More Filters popup edits a copy, taken when it opens:
+     Apply writes it back, closing without Apply drops it. */
+  const resultsFilterValues = {
+    filterRatingBand, filterScored, filterExperienceMin, filterExperienceMax, sortBy,
+    filterCandidateId, filterUploadedBy, filterResumeVersion, filterUploadDateFrom, filterUploadDateTo,
+  };
+  const [resultsFilterDraftState, setResultsFilterDraft] = useState<typeof resultsFilterValues | null>(null);
+  const resultsFilterDraft = resultsFilterDraftState ?? resultsFilterValues;
+  const updateResultsFilterDraft = (patch: Partial<typeof resultsFilterValues>) =>
+    setResultsFilterDraft((prev) => ({ ...(prev ?? resultsFilterValues), ...patch }));
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -1070,17 +1089,7 @@ export default function AITalentMatchPage({
   };
 
   const candidateSearch = useListSearch({
-    initialFilters: {
-      location: 'all',
-      job: 'all',
-      minScore: 0,
-      multiJob: false,
-      phone: '',
-      expMin: '' as number | '',
-      expMax: '' as number | '',
-      dateFrom: '',
-      dateTo: '',
-    },
+    initialFilters: CANDIDATE_FILTERS_INITIAL,
     onChange: () => { setCandidateCurrentPage(1); setResumeCurrentPage(1); },
   });
   const candidateSearchQuery = candidateSearch.appliedQuery;
@@ -1094,6 +1103,16 @@ export default function AITalentMatchPage({
     expMax: candidateFilterExpMax,
     dateFrom: candidateFilterDateFrom,
     dateTo: candidateFilterDateTo,
+    scored: candidateFilterScored,
+    cid: candidateFilterCid,
+    jobCode: candidateFilterJobCode,
+    skills: candidateFilterSkills,
+    uploadedBy: candidateFilterUploadedBy,
+    uploadedFrom: candidateFilterUploadedFrom,
+    uploadedTo: candidateFilterUploadedTo,
+    resumeVersion: candidateFilterResumeVersion,
+    versionCountMin: candidateFilterVersionCountMin,
+    versionCountMax: candidateFilterVersionCountMax,
   } = candidateSearch.filters;
   const [candidateSortBy, setCandidateSortBy] = useState<CandidateSortKey>('jobs');
   const [candidateSortOrder, setCandidateSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -1116,11 +1135,6 @@ export default function AITalentMatchPage({
     setCandidateJobsPaging(prev => ({ ...prev, [key]: { ...(prev[key] ?? { page: 1, size: 10 }), page } }));
   const setCandidateJobsSize = (key: string, size: number) =>
     setCandidateJobsPaging(prev => ({ ...prev, [key]: { page: 1, size } }));
-
-  useEffect(() => {
-    setCandidateCurrentPage(1);
-    setResumeCurrentPage(1);
-  }, [candidateSortBy, candidateSortOrder]);
 
   /* ==== Server-paged landing ===============================================
      Two calls on landing, in parallel (usePagedList):
@@ -1280,6 +1294,10 @@ export default function AITalentMatchPage({
 
   /* View by Candidates — server-paged, only while that view is open. */
   const debouncedCandidatePhone = useDebounce(candidateFilterPhone, 300);
+  const debouncedCandidateCid = useDebounce(candidateFilterCid, 300);
+  const debouncedCandidateJobCode = useDebounce(candidateFilterJobCode, 300);
+  const debouncedCandidateSkills = useDebounce(candidateFilterSkills, 300);
+  const debouncedCandidateUploadedBy = useDebounce(candidateFilterUploadedBy, 300);
   const candidatesActive = viewMode === 'history' && (historyPageView === 'candidates' || historyPageView === 'resumes');
   const candidatesQuery = useMemo(() => ({
     page: candidateCurrentPage,
@@ -1297,7 +1315,20 @@ export default function AITalentMatchPage({
     date_from: candidateFilterDateFrom || undefined,
     date_to: candidateFilterDateTo || undefined,
     band: candidateRatingBand ?? undefined,
+    scored: candidateFilterScored || undefined,
+    cid: debouncedCandidateCid.trim() || undefined,
+    job_code: debouncedCandidateJobCode.trim() || undefined,
+    skills: debouncedCandidateSkills.trim() || undefined,
+    uploaded_by: debouncedCandidateUploadedBy.trim() || undefined,
+    uploaded_from: candidateFilterUploadedFrom || undefined,
+    uploaded_to: candidateFilterUploadedTo || undefined,
+    resume_version: candidateFilterResumeVersion === '' ? undefined : Number(candidateFilterResumeVersion),
+    version_count_min: candidateFilterVersionCountMin === '' ? undefined : candidateFilterVersionCountMin,
+    version_count_max: candidateFilterVersionCountMax === '' ? undefined : candidateFilterVersionCountMax,
   }), [
+    candidateFilterScored, debouncedCandidateCid, debouncedCandidateJobCode, debouncedCandidateSkills,
+    debouncedCandidateUploadedBy, candidateFilterUploadedFrom, candidateFilterUploadedTo,
+    candidateFilterResumeVersion, candidateFilterVersionCountMin, candidateFilterVersionCountMax,
     candidateCurrentPage, candidateItemsPerPage, candidateSortBy, candidateSortOrder, candidateSearchQuery,
     candidateFilterLocation, candidateFilterJob, candidateFilterMinScore, candidateFilterMultiJob,
     debouncedCandidatePhone, candidateFilterExpMin, candidateFilterExpMax, candidateFilterDateFrom,
@@ -1454,7 +1485,6 @@ export default function AITalentMatchPage({
     try {
       sessionStorage.setItem('resumeNavList', JSON.stringify(rows.map(r => r.resumeId).filter(Boolean)));
       sessionStorage.setItem('resumeNavSource', 'ai-talent-match');
-      markAIMatchReturnTrip();
       // This roll-up spans jobs, so there is no single match-details page to
       // send the breadcrumb back to — drop any job left over from a per-job view.
       sessionStorage.removeItem('resumeNavAIMatchJobId');
@@ -1476,7 +1506,6 @@ export default function AITalentMatchPage({
       sessionStorage.setItem('resumeNavSource', 'ai-talent-match');
       sessionStorage.setItem('resumeNavAIMatchJobId', jdId);
       sessionStorage.setItem('resumeNavAIMatchJobTitle', jobTitle || '');
-      markAIMatchReturnTrip();
     } catch { /* ignore */ }
     router.push(`/recruitment/resume-view/${resumeId}`);
   };
@@ -1591,6 +1620,21 @@ export default function AITalentMatchPage({
 
   const clearCandidateFilters = candidateSearch.reset;
 
+  /* View by Candidates / All Resumes: More Filters opens a popup whose fields
+     edit candidateSearch's draft — Apply commits it, closing without Apply
+     drops it. Clear all empties just the popup's own fields. */
+  const candidateDraft = candidateSearch.draftFilters;
+  const onCandidateFiltersOpenChange = (open: boolean) => {
+    if (!open) candidateSearch.discardDraft();
+    setShowCandidateFilters(open);
+  };
+  const CANDIDATES_POPUP_KEYS = ['location', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax', 'scored'] as const;
+  const RESUMES_POPUP_KEYS = [
+    'location', 'job', 'minScore', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax',
+    'scored', 'cid', 'jobCode', 'skills', 'uploadedBy', 'uploadedFrom', 'uploadedTo',
+    'resumeVersion', 'versionCountMin', 'versionCountMax',
+  ] as const;
+
   // One clear for the whole Matched Jobs list — shared by the panel's "Reset
   // all" and the empty state's button, which used to reset only three of them.
   const clearHistoryFilters = () => {
@@ -1603,12 +1647,16 @@ export default function AITalentMatchPage({
     setHistoryListScrollRequest((request) => request + 1);
   };
 
-  // Query and filter changes reset the page via the hook's `onChange`; sorting
-  // does not go through the hook, so it still needs its own reset.
-  useEffect(() => {
-    setHistoryCurrentPage(1);
-  }, [historySortBy, historySortOrder]);
   const [showHistoryFilters, setShowHistoryFilters] = useState(false);
+  /* View by Job: More Filters opens a popup whose fields edit historySearch's
+     draft — Apply commits it, closing without Apply drops it. Clear all
+     empties just the popup's own fields (Location / Industry stay inline). */
+  const historyDraft = historySearch.draftFilters;
+  const onHistoryFiltersOpenChange = (open: boolean) => {
+    if (!open) historySearch.discardDraft();
+    setShowHistoryFilters(open);
+  };
+  const HISTORY_POPUP_KEYS = ['matchedBy', 'dateFrom', 'dateTo', 'workMode', 'jobType', 'minMatches', 'location', 'phone', 'expMin', 'expMax'] as const;
   
   const [showMatchingPanel, setShowMatchingPanel] = useState(false);
   const [matchedCandidates, setMatchedCandidates] = useState<MatchedCandidateWithVersions[]>([]);
@@ -1997,10 +2045,14 @@ export default function AITalentMatchPage({
   // page lands the user where they left off instead of a reset list. Scroll is
   // only tracked while the history list is mounted (viewMode === 'history').
   const rootRef = useScrollRestoration<HTMLElement>('ai-talent-match', viewMode === 'history', [historyPageView]);
-  useListStatePersistence(
+  /* The job whose results are on screen (null off the results view), saved with
+     `currentPage`. The restore parks the saved one here until the results view
+     settles; then a different job starts on page 1 instead of the old page. */
+  const resultsHistoryId = viewMode === 'results' ? (selectedHistoryItem?.id ?? null) : null;
+  const resultsSavedJobRef = useRef<string | null | undefined>(undefined);
+  const listStateRestored = useListStatePersistence(
     'ai-talent-match',
     {
-      showHistoryFilters,
       historySearchQuery, historyDateFrom, historyDateTo,
       historyFilterPhone, historyFilterLocation, historyFilterExpMin, historyFilterExpMax,
       historyFilterMinMatches, historySortBy, historySortOrder,
@@ -2011,13 +2063,16 @@ export default function AITalentMatchPage({
       candidateFilterExpMin, candidateFilterExpMax,
       candidateFilterDateFrom, candidateFilterDateTo,
       candidateSortBy, candidateSortOrder,
+      candidateCurrentPage, candidateItemsPerPage, resumeCurrentPage, resumeItemsPerPage,
       searchQuery, filterRatingBand, filterScored,
       filterExperienceMin, filterExperienceMax, sortBy,
+      filterCandidateId, filterUploadedBy, filterResumeVersion, filterUploadDateFrom, filterUploadDateTo,
       currentPage, itemsPerPage,
-      // The cards -> list/candidates drill-in. Restored with the filters below
-      // rather than unconditionally: it belongs to the same "came back from a
-      // resume" round trip. Without it the view reset to the stat cards and the
-      // list the user had been reading was simply gone.
+      // Which job's results `currentPage` belongs to — a different job opened
+      // on return starts on page 1 (see resultsSavedJobRef below).
+      resultsHistoryId,
+      // The cards -> list/candidates drill-in. Without it the view reset to the
+      // stat cards and the list the user had been reading was simply gone.
       historyPageView,
       // The Rating-10 / 9-7 / Below 7 pill, and the list/grid toggles.
       candidateRatingBand, resultsDisplayMode, matchDisplayMode, jobListDisplayMode,
@@ -2030,35 +2085,21 @@ export default function AITalentMatchPage({
       if (s.matchDisplayMode === 'list' || s.matchDisplayMode === 'grid') setMatchDisplayMode(s.matchDisplayMode);
       if (s.jobListDisplayMode === 'list' || s.jobListDisplayMode === 'grid') setJobListDisplayMode(s.jobListDisplayMode);
 
-      // The open view (Matched Jobs / View by Candidates / All Resumes) and
-      // its rating pill also survive a browser refresh — the user is still
-      // on the same screen. Only this document's first mount counts as the
-      // refresh: the navigation entry keeps saying 'reload' for the rest of
-      // the document's life, and a later in-app visit should start clean.
-      const restoreViewOnReload = isFirstMountAfterReload();
-      const restoreView = (pageView: unknown, band: unknown) => {
-        // A view that is switched off lands on its nearest one still shown.
-        if (pageView === 'cards') setHistoryPageView('list');
-        else if (pageView === 'resumes') setHistoryPageView(SHOW_ALL_RESUMES_VIEW ? 'resumes' : 'candidates');
-        else if (pageView === 'list' || pageView === 'candidates') setHistoryPageView(pageView);
-        if (band === 'exact' || band === 'partial' || band === 'no_match' || band === null) {
-          setCandidateRatingBand(band as 'exact' | 'partial' | 'no_match' | null);
-        }
-      };
+      // The open view (Matched Jobs / View by Candidates / All Resumes) and its
+      // rating pill. A view that is switched off lands on its nearest one still shown.
+      if (s.historyPageView === 'cards') setHistoryPageView('list');
+      else if (s.historyPageView === 'resumes') setHistoryPageView(SHOW_ALL_RESUMES_VIEW ? 'resumes' : 'candidates');
+      else if (s.historyPageView === 'list' || s.historyPageView === 'candidates') setHistoryPageView(s.historyPageView);
+      const band = s.candidateRatingBand;
+      if (band === 'exact' || band === 'partial' || band === 'no_match' || band === null) {
+        setCandidateRatingBand(band as 'exact' | 'partial' | 'no_match' | null);
+      }
 
-      // Search and filters only survive a round trip *within* this module —
-      // opening a candidate's resume and coming back. Arriving from anywhere
-      // else (sidebar, another module, a fresh visit) starts clean, so a filter
-      // set days ago can't silently hide rows.
-      let keepFilters = false;
-      try {
-        keepFilters = sessionStorage.getItem(AI_MATCH_KEEP_FILTERS_KEY) === '1';
-        sessionStorage.removeItem(AI_MATCH_KEEP_FILTERS_KEY);
-      } catch { /* ignore */ }
-      if (keepFilters || restoreViewOnReload) restoreView(s.historyPageView, s.candidateRatingBand);
-      if (!keepFilters) return;
-
-      if (typeof s.showHistoryFilters === 'boolean') setShowHistoryFilters(s.showHistoryFilters);
+      // Search, filters, sort and page come back on every return — from a
+      // resume, scoring, another module or the sidebar — so the list reads
+      // exactly as it was left (sessionStorage: this tab only). An explicit
+      // job deep link still opens that job (the URL effect below); its results
+      // page is only kept when it is the same job (resultsSavedJobRef).
       if (typeof s.historySearchQuery === 'string') historySearch.setQuery(s.historySearchQuery);
       historySearch.setFilters({
         dateFrom: typeof s.historyDateFrom === 'string' ? s.historyDateFrom : '',
@@ -2079,6 +2120,7 @@ export default function AITalentMatchPage({
       if (typeof s.historyCurrentPage === 'number') setHistoryCurrentPage(s.historyCurrentPage);
       if (typeof s.candidateSearchQuery === 'string') candidateSearch.setQuery(s.candidateSearchQuery);
       candidateSearch.setFilters({
+        ...CANDIDATE_FILTERS_INITIAL,
         location: typeof s.candidateFilterLocation === 'string' ? s.candidateFilterLocation : 'all',
         job: typeof s.candidateFilterJob === 'string' ? s.candidateFilterJob : 'all',
         minScore: typeof s.candidateFilterMinScore === 'number' ? s.candidateFilterMinScore : 0,
@@ -2097,8 +2139,29 @@ export default function AITalentMatchPage({
       if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin as number | '');
       if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax as number | '');
       if (s.sortBy === 'rank' || s.sortBy === 'name' || s.sortBy === 'score' || s.sortBy === 'experience') setSortBy(s.sortBy);
+      if (typeof s.filterCandidateId === 'string') setFilterCandidateId(s.filterCandidateId);
+      if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
+      if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
+      if (typeof s.filterUploadDateFrom === 'string') setFilterUploadDateFrom(s.filterUploadDateFrom);
+      if (typeof s.filterUploadDateTo === 'string') setFilterUploadDateTo(s.filterUploadDateTo);
+      if (typeof s.resultsHistoryId === 'string' || s.resultsHistoryId === null) resultsSavedJobRef.current = s.resultsHistoryId;
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
+      // Pages last: useListSearch's setQuery / setFilters above reset them.
+      if (typeof s.candidateItemsPerPage === 'number') setCandidateItemsPerPage(s.candidateItemsPerPage);
+      if (typeof s.resumeItemsPerPage === 'number') setResumeItemsPerPage(s.resumeItemsPerPage);
+      if (typeof s.candidateCurrentPage === 'number') setCandidateCurrentPage(s.candidateCurrentPage);
+      if (typeof s.resumeCurrentPage === 'number') setResumeCurrentPage(s.resumeCurrentPage);
     },
+  );
+
+  // Query and filter changes reset the page via the hook's `onChange`; sorting
+  // does not go through the hook, so it still needs its own reset — but not
+  // when the restore above puts the saved sort back (see the hook).
+  useResetPageOnChange([historySortBy, historySortOrder], () => setHistoryCurrentPage(1), listStateRestored);
+  useResetPageOnChange(
+    [candidateSortBy, candidateSortOrder],
+    () => { setCandidateCurrentPage(1); setResumeCurrentPage(1); },
+    listStateRestored,
   );
 
   // The candidate roll-up is a server-paged query (candList above) that runs
@@ -2845,7 +2908,17 @@ export default function AITalentMatchPage({
       const isScored = !!candidate.resumeId && scoredResumeIds.has(candidate.resumeId);
       const matchesScored = filterScored === 'all' || (filterScored === 'scored' ? isScored : !isScored);
 
-      return matchesThreshold && matchesSearch && matchesScored && matchesExperienceMin && matchesExperienceMax;
+      const cidQuery = filterCandidateId.trim().toLowerCase();
+      const matchesCandidateId = cidQuery === '' || (candidate.candidateCid || '').toLowerCase().includes(cidQuery);
+      const matchesUploadedBy = filterUploadedBy === 'all' || formatUploadedBy(candidate.uploadedByName, candidate.uploadedBy) === filterUploadedBy;
+      const matchesResumeVersion = filterResumeVersion === 'all' || String(candidate.resumeVersion || 1) === filterResumeVersion;
+      // The IST day the Uploaded Date column shows.
+      const uploadDay = candidate.uploadDate ? toISODateIST(candidate.uploadDate) : '';
+      const matchesUploadDateFrom = !filterUploadDateFrom || (!!uploadDay && uploadDay >= filterUploadDateFrom);
+      const matchesUploadDateTo = !filterUploadDateTo || (!!uploadDay && uploadDay <= filterUploadDateTo);
+
+      return matchesThreshold && matchesSearch && matchesScored && matchesExperienceMin && matchesExperienceMax &&
+        matchesCandidateId && matchesUploadedBy && matchesResumeVersion && matchesUploadDateFrom && matchesUploadDateTo;
     });
 
     const sorted = [...filtered];
@@ -2873,7 +2946,8 @@ export default function AITalentMatchPage({
 
   const filteredCandidatesMemo = useMemo(() => getFilteredCandidates(), [
     viewMode, matchedCandidates, selectedHistoryItem, filterRatingBand, searchQuery,
-    filterScored, scoredResumeIds, filterExperienceMin, filterExperienceMax, sortBy
+    filterScored, scoredResumeIds, filterExperienceMin, filterExperienceMax, sortBy,
+    filterCandidateId, filterUploadedBy, filterResumeVersion, filterUploadDateFrom, filterUploadDateTo
   ]);
 
   // Results whose resume the account owner deleted (2026-11-19): name + email
@@ -2899,10 +2973,27 @@ export default function AITalentMatchPage({
     return filteredCandidatesMemo.slice(startIndex, endIndex);
   };
 
-  // Reset to page 1 when filters change
+  // Reset to page 1 when filters or the open job change — but not when a return
+  // puts the saved ones back. A `?jdId=…&view=results` return opens the job a
+  // few renders after mount (once jobs / the session load), so the baseline
+  // waits for the results view; the job is compared by id, since hydration
+  // replaces selectedHistoryItem with a new object for the same session.
+  const resultsUrlView = searchParams.get('view');
+  const urlWantsResults = !!searchParams.get('jdId') && (resultsUrlView === 'results' || resultsUrlView === 'details');
+  const resultsPageReady = listStateRestored && (!urlWantsResults || viewMode === 'results');
+  useResetPageOnChange(
+    [searchQuery, filterRatingBand, filterScored, filterExperienceMin, filterExperienceMax, sortBy, filterCandidateId, filterUploadedBy, filterResumeVersion, filterUploadDateFrom, filterUploadDateTo, resultsHistoryId, viewMode],
+    () => setCurrentPage(1),
+    resultsPageReady,
+  );
+  // The saved page belongs to the saved job: a return that opens another one
+  // (or none) starts on page 1.
   useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterRatingBand, filterScored, filterExperienceMin, filterExperienceMax, sortBy, selectedHistoryItem, viewMode]);
+    if (!resultsPageReady || resultsSavedJobRef.current === undefined) return;
+    const savedJob = resultsSavedJobRef.current;
+    resultsSavedJobRef.current = undefined;
+    if (savedJob !== resultsHistoryId) setCurrentPage(1);
+  }, [resultsPageReady, resultsHistoryId]);
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
@@ -3295,6 +3386,16 @@ export default function AITalentMatchPage({
       candidateFilterDateTo !== '' && { key: 'dateTo', label: 'Last Matched To', value: formatChipDate(candidateFilterDateTo), onRemove: () => candidateSearch.setFilter('dateTo', '') },
       candidateFilterExpMin !== '' && { key: 'expMin', label: 'Min Experience', value: `${candidateFilterExpMin} yrs`, onRemove: () => candidateSearch.setFilter('expMin', '') },
       candidateFilterExpMax !== '' && { key: 'expMax', label: 'Max Experience', value: `${candidateFilterExpMax} yrs`, onRemove: () => candidateSearch.setFilter('expMax', '') },
+      candidateFilterScored !== '' && { key: 'scored', label: 'Scored Status', value: candidateFilterScored === 'scored' ? 'Scored' : 'Not Scored', onRemove: () => candidateSearch.setFilter('scored', '') },
+      candidateFilterCid.trim() !== '' && { key: 'cid', label: 'Candidate ID', value: candidateFilterCid.trim(), onRemove: () => candidateSearch.setFilter('cid', '') },
+      candidateFilterJobCode.trim() !== '' && { key: 'jobCode', label: 'Job ID', value: candidateFilterJobCode.trim(), onRemove: () => candidateSearch.setFilter('jobCode', '') },
+      candidateFilterSkills.trim() !== '' && { key: 'skills', label: 'Skills', value: candidateFilterSkills.trim(), onRemove: () => candidateSearch.setFilter('skills', '') },
+      candidateFilterUploadedBy.trim() !== '' && { key: 'uploadedBy', label: 'Uploaded By', value: candidateFilterUploadedBy.trim(), onRemove: () => candidateSearch.setFilter('uploadedBy', '') },
+      candidateFilterUploadedFrom !== '' && { key: 'uploadedFrom', label: 'Uploaded From', value: formatChipDate(candidateFilterUploadedFrom), onRemove: () => candidateSearch.setFilter('uploadedFrom', '') },
+      candidateFilterUploadedTo !== '' && { key: 'uploadedTo', label: 'Uploaded To', value: formatChipDate(candidateFilterUploadedTo), onRemove: () => candidateSearch.setFilter('uploadedTo', '') },
+      candidateFilterResumeVersion !== '' && { key: 'resumeVersion', label: 'Resume Version', value: `v${candidateFilterResumeVersion}`, onRemove: () => candidateSearch.setFilter('resumeVersion', '') },
+      candidateFilterVersionCountMin !== '' && { key: 'versionCountMin', label: 'Min Versions', value: String(candidateFilterVersionCountMin), onRemove: () => candidateSearch.setFilter('versionCountMin', '') },
+      candidateFilterVersionCountMax !== '' && { key: 'versionCountMax', label: 'Max Versions', value: String(candidateFilterVersionCountMax), onRemove: () => candidateSearch.setFilter('versionCountMax', '') },
     ].filter(Boolean) as FilterChip[];
 
     // "All Resumes" table's own selection, resolved to the (row, job) pairs
@@ -4231,9 +4332,139 @@ export default function AITalentMatchPage({
                     />
                   </div>
                 }
-                onToggleFilters={() => {
-                  setShowCandidateFilters(!showCandidateFilters);
-                }}
+                onFiltersOpenChange={onCandidateFiltersOpenChange}
+                filtersPopover={
+                  <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                    {candidateLocations.length > 0 && (
+                      <div>
+                        <label className="block tf-label mb-1.5">Location</label>
+                        <FilterSelect
+                          value={candidateDraft.location}
+                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
+                          ariaLabel="Location"
+                          options={[
+                            { value: 'all', label: 'All Locations' },
+                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
+                          ]}
+                          className={FIELD_SELECT_CLASS}
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Count</label>
+                      <label className="tf-panel flex items-center gap-2 px-3 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={candidateDraft.multiJob}
+                          onChange={(e) => candidateSearch.setDraftFilter('multiJob', e.target.checked)}
+                        />
+                        <span className="tf-body">Matched 2+ jobs</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label htmlFor="candidate-phone" className="block tf-label mb-1.5">Mobile No</label>
+                      <input
+                        id="candidate-phone"
+                        type="text"
+                        value={candidateDraft.phone}
+                        onChange={(e) => candidateSearch.setDraftFilter('phone', e.target.value)}
+                        placeholder="Full or partial number"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="candidate-matched-from" className="block tf-label mb-1.5">Last Matched From</label>
+                      <DateField
+                        id="candidate-matched-from"
+                        aria-label="Last matched from"
+                        value={candidateDraft.dateFrom}
+                        max={candidateDraft.dateTo || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('dateFrom', v)}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="candidate-matched-to" className="block tf-label mb-1.5">Last Matched To</label>
+                      <DateField
+                        id="candidate-matched-to"
+                        aria-label="Last matched to"
+                        value={candidateDraft.dateTo}
+                        min={candidateDraft.dateFrom || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('dateTo', v)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block tf-label mb-1.5">Scored Status</label>
+                      <FilterSelect
+                        value={candidateDraft.scored}
+                        onChange={(v) => candidateSearch.setDraftFilter('scored', v as '' | 'scored' | 'not_scored')}
+                        ariaLabel="Scored Status"
+                        options={[
+                          { value: '', label: 'All' },
+                          { value: 'scored', label: 'Scored' },
+                          { value: 'not_scored', label: 'Not Scored' },
+                        ]}
+                        className={FIELD_SELECT_CLASS}
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block tf-label mb-1.5">Experience (years)</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          value={candidateDraft.expMin}
+                          onChange={(e) => candidateSearch.setDraftFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Min"
+                          min={0}
+                          aria-label="Minimum experience in years"
+                          className="tf-input"
+                        />
+                        <input
+                          type="number"
+                          value={candidateDraft.expMax}
+                          onChange={(e) => candidateSearch.setDraftFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Max"
+                          min={0}
+                          aria-label="Maximum experience in years"
+                          className="tf-input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Active filter tags as the popup's last line — phones / tablets only. */}
+                  <FilterChipsPanelLine chips={candidateFilterChips} />
+                  </>
+                }
+                filtersPopoverFooter={
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={CANDIDATES_POPUP_KEYS.every((key) => candidateDraft[key] === CANDIDATE_FILTERS_INITIAL[key])}
+                      onClick={() => CANDIDATES_POPUP_KEYS.forEach((key) => candidateSearch.setDraftFilter(key, CANDIDATE_FILTERS_INITIAL[key]))}
+                    >
+                      Clear all
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        candidateSearch.applyFilters();
+                        setShowCandidateFilters(false);
+                      }}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                }
                 // Active filter tags: a popup on hovering More Filters (laptop / desktop).
                 filterChips={candidateFilterChips}
                 filtersOpen={showCandidateFilters}
@@ -4258,101 +4489,6 @@ export default function AITalentMatchPage({
                   className="tf-jobs-viewtoggle h-9 [&>button]:p-[7px] !border-brand-blue/10"
                 />
               </ListToolbar>
-
-              {showCandidateFilters && (
-                <div className="tf-jobs-filter-panel mt-3 bg-gray-50 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-700/60 rounded-lg p-4">
-                  <div className="tf-grid-4">
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateFilterLocation}
-                          onChange={(v) => candidateSearch.setFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block tf-label mb-1.5">Job Count</label>
-                      <label className="tf-panel flex items-center gap-2 px-3 py-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={candidateFilterMultiJob}
-                          onChange={(e) => candidateSearch.setFilter('multiJob', e.target.checked)}
-                        />
-                        <span className="tf-body">Matched 2+ jobs</span>
-                      </label>
-                    </div>
-
-                    <div>
-                      <label htmlFor="candidate-phone" className="block tf-label mb-1.5">Mobile No</label>
-                      <input
-                        id="candidate-phone"
-                        type="text"
-                        value={candidateFilterPhone}
-                        onChange={(e) => candidateSearch.setFilter('phone', e.target.value)}
-                        placeholder="Full or partial number"
-                        className="tf-input"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="candidate-matched-from" className="block tf-label mb-1.5">Last Matched From</label>
-                      <DateField
-                        id="candidate-matched-from"
-                        aria-label="Last matched from"
-                        value={candidateFilterDateFrom}
-                        max={candidateFilterDateTo || undefined}
-                        onChange={(v) => candidateSearch.setFilter('dateFrom', v)}
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="candidate-matched-to" className="block tf-label mb-1.5">Last Matched To</label>
-                      <DateField
-                        id="candidate-matched-to"
-                        aria-label="Last matched to"
-                        value={candidateFilterDateTo}
-                        min={candidateFilterDateFrom || undefined}
-                        onChange={(v) => candidateSearch.setFilter('dateTo', v)}
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block tf-label mb-1.5">Experience (years)</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="number"
-                          value={candidateFilterExpMin}
-                          onChange={(e) => candidateSearch.setFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
-                          placeholder="Min"
-                          min={0}
-                          aria-label="Minimum experience in years"
-                          className="tf-input"
-                        />
-                        <input
-                          type="number"
-                          value={candidateFilterExpMax}
-                          onChange={(e) => candidateSearch.setFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
-                          placeholder="Max"
-                          min={0}
-                          aria-label="Maximum experience in years"
-                          className="tf-input"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Active filter tags as the panel's last line — phones / tablets only. */}
-                  <FilterChipsPanelLine chips={candidateFilterChips} />
-                </div>
-              )}
 
               {/* Row 2: Select All, the rating pills and View by toggle, Expand
                   all — the same row View by Job has. */}
@@ -4589,7 +4725,7 @@ export default function AITalentMatchPage({
                                         same menu as this candidate's card. */}
                                     <DropdownMenu>
                                       <DropdownMenuTrigger asChild>
-                                        <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                        <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                           <MoreVertical className="w-4 h-4" />
                                         </IconButton>
                                       </DropdownMenuTrigger>
@@ -4734,7 +4870,7 @@ export default function AITalentMatchPage({
                                                     <DropdownMenuTrigger asChild>
                                                       <IconButton bare label="Actions"
                                                         type="button"
-                                                        className={ROW_ACTION_BUTTON_CLASS}
+                                                        className="tf-kebab-btn"
                                                       >
                                                         <MoreVertical className="w-4 h-4" />
                                                       </IconButton>
@@ -4836,7 +4972,7 @@ export default function AITalentMatchPage({
                           const actionsMenu = (
                           <DropdownMenu mobileSheet>
                             <DropdownMenuTrigger asChild>
-                              <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                              <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                 <MoreVertical className="w-4 h-4" />
                               </IconButton>
                             </DropdownMenuTrigger>
@@ -4927,7 +5063,7 @@ export default function AITalentMatchPage({
                                       <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
                                         <DropdownMenu mobileSheet>
                                           <DropdownMenuTrigger asChild>
-                                            <IconButton bare label="Actions" type="button" className={ROW_ACTION_BUTTON_CLASS}>
+                                            <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
                                               <MoreVertical className="w-4 h-4" />
                                             </IconButton>
                                           </DropdownMenuTrigger>
@@ -5097,9 +5233,281 @@ export default function AITalentMatchPage({
                 onSearchChange={candidateSearch.setQuery}
                 searchDebounceMs={0}
                 searchPlaceholder="Search candidates by name, email or job..."
-                onToggleFilters={() => {
-                  setShowCandidateFilters(!showCandidateFilters);
-                }}
+                onFiltersOpenChange={onCandidateFiltersOpenChange}
+                filtersPopover={
+                  /* Same fields as "View by Candidates" — one filter set for
+                     both, since "All Resumes" is that view's rows un-collapsed. */
+                  <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                    {candidateLocations.length > 0 && (
+                      <div>
+                        <label className="block tf-label mb-1.5">Location</label>
+                        <FilterSelect
+                          value={candidateDraft.location}
+                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
+                          ariaLabel="Location"
+                          options={[
+                            { value: 'all', label: 'All Locations' },
+                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
+                          ]}
+                          className={FIELD_SELECT_CLASS}
+                        />
+                      </div>
+                    )}
+
+                    {candidateJobTitles.length > 0 && (
+                      <div>
+                        <label className="block tf-label mb-1.5">Matched Job</label>
+                        <FilterSelect
+                          value={candidateDraft.job}
+                          onChange={(v) => candidateSearch.setDraftFilter('job', v)}
+                          ariaLabel="Matched Job"
+                          options={[
+                            { value: 'all', label: 'All Jobs' },
+                            ...candidateJobTitles.map(title => ({ value: title, label: clampOptionLabel(title), title: title })),
+                          ]}
+                          className={FIELD_SELECT_CLASS}
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block tf-label mb-1.5">Minimum Match</label>
+                      <FilterSelect
+                        value={String(candidateDraft.minScore)}
+                        onChange={(v) => candidateSearch.setDraftFilter('minScore', Number(v))}
+                        ariaLabel="Minimum Match"
+                        options={[
+                          { value: '0', label: 'Any score' },
+                          { value: '5', label: '5 and above' },
+                          { value: '7', label: '7 and above' },
+                          { value: '8', label: '8 and above' },
+                          { value: '9', label: '9 and above' },
+                        ]}
+                        className={FIELD_SELECT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Count</label>
+                      <label className="tf-panel flex items-center gap-2 px-3 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={candidateDraft.multiJob}
+                          onChange={(e) => candidateSearch.setDraftFilter('multiJob', e.target.checked)}
+                        />
+                        <span className="tf-body">Matched 2+ jobs</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-phone" className="block tf-label mb-1.5">Mobile No</label>
+                      <input
+                        id="resume-phone"
+                        type="text"
+                        value={candidateDraft.phone}
+                        onChange={(e) => candidateSearch.setDraftFilter('phone', e.target.value)}
+                        placeholder="Full or partial number"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-matched-from" className="block tf-label mb-1.5">Last Matched From</label>
+                      <DateField
+                        id="resume-matched-from"
+                        aria-label="Last matched from"
+                        value={candidateDraft.dateFrom}
+                        max={candidateDraft.dateTo || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('dateFrom', v)}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-matched-to" className="block tf-label mb-1.5">Last Matched To</label>
+                      <DateField
+                        id="resume-matched-to"
+                        aria-label="Last matched to"
+                        value={candidateDraft.dateTo}
+                        min={candidateDraft.dateFrom || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('dateTo', v)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block tf-label mb-1.5">Scored Status</label>
+                      <FilterSelect
+                        value={candidateDraft.scored}
+                        onChange={(v) => candidateSearch.setDraftFilter('scored', v as '' | 'scored' | 'not_scored')}
+                        ariaLabel="Scored Status"
+                        options={[
+                          { value: '', label: 'All' },
+                          { value: 'scored', label: 'Scored' },
+                          { value: 'not_scored', label: 'Not Scored' },
+                        ]}
+                        className={FIELD_SELECT_CLASS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-cid" className="block tf-label mb-1.5">Candidate ID</label>
+                      <input
+                        id="resume-cid"
+                        type="text"
+                        value={candidateDraft.cid}
+                        onChange={(e) => candidateSearch.setDraftFilter('cid', e.target.value)}
+                        placeholder="e.g. CID-0001"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-job-code" className="block tf-label mb-1.5">Job ID</label>
+                      <input
+                        id="resume-job-code"
+                        type="text"
+                        value={candidateDraft.jobCode}
+                        onChange={(e) => candidateSearch.setDraftFilter('jobCode', e.target.value)}
+                        placeholder="e.g. JD-001"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-skills" className="block tf-label mb-1.5">Skills</label>
+                      <input
+                        id="resume-skills"
+                        type="text"
+                        value={candidateDraft.skills}
+                        onChange={(e) => candidateSearch.setDraftFilter('skills', e.target.value)}
+                        placeholder="Any skill"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-uploaded-by" className="block tf-label mb-1.5">Uploaded By</label>
+                      <input
+                        id="resume-uploaded-by"
+                        type="text"
+                        value={candidateDraft.uploadedBy}
+                        onChange={(e) => candidateSearch.setDraftFilter('uploadedBy', e.target.value)}
+                        placeholder="Uploader name"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-version" className="block tf-label mb-1.5">Resume Version</label>
+                      <input
+                        id="resume-version"
+                        type="number"
+                        min={1}
+                        value={candidateDraft.resumeVersion}
+                        onChange={(e) => candidateSearch.setDraftFilter('resumeVersion', e.target.value)}
+                        placeholder="e.g. 2"
+                        className="tf-input"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-uploaded-from" className="block tf-label mb-1.5">Uploaded From</label>
+                      <DateField
+                        id="resume-uploaded-from"
+                        aria-label="Uploaded from"
+                        value={candidateDraft.uploadedFrom}
+                        max={candidateDraft.uploadedTo || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('uploadedFrom', v)}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="resume-uploaded-to" className="block tf-label mb-1.5">Uploaded To</label>
+                      <DateField
+                        id="resume-uploaded-to"
+                        aria-label="Uploaded to"
+                        value={candidateDraft.uploadedTo}
+                        min={candidateDraft.uploadedFrom || undefined}
+                        onChange={(v) => candidateSearch.setDraftFilter('uploadedTo', v)}
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block tf-label mb-1.5">Resume Versions (count)</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          value={candidateDraft.versionCountMin}
+                          onChange={(e) => candidateSearch.setDraftFilter('versionCountMin', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Min"
+                          min={0}
+                          aria-label="Minimum number of resume versions"
+                          className="tf-input"
+                        />
+                        <input
+                          type="number"
+                          value={candidateDraft.versionCountMax}
+                          onChange={(e) => candidateSearch.setDraftFilter('versionCountMax', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Max"
+                          min={0}
+                          aria-label="Maximum number of resume versions"
+                          className="tf-input"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block tf-label mb-1.5">Experience (years)</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          value={candidateDraft.expMin}
+                          onChange={(e) => candidateSearch.setDraftFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Min"
+                          min={0}
+                          aria-label="Minimum experience in years"
+                          className="tf-input"
+                        />
+                        <input
+                          type="number"
+                          value={candidateDraft.expMax}
+                          onChange={(e) => candidateSearch.setDraftFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Max"
+                          min={0}
+                          aria-label="Maximum experience in years"
+                          className="tf-input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Active filter tags as the popup's last line — phones / tablets only. */}
+                  <FilterChipsPanelLine chips={candidateFilterChips} />
+                  </>
+                }
+                filtersPopoverFooter={
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={RESUMES_POPUP_KEYS.every((key) => candidateDraft[key] === CANDIDATE_FILTERS_INITIAL[key])}
+                      onClick={() => RESUMES_POPUP_KEYS.forEach((key) => candidateSearch.setDraftFilter(key, CANDIDATE_FILTERS_INITIAL[key]))}
+                    >
+                      Clear all
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        candidateSearch.applyFilters();
+                        setShowCandidateFilters(false);
+                      }}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                }
                 // Active filter tags: a popup on hovering More Filters (laptop / desktop).
                 filterChips={candidateFilterChips}
                 filtersOpen={showCandidateFilters}
@@ -5260,135 +5668,6 @@ export default function AITalentMatchPage({
                 <ListViewToggle value={matchDisplayMode} onChange={setDisplayModeEverywhere} className="ml-auto h-9 [&>button]:p-[7px]" />
               </div>
 
-              {/* Same filter panel as "View by Candidates" — one filter set
-                  for both, since "All Resumes" is that view's rows un-collapsed. */}
-              {showCandidateFilters && (
-                <div className="pt-3 border-t border-brand-blue/10">
-                  <div className="tf-grid-4">
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateFilterLocation}
-                          onChange={(v) => candidateSearch.setFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
-
-                    {candidateJobTitles.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Matched Job</label>
-                        <FilterSelect
-                          value={candidateFilterJob}
-                          onChange={(v) => candidateSearch.setFilter('job', v)}
-                          ariaLabel="Matched Job"
-                          options={[
-                            { value: 'all', label: 'All Jobs' },
-                            ...candidateJobTitles.map(title => ({ value: title, label: clampOptionLabel(title), title: title })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block tf-label mb-1.5">Minimum Match</label>
-                      <FilterSelect
-                        value={String(candidateFilterMinScore)}
-                        onChange={(v) => candidateSearch.setFilter('minScore', Number(v))}
-                        ariaLabel="Minimum Match"
-                        options={[
-                          { value: '0', label: 'Any score' },
-                          { value: '5', label: '5 and above' },
-                          { value: '7', label: '7 and above' },
-                          { value: '8', label: '8 and above' },
-                          { value: '9', label: '9 and above' },
-                        ]}
-                        className={FIELD_SELECT_CLASS}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block tf-label mb-1.5">Job Count</label>
-                      <label className="tf-panel flex items-center gap-2 px-3 py-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={candidateFilterMultiJob}
-                          onChange={(e) => candidateSearch.setFilter('multiJob', e.target.checked)}
-                        />
-                        <span className="tf-body">Matched 2+ jobs</span>
-                      </label>
-                    </div>
-
-                    <div>
-                      <label htmlFor="resume-phone" className="block tf-label mb-1.5">Mobile No</label>
-                      <input
-                        id="resume-phone"
-                        type="text"
-                        value={candidateFilterPhone}
-                        onChange={(e) => candidateSearch.setFilter('phone', e.target.value)}
-                        placeholder="Full or partial number"
-                        className="tf-input"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="resume-matched-from" className="block tf-label mb-1.5">Last Matched From</label>
-                      <DateField
-                        id="resume-matched-from"
-                        aria-label="Last matched from"
-                        value={candidateFilterDateFrom}
-                        max={candidateFilterDateTo || undefined}
-                        onChange={(v) => candidateSearch.setFilter('dateFrom', v)}
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="resume-matched-to" className="block tf-label mb-1.5">Last Matched To</label>
-                      <DateField
-                        id="resume-matched-to"
-                        aria-label="Last matched to"
-                        value={candidateFilterDateTo}
-                        min={candidateFilterDateFrom || undefined}
-                        onChange={(v) => candidateSearch.setFilter('dateTo', v)}
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block tf-label mb-1.5">Experience (years)</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="number"
-                          value={candidateFilterExpMin}
-                          onChange={(e) => candidateSearch.setFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
-                          placeholder="Min"
-                          min={0}
-                          aria-label="Minimum experience in years"
-                          className="tf-input"
-                        />
-                        <input
-                          type="number"
-                          value={candidateFilterExpMax}
-                          onChange={(e) => candidateSearch.setFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
-                          placeholder="Max"
-                          min={0}
-                          aria-label="Maximum experience in years"
-                          className="tf-input"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Active filter tags as the panel's last line — phones / tablets only. */}
-                  <FilterChipsPanelLine chips={candidateFilterChips} />
-                </div>
-              )}
             </div>
 
             {loadingCandidateRows ? (
@@ -5717,7 +5996,7 @@ export default function AITalentMatchPage({
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="Actions"
                                   type="button"
-                                  className={ROW_ACTION_BUTTON_CLASS}
+                                  className="tf-kebab-btn"
                                 >
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>
@@ -5864,7 +6143,150 @@ export default function AITalentMatchPage({
             searchDebounceMs={0}
             searchPlaceholder="Search by job title or JD ID..."
             controlsFollowSearch
-            onToggleFilters={() => setShowHistoryFilters(!showHistoryFilters)}
+            onFiltersOpenChange={onHistoryFiltersOpenChange}
+            filtersPopover={(() => {
+              const workModes = facets?.work_modes ?? [];
+              const jobTypes = facets?.job_types ?? [];
+              const matchedByNames = facets?.matched_by ?? [];
+              const selectCls = FIELD_SELECT_CLASS;
+              const labelCls = 'block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5';
+              return (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                    <div>
+                      <label className={labelCls}>Matched By</label>
+                      <FilterSelect
+                        value={historyDraft.matchedBy}
+                        onChange={v => historySearch.setDraftFilter('matchedBy', v)}
+                        ariaLabel="Matched By"
+                        options={[{ value: '', label: 'All Users' }, ...matchedByNames.map(name => ({ value: name, label: name }))]}
+                        className={selectCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Matched From</label>
+                      <DateField aria-label="Matched from" value={historyDraft.dateFrom} max={historyDraft.dateTo || undefined} onChange={v => historySearch.setDraftFilter('dateFrom', v)} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Matched To</label>
+                      <DateField aria-label="Matched to" value={historyDraft.dateTo} min={historyDraft.dateFrom || undefined} onChange={v => historySearch.setDraftFilter('dateTo', v)} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Work Mode</label>
+                      <FilterSelect
+                        value={historyDraft.workMode}
+                        onChange={v => historySearch.setDraftFilter('workMode', v)}
+                        ariaLabel="Work Mode"
+                        options={[{ value: '', label: 'All Work Modes' }, ...workModes.map(m => ({ value: m, label: formatWorkMode(m) }))]}
+                        className={selectCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Job Type</label>
+                      <FilterSelect
+                        value={historyDraft.jobType}
+                        onChange={v => historySearch.setDraftFilter('jobType', v)}
+                        ariaLabel="Job Type"
+                        options={[{ value: '', label: 'All Types' }, ...jobTypes.map(t => ({ value: t, label: titleCaseValue(t) }))]}
+                        className={selectCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Matched Candidates</label>
+                      <FilterSelect
+                        value={String(historyDraft.minMatches)}
+                        onChange={(v) => historySearch.setDraftFilter('minMatches', v === '' ? '' : Number(v))}
+                        ariaLabel="Matched Candidates"
+                        options={[
+                          { value: '', label: 'Any number' },
+                          { value: '1', label: 'At least 1' },
+                          { value: '5', label: 'At least 5' },
+                          { value: '10', label: 'At least 10' },
+                          { value: '25', label: 'At least 25' },
+                        ]}
+                        className={selectCls}
+                      />
+                    </div>
+                    {/* Candidate-level: a job stays when ANY of its candidates matches. */}
+                    <div>
+                      <label className={labelCls}>Candidate Location</label>
+                      <input
+                        type="text"
+                        value={historyDraft.location}
+                        onChange={(e) => historySearch.setDraftFilter('location', e.target.value)}
+                        placeholder="e.g. Chennai"
+                        className="tf-input"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Candidate Mobile</label>
+                      <input
+                        type="text"
+                        value={historyDraft.phone}
+                        onChange={(e) => historySearch.setDraftFilter('phone', e.target.value)}
+                        placeholder="Full or partial number"
+                        className="tf-input"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Candidate Experience (years)</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          value={historyDraft.expMin}
+                          onChange={(e) => historySearch.setDraftFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Min"
+                          min={0}
+                          aria-label="Minimum candidate experience in years"
+                          className="tf-input"
+                        />
+                        <input
+                          type="number"
+                          value={historyDraft.expMax}
+                          onChange={(e) => historySearch.setDraftFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
+                          placeholder="Max"
+                          min={0}
+                          aria-label="Maximum candidate experience in years"
+                          className="tf-input"
+                        />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className="tf-meta">
+                        Candidate filters keep a job when any of its candidates matches.
+                        {resolvingHistoryCandidates ? ' Loading candidates...' : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Active filter tags as the popup's last line — phones / tablets only. */}
+                  <FilterChipsPanelLine chips={historyFilterChips} />
+                </>
+              );
+            })()}
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={HISTORY_POPUP_KEYS.every((key) => historyDraft[key] === '')}
+                  onClick={() => HISTORY_POPUP_KEYS.forEach((key) => historySearch.setDraftFilter(key, ''))}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    historySearch.applyFilters();
+                    setShowHistoryFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             // Active filter tags: a popup on hovering More Filters (laptop / desktop).
             filterChips={historyFilterChips}
             filtersOpen={showHistoryFilters}
@@ -5921,128 +6343,6 @@ export default function AITalentMatchPage({
             />
           </ListToolbar>
 
-          {/* More Filters — Resume Scoring's boxed panel. The controls commit
-              as they change; the toolbar Reset clears them. */}
-          {showHistoryFilters && (() => {
-            const workModes = facets?.work_modes ?? [];
-            const jobTypes = facets?.job_types ?? [];
-            const matchedByNames = facets?.matched_by ?? [];
-            const selectCls = FIELD_SELECT_CLASS;
-            const labelCls = 'block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5';
-            return (
-              <div className="tf-jobs-filter-panel mt-3 bg-gray-50 dark:bg-slate-800/40 border border-gray-200 dark:border-slate-700/60 rounded-lg p-4">
-                <div className="tf-grid-3">
-                  <div>
-                    <label className={labelCls}>Matched By</label>
-                    <FilterSelect
-                      value={historyMatchedBy}
-                      onChange={v => historySearch.setFilter('matchedBy', v)}
-                      ariaLabel="Matched By"
-                      options={[{ value: '', label: 'All Users' }, ...matchedByNames.map(name => ({ value: name, label: name }))]}
-                      className={selectCls}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Matched From</label>
-                    <DateField aria-label="Matched from" value={historyDateFrom} max={historyDateTo || undefined} onChange={v => historySearch.setFilter('dateFrom', v)} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Matched To</label>
-                    <DateField aria-label="Matched to" value={historyDateTo} min={historyDateFrom || undefined} onChange={v => historySearch.setFilter('dateTo', v)} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Work Mode</label>
-                    <FilterSelect
-                      value={historyWorkMode}
-                      onChange={v => historySearch.setFilter('workMode', v)}
-                      ariaLabel="Work Mode"
-                      options={[{ value: '', label: 'All Work Modes' }, ...workModes.map(m => ({ value: m, label: formatWorkMode(m) }))]}
-                      className={selectCls}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Job Type</label>
-                    <FilterSelect
-                      value={historyJobType}
-                      onChange={v => historySearch.setFilter('jobType', v)}
-                      ariaLabel="Job Type"
-                      options={[{ value: '', label: 'All Types' }, ...jobTypes.map(t => ({ value: t, label: titleCaseValue(t) }))]}
-                      className={selectCls}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Matched Candidates</label>
-                    <FilterSelect
-                      value={String(historyFilterMinMatches)}
-                      onChange={(v) => historySearch.setFilter('minMatches', v === '' ? '' : Number(v))}
-                      ariaLabel="Matched Candidates"
-                      options={[
-                        { value: '', label: 'Any number' },
-                        { value: '1', label: 'At least 1' },
-                        { value: '5', label: 'At least 5' },
-                        { value: '10', label: 'At least 10' },
-                        { value: '25', label: 'At least 25' },
-                      ]}
-                      className={selectCls}
-                    />
-                  </div>
-                  {/* Candidate-level: a job stays when ANY of its candidates matches. */}
-                  <div>
-                    <label className={labelCls}>Candidate Location</label>
-                    <input
-                      type="text"
-                      value={historyFilterLocation}
-                      onChange={(e) => historySearch.setFilter('location', e.target.value)}
-                      placeholder="e.g. Chennai"
-                      className="tf-input"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Candidate Mobile</label>
-                    <input
-                      type="text"
-                      value={historyFilterPhone}
-                      onChange={(e) => historySearch.setFilter('phone', e.target.value)}
-                      placeholder="Full or partial number"
-                      className="tf-input"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Candidate Experience (years)</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="number"
-                        value={historyFilterExpMin}
-                        onChange={(e) => historySearch.setFilter('expMin', e.target.value === '' ? '' : Number(e.target.value))}
-                        placeholder="Min"
-                        min={0}
-                        aria-label="Minimum candidate experience in years"
-                        className="tf-input"
-                      />
-                      <input
-                        type="number"
-                        value={historyFilterExpMax}
-                        onChange={(e) => historySearch.setFilter('expMax', e.target.value === '' ? '' : Number(e.target.value))}
-                        placeholder="Max"
-                        min={0}
-                        aria-label="Maximum candidate experience in years"
-                        className="tf-input"
-                      />
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2 lg:col-span-3 flex items-end justify-between gap-3">
-                    <p className="tf-meta">
-                      Candidate filters keep a job when any of its candidates matches.
-                      {resolvingHistoryCandidates ? ' Loading candidates...' : ''}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Active filter tags as the panel's last line — phones / tablets only. */}
-                <FilterChipsPanelLine chips={historyFilterChips} />
-              </div>
-            );
-          })()}
 
           {/* Row 2: Select All, the rating pills and View by toggle, Expand
               all (Actions and Clear get their own row once jobs are ticked)
@@ -6207,14 +6507,13 @@ export default function AITalentMatchPage({
               };
               /* One ⋮ menu per job row — View Details and Match History (which
                  used to sit beside the job title), as on Resume Scoring. */
-              const renderJobActionsMenu = (sizeClass: string) => (
+              const renderJobActionsMenu = () => (
                 <DropdownMenu mobileSheet>
                   <DropdownMenuTrigger asChild>
-                    <IconButton label={`More actions for ${item.jobTitle}`} tooltip="More actions"
-                      variant="secondary"
-                      size="sm"
+                    <IconButton bare label={`More actions for ${item.jobTitle}`} tooltip="More actions"
+                      type="button"
                       onClick={(e) => e.stopPropagation()}
-                      className={`${sizeClass} p-0`}
+                      className="tf-kebab-btn"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </IconButton>
@@ -6282,7 +6581,7 @@ export default function AITalentMatchPage({
                   <DropdownMenuTrigger asChild>
                     <IconButton bare label="Actions"
                       type="button"
-                      className={ROW_ACTION_BUTTON_CLASS}
+                      className="tf-kebab-btn"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </IconButton>
@@ -6828,7 +7127,7 @@ export default function AITalentMatchPage({
                       {jobStatusPill}
                       {/* ⋮ (View Details · Match History) — the card's top-right corner. */}
                       <span className="tf-record-actions tf-jdv-actions !ml-auto" onClick={(e) => e.stopPropagation()}>
-                        {renderJobActionsMenu('h-7 w-7')}
+                        {renderJobActionsMenu()}
                       </span>
                     </>
                   }
@@ -7039,7 +7338,7 @@ export default function AITalentMatchPage({
                     {/* Footer — View Candidates filling the row, ⋮ at its right
                         end, pinned to the card's bottom. */}
                     <div className="mt-auto flex items-center gap-2 pt-1">
-                      <div className="order-last flex-shrink-0">{renderJobActionsMenu('h-9 w-9')}</div>
+                      <div className="order-last flex-shrink-0">{renderJobActionsMenu()}</div>
                       {hasMatches && (
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleRow(); }}
@@ -7175,7 +7474,7 @@ export default function AITalentMatchPage({
                              every other row's. */
                           <span className="h-8 w-8 flex-shrink-0" aria-hidden="true" />
                         )}
-                        {renderJobActionsMenu('h-8 w-8')}
+                        {renderJobActionsMenu()}
                       </div>
                     </td>
                   </tr>
@@ -7563,7 +7862,7 @@ export default function AITalentMatchPage({
                             ariaLabel="Version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.map(v => ({ value: String(v.versionNumber), label: `v${v.versionNumber}` })),
+                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.versionNumber), label: `v${v.versionNumber}` })),
                             ]}
                             className={FIELD_SELECT_CLASS}
                           />
@@ -7789,7 +8088,7 @@ export default function AITalentMatchPage({
                             ariaLabel="Rating breakdown version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.map(v => ({ value: String(v.session.id), label: `v${v.versionNumber}` })),
+                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.session.id), label: `v${v.versionNumber}` })),
                             ]}
                             className="w-auto sm:w-auto text-xs px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg dark:text-slate-100 flex-shrink-0"
                           />
@@ -7974,6 +8273,11 @@ export default function AITalentMatchPage({
       setFilterScored('all');
       setFilterExperienceMin('');
       setFilterExperienceMax('');
+      setFilterCandidateId('');
+      setFilterUploadedBy('all');
+      setFilterResumeVersion('all');
+      setFilterUploadDateFrom('');
+      setFilterUploadDateTo('');
       openMatchResults(item, jdId);
       updateUrlParams({ jdId, view: 'results' }, { replace: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -8015,7 +8319,11 @@ export default function AITalentMatchPage({
     const resultsActiveFilterCount =
       (filterRatingBand !== 'all' ? 1 : 0) +
       (filterScored !== 'all' ? 1 : 0) +
-      (filterExperienceMin !== '' || filterExperienceMax !== '' ? 1 : 0);
+      (filterExperienceMin !== '' || filterExperienceMax !== '' ? 1 : 0) +
+      (filterCandidateId.trim() !== '' ? 1 : 0) +
+      (filterUploadedBy !== 'all' ? 1 : 0) +
+      (filterResumeVersion !== 'all' ? 1 : 0) +
+      (filterUploadDateFrom !== '' || filterUploadDateTo !== '' ? 1 : 0);
     // One tag per counted filter — Experience counts once, so its min / max
     // share one tag and the badge and tags still agree.
     const RESULTS_RATING_LABELS: Record<string, string> = { exact: 'Rating 10', partial: 'Rating 9 – 7', no_match: 'Below 7' };
@@ -8033,7 +8341,28 @@ export default function AITalentMatchPage({
             : `Up to ${filterExperienceMax} yrs`,
         onRemove: () => { setFilterExperienceMin(''); setFilterExperienceMax(''); },
       },
+      filterCandidateId.trim() !== '' && { key: 'candidateId', label: 'Candidate ID', value: filterCandidateId.trim(), onRemove: () => setFilterCandidateId('') },
+      filterUploadedBy !== 'all' && { key: 'uploadedBy', label: 'Uploaded By', value: filterUploadedBy, onRemove: () => setFilterUploadedBy('all') },
+      filterResumeVersion !== 'all' && { key: 'resumeVersion', label: 'Resume Version', value: `v${filterResumeVersion}`, onRemove: () => setFilterResumeVersion('all') },
+      (filterUploadDateFrom !== '' || filterUploadDateTo !== '') && {
+        key: 'uploadDate',
+        label: 'Upload Date',
+        value: filterUploadDateFrom !== '' && filterUploadDateTo !== ''
+          ? `${formatChipDate(filterUploadDateFrom)} – ${formatChipDate(filterUploadDateTo)}`
+          : filterUploadDateFrom !== ''
+            ? `From ${formatChipDate(filterUploadDateFrom)}`
+            : `Up to ${formatChipDate(filterUploadDateTo)}`,
+        onRemove: () => { setFilterUploadDateFrom(''); setFilterUploadDateTo(''); },
+      },
     ].filter(Boolean) as FilterChip[];
+    // More Filters options — the distinct values in this job's results.
+    const resultsLiveCandidates = matchedCandidates.filter(c => !c.resumeDeleted);
+    const resultsUploadedByOptions = Array.from(new Set(resultsLiveCandidates.map(c => formatUploadedBy(c.uploadedByName, c.uploadedBy))))
+      .sort((a, b) => a.localeCompare(b))
+      .map(name => ({ value: name, label: name }));
+    const resultsResumeVersionOptions = Array.from(new Set(resultsLiveCandidates.map(c => c.resumeVersion || 1)))
+      .sort((a, b) => a - b)
+      .map(n => ({ value: String(n), label: `v${n}` }));
 
     // One Export for both states, same as ScoredResumesTable: exports the
     // selection when there is one, otherwise every currently filtered row.
@@ -8360,7 +8689,12 @@ export default function AITalentMatchPage({
               searchValue={searchQuery}
               onSearchChange={setSearchQuery}
               searchPlaceholder="Search by name, email, phone, location or skills..."
-              onToggleFilters={() => setShowResultsFilters(open => !open)}
+              // More Filters opens a popup (a bottom sheet on phones) that
+              // edits a draft: Apply commits it, closing without Apply drops it.
+              onFiltersOpenChange={(open) => {
+                setResultsFilterDraft(open ? resultsFilterValues : null);
+                setShowResultsFilters(open);
+              }}
               // Active filter tags: a popup on hovering More Filters (laptop / desktop).
               filterChips={resultsFilterChips}
               filtersOpen={showResultsFilters}
@@ -8371,16 +8705,21 @@ export default function AITalentMatchPage({
                 setFilterScored('all');
                 setFilterExperienceMin('');
                 setFilterExperienceMax('');
+                setFilterCandidateId('');
+                setFilterUploadedBy('all');
+                setFilterResumeVersion('all');
+                setFilterUploadDateFrom('');
+                setFilterUploadDateTo('');
               }}
               className="mb-0"
-              filterPanel={
-                <div className="bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-lg p-4">
-                  <div className="flex flex-wrap gap-4">
-                    <div className={RESULTS_FILTER_FIELD_CLASS}>
+              filtersPopover={
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                    <div>
                       <label className={RESULTS_FILTER_LABEL_CLASS}>Matched Rating</label>
                       <FilterSelect
-                        value={filterRatingBand}
-                        onChange={(v) => setFilterRatingBand(v as 'all' | 'exact' | 'partial' | 'no_match')}
+                        value={resultsFilterDraft.filterRatingBand}
+                        onChange={(v) => updateResultsFilterDraft({ filterRatingBand: v as 'all' | 'exact' | 'partial' | 'no_match' })}
                         ariaLabel="Matched Rating"
                         options={[
                           { value: 'all', label: 'All Matches' },
@@ -8391,11 +8730,11 @@ export default function AITalentMatchPage({
                         className={RESULTS_FILTER_SELECT_CLASS}
                       />
                     </div>
-                    <div className={RESULTS_FILTER_FIELD_CLASS}>
+                    <div>
                       <label className={RESULTS_FILTER_LABEL_CLASS}>Scored Status</label>
                       <FilterSelect
-                        value={filterScored}
-                        onChange={(v) => setFilterScored(v as 'all' | 'scored' | 'not_scored')}
+                        value={resultsFilterDraft.filterScored}
+                        onChange={(v) => updateResultsFilterDraft({ filterScored: v as 'all' | 'scored' | 'not_scored' })}
                         ariaLabel="Scored Status"
                         options={[
                           { value: 'all', label: 'All Statuses' },
@@ -8407,14 +8746,14 @@ export default function AITalentMatchPage({
                     </div>
                     {/* Experience — two inputs sharing one field, like Resume
                         Scoring's Score Range. */}
-                    <div className={RESULTS_FILTER_FIELD_WIDE_CLASS}>
+                    <div>
                       <label className={RESULTS_FILTER_LABEL_CLASS}>Experience (years)</label>
                       <div className="flex gap-2">
                         <input
                           type="number"
                           min={0}
-                          value={filterExperienceMin}
-                          onChange={(e) => setFilterExperienceMin(e.target.value === '' ? '' : Number(e.target.value))}
+                          value={resultsFilterDraft.filterExperienceMin}
+                          onChange={(e) => updateResultsFilterDraft({ filterExperienceMin: e.target.value === '' ? '' : Number(e.target.value) })}
                           placeholder="Min"
                           aria-label="Minimum experience (years)"
                           className={RESULTS_FILTER_CONTROL_CLASS}
@@ -8422,21 +8761,80 @@ export default function AITalentMatchPage({
                         <input
                           type="number"
                           min={0}
-                          value={filterExperienceMax}
-                          onChange={(e) => setFilterExperienceMax(e.target.value === '' ? '' : Number(e.target.value))}
+                          value={resultsFilterDraft.filterExperienceMax}
+                          onChange={(e) => updateResultsFilterDraft({ filterExperienceMax: e.target.value === '' ? '' : Number(e.target.value) })}
                           placeholder="Max"
                           aria-label="Maximum experience (years)"
                           className={RESULTS_FILTER_CONTROL_CLASS}
                         />
                       </div>
                     </div>
+                    <div>
+                      <label htmlFor="results-filter-cid" className={RESULTS_FILTER_LABEL_CLASS}>Candidate ID</label>
+                      <input
+                        id="results-filter-cid"
+                        type="text"
+                        value={resultsFilterDraft.filterCandidateId}
+                        onChange={(e) => updateResultsFilterDraft({ filterCandidateId: e.target.value })}
+                        placeholder="Full or partial ID"
+                        className={RESULTS_FILTER_CONTROL_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className={RESULTS_FILTER_LABEL_CLASS}>Uploaded By</label>
+                      <SearchableSelect
+                        className="w-full"
+                        value={resultsFilterDraft.filterUploadedBy === 'all' ? '' : resultsFilterDraft.filterUploadedBy}
+                        onChange={(val) => updateResultsFilterDraft({ filterUploadedBy: val || 'all' })}
+                        options={resultsUploadedByOptions}
+                        allLabel="All Uploaders"
+                        placeholder="All Uploaders"
+                        searchPlaceholder="Search uploader..."
+                        ariaLabel="Uploaded By"
+                      />
+                    </div>
+                    <div>
+                      <label className={RESULTS_FILTER_LABEL_CLASS}>Resume Version</label>
+                      <SearchableSelect
+                        className="w-full"
+                        value={resultsFilterDraft.filterResumeVersion === 'all' ? '' : resultsFilterDraft.filterResumeVersion}
+                        onChange={(val) => updateResultsFilterDraft({ filterResumeVersion: val || 'all' })}
+                        options={resultsResumeVersionOptions}
+                        allLabel="All Versions"
+                        placeholder="All Versions"
+                        searchPlaceholder="Search version..."
+                        ariaLabel="Resume Version"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="min-w-0">
+                        <label htmlFor="results-filter-upload-from" className={RESULTS_FILTER_LABEL_CLASS}>Upload Date From</label>
+                        <DateField
+                          id="results-filter-upload-from"
+                          aria-label="Upload date from"
+                          value={resultsFilterDraft.filterUploadDateFrom}
+                          max={resultsFilterDraft.filterUploadDateTo || undefined}
+                          onChange={(v) => updateResultsFilterDraft({ filterUploadDateFrom: v })}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor="results-filter-upload-to" className={RESULTS_FILTER_LABEL_CLASS}>Upload Date To</label>
+                        <DateField
+                          id="results-filter-upload-to"
+                          aria-label="Upload date to"
+                          value={resultsFilterDraft.filterUploadDateTo}
+                          min={resultsFilterDraft.filterUploadDateFrom || undefined}
+                          onChange={(v) => updateResultsFilterDraft({ filterUploadDateTo: v })}
+                        />
+                      </div>
+                    </div>
                     {/* Sort isn't a filter, so it never counts toward the
                         badge or gets reset by Clear. */}
-                    <div className={RESULTS_FILTER_FIELD_CLASS}>
+                    <div>
                       <label className={RESULTS_FILTER_LABEL_CLASS}>Sort By</label>
                       <FilterSelect
-                        value={sortBy}
-                        onChange={(v) => setSortBy(v as 'rank' | 'name' | 'score' | 'experience')}
+                        value={resultsFilterDraft.sortBy}
+                        onChange={(v) => updateResultsFilterDraft({ sortBy: v as 'rank' | 'name' | 'score' | 'experience' })}
                         ariaLabel="Sort By"
                         options={[
                           { value: 'rank', label: 'Rating (High to Low)' },
@@ -8448,8 +8846,47 @@ export default function AITalentMatchPage({
                       />
                     </div>
                   </div>
-                  {/* Active filter tags as the panel's last line — phones / tablets only. */}
+                  {/* Active filter tags as the popup's last line — phones / tablets only. */}
                   <FilterChipsPanelLine chips={resultsFilterChips} />
+                </>
+              }
+              filtersPopoverFooter={
+                <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                  {/* Sort isn't a filter, so Clear all leaves it, as Reset does. */}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={resultsFilterDraft.filterRatingBand === 'all' && resultsFilterDraft.filterScored === 'all' && resultsFilterDraft.filterExperienceMin === '' && resultsFilterDraft.filterExperienceMax === '' &&
+                      resultsFilterDraft.filterCandidateId.trim() === '' && resultsFilterDraft.filterUploadedBy === 'all' && resultsFilterDraft.filterResumeVersion === 'all' &&
+                      resultsFilterDraft.filterUploadDateFrom === '' && resultsFilterDraft.filterUploadDateTo === ''}
+                    onClick={() => updateResultsFilterDraft({
+                      filterRatingBand: 'all', filterScored: 'all', filterExperienceMin: '', filterExperienceMax: '',
+                      filterCandidateId: '', filterUploadedBy: 'all', filterResumeVersion: 'all', filterUploadDateFrom: '', filterUploadDateTo: '',
+                    })}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setFilterRatingBand(resultsFilterDraft.filterRatingBand);
+                      setFilterScored(resultsFilterDraft.filterScored);
+                      setFilterExperienceMin(resultsFilterDraft.filterExperienceMin);
+                      setFilterExperienceMax(resultsFilterDraft.filterExperienceMax);
+                      setFilterCandidateId(resultsFilterDraft.filterCandidateId);
+                      setFilterUploadedBy(resultsFilterDraft.filterUploadedBy);
+                      setFilterResumeVersion(resultsFilterDraft.filterResumeVersion);
+                      setFilterUploadDateFrom(resultsFilterDraft.filterUploadDateFrom);
+                      setFilterUploadDateTo(resultsFilterDraft.filterUploadDateTo);
+                      setSortBy(resultsFilterDraft.sortBy);
+                      setResultsFilterDraft(null);
+                      setShowResultsFilters(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
                 </div>
               }
             >
@@ -8726,7 +9163,6 @@ export default function AITalentMatchPage({
                             'resumeNavAIMatchJobTitle',
                             selectedJobData?.title || historyItemForSelectedJob?.jobTitle || ''
                           );
-                          markAIMatchReturnTrip();
                         } catch { /* ignore */ }
                         router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                       }
@@ -8867,7 +9303,7 @@ export default function AITalentMatchPage({
                         <DropdownMenuTrigger asChild>
                           <IconButton bare label="Actions"
                             type="button"
-                            className={ROW_ACTION_BUTTON_CLASS}
+                            className="tf-kebab-btn"
                           >
                             <MoreVertical className="w-4 h-4" />
                           </IconButton>
@@ -8927,7 +9363,7 @@ export default function AITalentMatchPage({
                     )}
                     <td className="tf-td text-right tf-sticky-col">
                       <span className="inline-flex" title={RESUME_DELETED_ROW_MESSAGE}>
-                        <IconButton bare label="Actions" type="button" disabled className={ROW_ACTION_BUTTON_CLASS}>
+                        <IconButton bare label="Actions" type="button" disabled className="tf-kebab-btn">
                           <MoreVertical className="w-4 h-4" />
                         </IconButton>
                       </span>
@@ -8953,7 +9389,6 @@ export default function AITalentMatchPage({
                     sessionStorage.setItem('resumeNavSource', 'ai-talent-match');
                     sessionStorage.setItem('resumeNavAIMatchJobId', selectedJob);
                     sessionStorage.setItem('resumeNavAIMatchJobTitle', resultsJobTitle || '');
-                    markAIMatchReturnTrip();
                   } catch { /* ignore */ }
                   router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                 };
@@ -9098,7 +9533,6 @@ export default function AITalentMatchPage({
                           'resumeNavAIMatchJobTitle',
                           selectedJobData?.title || historyItemForSelectedJob?.jobTitle || ''
                         );
-                        markAIMatchReturnTrip();
                       } catch { /* ignore */ }
                       router.push(`/recruitment/resume-view/${candidate.resumeId}`);
                     }

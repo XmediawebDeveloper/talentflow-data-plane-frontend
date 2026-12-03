@@ -52,6 +52,8 @@ import ListToolbar from '@/components/ui/list-toolbar';
    chrome rather than re-deriving it. */
 import { tabPill, SEGMENT_TOGGLE, segmentBtn } from '@/components/ui/filter-pills';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/ColumnFilterFields';
+import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -76,6 +78,7 @@ import {
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /** The fields the job list sorts by — one list for the Sort control and the phone Sort menu. */
@@ -108,6 +111,11 @@ const viewVersionsMenuItemRedClass = 'group text-destructive [&_svg]:!text-curre
    Apply to Job dialog renders the same jobs from the same helpers. */
 
 // Columns in the job-openings export file (CSV or Excel)
+const RANGE_FILTER_KEYS = [
+  'salaryMin', 'salaryMax', 'updatedFrom', 'updatedTo',
+  'assessedMin', 'assessedMax', 'interviewedMin', 'interviewedMax',
+] as const;
+
 const JOBS_EXPORT_HEADERS = [
   'JD ID', 'Title', 'Status', 'Creation Method', 'Version',
   'Industry', 'Department', 'Employment Type', 'Work Mode',
@@ -314,6 +322,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       salaryRange: 'all',
       datePostedFrom: '',
       datePostedTo: '',
+      salaryMin: '',
+      salaryMax: '',
+      updatedFrom: '',
+      updatedTo: '',
+      assessedMin: '',
+      assessedMax: '',
+      interviewedMin: '',
+      interviewedMax: '',
       createdBy: 'all',
       workMode: 'all',
       version: 'all',
@@ -331,6 +347,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         f.salaryRange !== 'all',
         f.datePostedFrom !== '',
         f.datePostedTo !== '',
+        f.salaryMin !== '' || f.salaryMax !== '',
+        f.updatedFrom !== '' || f.updatedTo !== '',
+        f.assessedMin !== '' || f.assessedMax !== '',
+        f.interviewedMin !== '' || f.interviewedMax !== '',
         f.createdBy !== 'all',
         f.workMode !== 'all',
         f.version !== 'all',
@@ -349,6 +369,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     salaryRange: salaryRangeFilter,
     datePostedFrom: datePostedFromFilter,
     datePostedTo: datePostedToFilter,
+    salaryMin: salaryMinFilter,
+    salaryMax: salaryMaxFilter,
+    updatedFrom: updatedFromFilter,
+    updatedTo: updatedToFilter,
+    assessedMin: assessedMinFilter,
+    assessedMax: assessedMaxFilter,
+    interviewedMin: interviewedMinFilter,
+    interviewedMax: interviewedMaxFilter,
     createdBy: createdByFilter,
     workMode: workModeFilter,
     version: versionFilter,
@@ -482,7 +510,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     {
       searchQuery, statusFilter, creationMethodFilter, locationFilter,
       departmentFilter, industryFilter, experienceFilter, employmentTypeFilter,
-      applicantsFilter, salaryRangeFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter,
+      applicantsFilter, salaryRangeFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, createdByFilter, workModeFilter, versionFilter,
       sortBy, sortOrder, currentPage, itemsPerPage, pageView,
     },
     (s) => {
@@ -520,6 +548,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         salaryRange: typeof s.salaryRangeFilter === 'string' ? s.salaryRangeFilter : 'all',
         datePostedFrom: typeof s.datePostedFromFilter === 'string' ? s.datePostedFromFilter : '',
         datePostedTo: typeof s.datePostedToFilter === 'string' ? s.datePostedToFilter : '',
+        salaryMin: typeof s.salaryMinFilter === 'string' ? s.salaryMinFilter : '',
+        salaryMax: typeof s.salaryMaxFilter === 'string' ? s.salaryMaxFilter : '',
+        updatedFrom: typeof s.updatedFromFilter === 'string' ? s.updatedFromFilter : '',
+        updatedTo: typeof s.updatedToFilter === 'string' ? s.updatedToFilter : '',
+        assessedMin: typeof s.assessedMinFilter === 'string' ? s.assessedMinFilter : '',
+        assessedMax: typeof s.assessedMaxFilter === 'string' ? s.assessedMaxFilter : '',
+        interviewedMin: typeof s.interviewedMinFilter === 'string' ? s.interviewedMinFilter : '',
+        interviewedMax: typeof s.interviewedMaxFilter === 'string' ? s.interviewedMaxFilter : '',
         createdBy: typeof s.createdByFilter === 'string' ? s.createdByFilter : 'all',
         workMode: typeof s.workModeFilter === 'string' ? s.workModeFilter : 'all',
         version: typeof s.versionFilter === 'string' ? s.versionFilter : 'all',
@@ -553,8 +589,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     applicants: applicantsFilter,
     date_from: datePostedFromFilter || undefined,
     date_to: datePostedToFilter || undefined,
+    salary_min: salaryMinFilter || undefined,
+    salary_max: salaryMaxFilter || undefined,
+    updated_from: updatedFromFilter || undefined,
+    updated_to: updatedToFilter || undefined,
+    assessed_min: assessedMinFilter || undefined,
+    assessed_max: assessedMaxFilter || undefined,
+    interviewed_min: interviewedMinFilter || undefined,
+    interviewed_max: interviewedMaxFilter || undefined,
     version: versionFilter,
-  }), [searchQuery, creationMethodFilter, locationFilter, departmentFilter, industryFilter, employmentTypeFilter, workModeFilter, createdByFilter, experienceFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, versionFilter]);
+  }), [searchQuery, creationMethodFilter, locationFilter, departmentFilter, industryFilter, employmentTypeFilter, workModeFilter, createdByFilter, experienceFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, versionFilter]);
   const hasCriteria = Object.values(serverFilters).some((v) => v !== undefined && v !== null && v !== '' && v !== 'all');
   const listQuery = useMemo(() => ({
     ...serverFilters,
@@ -1105,6 +1149,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const statVersions = (count: number) => (cardStats ? <StatVersions count={count} /> : <StatVersionsPlaceholder />);
 
   const activeFiltersCount = search.activeFilterCount;
+  // The More Filters popup's controls, read from the draft until Apply.
+  const draft = search.draftFilters;
+  const MORE_FILTER_KEYS = ['workMode', 'employmentType', 'experience', 'version', 'datePostedFrom', 'datePostedTo', ...RANGE_FILTER_KEYS] as const;
+  const moreFilterBlank = (key: string) => (key === 'workMode' || key === 'employmentType' || key === 'experience' || key === 'version' ? 'all' : '');
+  const popupDraftActive = MORE_FILTER_KEYS.some((key) => draft[key] !== moreFilterBlank(key));
   const filtersActive = search.filtersApplied;
 
   // Reset every filter AND the search box. Shared by the toolbar's Reset, the
@@ -1144,6 +1193,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     experienceFilter !== 'all' && { key: 'experience', label: 'Experience', value: EXPERIENCE_LABELS[experienceFilter] ?? String(experienceFilter), onRemove: () => search.setFilter('experience', 'all') },
     datePostedFromFilter !== '' && { key: 'datePostedFrom', label: 'Posted From', value: formatChipDate(datePostedFromFilter), onRemove: () => search.setFilter('datePostedFrom', '') },
     datePostedToFilter !== '' && { key: 'datePostedTo', label: 'Posted To', value: formatChipDate(datePostedToFilter), onRemove: () => search.setFilter('datePostedTo', '') },
+    (salaryMinFilter !== '' || salaryMaxFilter !== '') && { key: 'salaryAmount', label: 'Salary', value: `${salaryMinFilter || 'Any'} - ${salaryMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('salaryMin', ''); search.setFilter('salaryMax', ''); } },
+    (updatedFromFilter !== '' || updatedToFilter !== '') && { key: 'updatedRange', label: 'Updated', value: `${updatedFromFilter ? formatChipDate(updatedFromFilter) : 'Any'} - ${updatedToFilter ? formatChipDate(updatedToFilter) : 'Any'}`, onRemove: () => { search.setFilter('updatedFrom', ''); search.setFilter('updatedTo', ''); } },
+    (assessedMinFilter !== '' || assessedMaxFilter !== '') && { key: 'assessedRange', label: 'Assessed', value: `${assessedMinFilter || '0'} - ${assessedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('assessedMin', ''); search.setFilter('assessedMax', ''); } },
+    (interviewedMinFilter !== '' || interviewedMaxFilter !== '') && { key: 'interviewedRange', label: 'Interviewed', value: `${interviewedMinFilter || '0'} - ${interviewedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('interviewedMin', ''); search.setFilter('interviewedMax', ''); } },
     versionFilter !== 'all' && { key: 'version', label: 'Version', value: `v${versionFilter}`, onRemove: () => search.setFilter('version', 'all') },
     // No control on this page sets these, but a restored saved view can — and they count.
     departmentFilter !== 'all' && { key: 'department', label: 'Department', value: String(departmentFilter), onRemove: () => search.setFilter('department', 'all') },
@@ -1267,14 +1320,14 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     );
   };
 
-  // Reset to page 1 when filters change. Skipped on the mount pass: the
-  // restored filters and the restored page arrive together, and resetting here
-  // would throw away the page the user was on before opening a job.
-  const skipPageResetRef = useRef(true);
-  useEffect(() => {
-    if (skipPageResetRef.current) { skipPageResetRef.current = false; return; }
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder]);
+  // Reset to page 1 when filters change — but not when the saved filters are
+  // put back on return from a job (see the hook). Waits for a restored search
+  // to settle through the debounce, too.
+  useResetPageOnChange(
+    [searchQuery, statusFilter, creationMethodFilter, locationFilter, departmentFilter, industryFilter, experienceFilter, employmentTypeFilter, applicantsFilter, datePostedFromFilter, datePostedToFilter, salaryMinFilter, salaryMaxFilter, updatedFromFilter, updatedToFilter, assessedMinFilter, assessedMaxFilter, interviewedMinFilter, interviewedMaxFilter, createdByFilter, workModeFilter, versionFilter, sortBy, sortOrder],
+    () => setCurrentPage(1),
+    listStateRestored && search.query === searchQuery,
+  );
 
   // Keep the current page in range when the list shrinks (e.g. after deleting the
   // jobs on the last page), so the view never gets stuck on an empty page past
@@ -1481,7 +1534,155 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             // and use the full available width.
             controlsFollowSearch
             compactOnMobile
-            onToggleFilters={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            // More Filters opens a popup beside the button (a bottom sheet on
+            // phones). Its controls edit a draft: Apply commits it, closing
+            // without Apply drops it, so the list reloads once, not per pick.
+            onFiltersOpenChange={(open) => {
+              if (!open) search.discardDraft();
+              setShowAdvancedFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {/* Location and Industry now live inline with Search (see the
+                      toolbar's leadingActions above). Department was removed. */}
+                  {uniqueWorkModes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Work Mode</label>
+                      <SearchableSelect
+                        value={draft.workMode === 'all' ? '' : draft.workMode}
+                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
+                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
+                        allLabel="All Modes"
+                        placeholder="All Modes"
+                        searchPlaceholder="Search mode..."
+                        ariaLabel="Filter by work mode"
+                      />
+                    </div>
+                  )}
+                  {uniqueEmploymentTypes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Type</label>
+                      <SearchableSelect
+                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
+                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
+                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
+                        allLabel="All Types"
+                        placeholder="All Types"
+                        searchPlaceholder="Search type..."
+                        ariaLabel="Filter by job type"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block tf-label mb-1.5">Experience</label>
+                    <SearchableSelect
+                      value={draft.experience === 'all' ? '' : draft.experience}
+                      onChange={(v) => search.setDraftFilter('experience', v || 'all')}
+                      options={[
+                        { value: 'entry', label: 'Entry Level (0-2 years)' },
+                        { value: 'junior', label: 'Junior Level (2-4 years)' },
+                        { value: 'mid', label: 'Mid Level (5-7 years)' },
+                        { value: 'senior', label: 'Senior Level (8-10 years)' },
+                        { value: 'architect', label: 'Architect Level (10+ years)' },
+                        { value: 'management', label: 'Management Level (10+ years)' },
+                      ]}
+                      allLabel="All Levels"
+                      placeholder="All Levels"
+                      searchPlaceholder="Search level..."
+                      ariaLabel="Filter by experience level"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Version</label>
+                    <SearchableSelect
+                      value={draft.version === 'all' ? '' : draft.version}
+                      onChange={(v) => search.setDraftFilter('version', v || 'all')}
+                      options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `v${n}` }))}
+                      allLabel="All Versions"
+                      placeholder="All Versions"
+                      searchPlaceholder="Search version..."
+                      ariaLabel="Filter by job version"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Posted From</label>
+                    {/* No className override — uses DateField's shared chrome, the
+                        same as Search and the SearchableSelect filters. */}
+                    <DateField
+                      value={draft.datePostedFrom}
+                      onChange={(v) => search.setDraftFilter('datePostedFrom', v)}
+                      aria-label="Posted From"
+                    />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Posted To</label>
+                    <DateField
+                      value={draft.datePostedTo}
+                      onChange={(v) => search.setDraftFilter('datePostedTo', v)}
+                      aria-label="Posted To"
+                    />
+                  </div>
+                  <FilterDateRange
+                    idPrefix="jobs-updated"
+                    label="Last Updated"
+                    from={draft.updatedFrom}
+                    to={draft.updatedTo}
+                    onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
+                    onToChange={(v) => search.setDraftFilter('updatedTo', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-salary"
+                    label="Salary"
+                    min={draft.salaryMin}
+                    max={draft.salaryMax}
+                    onMinChange={(v) => search.setDraftFilter('salaryMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-assessed"
+                    label="Assessed"
+                    min={draft.assessedMin}
+                    max={draft.assessedMax}
+                    onMinChange={(v) => search.setDraftFilter('assessedMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v)}
+                  />
+                  <FilterNumberRange
+                    idPrefix="jobs-interviewed"
+                    label="Interviewed"
+                    min={draft.interviewedMin}
+                    max={draft.interviewedMax}
+                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v)}
+                  />
+                </div>
+                {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!popupDraftActive}
+                  onClick={() => MORE_FILTER_KEYS.forEach((key) => search.setDraftFilter(key, moreFilterBlank(key) as never))}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    search.applyFilters();
+                    setShowAdvancedFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             // Active filter tags: a popup on hovering More Filters (laptop / desktop).
             filterChips={activeFilterChips}
             filtersOpen={showAdvancedFilters}
@@ -1523,102 +1724,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             )
             }
           />
-
-          {showAdvancedFilters && (
-            <div className="mb-3 pt-3 border-t border-brand-blue/10">
-              {/* All five filters on one row on desktop (grid-cols-5), falling
-                  back to a 2×2 grid on small screens and a single column on
-                  phones — so the row stays clean and never overflows.
-                  [&>div]:min-w-0 — grid items default to min-width:auto, so a long
-                  <select> option (e.g. a full "City, State, Country" location) would
-                  force its cell wider than the screen and overflow. min-w-0 lets the
-                  cells (and the w-full selects inside) shrink to the grid track. */}
-              <div className="tf-grid-4 [&>div]:min-w-0">
-                {/* Location and Industry now live inline with Search (see the
-                    toolbar's leadingActions above). Department was removed. */}
-                {uniqueWorkModes.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Work Mode</label>
-                    <SearchableSelect
-                      value={workModeFilter === 'all' ? '' : workModeFilter}
-                      onChange={(v) => search.setFilter('workMode', v || 'all')}
-                      options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
-                      allLabel="All Modes"
-                      placeholder="All Modes"
-                      searchPlaceholder="Search mode..."
-                      ariaLabel="Filter by work mode"
-                    />
-                  </div>
-                )}
-                {uniqueEmploymentTypes.length > 0 && (
-                  <div>
-                    <label className="block tf-label mb-1.5">Job Type</label>
-                    <SearchableSelect
-                      value={employmentTypeFilter === 'all' ? '' : employmentTypeFilter}
-                      onChange={(v) => search.setFilter('employmentType', v || 'all')}
-                      options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
-                      allLabel="All Types"
-                      placeholder="All Types"
-                      searchPlaceholder="Search type..."
-                      ariaLabel="Filter by job type"
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block tf-label mb-1.5">Experience</label>
-                  <SearchableSelect
-                    value={experienceFilter === 'all' ? '' : experienceFilter}
-                    onChange={(v) => search.setFilter('experience', v || 'all')}
-                    options={[
-                      { value: 'entry', label: 'Entry Level (0-2 years)' },
-                      { value: 'junior', label: 'Junior Level (2-4 years)' },
-                      { value: 'mid', label: 'Mid Level (5-7 years)' },
-                      { value: 'senior', label: 'Senior Level (8-10 years)' },
-                      { value: 'architect', label: 'Architect Level (10+ years)' },
-                      { value: 'management', label: 'Management Level (10+ years)' },
-                    ]}
-                    allLabel="All Levels"
-                    placeholder="All Levels"
-                    searchPlaceholder="Search level..."
-                    ariaLabel="Filter by experience level"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Version</label>
-                  <SearchableSelect
-                    value={versionFilter === 'all' ? '' : versionFilter}
-                    onChange={(v) => search.setFilter('version', v || 'all')}
-                    options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `v${n}` }))}
-                    allLabel="All Versions"
-                    placeholder="All Versions"
-                    searchPlaceholder="Search version..."
-                    ariaLabel="Filter by job version"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Posted From</label>
-                  {/* No className override — uses DateField's shared chrome, the
-                      same as Search and the SearchableSelect filters. */}
-                  <DateField
-                    value={datePostedFromFilter}
-                    onChange={(v) => search.setFilter('datePostedFrom', v)}
-                    aria-label="Posted From"
-                  />
-                </div>
-                <div>
-                  <label className="block tf-label mb-1.5">Posted To</label>
-                  <DateField
-                    value={datePostedToFilter}
-                    onChange={(v) => search.setFilter('datePostedTo', v)}
-                    aria-label="Posted To"
-                  />
-                </div>
-              </div>
-
-              {/* Active filter tags as the panel's last line — phones / tablets only. */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
-          )}
 
           {/* Single toolbar row: Select all + Status tabs + Creation method + Sort.
               The row itself always renders (so the status tabs stay reachable even
@@ -1776,18 +1881,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 </button>
                               ))}
                             </div>
-                            <p className="mt-1.5 text-xs text-gray-500 tabular-nums" aria-live="polite">
+                            <div className="mt-1.5 text-xs text-gray-500 tabular-nums" aria-live="polite">
                               {bulkVersionScope === 'selected'
                                 ? `Only the ${selectedVisibleJobs.length === 1 ? 'version' : `${selectedVisibleJobs.length} versions`} you ticked.`
                                 : scopeLoading
                                   ? (
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                                      Loading versions…
-                                    </span>
+                                    <Skeleton aria-busy="true" aria-label="Loading versions" className="h-3 my-0.5 w-48 max-w-full" />
                                   )
                                   : `Every version of the ${selectedByLineage.size === 1 ? 'selected job' : `${selectedByLineage.size} selected jobs`} — ${bulkTargets.length} version${bulkTargets.length === 1 ? '' : 's'}.`}
-                            </p>
+                            </div>
                           </div>
                         )}
                         {showDisableAction && renderBulkStatusItem({
@@ -2096,15 +2198,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so
                           all three row actions share one border, background,
                           icon color, hover state and shape. */}
-                      <IconButton label="More actions"
-                        variant="secondary"
+                      <IconButton bare label="More actions"
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveDropdown(activeDropdown === job.id ? null : job.id);
                         }}
-                        className="!h-7 !w-7 !p-0 rounded-md"
+                        className="tf-kebab-btn"
                       >
-                        <MoreVertical className="w-3.5 h-3.5" />
+                        <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {activeDropdown === job.id && (
                         <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
@@ -2581,7 +2683,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             <DropdownMenu mobileSheet>
                               <DropdownMenuTrigger asChild>
                                 <IconButton bare label="More actions"
-                                  className="p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 rounded-lg transition-colors dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+                                  className="tf-kebab-btn"
                                 >
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>

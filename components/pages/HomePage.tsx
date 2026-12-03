@@ -583,8 +583,8 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   <Play style={{ width: 24, height: 24, color: 'var(--raw-ffffff)' }} />
                 </div>
                 <div>
-                  <h3 style={{ fontWeight: 700, color: 'var(--raw-ffffff)', fontSize: 18 }}>TalentFlow Product Demo</h3>
-                  <p style={{ fontSize: 14, color: 'var(--raw-rgba-255-255-255-0p8)' }}>See how TalentFlow transforms recruiting</p>
+                  <h3 style={{ fontWeight: 700, color: 'var(--raw-ffffff)', fontSize: 18 }}>Talent72 Product Demo</h3>
+                  <p style={{ fontSize: 14, color: 'var(--raw-rgba-255-255-255-0p8)' }}>See how Talent72 transforms recruiting</p>
                 </div>
               </div>
               <IconButton bare label="Close" onClick={() => setDemoModalOpen(false)} style={{ padding: 8, background: 'none', border: 'none', cursor: 'pointer' }}>
@@ -608,7 +608,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </div>
                 <h4 style={{ fontSize: 30, fontWeight: 700, color: 'var(--raw-ffffff)', marginBottom: 12 }}>Product Demo Video</h4>
                 <p style={{ fontSize: 18, color: 'var(--raw-rgba-255-255-255-0p8)', maxWidth: 640, margin: '0 auto 32px' }}>
-                  Watch how TalentFlow streamlines your entire recruiting process
+                  Watch how Talent72 streamlines your entire recruiting process
                 </p>
                 <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 16, justifyContent: 'center' }}>
                   <button onClick={() => { setDemoModalOpen(false); window.location.href = `https://${process.env.NEXT_PUBLIC_BASE_DOMAIN}/signup?plan=free_trial`; }} style={primaryButtonStyle}>
@@ -713,7 +713,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         <div style={{ ...containerStyle, ...ctaContentStyle }}>
           <h2 style={ctaHeadingStyle}>Ready to Transform Your Hiring?</h2>
           <p style={ctaSubtextStyle}>
-            Join 2,500+ companies using TalentFlow to build amazing teams faster
+            Join 2,500+ companies using Talent72 to build amazing teams faster
           </p>
           <div style={ctaContainerStyle}>
             <button onClick={() => { window.location.href = `https://${process.env.NEXT_PUBLIC_BASE_DOMAIN}/signup?plan=free_trial`; }} style={ctaButtonPrimaryStyle}>

@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import notificationService, { Notification } from '@/lib/services/notificationService';
+import { canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
@@ -23,10 +24,12 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import { formatISTAgo } from '@/lib/utils/dateUtils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { isTenantAdmin } = useAuth();
+  const { isTenantAdmin, hasPermission } = useAuth();
+  const canOpen = (n: Notification) => canOpenActionUrl(n.action_url, { isTenantAdmin, hasPermission });
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -51,13 +54,17 @@ export default function NotificationsPage() {
   }, []);
 
   // Persist scroll + filter state so returning to this page restores it exactly.
+  // How far Load More got is kept too: the first load after the restore pages
+  // up to that many again (20 at a time, like Load More).
+  const restoreLoadedRef = useRef(0);
   const rootRef = useScrollRestoration<HTMLElement>('notifications', !loading);
   useListStatePersistence(
     'notifications',
-    { filter, categoryFilter },
+    { filter, categoryFilter, loadedCount: notifications.length },
     (s) => {
       if (s.filter === 'all' || s.filter === 'unread') setFilter(s.filter);
       if (typeof s.categoryFilter === 'string') setCategoryFilter(s.categoryFilter);
+      if (typeof s.loadedCount === 'number' && s.loadedCount > 20) restoreLoadedRef.current = s.loadedCount;
     },
   );
 
@@ -88,14 +95,24 @@ export default function NotificationsPage() {
       );
       if (isStale()) return;
 
+      let more = response.has_more;
       if (reset) {
-        setNotifications(response.notifications);
+        // Back from elsewhere: load as far as the user had got with Load More.
+        let items = response.notifications;
+        while (more && items.length < restoreLoadedRef.current) {
+          const next = await notificationService.getNotifications(20, items.length, filter === 'unread', categoryFilter, { throwOnError: true });
+          if (isStale()) return;
+          items = [...items, ...next.notifications];
+          more = next.has_more;
+        }
+        restoreLoadedRef.current = 0;
+        setNotifications(items);
       } else {
         setNotifications(prev => [...prev, ...response.notifications]);
       }
       setUnreadCount(response.unread_count);
       if (filter === 'all') setTotal(response.total);
-      setHasMore(response.has_more);
+      setHasMore(more);
     } catch (error) {
       console.error('Error fetching notifications:', error);
       if (!isStale()) {
@@ -192,7 +209,7 @@ export default function NotificationsPage() {
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
     }
-    if (isTenantAdmin && notification.action_url) {
+    if (canOpen(notification)) {
       router.push(notification.action_url);
     }
   };
@@ -252,11 +269,9 @@ export default function NotificationsPage() {
           </div>
           <div>
             <h1 className="tf-page-title">Notifications</h1>
-            <p className="tf-body-muted">
-              {loading && total === null
-                ? 'Loading…'
-                : <>{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</>}
-            </p>
+            {loading && total === null
+              ? <Skeleton aria-busy="true" aria-label="Loading notification count" className="mt-1 h-3.5 w-36" />
+              : <p className="tf-body-muted">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}{total !== null && ` · ${total} total`}</p>}
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -329,8 +344,22 @@ export default function NotificationsPage() {
 
       <div className="tf-card-soft overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-10 tf-loader-center">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+          <div aria-busy="true" aria-label="Loading notifications" className="divide-y divide-gray-100">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="p-3 sm:p-4">
+                <div className="flex gap-2.5 sm:gap-4">
+                  <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2 sm:gap-4">
+                      <Skeleton className="h-4 w-48 max-w-[60%]" />
+                      <Skeleton className="h-3 w-16 shrink-0" />
+                    </div>
+                    <Skeleton className="h-3.5 w-full max-w-xl" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 sm:py-16 text-center px-4">
@@ -377,7 +406,7 @@ export default function NotificationsPage() {
                       </div>
                       <p title={notification.message} className="tf-body-secondary mb-2 line-clamp-2">{notification.message}</p>
                       <div className="flex items-center gap-3">
-                        {isTenantAdmin && notification.action_label && (
+                        {notification.action_label && canOpen(notification) && (
                           <span className="text-xs text-brand-blue font-medium hover:underline">
                             {notification.action_label}
                           </span>

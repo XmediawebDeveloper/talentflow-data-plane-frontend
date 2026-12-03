@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import { MoreHorizontal, Paperclip, Plus } from 'lucide-react';
+import { MoreVertical, Paperclip, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ListToolbar from '@/components/ui/list-toolbar';
 import NameAvatar from '@/components/ui/name-avatar';
@@ -176,8 +176,8 @@ function KanbanCard({ t, scope, busy, dragEnabled, items, onOpen }: {
           <DropdownMenu modal={false} mobileSheet>
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label={`Actions for #${t.number}`} disabled={busy}
-                className="ml-auto rounded p-1 text-gray-400 opacity-0 hover:bg-gray-100 hover:text-gray-700 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 dark:hover:bg-slate-800">
-                <MoreHorizontal className="h-4 w-4" />
+                className="tf-kebab-btn ml-auto opacity-0 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100">
+                <MoreVertical className="w-4 h-4" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -194,7 +194,7 @@ function KanbanCard({ t, scope, busy, dragEnabled, items, onOpen }: {
       <div className="mt-2 flex flex-wrap gap-1"><WaitingTag t={t} /><UnassignedTag t={t} /><ForwardedTag t={t} /></div>
       <footer className="mt-2.5 flex items-center gap-2 border-t border-gray-100 pt-2 text-[11px] text-gray-500 dark:border-slate-800">
         {who && <NameAvatar name={who} size="xs" />}
-        <span className="truncate">{who ?? (scope === 'support' ? 'TalentFlow Support' : 'Not assigned')}</span>
+        <span className="truncate">{who ?? (scope === 'support' ? 'Talent72 Support' : 'Not assigned')}</span>
         {t.attachments.length > 0 && <span className="inline-flex items-center gap-0.5"><Paperclip className="h-3 w-3" />{t.attachments.length}</span>}
         <span className="ml-auto shrink-0">{timeAgo(t.updatedAt)}</span>
       </footer>

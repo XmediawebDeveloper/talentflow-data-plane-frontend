@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bell, CheckCheck, Calendar, ChevronDown, ChevronRight, ClipboardList, Coins, Copy, Crown, FileSearch, FolderOpen, HelpCircle, LogOut, ShoppingCart, User, Users, Shield, Video, Zap, CreditCard, Book, FileText, CheckCircle, AlertCircle, Info, Activity, Command, Lock, X, Building2, Menu, MessageCircle, BarChart3 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -15,7 +15,7 @@ import brandLogo from '@/assets/brand/talent-flow-logo-header.webp';
 import { useQuota } from '@/contexts/QuotaContext';
 import notificationService, { Notification } from '@/lib/services/notificationService';
 import { usePathname, useRouter } from 'next/navigation';
-import chatService from '@/lib/services/chatService';
+import chatService, { MUTED_STORAGE_KEY, getMutedChannelIds } from '@/lib/services/chatService';
 import HeaderChatMenu from '@/components/HeaderChatMenu';
 import { BellAnimatedIcon, ThemeAnimatedIcon } from '@/components/icons/HeaderAnimatedIcons';
 import { useNotificationWebSocket } from '@/hooks/useNotificationWebSocket';
@@ -23,7 +23,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { PERMISSION_DENIED_MESSAGE } from '@/components/shared/PermissionLockedOverlay';
-import { isRouteAuthorized } from '@/lib/navigation/routeAccess';
+import { isRouteAuthorized, canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import NameAvatar from '@/components/ui/name-avatar';
 import { clearRbacSessionCache } from '@/lib/utils/rbacSessionCache';
 import { focusRefreshDue, markRefreshed } from '@/lib/utils/focusRefresh';
@@ -338,12 +338,18 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       // First read of the page load: the app-shell /bootstrap carries it.
       const first = chatFromBootstrapRef.current;
       chatFromBootstrapRef.current = false;
-      const boot = first ? await takeBootstrapPart<{ total_unread?: number }>('chat_unread_count') : { hit: false as const };
+      // The bootstrap total includes muted conversations — with any muted, count from the list instead.
+      const boot = first && getMutedChannelIds().size === 0
+        ? await takeBootstrapPart<{ total_unread?: number }>('chat_unread_count')
+        : { hit: false as const };
       if (boot.hit && typeof boot.data?.total_unread === 'number') {
         setChatUnread(boot.data.total_unread);
         return;
       }
-      setChatUnread(await chatService.getUnreadCount());
+      const total = await chatService.getUnreadCount();
+      setChatUnread(total);
+      // Other tabs of this browser follow without their own request.
+      try { new BroadcastChannel('tf-chat-unread').postMessage({ total }); } catch { /* unsupported */ }
     } catch (error) {
       console.error('Error fetching chat unread count:', error);
     }
@@ -361,21 +367,38 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     const onVisible = () => {
       if (document.visibilityState === 'visible' && focusRefreshDue('chat-unread')) fetchChatUnread();
     };
+    // Another tab changed the count (read, sent, muted) — follow it.
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel('tf-chat-unread');
+      bc.onmessage = (e: MessageEvent) => {
+        const total = Number(e.data?.total);
+        if (Number.isFinite(total)) setChatUnread(Math.max(0, total));
+      };
+    } catch { /* unsupported */ }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MUTED_STORAGE_KEY) fetchChatUnread();
+    };
     window.addEventListener('chatUnreadChanged', onChatUnread);
+    window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.removeEventListener('chatUnreadChanged', onChatUnread);
+      window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisible);
+      bc?.close();
     };
   }, [user?.id, fetchChatUnread]);
 
   const handleNewNotification = useCallback((notification: any) => {
-    console.log('[Header] New notification via WebSocket:', notification);
     // Chat messages aren't shown in the bell's popup — they go to the chat
-    // icon instead, plus a toast unless Team Chat is already on screen.
+    // icon instead, plus a toast unless Team Chat is already on screen (or the
+    // conversation is muted on this device).
     if (isChatNotification(notification)) {
       if (onTeamChatRef.current) return;
       fetchChatUnread();
+      const channelId = /[?&]channel=([^&#]+)/.exec(notification?.action_url || '')?.[1];
+      if (channelId && getMutedChannelIds().has(decodeURIComponent(channelId))) return;
       toast.info(notification.title || 'New message', {
         id: notification.id ? `chat-${notification.id}` : undefined,
         description: notification.message,
@@ -393,8 +416,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   // Handle count update from WebSocket - stable callback. The pushed count
   // includes chat rows, so recount instead of taking it as-is.
-  const handleCountUpdate = useCallback((count: number) => {
-    console.log('[Header] Count update via WebSocket:', count);
+  const handleCountUpdate = useCallback(() => {
     fetchNotificationCount();
   }, [fetchNotificationCount]);
 
@@ -518,14 +540,15 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     });
   }, [user, quotaData, fetchNotificationCount]);
 
-  // Status notifications: Check expiry, quota exhausted, quota low on first quota load per session
-  const statusCheckCalledRef = useRef(false);
+  // Status notifications: Check expiry, quota exhausted, quota low on every quota
+  // refresh (fetchQuotaStatus, plan change, WebSocket), so a quota that runs low
+  // mid-session is notified without a re-login. The endpoint is idempotent; the
+  // last-payload key only skips re-sending an unchanged status.
+  const lastStatusCheckKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || !quotaData || statusCheckCalledRef.current) return;
+    if (!user || !quotaData) return;
     if (!['active', 'trial', 'expired'].includes(quotaData.subscription_status || '')) return;
-
-    statusCheckCalledRef.current = true;
 
     // Build quota payload from quotaData
     // safeInt: coerce any value to a finite integer safe for Pydantic's `int` field.
@@ -551,14 +574,19 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       }
     }
 
-    notificationService.checkStatusNotifications({
+    const statusPayload = {
       plan_name: quotaData.plan_name || quotaData.plan_info?.plan_name,
       is_trial: !!quotaData.is_trial,
       subscription_status: quotaData.subscription_status,
       plan_expiry_date: quotaData.plan_expiry_date,
       trial_end_date: quotaData.trial_end_date || quotaData.trial_info?.trial_end_date,
       quotas: quotaPayload,
-    }).then((result) => {
+    };
+    const statusKey = `${user.id}:${JSON.stringify(statusPayload)}`;
+    if (lastStatusCheckKeyRef.current === statusKey) return;
+    lastStatusCheckKeyRef.current = statusKey;
+
+    notificationService.checkStatusNotifications(statusPayload).then((result) => {
       if (result.count > 0) {
         fetchNotificationCount();
       }
@@ -628,7 +656,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     if (!notification.is_read) {
       await handleMarkAsRead(notification.id);
     }
-    if (user.role === 'tenant_admin' && notification.action_url) {
+    if (canOpenActionUrl(notification.action_url, { isTenantAdmin, hasPermission })) {
       setShowNotifications(false);
       router.push(notification.action_url);
     }
@@ -860,11 +888,21 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     title: string;
     subtitle: string;
     href: string;
+    /** Runs instead of navigating to `href` (e.g. opens the product tour). */
+    action?: () => void;
     show?: boolean;
     permitted?: boolean;
     deniedMessage?: string;
     alwaysEnabled?: boolean;
   }[] = [
+    {
+      id: 'reports',
+      icon: BarChart3,
+      title: 'Reports',
+      subtitle: 'Your recruitment performance',
+      href: '/reports/performance-reports',
+      deniedMessage: 'You do not have permission to view reports',
+    },
     {
       id: 'profile',
       icon: User,
@@ -915,12 +953,23 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       href: '/help',
       alwaysEnabled: true,
     },
+    /* Product tour — replay only; it never opens on its own. */
+    {
+      id: 'tour',
+      icon: Zap,
+      title: 'Take a Tour',
+      subtitle: 'Quick walkthrough of the key features',
+      href: '/help',
+      action: onOpenTour,
+      alwaysEnabled: true,
+      show: !!onOpenTour,
+    },
     /* Chat — its own page (/chat), open to everyone; listed here rather than
        as a dashboard tile. The header's chat icon opens the quick-reply box. */
     {
       id: 'chat',
       icon: MessageCircle,
-      title: 'Chat',
+      title: 'Team Chats',
       subtitle: 'Messages & channels',
       href: '/chat',
     },
@@ -962,11 +1011,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       )}
 
       {/* Brand logo — shown in the header so the dashboard route (where the sidebar is hidden) still has a brand mark. */}
-      <Link href="/dashboard" aria-label="TalentFlow home" className="flex items-center mr-1 2xs:mr-2 sm:mr-4 lg:mr-6 shrink-0">
+      <Link href="/dashboard" aria-label="Talent72 home" className="flex items-center mr-1 2xs:mr-2 sm:mr-4 lg:mr-6 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={brandLogo.src}
-          alt="TalentFlow"
+          alt="Talent72"
           width={brandLogo.width}
           height={brandLogo.height}
           // Smaller below 360px so the icon row (with search) fits at 320.
@@ -992,23 +1041,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               onClick={onOpenShortcuts}
               className="hidden sm:block p-2 text-gray-700 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors border border-gray-200 hover:border-brand-blue/30"
               aria-label="Keyboard Shortcuts"
+              data-tour="shortcuts"
             >
               <Command className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </Tooltip>
-        )}
-
-        {onOpenTour && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onOpenTour}
-            icon={<Zap className="w-4 h-4" />}
-            className="lg:inline-flex"
-            aria-label="Take a quick tour" title="Take a quick tour"
-          >
-            Quick Tour
-          </Button>
         )}
 
         {/* Plan & Unit Balance Display - Clickable to show breakdown dropdown */}
@@ -1432,6 +1469,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 setShowUserMenu(false);
               }}
               data-active={showNotifications || undefined}
+              data-tour="notifications"
               className={`tf-hbtn relative p-1.5 sm:p-2 hover:bg-brand-blue/5 hover:text-brand-blue rounded-lg transition-colors ${
                 showNotifications ? 'bg-brand-blue/5 text-brand-blue' : 'text-gray-500'
               }`}
@@ -1591,7 +1629,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                                 <span className="mt-px shrink-0 text-2xs text-gray-500 whitespace-nowrap">{formatISTAgo(notification.created_at, notification.time_ago)}</span>
                               </span>
                               <span title={notification.message} className="mt-0.5 block tf-meta !text-xs leading-snug line-clamp-2">{notification.message}</span>
-                              {user.role === 'tenant_admin' && notification.action_label && (
+                              {notification.action_label && canOpenActionUrl(notification.action_url, { isTenantAdmin, hasPermission }) && (
                                 <span className={`mt-1 inline-flex items-center gap-0.5 text-xs font-medium ${style.labelColor}`}>
                                   {notification.action_label}
                                   <ChevronRight className="w-3 h-3 transition-transform group-hover/n:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
@@ -1646,6 +1684,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
               setShowUserMenu(!showUserMenu);
               setShowPlanMenu(false);
             }}
+            data-tour="profile"
             className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 hover:bg-brand-blue/5 rounded-lg px-0.5 2xs:px-1.5 sm:px-3 py-1 sm:py-2 transition-colors"
           >
             <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="md" />
@@ -1759,7 +1798,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                 <div className="max-h-[216px] flex-1 min-h-0 overflow-y-auto border-t border-gray-100 divide-y divide-gray-100">
                   {profileMenuItems
                     .filter(item => item.show !== false)
-                    .map(({ id, icon: ItemIcon, title, subtitle, href, alwaysEnabled, permitted, deniedMessage }) => {
+                    .map(({ id, icon: ItemIcon, title, subtitle, href, action, alwaysEnabled, permitted, deniedMessage }) => {
                       const subscriptionLocked = subscriptionExpired && !alwaysEnabled;
                       const permissionLocked = permitted === false;
                       const locked = subscriptionLocked || permissionLocked;
@@ -1769,7 +1808,8 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                           onClick={() => {
                             if (locked) return;
                             setShowUserMenu(false);
-                            router.push(href);
+                            if (action) action();
+                            else router.push(href);
                           }}
                           disabled={subscriptionLocked}
                           aria-disabled={locked}

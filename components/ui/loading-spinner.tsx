@@ -44,7 +44,7 @@ export function PageLoader() {
     <div className="flex-1 flex items-center justify-center bg-gray-50">
       <div className="text-center">
         <LoadingSpinner size="xl" color="blue" className="mx-auto mb-4" />
-        <p className="text-gray-600">Loading TalentFlow...</p>
+        <p className="text-gray-600">Loading Talent72...</p>
       </div>
     </div>
   );

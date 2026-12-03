@@ -17,7 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoader';
-import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, CardGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { DateField } from '@/components/ui/date-field';
@@ -29,6 +29,7 @@ import { aiInterviewService, isJdDisabled, jdActionLockReason, JD_DISABLED_ACTIO
 import type { AIInterviewResponse, AIInterviewListResponse, AIInterviewStatsResponse, AIInterviewSettingsResponse } from '@/lib/services/aiInterviewService';
 import api from '@/lib/services/api';
 import { toast } from 'sonner';
+import { exportRows as exportToFile } from '@/lib/utils/exportUtils';
 import { useBackgroundResend } from '@/components/bulk-invite/useBackgroundResend';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
@@ -41,23 +42,22 @@ import AIInterviewReviewPreviewModal from '@/components/ai-interview/AIInterview
 import dynamic from 'next/dynamic';
 /* Candidate results (with the evaluation report, recharts, jsPDF) open on a
    click — loaded on demand, same as the Assessments screens. */
-const CandidateResultsView = dynamic(() => import('@/components/ai-interview/CandidateResultsView'), { ssr: false, loading: () => null });
+const CandidateResultsView = dynamic(() => import('@/components/ai-interview/CandidateResultsView'), { ssr: false, loading: () => <CandidateResultSkeleton /> });
 import AIInterviewAuditTrail from '@/components/AIInterviewAuditTrail';
-const AIInterviewCandidateResults = dynamic(() => import('@/components/ai-interview/AIInterviewCandidateResults'), { ssr: false, loading: () => null });
+const AIInterviewCandidateResults = dynamic(() => import('@/components/ai-interview/AIInterviewCandidateResults'), { ssr: false, loading: () => (
+  <div aria-busy="true" aria-label="Loading candidate results"><TableSkeleton toolbar={false} columns={6} /></div>
+) });
 import InviteFilterBar, { EMPTY_INVITE_FILTERS, AI_INTERVIEW_INVITE_STATUS_OPTIONS, hasActiveInviteFilters, type InviteFilterState, type InviteStatusOption } from '@/components/InviteFilterBar';
 import InviteStatCards, { INVITE_CARD_TONES } from '@/components/InviteStatCards';
 import AIInterviewTrackInvitesModal from '@/components/AIInterviewTrackInvitesModal';
 import InviteProgressDialog from '@/components/bulk-invite/InviteProgressDialog';
-import AIInterviewInviteTable, { isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
+import AIInterviewInviteTable, { ReshareSessionDialog, isRevocableInvite, isExpiredForActions, resolveInviteStatus, displayInviteScore, matchesInviteResultFilter, inviteResult, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { downloadSessionReports, canTryReport } from '@/components/ai-interview/evaluation-dashboard/downloadSessionReport';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import SearchableSelect from '@/components/ui/searchable-select';
@@ -72,6 +72,7 @@ import {
   versionFilterOptions,
   INVITE_SOURCE_FILTER_OPTIONS,
   RESULT_FILTER_OPTIONS,
+  FilterNumberRange,
 } from '@/components/ai-interview/ColumnFilterFields';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { modeFromConfig } from '@/lib/constants/aiInterviewMode';
@@ -81,7 +82,6 @@ import ListPagination from '@/components/ListPagination';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } from '@/components/ai-interview/ResultRowActions';
-import ListFilterPanel from '@/components/ui/list-filter-panel';
 import ListCountBadge from '@/components/ui/list-count-badge';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
@@ -117,12 +117,58 @@ import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
 
-/* The version panel's 3-dot menu trigger — the 32px bordered square matched to
-   the Assessment page's `QUICK_ACTION_BASE` in Assessments.tsx, and to the
-   panel's own View eye beside it (h-8 w-8). It was 28px, so the menu button sat
-   smaller than the eye next to it. */
-const QUICK_ACTION_BASE =
-  'h-8 w-8 flex items-center justify-center bg-white dark:bg-slate-900 border rounded-md transition-all';
+/* The candidate result screen while it opens: identity banner, tab row, and
+   the report blocks under it. The body alone sits in a card on the veil over
+   the list; the full skeleton takes the result page's own sheet. */
+function CandidateResultBodySkeleton() {
+  return (
+    <>
+      <div className="mb-6 rounded-xl border border-brand-blue/15 bg-brand-blue/5 p-5">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+            <Skeleton className="w-16 h-16 sm:w-36 sm:h-28 rounded-xl sm:rounded-lg shrink-0" />
+            <div className="min-w-0 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-6 w-44 max-w-full" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
+              <Skeleton className="h-4 w-56 max-w-full" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+          </div>
+          <div className="flex sm:flex-col gap-2 shrink-0">
+            <Skeleton className="h-9 w-32 rounded-lg" />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+          </div>
+        </div>
+      </div>
+      <div className="mb-5 flex gap-2 overflow-hidden">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+      </div>
+    </>
+  );
+}
+
+function CandidateResultSkeleton() {
+  return (
+    <main className="tf-page" aria-busy="true" aria-label="Loading candidate result">
+      <div className="mx-auto w-full max-w-[1400px]">
+        <div className="tf-page-sheet min-h-[calc(100dvh-7rem)]">
+          <Skeleton className="h-3 w-56 mb-4 md:mb-6" />
+          <CandidateResultBodySkeleton />
+        </div>
+      </div>
+    </main>
+  );
+}
+
 /* One dropdown item's row, shared by every entry in the compact menu so they
    line up exactly as the Assessment page's do. */
 const VERSION_MENU_ITEM_CLASS =
@@ -169,8 +215,6 @@ const ROUND_SHORT_LABELS: Record<string, string> = {
 };
 
 type TabKey = 'all' | 'all-interviews' | 'published' | 'draft' | 'completed' | 'archived' | 'candidate-results' | 'invitation-status' | 'processing' | 'consent' | 'settings';
-/* Phones: these leave the underlined tab strip for the status menu on the search line. */
-const PHONE_STATUS_TABS: TabKey[] = ['published', 'draft', 'completed', 'archived'];
 type OverviewCardKey = 'jobs' | 'interviews' | 'active' | 'draft' | 'interviewed';
 /* The one tab still drawn from the WHOLE config list (filteredConfigs). It has
    no pill any more — it is only reachable through an old saved list state,
@@ -206,7 +250,27 @@ const EMPTY_INVITE_COLUMN_FILTERS = {
   interviewVersion: '',
   inviteSource: '',
   result: '',
+  scoreMin: '',
+  scoreMax: '',
 };
+
+/* Configured Jobs' count-column filters (min / max, '' = open). Sent to the
+   server, which totals interviews / invitations / completed per job. */
+const EMPTY_JOB_COUNT_FILTERS = {
+  jobVersionsMin: '', jobVersionsMax: '',
+  interviewsMin: '', interviewsMax: '',
+  invitationsMin: '', invitationsMax: '',
+  completedMin: '', completedMax: '',
+};
+const JOB_COUNT_FIELDS = [
+  { key: 'jobVersions', label: 'Job Versions' },
+  { key: 'interviews', label: 'Interviews' },
+  { key: 'invitations', label: 'Invitations Sent' },
+  { key: 'completed', label: 'Completed' },
+] as const;
+const countParam = (v: string) => (v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+/* A Score % — the server accepts 0-100. */
+const scoreParam = (v: string) => (countParam(v) === undefined ? undefined : Math.min(100, countParam(v)!));
 
 const INVITATION_STATUS_TAB_OPTIONS: InviteStatusOption[] = [
   { value: 'all', label: 'All Statuses' },
@@ -219,6 +283,10 @@ const INVITATION_STATUS_TAB_OPTIONS: InviteStatusOption[] = [
   { value: 'failed', label: 'Failed' },
 ];
 const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
+/** Session key set when a result is opened from inside the Track Invites
+ *  popup: the interview (and job scope) to reopen it on when this page mounts
+ *  again. A normal close clears it. */
+const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:ai-interviews';
 const CONFIG_FETCH_PAGE_SIZE = 100;
 
 /** A 'YYYY-MM-DD' filter date as a filter tag shows it: 01 Nov 2026. */
@@ -277,10 +345,8 @@ export default function AIInterview() {
      whichever tab is open. Phones start on cards — tables only scroll sideways
      there; the restore below still wins on larger screens. */
   const [listDisplayMode, setListDisplayMode] = useState<ListDisplayMode>('list');
-  // Phones: a short search placeholder that fits beside the status menu.
-  const [isPhone, setIsPhone] = useState(false);
   useEffect(() => {
-    if (isPhoneWidth()) { setListDisplayMode('grid'); setIsPhone(true); }
+    if (isPhoneWidth()) setListDisplayMode('grid');
   }, []);
   const listSectionRef = useRef<HTMLDivElement | null>(null);
   const [listScrollRequest, setListScrollRequest] = useState(0);
@@ -343,14 +409,20 @@ export default function AIInterview() {
   // This page filters through always-visible inline selects rather than a
   // collapsible panel, so there is no "Done" step — but it had no way to reset
   // either. Mirrors job-openings' clearAllFilters()/filtersActive pair.
+  const [showAIFilters, setShowAIFilters] = useState(false);
+  /* Count-column ranges apply to the Configured Jobs (Total Jobs) tab only —
+     the one list whose rows carry per-job totals the server can filter on. */
+  const [jobCountFilters, setJobCountFilters] = useState(EMPTY_JOB_COUNT_FILTERS);
   const aiFiltersActive =
     searchQuery !== '' || modeFilter !== 'all' || creatorFilter !== 'all' ||
-    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly;
-
-  const [showAIFilters, setShowAIFilters] = useState(false);
+    dateFilter !== 'all' || statusFilter !== 'all' || invitedOnly || (activeTab === 'all' && Object.values(jobCountFilters).some(Boolean));
+  const jobCountsApply = activeTab === 'all';
+  const jobCountRanges = JOB_COUNT_FIELDS.filter((f) => jobCountsApply
+    && (jobCountFilters[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS] !== ''
+      || jobCountFilters[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS] !== ''));
   const aiFilterCount =
     (modeFilter !== 'all' ? 1 : 0) + (creatorFilter !== 'all' ? 1 : 0) + (dateFilter !== 'all' ? 1 : 0) +
-    (statusFilter !== 'all' ? 1 : 0);
+    (statusFilter !== 'all' ? 1 : 0) + jobCountRanges.length;
 
   const clearAIInterviewFilters = () => {
     setSearchQuery('');
@@ -361,9 +433,17 @@ export default function AIInterview() {
     setInvitedOnly(false);
     setCustomDateFrom('');
     setCustomDateTo('');
+    setJobCountFilters(EMPTY_JOB_COUNT_FILTERS);
   };
   const [customDateFrom, setCustomDateFrom] = useState<string>(''); // YYYY-MM-DD
   const [customDateTo, setCustomDateTo] = useState<string>('');     // YYYY-MM-DD
+  /* The More Filters popup edits a copy, taken when it opens: Apply writes it
+     back, closing without Apply drops it. */
+  const aiFilterValues = { modeFilter, creatorFilter, dateFilter, statusFilter, customDateFrom, customDateTo, ...jobCountFilters };
+  const [aiFilterDraftState, setAIFilterDraft] = useState<typeof aiFilterValues | null>(null);
+  const aiFilterDraft = aiFilterDraftState ?? aiFilterValues;
+  const updateAIFilterDraft = (patch: Partial<typeof aiFilterValues>) =>
+    setAIFilterDraft((prev) => ({ ...(prev ?? aiFilterValues), ...patch }));
   /* What this page last finished loading. A return visit paints it straight
      away (like the Assessments page) and refreshes quietly; only a first visit
      with nothing remembered shows the full-page skeleton. */
@@ -394,6 +474,9 @@ export default function AIInterview() {
   const { open: openInvite } = useInviteDialog();
 
   const [viewInvitationsConfig, setViewInvitationsConfig] = useState<AIInterviewResponse | null>(null);
+  /* True when the tracker was reopened on the way back from a result opened
+     inside it (`TRACK_INVITES_REOPEN_KEY`): it then restores its saved view. */
+  const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   const [invitations, setInvitations] = useState<AIInterviewResponse[]>([]);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
   const [isRefreshingInvites, setIsRefreshingInvites] = useState(false);
@@ -403,6 +486,7 @@ export default function AIInterview() {
   const invitesHeightLock = useDialogHeightLock<HTMLDivElement>();
   const [resendingEmailFor, setResendingEmailFor] = useState<string | null>(null); // session id
   const [resendInviteTarget, setResendInviteTarget] = useState<any | null>(null);
+  const [reshareInviteTarget, setReshareInviteTarget] = useState<any | null>(null);
   const [revokeInviteTarget, setRevokeInviteTarget] = useState<any | null>(null);
   const [revokingInviteFor, setRevokingInviteFor] = useState<string | null>(null); // session id
   // Bulk revoke — checkbox selection (current invitations page) + confirm dialog state
@@ -540,6 +624,18 @@ export default function AIInterview() {
   /* The tab's filter panel (behind More Filters in the toolbar above the
      pills), its row selection, and the bulk revoke that acts on it. */
   const [showInviteStatusFilters, setShowInviteStatusFilters] = useState(false);
+  /* Its More Filters popup edits a copy (column filters + status + Invited
+     dates), taken when it opens: Apply writes it back, closing drops it. */
+  const inviteStatusFilterValues = {
+    ...inviteStatusColumnFilters,
+    status: inviteStatusFilters.status,
+    dateFrom: inviteStatusFilters.dateFrom,
+    dateTo: inviteStatusFilters.dateTo,
+  };
+  const [inviteStatusDraftState, setInviteStatusDraft] = useState<typeof inviteStatusFilterValues | null>(null);
+  const inviteStatusDraft = inviteStatusDraftState ?? inviteStatusFilterValues;
+  const updateInviteStatusDraft = (patch: Partial<typeof inviteStatusFilterValues>) =>
+    setInviteStatusDraft((prev) => ({ ...(prev ?? inviteStatusFilterValues), ...patch }));
   const [selectedStatusInviteIds, setSelectedStatusInviteIds] = useState<Set<string>>(new Set());
   const [statusBulkRevokeOpen, setStatusBulkRevokeOpen] = useState(false);
   const [statusBulkResendOpen, setStatusBulkResendOpen] = useState(false);
@@ -1127,6 +1223,8 @@ export default function AIInterview() {
     interview_version: inviteStatusColumnFilters.interviewVersion || undefined,
     invite_source: inviteStatusColumnFilters.inviteSource || undefined,
     result: inviteStatusColumnFilters.result || undefined,
+    score_min: scoreParam(inviteStatusColumnFilters.scoreMin),
+    score_max: scoreParam(inviteStatusColumnFilters.scoreMax),
     sort_dir: sortBy === 'oldest' ? 'asc' : undefined,
   });
   inviteStatusQueryRef.current = JSON.parse(inviteStatusQueryKey);
@@ -1178,7 +1276,9 @@ export default function AIInterview() {
       // chooseVersion: open on step 1 (Select AI interview version), not this version.
       versionId: chooseVersion ? undefined : config?.id,
       onSent: () => inviteSentRefreshRef.current(),
-      onClose: returnToTracker && config ? () => setViewInvitationsConfig(config) : undefined,
+      /* Back from the tracker's Invite More: the tracker comes back with the
+         filters, search and page it was left on (its saved view). */
+      onClose: returnToTracker && config ? () => { setTrackerRestoreView(true); setViewInvitationsConfig(config); } : undefined,
     });
   }, [openInvite]);
 
@@ -1400,12 +1500,17 @@ export default function AIInterview() {
       if (target instanceof Element && target.closest('[data-ai-version-menu-trigger]')) return;
       close();
     };
+    // Scrolling the menu's own list (the tall phone sheet) keeps it open.
+    const handleScroll = (e: Event) => {
+      if (versionMenuRef.current?.contains(e.target as Node)) return;
+      close();
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [openMenuId]);
@@ -1598,6 +1703,7 @@ export default function AIInterview() {
     jobScope: TrackerScopeEntry[] | null = null,
   ) => {
     setTrackerShowVersions(showVersionDetails);
+    setTrackerRestoreView(false);
     /* Set on every open (null for one interview). Not cleared on close: the
        Send Invite round trip reopens this same tracker directly and must keep it. */
     setTrackerJobScope(jobScope && jobScope.length > 0 ? jobScope : null);
@@ -1627,6 +1733,20 @@ export default function AIInterview() {
     setInvitationPage(1);
     setOpenMenuId(null);
   };
+
+  /* Back from a result opened inside the tracker: reopen it on the same
+     interview (or the whole job), with the view it was left in. */
+  useEffect(() => {
+    let saved: { config?: AIInterviewResponse; showVersions?: boolean; scope?: TrackerScopeEntry[] | null } | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TRACK_INVITES_REOPEN_KEY) || 'null');
+      sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY);
+    } catch { /* ignore */ }
+    if (!saved?.config?.id) return;
+    void handleViewInvitations(saved.config, !!saved.showVersions, saved.scope ?? null);
+    setTrackerRestoreView(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* View Details from Invitation Status / Track Invites: the candidate result
      ROUTE, same as the Candidate Results tab, so a refresh (or a shared link)
@@ -2169,6 +2289,14 @@ export default function AIInterview() {
     // The window's end is exclusive (start of the next day); the API's is inclusive.
     created_to: dateWindow ? dayKey(new Date(dateWindow.to.getTime() - 86_400_000)) : undefined,
     invited_only: invitedOnly || undefined,
+    job_versions_min: countParam(jobCountFilters.jobVersionsMin),
+    job_versions_max: countParam(jobCountFilters.jobVersionsMax),
+    interviews_min: countParam(jobCountFilters.interviewsMin),
+    interviews_max: countParam(jobCountFilters.interviewsMax),
+    invitations_min: countParam(jobCountFilters.invitationsMin),
+    invitations_max: countParam(jobCountFilters.invitationsMax),
+    completed_min: countParam(jobCountFilters.completedMin),
+    completed_max: countParam(jobCountFilters.completedMax),
   };
   const totalJobsQuery: AIConfigListQuery = {
     ...totalJobsFilters,
@@ -2639,17 +2767,30 @@ export default function AIInterview() {
               }
               setOpenMenuId(willOpen ? menuKey : null);
             }}
-            className={`${QUICK_ACTION_BASE} text-gray-600 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-400`}
+            className="tf-kebab-btn"
           >
-            <MoreVertical className="w-3.5 h-3.5" />
+            <MoreVertical className="w-4 h-4" />
           </IconButton>
 
           {openMenuId === menuKey && menuAnchor && typeof document !== 'undefined' && createPortal(
+            <>
+            {/* Phones: a bottom sheet over a dimmed page (the `DropdownMenu
+                mobileSheet` look). The backdrop carries the trigger marker so the
+                shared outside-click handler leaves it alone and its own click
+                closes the sheet without reaching the row underneath. */}
+            {isPhoneWidth() && (
+              <div
+                aria-hidden
+                data-ai-version-menu-trigger
+                onClick={() => setOpenMenuId(null)}
+                className="fixed inset-0 z-[9998] bg-[var(--raw-rgba-0-0-0-0p4)] animate-in fade-in duration-200 motion-reduce:animate-none"
+              />
+            )}
             <div
               ref={versionMenuRef}
               data-tf-popover
-              className="fixed w-52 max-w-[calc(100vw-16px)] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700/60 py-1 z-[9999] max-h-[70dvh] overflow-y-auto"
-              style={{
+              className="fixed w-52 max-w-[calc(100vw-16px)] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-gray-200 dark:border-slate-700/60 py-1 z-[9999] max-h-[70dvh] overflow-y-auto max-sm:inset-x-0 max-sm:bottom-0 max-sm:w-full max-sm:max-w-full max-sm:max-h-[80dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:p-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none max-sm:[&>button]:min-h-12 max-sm:[&>button]:px-3 max-sm:[&>button]:rounded-md"
+              style={isPhoneWidth() ? undefined : {
                 top: menuDropUp ? undefined : menuAnchor.bottom + 4,
                 bottom: menuDropUp ? Math.max(8, window.innerHeight - menuAnchor.top + 4) : undefined,
                 left: Math.max(8, menuAnchor.right - 208),
@@ -2899,7 +3040,8 @@ export default function AIInterview() {
                   </button>
                 );
               })()}
-            </div>,
+            </div>
+            </>,
             document.body,
           )}
         </div>
@@ -2947,6 +3089,15 @@ export default function AIInterview() {
       value: statusFilter === 'published' ? 'Active' : statusFilter === 'draft' ? 'Draft' : 'Archived',
       onRemove: () => setStatusFilter('all'),
     },
+    ...jobCountRanges.map((f) => {
+      const lo = jobCountFilters[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS];
+      const hi = jobCountFilters[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS];
+      return {
+        key: `count-${f.key}`, label: f.label,
+        value: lo && hi ? `${lo} – ${hi}` : lo ? `${lo} or more` : `up to ${hi}`,
+        onRemove: () => setJobCountFilters((prev) => ({ ...prev, [`${f.key}Min`]: '', [`${f.key}Max`]: '' })),
+      };
+    }),
   ] as (FilterChip | false)[]).filter(Boolean) as FilterChip[];
 
   /* Ticked rows a fresh link can be sent to — the Track Invites popup's bulk
@@ -3051,7 +3202,7 @@ export default function AIInterview() {
     // keep the restored page, and stop skipping.
     if (restoredListKeyRef.current !== null) { restoredListKeyRef.current = null; return; }
     setConfigListPage(1);
-  }, [activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo]);
+  }, [activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo, jobCountFilters]);
 
   /* The Processing list: keep the (restored) page as the rows load, and only
      pull it back if the list got shorter than it — it used to snap to 1 on
@@ -3179,48 +3330,6 @@ export default function AIInterview() {
     ? 'warning'
     : 'neutral';
 
-  /* Phones: the status menu on the search line — ( search ) [● Active 231 ▾] [⚙]
-     — standing in for the Active / Draft / Archived tabs the underlined strip
-     drops. Drawn beside the grouped list's toolbar, and inside the ungrouped
-     table's search line once Active / Draft / Archived is picked, so it stays. */
-  const phoneStatusMenu = isConfigListTab ? (() => {
-    const statusOptions = [
-      { key: 'all' as const, label: 'All jobs', count: stats?.total_jobs ?? 0, dot: 'bg-brand-blue' },
-      { key: 'published' as const, label: 'Active', count: stats?.published_configs ?? 0, dot: 'bg-success' },
-      { key: 'draft' as const, label: 'Draft', count: stats?.draft_configs ?? 0, dot: 'bg-brand-orange' },
-      { key: 'archived' as const, label: 'Archived', count: stats?.archived_configs ?? 0, dot: 'bg-gray-400' },
-    ];
-    const current = statusOptions.find((o) => o.key === activeTab) ?? statusOptions[0];
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="tf-ai-statusmenu sm:hidden inline-flex h-9 flex-shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900 hover:border-brand-blue/40 data-[state=open]:border-brand-blue/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            aria-label={`Status: ${current.label}, ${current.count}`}
-          >
-            <span className={`h-2 w-2 rounded-full flex-shrink-0 ${current.dot}`} aria-hidden="true" />
-            {current.label}
-            <span className="font-medium text-gray-500 dark:text-slate-400 tabular-nums">{current.count.toLocaleString()}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52 bg-white dark:bg-slate-900">
-          <DropdownMenuLabel className="text-xs text-gray-500">Status</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={current.key} onValueChange={(v) => openListView(v as TabKey, { scroll: false })}>
-            {statusOptions.map((o) => (
-              <DropdownMenuRadioItem key={o.key} value={o.key}>
-                <span className={`h-2 w-2 rounded-full flex-shrink-0 ${o.dot}`} aria-hidden="true" />
-                <span className="flex-1">{o.label}</span>
-                <span className="text-xs font-semibold text-gray-500 tabular-nums">{o.count.toLocaleString()}</span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  })() : null;
-
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -3237,14 +3346,14 @@ export default function AIInterview() {
               <h1 className="tf-page-title break-words">
                 AI Interview Management
               </h1>
-              <p className="tf-body-muted mt-0.5 max-w-xl">
+              <p className="tf-meta lg:text-sm mt-0.5 max-w-xl">
                 Run live AI-powered interviews where candidates answer in real time
               </p>
             </div>
           </div>
-          {/* Phones: a 2×2 grid — Units Left | HR Question Bank over Send Invite |
-              Create — instead of four full-width rows; labels shorten to fit a
-              half-width box. From sm unchanged. */}
+          {/* Phones (as on AI Assessments): Units Left on its own full row, then
+              Questions | Invite; labels shorten to fit a half-width box. Create
+              sits in the bottom action bar. From sm unchanged. */}
           <div className="max-sm:grid max-sm:grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3 sm:flex-wrap xl:flex-nowrap">
             {totalUnits > 0 && (
               <UnitsBadge
@@ -3252,7 +3361,7 @@ export default function AIInterview() {
                 available={availableUnits}
                 total={totalUnits}
                 unlimited={isUnlimited}
-                className={UNITS_BADGE_AS_BUTTON}
+                className={`max-sm:col-span-2 ${UNITS_BADGE_AS_BUTTON}`}
               />
             )}
             <Button
@@ -3269,7 +3378,7 @@ export default function AIInterview() {
               icon={<ClipboardList className="w-4 h-4" />}
               className={`min-w-0 px-3 ${!canAccessHRQuestionBank ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <span className="truncate sm:hidden">Question Bank</span>
+              <span className="truncate sm:hidden">Questions</span>
               <span className="hidden sm:inline">HR Question Bank</span>
             </Button>
             <Button
@@ -3284,7 +3393,8 @@ export default function AIInterview() {
               title={!canShareAIInterviews ? 'You do not have permission to invite candidates' : ''}
               icon={<Send className="w-4 h-4" />}
             >
-              Send Invite
+              <span className="hidden sm:inline">Send Invite</span>
+              <span className="sm:hidden">Invite</span>
             </Button>
             <Button
               variant="primary"
@@ -3456,9 +3566,10 @@ export default function AIInterview() {
             spaces an open filter panel off that rule the way the toolbar row's
             own mb-3 already does when it is alone. */}
         {/* Phones (globals.css, `.tf-jobs-toolbar`): the Job Openings list's lines —
-              ( search ............ ) (⚙) [≡ ⊞]
-              Configured Jobs 0  All Interviews 2  Act…   ← underlined tabs, scroll sideways
-                                         [⇅ Sort ▾] [↻]
+              ( search ............................ ) [⚙]
+              [ Configured Jobs 0 | All 2 | Active 1 | Dr… ]   ← pill strip, scrolls sideways
+              [ ☐ Select All ▾ ] [ ⇅ Sort ▾ ]
+            — the AI Assessments page's phone toolbar, line for line.
             From sm the card is unchanged. */}
         <div className="tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4">
 
@@ -3475,8 +3586,13 @@ export default function AIInterview() {
               searchValue={searchQuery}
               searchDebounceMs={0}
               onSearchChange={setSearchQuery}
-              searchPlaceholder={isPhone ? 'Search jobs' : 'Search by job title, ID or skill...'}
-              onToggleFilters={() => setShowAIFilters((open) => !open)}
+              searchPlaceholder="Search by job title, ID or skill..."
+              // More Filters opens a popup (a bottom sheet on phones) that
+              // edits a draft: Apply commits it, closing without Apply drops it.
+              onFiltersOpenChange={(open) => {
+                setAIFilterDraft(open ? aiFilterValues : null);
+                setShowAIFilters(open);
+              }}
               filtersOpen={showAIFilters}
               activeFilterCount={aiFilterCount}
               filtersApplied={aiFiltersActive}
@@ -3484,21 +3600,18 @@ export default function AIInterview() {
               /* Active filter tags: hover popup on More Filters (lg+). */
               filterChips={aiFilterChips}
               trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
-            />
-            {showAIFilters && (
-                /* No footer: every control commits as it changes, so the
-                   panel needs no Done. Four controls = the panel's one
-                   4-column row from lg; the custom date range, when picked,
-                   takes the row below. */
-                <ListFilterPanel chips={aiFilterChips}>
+              filtersPopover={
+                /* The custom date range, when picked, takes the row below. */
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                     <div>
                       <label htmlFor="ai-interview-mode" className="block tf-caption mb-1.5">
                         Mode
                       </label>
                       <Dropdown
                         id="ai-interview-mode"
-                        value={modeFilter}
-                        onChange={(v) => setModeFilter(v as typeof modeFilter)}
+                        value={aiFilterDraft.modeFilter}
+                        onChange={(v) => updateAIFilterDraft({ modeFilter: v as typeof modeFilter })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'All modes' },
@@ -3513,8 +3626,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-creator"
-                        value={creatorFilter}
-                        onChange={(v) => setCreatorFilter(v)}
+                        value={aiFilterDraft.creatorFilter}
+                        onChange={(v) => updateAIFilterDraft({ creatorFilter: v })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'Anyone' },
@@ -3528,8 +3641,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-date"
-                        value={dateFilter}
-                        onChange={(v) => setDateFilter(v as DateFilterKey)}
+                        value={aiFilterDraft.dateFilter}
+                        onChange={(v) => updateAIFilterDraft({ dateFilter: v as DateFilterKey })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'Any date' },
@@ -3547,8 +3660,8 @@ export default function AIInterview() {
                       </label>
                       <Dropdown
                         id="ai-interview-status"
-                        value={statusFilter}
-                        onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+                        value={aiFilterDraft.statusFilter}
+                        onChange={(v) => updateAIFilterDraft({ statusFilter: v as typeof statusFilter })}
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'All statuses' },
@@ -3558,7 +3671,7 @@ export default function AIInterview() {
                         ]}
                       />
                     </div>
-                    {dateFilter === 'custom' && (
+                    {aiFilterDraft.dateFilter === 'custom' && (
                       <>
                         <div>
                           <label htmlFor="ai-interview-created-from" className="block tf-caption mb-1.5">
@@ -3566,9 +3679,9 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-from"
-                            value={customDateFrom}
-                            max={customDateTo || undefined}
-                            onChange={setCustomDateFrom}
+                            value={aiFilterDraft.customDateFrom}
+                            max={aiFilterDraft.customDateTo || undefined}
+                            onChange={(v) => updateAIFilterDraft({ customDateFrom: v })}
                           />
                         </div>
                         <div>
@@ -3577,15 +3690,59 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-to"
-                            value={customDateTo}
-                            min={customDateFrom || undefined}
-                            onChange={setCustomDateTo}
+                            value={aiFilterDraft.customDateTo}
+                            min={aiFilterDraft.customDateFrom || undefined}
+                            onChange={(v) => updateAIFilterDraft({ customDateTo: v })}
                           />
                         </div>
                       </>
                     )}
-                </ListFilterPanel>
-            )}
+                    {/* Per-job count columns — Configured Jobs only (server-side). */}
+                    {activeTab === 'all' && JOB_COUNT_FIELDS.map((f) => (
+                      <FilterNumberRange key={f.key} idPrefix={`ai-job-${f.key}`} label={f.label}
+                        min={aiFilterDraft[`${f.key}Min` as keyof typeof EMPTY_JOB_COUNT_FILTERS]}
+                        max={aiFilterDraft[`${f.key}Max` as keyof typeof EMPTY_JOB_COUNT_FILTERS]}
+                        onMinChange={(v) => updateAIFilterDraft({ [`${f.key}Min`]: v })}
+                        onMaxChange={(v) => updateAIFilterDraft({ [`${f.key}Max`]: v })} />
+                    ))}
+                  </div>
+                  {/* Active filter tags — the popup's last line (phones / tablets). */}
+                  <FilterChipsPanelLine chips={aiFilterChips} />
+                </>
+              }
+              filtersPopoverFooter={
+                <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={aiFilterDraft.modeFilter === 'all' && aiFilterDraft.creatorFilter === 'all' && aiFilterDraft.dateFilter === 'all' && aiFilterDraft.statusFilter === 'all' && !aiFilterDraft.customDateFrom && !aiFilterDraft.customDateTo && !Object.keys(EMPTY_JOB_COUNT_FILTERS).some((k) => aiFilterDraft[k as keyof typeof EMPTY_JOB_COUNT_FILTERS])}
+                    onClick={() => updateAIFilterDraft({ modeFilter: 'all', creatorFilter: 'all', dateFilter: 'all', statusFilter: 'all', customDateFrom: '', customDateTo: '', ...EMPTY_JOB_COUNT_FILTERS })}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      // The page-reset effect sends the list back to page 1.
+                      setModeFilter(aiFilterDraft.modeFilter);
+                      setCreatorFilter(aiFilterDraft.creatorFilter);
+                      setDateFilter(aiFilterDraft.dateFilter);
+                      setStatusFilter(aiFilterDraft.statusFilter);
+                      setCustomDateFrom(aiFilterDraft.customDateFrom);
+                      setCustomDateTo(aiFilterDraft.customDateTo);
+                      setJobCountFilters((Object.keys(EMPTY_JOB_COUNT_FILTERS) as (keyof typeof EMPTY_JOB_COUNT_FILTERS)[])
+                        .reduce((acc, k) => ({ ...acc, [k]: aiFilterDraft[k] }), EMPTY_JOB_COUNT_FILTERS));
+                      setAIFilterDraft(null);
+                      setShowAIFilters(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              }
+            />
           </>,
           toolbarSlotEl,
         )}
@@ -3617,21 +3774,20 @@ export default function AIInterview() {
           {/* `contents` from sm (the row as before). Phones (--line): an underlined
               strip of the VIEW tabs across the card's top; Active / Draft /
               Archived move into the status menu on the search line below. */}
-          <div className="tf-jobs-status-tabs tf-jobs-status-tabs--line contents" role="tablist" aria-label="AI interview views">
+          <div className="tf-jobs-status-tabs contents" role="tablist" aria-label="AI interview views">
           {(() => {
             // Server counts (/configs/stats, the same shared WHERE the lists
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
             return [
               { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
-              { key: 'all-interviews', label: 'All Interviews', count: stats?.total_configs ?? 0 },
+              { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
               { key: 'archived', label: 'Archived', count: stats?.archived_configs ?? 0 },
             ];
           })().map(tab => {
             const isActive = activeTab === tab.key;
-            const isStatusTab = PHONE_STATUS_TABS.includes(tab.key as TabKey);
             return (
               <button
                 key={tab.key}
@@ -3639,17 +3795,19 @@ export default function AIInterview() {
                 role="tab"
                 aria-selected={isActive}
                 aria-current={isActive ? 'page' : undefined}
-                /* Phones: the status tabs live in the status menu instead, and
-                   Configured Jobs stays underlined while one of them is picked. */
-                data-phone-hide={isStatusTab || undefined}
-                data-phone-active={(tab.key === 'all' && PHONE_STATUS_TABS.includes(activeTab)) || undefined}
                 className={`px-2.5 h-9 inline-flex items-center rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                   isActive
                     ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/25'
                     : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                 }`}
               >
-                {tab.label}
+                {/* Phones: the Assessments page's short labels ("All", "Invites"). */}
+                {'short' in tab && tab.short ? (
+                  <>
+                    <span className="max-sm:hidden">{tab.label}</span>
+                    <span className="sm:hidden">{tab.short}</span>
+                  </>
+                ) : tab.label}
                 <span className={`ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                   isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
                 }`}>
@@ -3667,7 +3825,7 @@ export default function AIInterview() {
               { key: 'candidate-results', label: 'Results', count: interviewedCount ?? stats?.completed ?? 0 },
               // Every invitation across every interview — the Assessments
               // page's Invitation Status tab, for AI interviews.
-              { key: 'invitation-status', label: 'Invitation Status', count: stats?.candidates_invited ?? 0 },
+              { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats?.candidates_invited ?? 0 },
             ] as const).map(tab => {
               const isActive = activeTab === tab.key;
               return (
@@ -3683,7 +3841,12 @@ export default function AIInterview() {
                       : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/10 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
+                  {'short' in tab && tab.short ? (
+                    <>
+                      <span className="max-sm:hidden">{tab.label}</span>
+                      <span className="sm:hidden">{tab.short}</span>
+                    </>
+                  ) : tab.label}
                   {'count' in tab && (
                     <span className={`ml-1 px-1 py-0.5 rounded text-xs font-semibold tabular-nums ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
@@ -3724,7 +3887,6 @@ export default function AIInterview() {
             })}
           </div>
           </div>
-          {!showUngroupedList && phoneStatusMenu}
           {/* Phones: Clear Sort, the Sort menu and Refresh on a line of their own, right. */}
           <div className="tf-jobs-tools contents">
           {/* Clear Sort (portalled in by All Interviews) and Sort by — in the
@@ -3796,7 +3958,7 @@ export default function AIInterview() {
               the same shape as the Assessments page's "All Assessments"
               table, as opposed to the Total Jobs tab's one-card-per-job
               (collapsed lineage) list below. */}
-          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onExported={(info) => void aiInterviewService.logListExport(info)} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
+          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
 
           {/* Active/Draft/Archived, Ungrouped — the same flat table as All
               Interviews, locked to this tab's own status so no other status's
@@ -3811,13 +3973,12 @@ export default function AIInterview() {
               seedConfigs={tableSeedConfigs}
               refreshSignal={refreshSignal}
               fixedStatus={activeTab as 'published' | 'draft' | 'archived'}
-              afterSearch={phoneStatusMenu}
               renderRowActions={renderInterviewVersionActions}
               displayMode={listDisplayMode}
               onDisplayModeChange={setListDisplayMode}
               bulkActions={interviewBulkActions}
               canExport={canExportAIInterviews}
-              onExported={(info) => void aiInterviewService.logListExport(info)}
+              onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })}
               onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }}
             />
           )}
@@ -4103,28 +4264,43 @@ export default function AIInterview() {
                               same line (phones / tablets). From @6xl the wrapper
                               is `contents`, so both fall back into the desktop
                               row as separate columns, unchanged. */}
-                          <div className="flex items-start justify-between gap-2 @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents">
+                          {/* List (phones / tablets): the Assessments Job List card —
+                              the status pill on its own line under the name. */}
+                          <div className={`${listDisplayMode === 'grid' ? 'flex items-start justify-between gap-2' : 'flex flex-col items-start gap-3 @3xl/ai-row:flex-row @3xl/ai-row:justify-between @3xl/ai-row:gap-2'} @3xl/ai-row:col-start-1 @3xl/ai-row:row-start-1 @3xl/ai-row:items-center @6xl/ai-row:contents`}>
                           {/* Identity — icon, Job ID, title. As on the Job Openings
                               card (JobOpeningSummary): ID + name keep one line and
                               truncate, and the job badge wraps under them on a phone
                               rather than squeezing the name; one line again from @6xl. */}
-                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
+                          <div className="flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 max-w-full w-full @3xl/ai-row:w-auto @6xl/ai-row:flex-none @6xl/ai-row:flex-nowrap @6xl/ai-row:w-[280px] @7xl/ai-row:w-[360px] @6xl/ai-row:flex-shrink-0">
                             <div className={`${JOB_HEADLINE_ROW} gap-2.5`}>
                               {/* Grid: no icon tile, and the Job ID moves to the right with the
                                   status (name first) — the Resume Scoring / AI Talent Match grid card. */}
                               <div className={`h-9 w-9 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-lg flex items-center justify-center flex-shrink-0 ${listDisplayMode === 'grid' ? 'hidden' : ''}`}>
                                 <Briefcase className="h-4 w-4 text-brand-blue" />
                               </div>
-                              {config.jd_short_id && listDisplayMode !== 'grid' && (
-                                <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
+                              {listDisplayMode === 'grid' ? (
+                                <h3
+                                  className="tf-row-name break-words min-w-0 font-semibold"
+                                  title={config.jd_title || config.position || 'Untitled'}
+                                >
+                                  {config.jd_title || config.position || 'Untitled'}
+                                </h3>
+                              ) : (
+                                /* List, as the Assessments Job List: phones put the name on
+                                   its own line with the Job ID under it; from sm one line,
+                                   "JD-102  Job title". */
+                                <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <h3
+                                    className="order-1 basis-full sm:order-2 sm:basis-0 sm:flex-1 sm:min-w-[8rem] tf-row-name break-words lg:truncate"
+                                    title={config.jd_title || config.position || 'Untitled'}
+                                  >
+                                    {config.jd_title || config.position || 'Untitled'}
+                                  </h3>
+                                  {config.jd_short_id && (
+                                    <JobIdBadge className={`order-2 sm:order-1 ${JOB_ID_BADGE_FIT}`}>{config.jd_short_id}</JobIdBadge>
+                                  )}
+                                </div>
                               )}
-                              <h3
-                                /* Phones / tablets: the name in full (wraps), as the Job Openings card. */
-                                className={`tf-row-name break-words min-w-0 ${listDisplayMode === 'grid' ? 'font-semibold' : 'lg:truncate'}`}
-                                title={config.jd_title || config.position || 'Untitled'}
-                              >
-                                {config.jd_title || config.position || 'Untitled'}
-                              </h3>
                             </div>
                             {(() => {
                               const lockBadge = jobLockBadgeForCard(config);
@@ -4135,7 +4311,7 @@ export default function AIInterview() {
                           {/* Status of the job's representative interview —
                               boxed to a fixed width so the metric columns line up. */}
                           {/* mt-1.5 centres the pill on the 36px job icon beside it. */}
-                          <div className={`flex-shrink-0 @3xl/ai-row:mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center justify-end @6xl/ai-row:justify-start gap-1 ${listDisplayMode === 'grid' ? 'mt-0' : 'mt-1.5'}`}>
+                          <div className={`flex-shrink-0 mt-0 @6xl/ai-row:w-[104px] flex flex-wrap items-center ${listDisplayMode === 'grid' ? 'justify-end' : 'justify-start @3xl/ai-row:justify-end'} @6xl/ai-row:justify-start gap-1`}>
                             {listDisplayMode === 'grid' && config.jd_short_id && (
                               <JobIdBadge className={JOB_ID_BADGE_FIT}>{config.jd_short_id}</JobIdBadge>
                             )}
@@ -4151,11 +4327,12 @@ export default function AIInterview() {
                               tiles. From @3xl: four columns in one divided row
                               (the second line of the compact layout, then part
                               of the single line from @6xl). */}
-                          <div className="grid grid-cols-2 gap-2 @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0">
+                          <div className={`grid grid-cols-2 ${listDisplayMode === 'grid' ? 'gap-2' : 'gap-3'} @3xl/ai-row:grid-cols-4 @3xl/ai-row:gap-0 @3xl/ai-row:col-span-2 @3xl/ai-row:row-start-2 @6xl/ai-row:flex-1 @6xl/ai-row:min-w-0`}>
                             {rowMetrics.map(({ key, icon: MetricIcon, iconClass, value, label }) => (
                               <div
                                 key={key}
-                                className="min-w-0 rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60 @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0"
+                                /* Grid: soft tiles. List: plain columns, as the Assessments Job List. */
+                                className={`min-w-0 ${listDisplayMode === 'grid' ? 'rounded-lg bg-slate-50 ring-1 ring-inset ring-gray-100 px-3 py-2 dark:bg-slate-800/50 dark:ring-slate-700/60' : '@3xl/ai-row:px-3'} @3xl/ai-row:rounded-none @3xl/ai-row:!bg-transparent @3xl/ai-row:ring-0 @3xl/ai-row:py-0 @3xl/ai-row:border-l @3xl/ai-row:border-gray-100 dark:@3xl/ai-row:border-slate-700/60 @3xl/ai-row:first:border-l-0 @3xl/ai-row:first:pl-0`}
                               >
                                 <div className="flex items-center gap-1.5">
                                   <MetricIcon className={`w-4 h-4 flex-shrink-0 ${iconClass}`} />
@@ -4172,7 +4349,10 @@ export default function AIInterview() {
                               From @3xl: natural widths, beside the header
                               (compact layout); right-aligned from @6xl. */}
                           <div
-                            className={`flex items-center gap-2 flex-shrink-0 w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none @6xl/ai-row:ml-auto ${listDisplayMode === 'grid' ? 'flex-wrap [&>*:first-child]:basis-full' : ''}`}
+                            className={`flex items-center gap-2 flex-shrink-0 ${listDisplayMode === 'grid'
+                              ? 'w-full pt-3 border-t border-gray-100 dark:border-slate-700/60 *:flex-1 *:justify-center flex-wrap [&>*:first-child]:basis-full @3xl/ai-row:pt-0 @3xl/ai-row:border-t-0 @3xl/ai-row:*:flex-none'
+                              /* List: natural widths from the left, as the Assessments Job List. */
+                              : 'flex-wrap self-start @3xl/ai-row:self-auto @3xl/ai-row:flex-nowrap'} @3xl/ai-row:col-start-2 @3xl/ai-row:row-start-1 @3xl/ai-row:w-auto @6xl/ai-row:ml-auto`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             {hasVersionHistory && (
@@ -4288,8 +4468,23 @@ export default function AIInterview() {
           {activeTab === 'processing' && (
             <div className="p-3 sm:p-6">
               {processingLoading ? (
-                <div className="flex items-center justify-center py-12 tf-loader-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                <div className="space-y-3" aria-busy="true" aria-label="Loading interviews in progress">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="tf-panel flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 gap-2 sm:gap-3">
+                      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <Skeleton className="w-8 h-8 sm:w-10 sm:h-10 rounded-full shrink-0" />
+                        <div className="min-w-0 space-y-1.5">
+                          <Skeleton className="h-4 w-36" />
+                          <Skeleton className="h-3.5 w-48 max-w-full" />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 sm:gap-4 pl-10 sm:pl-0">
+                        <Skeleton className="h-3.5 w-14" />
+                        <Skeleton className="h-3.5 w-32" />
+                        <Skeleton className="h-5 w-20 rounded-full" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : processingSessions.length === 0 ? (
                 <div className="text-center py-12">
@@ -4471,7 +4666,9 @@ export default function AIInterview() {
                 const totalPages = Math.max(1, Math.ceil(total / inviteStatusItemsPerPage));
                 const safePage = Math.min(Math.max(1, inviteStatusPage), totalPages);
                 const pageItems = inviteStatusRows;
-                const columnFilterCount = Object.values(inviteStatusColumnFilters).filter(Boolean).length;
+                const columnFilterCount = Object.entries(inviteStatusColumnFilters)
+                  .filter(([k, v]) => !!v && k !== 'scoreMin' && k !== 'scoreMax').length
+                  + (inviteStatusColumnFilters.scoreMin || inviteStatusColumnFilters.scoreMax ? 1 : 0);
                 const filtersActive = hasActiveInviteFilters(inviteStatusFilters) || columnFilterCount > 0;
 
                 /* Filter options over every invitation (server), so every
@@ -4664,41 +4861,27 @@ export default function AIInterview() {
                     default: return '';
                   }
                 };
-                const handleStatusExport = (ids: string[]) => {
+                const handleStatusExport = async (ids: string[]) => {
                   const rows = selectedStatusRows;
                   if (rows.length === 0) { toast.warning('No invitations to export'); return; }
                   const cols = STATUS_EXPORT_COLUMNS.filter((c) => ids.includes(c.id));
                   const headers = cols.map((c) => c.label);
                   const data = rows.map((inv) => cols.map((c) => statusExportCell(inv, c.id)));
                   const baseName = `AI_Interview_Invitations_${statusBucketName}_${new Date().toISOString().slice(0, 10)}`;
-                  let blob: Blob;
-                  let fileName: string;
-                  if (statusExportFormat === 'csv') {
-                    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-                    const csv = [headers.map(q).join(','), ...data.map((cells) => cells.map(q).join(','))].join('\n');
-                    blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-                    fileName = `${baseName}.csv`;
-                  } else {
-                    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse}th,td{border:1px solid #000;padding:8px;text-align:left}th{background:#f0f0f0;font-weight:bold}</style></head><body><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${data.map((cells) => `<tr>${cells.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`;
-                    blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-                    fileName = `${baseName}.xls`;
+                  try {
+                    // Audit BEFORE the file exists: a 403 or network failure aborts the export.
+                    await aiInterviewService.logListExport({
+                      format: statusExportFormat,
+                      recordCount: rows.length,
+                      tab: `invitation-status:${inviteStatusFilters.status}`,
+                      ids: rows.map((inv) => inv.id),
+                      exportType: 'ai_interview_invitation_status',
+                    }, { strict: true });
+                    await exportToFile(statusExportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
+                  } catch (error) {
+                    showErrorToast(error, "Couldn't export invitations");
+                    return;
                   }
-                  const url = window.URL.createObjectURL(blob);
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.download = fileName;
-                  document.body.appendChild(link);
-                  link.click();
-                  document.body.removeChild(link);
-                  window.URL.revokeObjectURL(url);
-                  void aiInterviewService.logListExport({
-                    format: statusExportFormat,
-                    recordCount: rows.length,
-                    tab: `invitation-status:${inviteStatusFilters.status}`,
-                    ids: rows.map((inv) => inv.id),
-                    exportType: 'ai_interview_invitation_status',
-                  });
                   toast.success(`Exported ${rows.length} records to ${statusExportFormat === 'csv' ? 'CSV' : 'Excel'}`);
                   setShowStatusExportModal(false);
                   // Export done — clear the ticks, which also hides the Actions bar.
@@ -4728,6 +4911,12 @@ export default function AIInterview() {
                   colFilters.interviewVersion && { key: 'interviewVersion', label: 'Interview Version', value: optionLabel(interviewVersionOptions, colFilters.interviewVersion), onRemove: () => updateColumnFilter('interviewVersion', '') },
                   colFilters.inviteSource && { key: 'inviteSource', label: 'Invite Source', value: optionLabel(INVITE_SOURCE_FILTER_OPTIONS, colFilters.inviteSource), onRemove: () => updateColumnFilter('inviteSource', '') },
                   colFilters.result && { key: 'result', label: 'Result', value: optionLabel(RESULT_FILTER_OPTIONS, colFilters.result), onRemove: () => updateColumnFilter('result', '') },
+                  (colFilters.scoreMin || colFilters.scoreMax) && {
+                    key: 'score', label: 'Score',
+                    value: colFilters.scoreMin && colFilters.scoreMax ? `${colFilters.scoreMin}% – ${colFilters.scoreMax}%`
+                      : colFilters.scoreMin ? `from ${colFilters.scoreMin}%` : `up to ${colFilters.scoreMax}%`,
+                    onRemove: () => setInviteStatusColumnFilters((prev) => ({ ...prev, scoreMin: '', scoreMax: '' })),
+                  },
                   inviteStatusFilters.status !== 'all' && {
                     key: 'status', label: 'Status',
                     value: optionLabel(INVITATION_STATUS_TAB_OPTIONS, inviteStatusFilters.status),
@@ -4767,7 +4956,12 @@ export default function AIInterview() {
                       searchValue={inviteStatusFilters.search}
                       onSearchChange={(value) => updateInviteStatusFilters({ search: value })}
                       searchPlaceholder="Search by candidate name, email, or job..."
-                      onToggleFilters={() => setShowInviteStatusFilters((open) => !open)}
+                      // More Filters opens a popup (a bottom sheet on phones) that
+                      // edits a draft: Apply commits it, closing without Apply drops it.
+                      onFiltersOpenChange={(open) => {
+                        setInviteStatusDraft(open ? inviteStatusFilterValues : null);
+                        setShowInviteStatusFilters(open);
+                      }}
                       filtersOpen={showInviteStatusFilters}
                       activeFilterCount={inviteStatusFilterCount}
                       filtersApplied={inviteStatusFilterCount > 0}
@@ -4778,7 +4972,6 @@ export default function AIInterview() {
                       }}
                       /* Active filter tags: hover popup on More Filters (lg+). */
                       filterChips={inviteStatusFilterChips}
-                      className="mb-0"
                       afterFiltersActions={statusBulkActions}
                       trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
                       /* Shown only while rows are ticked ("N selected"): the
@@ -4791,16 +4984,16 @@ export default function AIInterview() {
                           selected={selectedStatusRows.length}
                         />
                       ) : undefined}
-                      filterPanel={
+                      filtersPopover={
                         /* One filter per column with a fixed set of values —
                            candidate and CID are what the search box is for,
                            and Timeline is covered by the Invited date range. */
-                        <div className="rounded-xl border border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-800/30 p-3 sm:p-4">
-                          <div className="tf-grid-4">
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                             <SearchableSelect
                               label="Job"
-                              value={inviteStatusColumnFilters.job}
-                              onChange={(v) => updateColumnFilter('job', v)}
+                              value={inviteStatusDraft.job}
+                              onChange={(v) => updateInviteStatusDraft({ job: v })}
                               options={jobOptions}
                               placeholder="All jobs"
                               searchPlaceholder="Search job ID or title..."
@@ -4808,25 +5001,29 @@ export default function AIInterview() {
                               emptyMessage="No jobs match"
                             />
                             <FilterSelect id="ai-invite-job-version" label="Job Version" anyLabel="All versions"
-                              value={inviteStatusColumnFilters.jobVersion} onChange={(v) => updateColumnFilter('jobVersion', v)}
+                              value={inviteStatusDraft.jobVersion} onChange={(v) => updateInviteStatusDraft({ jobVersion: v })}
                               options={jobVersionOptions} />
                             <FilterSelect id="ai-invite-interview-version" label="Interview Version" anyLabel="All versions"
-                              value={inviteStatusColumnFilters.interviewVersion} onChange={(v) => updateColumnFilter('interviewVersion', v)}
+                              value={inviteStatusDraft.interviewVersion} onChange={(v) => updateInviteStatusDraft({ interviewVersion: v })}
                               options={interviewVersionOptions} />
                             <FilterSelect id="ai-invite-source" label="Invite Source" anyLabel="All sources"
-                              value={inviteStatusColumnFilters.inviteSource} onChange={(v) => updateColumnFilter('inviteSource', v)}
+                              value={inviteStatusDraft.inviteSource} onChange={(v) => updateInviteStatusDraft({ inviteSource: v })}
                               options={INVITE_SOURCE_FILTER_OPTIONS} />
                             <FilterSelect id="ai-invite-result" label="Result" anyLabel="Any result"
-                              value={inviteStatusColumnFilters.result} onChange={(v) => updateColumnFilter('result', v)}
+                              value={inviteStatusDraft.result} onChange={(v) => updateInviteStatusDraft({ result: v })}
                               options={RESULT_FILTER_OPTIONS} />
+                            <FilterNumberRange idPrefix="ai-invite-score" label="Score (%)"
+                              min={inviteStatusDraft.scoreMin} max={inviteStatusDraft.scoreMax}
+                              onMinChange={(v) => updateInviteStatusDraft({ scoreMin: v })}
+                              onMaxChange={(v) => updateInviteStatusDraft({ scoreMax: v })} />
                             <div>
                               <label htmlFor="ai-invite-status-filter" className="block tf-caption mb-1.5">
                                 Status
                               </label>
                               <Dropdown
                                 id="ai-invite-status-filter"
-                                value={inviteStatusFilters.status}
-                                onChange={(v) => updateInviteStatusFilters({ status: v })}
+                                value={inviteStatusDraft.status}
+                                onChange={(v) => updateInviteStatusDraft({ status: v })}
                                 className={AI_FILTER_FIELD_CLASS}
                                 options={INVITATION_STATUS_TAB_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
                               />
@@ -4837,9 +5034,9 @@ export default function AIInterview() {
                               </label>
                               <DateField
                                 id="ai-invite-sent-from"
-                                value={inviteStatusFilters.dateFrom}
-                                max={inviteStatusFilters.dateTo || undefined}
-                                onChange={(v) => updateInviteStatusFilters({ dateFrom: v })}
+                                value={inviteStatusDraft.dateFrom}
+                                max={inviteStatusDraft.dateTo || undefined}
+                                onChange={(v) => updateInviteStatusDraft({ dateFrom: v })}
                               />
                             </div>
                             <div>
@@ -4848,14 +5045,41 @@ export default function AIInterview() {
                               </label>
                               <DateField
                                 id="ai-invite-sent-to"
-                                value={inviteStatusFilters.dateTo}
-                                min={inviteStatusFilters.dateFrom || undefined}
-                                onChange={(v) => updateInviteStatusFilters({ dateTo: v })}
+                                value={inviteStatusDraft.dateTo}
+                                min={inviteStatusDraft.dateFrom || undefined}
+                                onChange={(v) => updateInviteStatusDraft({ dateTo: v })}
                               />
                             </div>
                           </div>
-                          {/* Active filter tags — the panel's last line (phones / tablets). */}
+                          {/* Active filter tags — the popup's last line (phones / tablets). */}
                           <FilterChipsPanelLine chips={inviteStatusFilterChips} />
+                        </>
+                      }
+                      filtersPopoverFooter={
+                        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={!inviteStatusDraft.job && !inviteStatusDraft.jobVersion && !inviteStatusDraft.interviewVersion && !inviteStatusDraft.inviteSource && !inviteStatusDraft.result && !inviteStatusDraft.scoreMin && !inviteStatusDraft.scoreMax && inviteStatusDraft.status === 'all' && !inviteStatusDraft.dateFrom && !inviteStatusDraft.dateTo}
+                            onClick={() => updateInviteStatusDraft({ ...EMPTY_INVITE_COLUMN_FILTERS, status: 'all', dateFrom: '', dateTo: '' })}
+                          >
+                            Clear all
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              const { status, dateFrom, dateTo, ...columnFilters } = inviteStatusDraft;
+                              setInviteStatusFilters({ ...inviteStatusFilters, status, dateFrom, dateTo });
+                              setInviteStatusColumnFilters(columnFilters);
+                              setInviteStatusPage(1);
+                              setInviteStatusDraft(null);
+                              setShowInviteStatusFilters(false);
+                            }}
+                          >
+                            Apply
+                          </Button>
                         </div>
                       }
                     />
@@ -4980,6 +5204,7 @@ export default function AIInterview() {
                         allSelected={allPageSelected}
                         onToggleSelectAll={toggleSelectAllOnPage}
                         onResend={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setResendInviteTarget(inv); }}
+                        onReshare={(inv) => { if (blockIfInviteJdDisabled(inv)) return; setReshareInviteTarget(inv); }}
                         onEdit={(inv) => {
                           if (blockIfInviteJdDisabled(inv)) return;
                           setEditInviteForm({
@@ -5045,7 +5270,7 @@ export default function AIInterview() {
                         recordCount={selectedStatusRows.length}
                         formats={[
                           { key: 'csv', title: 'CSV Format', description: 'Compatible with Excel, Google Sheets, and most spreadsheet apps.', Icon: FileText, iconWrap: 'bg-success-subtle', iconColor: 'text-success' },
-                          { key: 'xls', title: 'Excel Format (.xls)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
+                          { key: 'xls', title: 'Excel Format (.xlsx)', description: 'Native Excel format with formatting and styling.', Icon: FileSpreadsheet, iconWrap: 'bg-blue-100', iconColor: 'text-blue-700' },
                         ]}
                         format={statusExportFormat}
                         onFormatChange={setStatusExportFormat}
@@ -5188,8 +5413,29 @@ export default function AIInterview() {
               {settingsSubTab === 'proctoring' && !IS_PRODUCTION_ENV && (
                 <div className="max-w-3xl space-y-6">
                   {proctoringLoading ? (
-                    <div className="flex items-center justify-center py-12 tf-loader-center">
-                      <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+                    <div aria-busy="true" aria-label="Loading proctoring settings">
+                      <div className="flex items-center justify-between gap-4 mb-4">
+                        <div className="min-w-0 space-y-2">
+                          <Skeleton className="h-5 w-40" />
+                          <Skeleton className="h-4 w-72 max-w-full" />
+                        </div>
+                        <Skeleton className="h-6 w-32 rounded-full shrink-0" />
+                      </div>
+                      <div className="space-y-4">
+                        <Skeleton className="h-4 w-32" />
+                        {Array.from({ length: 6 }).map((_, i) => (
+                          <div key={i} className="tf-panel flex items-center justify-between p-2.5 sm:p-3 gap-2">
+                            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                              <Skeleton className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                              <div className="min-w-0 space-y-1.5">
+                                <Skeleton className="h-4 w-36" />
+                                <Skeleton className="hidden sm:block h-3 w-56" />
+                              </div>
+                            </div>
+                            <Skeleton className="h-6 w-11 rounded-full shrink-0" />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -5347,7 +5593,9 @@ export default function AIInterview() {
 
       {candidateDetailLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60 dark:bg-slate-950/60">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+          <div className="tf-page-sheet w-full max-w-5xl mx-3 max-h-[90dvh] overflow-hidden" aria-busy="true" aria-label="Loading candidate result">
+            <CandidateResultBodySkeleton />
+          </div>
         </div>
       )}
 
@@ -5375,7 +5623,12 @@ export default function AIInterview() {
         return (
           <AIInterviewTrackInvitesModal
             isOpen
-            onClose={() => setViewInvitationsConfig(null)}
+            onClose={() => {
+              setViewInvitationsConfig(null);
+              setTrackerRestoreView(false);
+              try { sessionStorage.removeItem(TRACK_INVITES_REOPEN_KEY); } catch { /* ignore */ }
+            }}
+            restoreView={trackerRestoreView}
             configId={config.id}
             jdTitle={config.jd_title || config.position || ''}
             jdShortId={config.jd_short_id}
@@ -5393,10 +5646,23 @@ export default function AIInterview() {
             jdDisabled={!!jdLockReason}
             configArchived={configArchived}
             refreshSignal={refreshSignal}
-            onViewResult={(inv, rows) => openCandidateResultRoute(inv, rows)}
+            onViewResult={(inv, rows) => {
+              // Coming back to this page reopens the tracker on the same interview / job.
+              try {
+                sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ config, showVersions: trackerShowVersions, scope: trackerJobScope }));
+              } catch { /* ignore */ }
+              openCandidateResultRoute(inv, rows);
+            }}
             onChanged={() => refreshAfterInviteAction()}
             onInviteMore={inviteBlockedReason ? undefined : () => {
+              /* Invite More can leave the page (its Add units → Usage &
+                 Quotas): coming back by the breadcrumb reopens this tracker as
+                 it was, like the way back from a result. Its ✕ forgets it. */
+              try {
+                sessionStorage.setItem(TRACK_INVITES_REOPEN_KEY, JSON.stringify({ config, showVersions: trackerShowVersions, scope: trackerJobScope }));
+              } catch { /* ignore */ }
               setViewInvitationsConfig(null);
+              setTrackerRestoreView(false);
               // From a whole job's tracker (Configured Jobs' Track): start on step 1.
               openInterviewInvite(config, true, !!trackerJobScope);
             }}
@@ -5535,6 +5801,12 @@ export default function AIInterview() {
           }
         }}
         isLoading={!!(resendingEmailFor && resendingEmailFor === resendInviteTarget?.id)}
+      />
+
+      <ReshareSessionDialog
+        target={reshareInviteTarget}
+        onClose={() => setReshareInviteTarget(null)}
+        onDone={() => { setSelectedInviteIds(new Set()); return refreshAfterInviteAction(viewInvitationsConfig?.id); }}
       />
 
       {/* Revoke confirmation — flips status to REVOKED; old link stops working immediately */}

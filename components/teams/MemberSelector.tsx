@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, Check, Loader2, Crown } from 'lucide-react';
+import { Search, Check, Crown } from 'lucide-react';
 import { ApiUser } from '@/lib/services/userService';
 import NameAvatar from '@/components/ui/name-avatar';
+import { TEAM_HELP } from './teamHelpText';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** A user who can't be picked because they're already in another team. */
 export interface UnavailableUser {
@@ -115,9 +117,17 @@ export default function MemberSelector({
 
       <div className="tf-panel max-h-60 overflow-y-auto">
         {isLoading ? (
-          <div className="flex items-center justify-center gap-2 p-6 tf-body-muted">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading users…
+          <div aria-busy="true" aria-label="Loading users">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex items-center gap-3 border-b border-gray-100 dark:border-slate-700/60 px-3 py-2.5 last:border-b-0">
+                <Skeleton className="h-5 w-5 shrink-0" />
+                <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className={`h-3.5 ${i % 2 ? 'w-28' : 'w-36'}`} />
+                  <Skeleton className="h-3 w-48 max-w-full" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredUsers.length === 0 && filteredUnavailable.length === 0 ? (
           <div className="p-6 text-center text-gray-500 dark:text-slate-500">
@@ -193,7 +203,7 @@ export default function MemberSelector({
               <div
                 key={user.id}
                 aria-disabled="true"
-                title="A user can belong to one team"
+                title={TEAM_HELP.oneTeamPerUser(teamName)}
                 className="flex cursor-not-allowed items-center gap-3 border-b border-gray-100 p-3 opacity-60 last:border-b-0 dark:border-slate-700/60"
               >
                 <div className="h-5 w-5 shrink-0 rounded border-2 border-gray-200 bg-gray-100 dark:border-slate-700 dark:bg-slate-800" />

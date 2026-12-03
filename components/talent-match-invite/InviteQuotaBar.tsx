@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Info, Loader2 } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { assessmentService } from '@/lib/services/assessmentService';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
 import { UnitsBadge, unitState } from '@/components/ui/units';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { InviteKind } from './inviteVersions';
 
 export type InviteQuotaStats = { total_quota: number; consumed: number; pending: number; available: number };
@@ -55,8 +56,14 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
   const title = <span className="min-w-0 truncate text-2xs font-bold uppercase tracking-wider text-gray-600 dark:text-slate-300 whitespace-nowrap">{noun} units</span>;
   if (loading) {
     return (
-      <div className={`${shell} ${LOOK.ok.shell} text-xs font-medium text-gray-600 dark:text-slate-300`}>
-        <span role="status" className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />Checking units…</span>
+      <div aria-busy="true" aria-label={`Loading ${noun} units`} className={`${shell} ${LOOK.ok.shell}`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <Skeleton className="h-3 w-24 shrink-0" />
+          <Skeleton className="h-4 w-20 shrink-0" />
+          <Skeleton className="h-1.5 flex-1 min-w-8 rounded-full" />
+          <Skeleton className="h-4 w-14 shrink-0 rounded-full" />
+        </div>
+        <Skeleton className="h-3 w-64 max-w-full" />
       </div>
     );
   }

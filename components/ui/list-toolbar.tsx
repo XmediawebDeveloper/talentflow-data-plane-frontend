@@ -1,10 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { Search, SlidersHorizontal, XCircle } from 'lucide-react';
+import { Search, SlidersHorizontal, X, XCircle } from 'lucide-react';
 import { cn } from './utils';
-import { HoverCard, HoverCardTrigger, HoverCardContent } from './hover-card';
-import { FilterChipsHoverContent, FILTER_CHIPS_HOVER_CLASS, type FilterChip } from './filter-chips';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './dialog';
+import { IconButton } from './icon-button';
+import { FilterChipsHover, type FilterChip } from './filter-chips';
 import { useMobileRecordCardVariant } from './mobile-record-card';
 import { useInListToolbarSlot } from './list-toolbar-slot';
 import { useDebounce } from '@/lib/hooks/useDebounce';
@@ -48,6 +50,15 @@ export interface ListToolbarProps {
   filterChips?: FilterChip[];
   /** True while the filter panel is open (drives the tinted "open" state). */
   filtersOpen?: boolean;
+  /**
+   * Opt-in: More Filters opens these controls in a popup beside the button (a
+   * bottom sheet on phones) instead of the page drawing a panel under the row.
+   * Controlled by `filtersOpen` + `onFiltersOpenChange`; `filtersPopoverFooter`
+   * stays pinned under the controls (Clear all / Apply).
+   */
+  filtersPopover?: React.ReactNode;
+  filtersPopoverFooter?: React.ReactNode;
+  onFiltersOpenChange?: (open: boolean) => void;
   /** Number shown in the badge; 0 hides the badge. */
   activeFilterCount?: number;
   /**
@@ -248,6 +259,9 @@ export default function ListToolbar({
   filtersHoverContent,
   filterChips,
   filtersOpen = false,
+  filtersPopover,
+  filtersPopoverFooter,
+  onFiltersOpenChange,
   activeFilterCount = 0,
   filtersApplied = false,
   onClearFilters,
@@ -389,11 +403,12 @@ export default function ListToolbar({
       >
         {leadingActions}
 
-        {onToggleFilters && (() => {
+        {(onToggleFilters || filtersPopover) && (() => {
           const filtersButton = (
           <button
             type="button"
-            onClick={onToggleFilters}
+            // In popup mode the Popover / Dialog trigger opens it.
+            onClick={filtersPopover ? undefined : onToggleFilters}
             data-tb-filters=""
             aria-label="More Filters"
             className={cn(
@@ -419,16 +434,24 @@ export default function ListToolbar({
             )}
           </button>
           );
-          const hoverBody = filtersHoverContent
-            ?? (filterChips && filterChips.length > 0 ? <FilterChipsHoverContent chips={filterChips} /> : null);
-          return hoverBody ? (
-            <HoverCard openDelay={150} closeDelay={120}>
-              <HoverCardTrigger asChild>{filtersButton}</HoverCardTrigger>
-              <HoverCardContent align="start" className={FILTER_CHIPS_HOVER_CLASS}>
-                {hoverBody}
-              </HoverCardContent>
-            </HoverCard>
-          ) : filtersButton;
+          // The tags card on hover; shut while the filters popup is open.
+          const withHover = (trigger: React.ReactElement) => (
+            <FilterChipsHover chips={filterChips ?? []} content={filtersHoverContent} suppress={!!filtersPopover && !!filtersOpen}>
+              {trigger}
+            </FilterChipsHover>
+          );
+          if (!filtersPopover) return withHover(filtersButton);
+          return (
+            <FiltersPopup
+              open={!!filtersOpen}
+              onOpenChange={(open) => onFiltersOpenChange?.(open)}
+              trigger={filtersButton}
+              wrapTrigger={withHover}
+              footer={filtersPopoverFooter}
+            >
+              {filtersPopover}
+            </FiltersPopup>
+          );
         })()}
 
         {/* Reset sits IMMEDIATELY after More Filters on every list — ahead of
@@ -504,4 +527,87 @@ export function ToolbarResetButton({ onClick, className }: { onClick: () => void
       Reset
     </button>
   );
+}
+
+/**
+ * The More Filters popup: a small panel beside the button (laptop / tablet) or
+ * a bottom sheet (phones), with a "Filters" header, the fields and a footer
+ * (Clear all / Apply). ListToolbar draws it for `filtersPopover`; a list with
+ * its own toolbar uses it directly. `trigger` is the More Filters button;
+ * `wrapTrigger` can wrap the trigger (e.g. the active-tags hover).
+ */
+export function FiltersPopup({
+  open,
+  onOpenChange,
+  trigger,
+  wrapTrigger = (el) => el,
+  footer,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: React.ReactElement;
+  wrapTrigger?: (trigger: React.ReactElement) => React.ReactElement;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const isPhone = useIsPhone();
+  const titleId = React.useId();
+  // Phones: the same controls in a bottom sheet (Dialog is one below sm).
+  if (isPhone) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        {wrapTrigger(<DialogTrigger asChild>{trigger}</DialogTrigger>)}
+        {/* `!` beats the global phone padding on dialogs (globals.css) — the header,
+            body and footer draw their own padding and edge-to-edge dividers. */}
+        <DialogContent className="p-0 gap-0 max-sm:!p-0 max-sm:!pb-[env(safe-area-inset-bottom)] max-sm:!gap-0">
+          <DialogHeader className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-slate-700/60 text-left">
+            <DialogTitle>Filters</DialogTitle>
+          </DialogHeader>
+          <div data-filters-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+          {footer}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      {wrapTrigger(<PopoverTrigger asChild>{trigger}</PopoverTrigger>)}
+      {/* No scroll clip: the selects open their option lists inside this box. */}
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        aria-labelledby={titleId}
+        className="w-[26rem] max-w-[calc(100vw-1.5rem)] max-h-none overflow-visible p-0 rounded-xl border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl motion-reduce:animate-none"
+      >
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100 dark:border-slate-700/60">
+          <h2 id={titleId} className="tf-section-title">Filters</h2>
+          <IconButton bare label="Close filters" onClick={() => onOpenChange(false)} className="p-1.5 rounded-md text-gray-500 hover:bg-brand-blue/5 hover:text-brand-blue transition-colors">
+            <X className="w-4 h-4" />
+          </IconButton>
+        </div>
+        {/* Many fields: the body scrolls (header and footer stay put), never
+            taller than the room Radix measured on this side of the button. */}
+        <div
+          data-filters-scroll=""
+          className="max-h-[min(32rem,calc(var(--radix-popover-content-available-height,100dvh)_-_7.5rem))] overflow-y-auto overscroll-contain p-4"
+        >
+          {children}
+        </div>
+        {footer}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* Below `sm` (640px) the filters popup is a bottom sheet — a different component,
+   so this is read in JS. Read during render so a phone gets the sheet first time. */
+const PHONE_QUERY = '(max-width: 639px)';
+function subscribePhone(onChange: () => void) {
+  const mql = window.matchMedia(PHONE_QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+function useIsPhone() {
+  return React.useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
 }

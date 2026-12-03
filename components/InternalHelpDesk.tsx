@@ -84,10 +84,12 @@ export default function InternalHelpDesk() {
   const [pageSize, setPageSize] = useState(10);
   const [total, setTotal] = useState(0);
   const debouncedSearch = useDebounce(searchQuery.trim(), 350);
-  // A new filter or search starts again from page 1.
+  // A new filter or search starts again from page 1. Only once a typed search
+  // has settled, so the saved page restored with its filters (pagedFor is
+  // persisted with them) isn't wiped while the debounce catches up.
   const filterKey = `${filterStatus}|${filterPriority}|${debouncedSearch}`;
   const [pagedFor, setPagedFor] = useState(filterKey);
-  if (pagedFor !== filterKey) {
+  if (pagedFor !== filterKey && searchQuery.trim() === debouncedSearch) {
     setPagedFor(filterKey);
     setPage(1);
   }
@@ -151,13 +153,16 @@ export default function InternalHelpDesk() {
   const rootRef = useScrollRestoration<HTMLElement>('help-desk', !loading);
   useListStatePersistence(
     'help-desk',
-    { tab, view, searchQuery, filterStatus, filterPriority },
+    { tab, view, searchQuery, filterStatus, filterPriority, page, pageSize, pagedFor },
     (s) => {
       if (s.tab === 'requests' || s.tab === 'unit-disputes') setTab(s.tab);
       if (s.view === 'overview' || s.view === 'tickets') setView(s.view);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.filterStatus === 'string') setFilterStatus(s.filterStatus);
       if (typeof s.filterPriority === 'string') setFilterPriority(s.filterPriority);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+      if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+      if (typeof s.pagedFor === 'string') setPagedFor(s.pagedFor);
     },
   );
 

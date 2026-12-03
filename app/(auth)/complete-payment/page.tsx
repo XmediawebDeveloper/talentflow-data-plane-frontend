@@ -17,6 +17,7 @@ import Cookies from 'js-cookie';
 import { decodeParam, decodePlanId } from '@/lib/utils/planEncoder';
 import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { useTheme } from 'next-themes';
+import { Skeleton } from '@/components/ui/skeleton';
 // Auto-login support after paid signup payment — see post-payment redirect.
 import { setTokens } from '@/lib/services/api';
 
@@ -413,13 +414,7 @@ function CompletePaymentContent() {
   if (isLoading) {
     return (
       <div style={containerStyle}>
-        <div style={formCardStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>
-            <Loader2 style={{ width: 24, height: 24, animation: 'spin 1s linear infinite' }} />
-            <span>Loading plan details...</span>
-          </div>
-        </div>
-        <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+        <PlanDetailsSkeleton />
       </div>
     );
   }
@@ -611,7 +606,7 @@ function CompletePaymentContent() {
           <div className="min-w-0 sm:pr-16">
             <p className="text-[0.9375rem] font-semibold text-green-700 dark:text-emerald-300">Account Created — Payment Pending</p>
             <p className="mt-1 text-sm text-green-800 dark:text-emerald-200/80">
-              Your account has been set up. Complete payment below to activate your plan and start using TalentFlow.
+              Your account has been set up. Complete payment below to activate your plan and start using Talent72.
             </p>
           </div>
           <ShieldCheck aria-hidden="true" className="max-sm:hidden absolute right-4 top-1/2 -translate-y-1/2 h-14 w-14 text-emerald-300/70 dark:text-emerald-400/30" />
@@ -697,20 +692,47 @@ function LoadingFallback() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
+      padding: '16px',
     }}>
-      <div style={{
-        backgroundColor: isDark ? 'var(--raw-1f2937)' : 'var(--raw-ffffff)',
-        borderRadius: '24px',
-        boxShadow: '0 25px 50px -12px var(--raw-rgba-0-0-0-0p15)',
-        padding: '40px',
-        border: `1px solid ${isDark ? 'var(--raw-374151)' : 'var(--raw-f3f4f6)'}`,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, color: isDark ? 'var(--raw-9ca3af)' : 'var(--raw-6b7280)' }}>
-          <Loader2 style={{ width: 24, height: 24, animation: 'spin 1s linear infinite' }} />
-          <span>Loading...</span>
+      <PlanDetailsSkeleton />
+    </div>
+  );
+}
+
+// Placeholder shaped like the plan-details card (header, plan summary, quotas, pay button).
+function PlanDetailsSkeleton() {
+  return (
+    <div
+      className="relative mx-auto w-full max-w-3xl rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-blue-900/10 p-4 sm:p-8"
+      aria-busy="true"
+      aria-label="Loading plan details"
+    >
+      <div className="flex items-center gap-3 sm:gap-5 mb-5 sm:mb-6">
+        <Skeleton className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-6 w-56 max-w-full" />
+          <Skeleton className="h-3.5 w-72 max-w-full" />
         </div>
       </div>
-      <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+      <div className="mb-6 rounded-2xl border border-gray-200 dark:border-slate-700 p-2.5 sm:p-3 grid gap-3 sm:gap-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        <Skeleton className="h-28 rounded-xl sm:h-auto sm:min-h-[12rem]" />
+        <div className="px-1.5 sm:px-0 sm:pr-2 pb-1 sm:py-1 flex flex-col justify-center gap-3">
+          <div className="flex items-end justify-between gap-4 pb-3 border-b border-gray-200 dark:border-slate-700">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-10 w-full rounded-xl" />
+        </div>
+      </div>
+      <Skeleton className="h-5 w-32 mb-2.5" />
+      <div className="mb-6 grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 gap-2.5">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-12 rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-12 w-full rounded-xl" />
     </div>
   );
 }

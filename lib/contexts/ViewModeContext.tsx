@@ -37,7 +37,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-1',
     name: 'Sarah Johnson',
-    email: 'sarah.johnson@talentflow.com',
+    email: 'sarah.johnson@talent72.ai',
     role: 'Senior Recruiter',
     avatar: 'SJ',
     status: 'active',
@@ -47,7 +47,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-2',
     name: 'Michael Chen',
-    email: 'michael.chen@talentflow.com',
+    email: 'michael.chen@talent72.ai',
     role: 'Technical Recruiter',
     avatar: 'MC',
     status: 'active',
@@ -56,7 +56,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-3',
     name: 'Emily Rodriguez',
-    email: 'emily.rodriguez@talentflow.com',
+    email: 'emily.rodriguez@talent72.ai',
     role: 'Recruiter',
     avatar: 'ER',
     status: 'away',
@@ -65,7 +65,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-4',
     name: 'David Kim',
-    email: 'david.kim@talentflow.com',
+    email: 'david.kim@talent72.ai',
     role: 'Senior Technical Recruiter',
     avatar: 'DK',
     status: 'active',
@@ -74,7 +74,7 @@ const mockTeamMembers: TeamMember[] = [
   {
     id: 'user-5',
     name: 'Jessica Martinez',
-    email: 'jessica.martinez@talentflow.com',
+    email: 'jessica.martinez@talent72.ai',
     role: 'Recruitment Lead',
     avatar: 'JM',
     status: 'offline',

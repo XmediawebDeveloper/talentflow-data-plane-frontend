@@ -98,6 +98,12 @@ export default function CreateAssessmentPage() {
          The params are read on the first render there and stripped straight
          away, so a later reload of that page shows its normal cards view. */
       const draftId = !published && assessment?.id ? String(assessment.id) : null;
+      /* A publish lands on All Assessments: open it fresh (no leftover search /
+         filters / page from an earlier visit) so the new assessment is in view —
+         the same as Create New Job on Job Openings. */
+      if (!draftId) {
+        try { sessionStorage.removeItem('listState:assessments-table:all'); } catch { /* ignore */ }
+      }
       router.replace(
         draftId
           ? `/recruitment/assessments?tab=jobs&focus=${encodeURIComponent(draftId)}`

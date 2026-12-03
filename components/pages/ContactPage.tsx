@@ -278,7 +278,7 @@ export default function ContactPage({ onNavigate }: ContactPageProps) {
       icon: Mail,
       title: "Email Us",
       description: "Send us an email anytime",
-      link: "hello@talentflow.com",
+      link: "hello@talent72.ai",
       gradient: "linear-gradient(135deg, var(--raw-3b82f6), var(--raw-8b5cf6))",
     },
     {

@@ -64,6 +64,9 @@ interface SearchFilters {
   uploadDateRange?: { start?: string; end?: string };
   uploadedBy?: string;
   sourceType?: string;
+  cid?: string;
+  fileType?: string;
+  fileCountRange?: { min?: number; max?: number };
 }
 
 /** GET /resumes params for one page of the Shared Database. */
@@ -110,6 +113,10 @@ function buildInternalDbQuery(
   if (filters.uploadDateRange?.start) q.upload_date_from = filters.uploadDateRange.start;
   if (filters.uploadDateRange?.end) q.upload_date_to = filters.uploadDateRange.end;
   if (filters.sourceType) q.source_type = filters.sourceType;
+  if (filters.cid) q.cid = filters.cid;
+  if (filters.fileType) q.file_type = filters.fileType;
+  if (filters.fileCountRange?.min !== undefined) q.file_count_min = filters.fileCountRange.min;
+  if (filters.fileCountRange?.max !== undefined) q.file_count_max = filters.fileCountRange.max;
   return q;
 }
 
@@ -128,7 +135,7 @@ function toListRow(r: ApiResume): Resume {
     education: r.education?.[0]?.degree || 'N/A',
     location: r.location || 'N/A',
     skills: r.skills || [],
-    source: (r.source === 'ai_match' ? 'TalentFlow' : 'Manual') as 'Manual' | 'TalentFlow',
+    source: (r.source === 'ai_match' ? 'Talent72' : 'Manual') as 'Manual' | 'Talent72',
     folderId: r.folder_id || '',
     uploadDate: r.created_at,
     attachments: r.version_count || 1, // Show version count as file count
@@ -335,13 +342,14 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   const rootRef = useScrollRestoration<HTMLElement>('resume-database', !paged.loading);
   useListStatePersistence(
     'resume-database',
-    { searchQuery, appliedSearchQuery, filters, sortBy, currentPage },
+    { searchQuery, appliedSearchQuery, filters, sortBy, currentPage, versionFilter },
     (s) => {
       if (typeof s.searchQuery === 'string') search.setQuery(s.searchQuery);
       if (s.filters && typeof s.filters === 'object') {
         search.setFilters(s.filters as Record<string, unknown>);
       }
       if (typeof s.sortBy === 'string') setSortBy(s.sortBy);
+      if (s.versionFilter === 'all' || s.versionFilter === 'with-versions' || s.versionFilter === 'single') setVersionFilter(s.versionFilter);
       if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
     },
   );

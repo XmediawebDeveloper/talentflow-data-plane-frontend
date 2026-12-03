@@ -219,10 +219,10 @@ export interface Resume {
   file_type?: string;
   /**
    * Resume origin. The backend uses snake_case codes (manual_upload, bulk_upload,
-   * api_import, ai_match); legacy UI/mock data still uses 'Manual' | 'TalentFlow'.
+   * api_import, ai_match); legacy UI/mock data still uses 'Manual' | 'Talent72'.
    * Both are accepted here so the shared `Resume` type covers transitional code.
    */
-  source: 'manual_upload' | 'bulk_upload' | 'api_import' | 'ai_match' | 'Manual' | 'TalentFlow';
+  source: 'manual_upload' | 'bulk_upload' | 'api_import' | 'ai_match' | 'Manual' | 'Talent72';
   version?: number;
   version_count?: number;  // Total versions for this candidate
   versions?: ResumeVersion[];   // Inline version history (populated by detail endpoints)
@@ -420,6 +420,13 @@ export interface ResumeSearchParams {
   upload_date_from?: string;
   upload_date_to?: string;
   source_type?: string;
+  /** Candidate ID (CID), partial match. */
+  cid?: string;
+  /** File extension, e.g. pdf, docx. */
+  file_type?: string;
+  /** Stored versions (files) of the candidate. */
+  file_count_min?: number;
+  file_count_max?: number;
   page?: number;
   page_size?: number;
   sort_by?: string;
@@ -1096,7 +1103,17 @@ export function ensureArchivedFolder(): Promise<Folder> {
     ensureArchivedFolderInFlight = (async () => {
       const all = await folderService.list();
       const archived = all.filter(isArchivedFolder);
-      if (archived.length === 0) return folderService.create(ARCHIVED_FOLDER_NAME);
+      if (archived.length === 0) {
+        try {
+          return await folderService.create(ARCHIVED_FOLDER_NAME);
+        } catch (error: any) {
+          // 409: another tab/request created it first — use that one.
+          if (error?.response?.status !== 409) throw error;
+          const existing = (await folderService.list()).find(isArchivedFolder);
+          if (!existing) throw error;
+          return existing;
+        }
+      }
       const [keep, ...extras] = [...archived].sort(
         (a, b) =>
           (b.resume_count || 0) - (a.resume_count || 0) ||

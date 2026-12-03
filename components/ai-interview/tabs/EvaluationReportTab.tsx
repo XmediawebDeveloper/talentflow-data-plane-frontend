@@ -7,7 +7,6 @@ import { OverallSummary } from '../evaluation-dashboard/OverallSummary';
 import { buildDashboardData } from '../evaluation-dashboard/adapter';
 import { generateEvaluationPDF } from '../evaluation-dashboard/generatePDF';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
-import api from '@/lib/services/api';
 import { useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } from '../ResultRowActions';
 import { toast } from 'sonner';
 
@@ -57,6 +56,7 @@ export default function EvaluationReportTab({
         // Client-side visual PDF (jsPDF + autotable). Violation Summary is
         // appended as the final section using proctoring_summary from the
         // backend's ai_evaluation.
+        await aiInterviewService.logClientDownload(sessionId, 'evaluation_pdf');
         const proct = aiEvaluation?.proctoring_summary || {};
         const riskLevel = (proct.risk_level || 'Low') as 'Low' | 'Medium' | 'High';
         generateEvaluationPDF({
@@ -76,8 +76,6 @@ export default function EvaluationReportTab({
             autoTerminated: !!proct.auto_terminated,
           },
         });
-        // Audit the browser-built PDF; fire-and-forget so the download never breaks.
-        api.post(`/ai-interview/${sessionId}/log-client-download`, { kind: 'evaluation_pdf' }).catch(() => {});
       } else {
         const blob = await aiInterviewService.downloadReport(sessionId, 'evaluation', format);
         const ext = format === 'excel' ? 'xlsx' : format;
@@ -85,7 +83,7 @@ export default function EvaluationReportTab({
         aiInterviewService.triggerBlobDownload(blob, `Evaluation_Report_${safeName}.${ext}`);
       }
     } catch (err) {
-      if (isForbiddenError(err)) toast.error(AI_REPORT_DOWNLOAD_DENIED);
+      toast.error(isForbiddenError(err) ? AI_REPORT_DOWNLOAD_DENIED : "Couldn't download the report. Please try again.");
     }
     setDownloading(null);
   };

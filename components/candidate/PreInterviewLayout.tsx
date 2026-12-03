@@ -142,10 +142,10 @@ export default function PreInterviewLayout({
         <p className="tf-hint sm:text-sm">
           Need help?{' '}
           <a
-            href="mailto:support@talentflow.com"
+            href="mailto:support@talent72.ai"
             className="font-medium text-gray-600 hover:text-gray-800 transition-colors"
           >
-            Contact support@talentflow.com
+            Contact support@talent72.ai
           </a>
         </p>
       </div>

@@ -20,6 +20,7 @@ import ListCountBadge from '@/components/ui/list-count-badge';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import { useListSearch } from '@/lib/hooks/useListSearch';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
@@ -31,6 +32,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { FilterSelect, FilterDecimalRange } from '@/components/ai-interview/ColumnFilterFields';
 
 type CategoryFilter = 'all' | 'assessment_lifecycle' | 'candidate_activity';
 
@@ -90,6 +92,24 @@ const ACTIVITY_COLORS: Record<string, { bg: string; text: string; icon: string; 
   invite_bounced: { bg: 'bg-destructive-subtle', text: 'text-destructive', icon: 'text-destructive', border: 'border-destructive-line' },
   invite_revoked: { bg: 'bg-destructive-subtle', text: 'text-destructive', icon: 'text-destructive', border: 'border-destructive-line' },
   invite_edited: { bg: 'bg-brand-cyan/5', text: 'text-brand-cyan', icon: 'text-brand-cyan', border: 'border-brand-cyan/20' },
+};
+
+/** "assessment_created" -> "Assessment Created". */
+const activityTypeLabel = (type: string) =>
+  type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// Every type the API can return: the coloured ones plus the few it emits
+// without a colour of their own.
+const ACTIVITY_TYPE_OPTIONS = Array.from(new Set([
+  ...Object.keys(ACTIVITY_COLORS),
+  'assessment_unarchived', 'assessment_closed', 'assessment_moved_to_draft', 'candidate_terminated',
+]))
+  .map((type) => ({ value: type, label: activityTypeLabel(type) }))
+  .sort((a, b) => a.label.localeCompare(b.label));
+
+/** A score bound typed in the panel, as the number the API takes. */
+const scoreBound = (v: string): number | undefined => {
+  const n = parseFloat(v);
+  return v !== '' && Number.isFinite(n) ? n : undefined;
 };
 
 export interface AssessmentAuditTrailProps {
@@ -169,13 +189,41 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   // query, the staged panel, the active count and the reset. The category
   // segments stay local — they are their own control, not part of the panel.
   const search = useListSearch({
-    initialFilters: { dateFrom: '', dateTo: '' },
+    initialFilters: { dateFrom: '', dateTo: '', activityType: '', scoreMin: '', scoreMax: '' },
     onChange: () => setPage(1),
     // From and To are one date range, so they read as a single filter.
-    countFilters: (filters) => (filters.dateFrom || filters.dateTo ? 1 : 0),
+    countFilters: (filters) =>
+      (filters.dateFrom || filters.dateTo ? 1 : 0)
+      + (filters.activityType ? 1 : 0)
+      + (filters.scoreMin || filters.scoreMax ? 1 : 0),
   });
   const searchTerm = search.appliedQuery;
-  const { dateFrom: filterDateFrom, dateTo: filterDateTo } = search.filters;
+  const { dateFrom: filterDateFrom, dateTo: filterDateTo, activityType: filterActivityType, scoreMin: filterScoreMin, scoreMax: filterScoreMax } = search.filters;
+
+  // Keep the category, search, dates and page across Settings sub-tab switches
+  // and navigation. The search/filter setters reset the page through
+  // `onChange`, so the saved page is set after them and wins.
+  const restoredQueryRef = useRef<string | null>(null);
+  useListStatePersistence(
+    'assessment-audit-trail',
+    { categoryFilter, query: search.query, dateFrom: filterDateFrom, dateTo: filterDateTo, activityType: filterActivityType, scoreMin: filterScoreMin, scoreMax: filterScoreMax, page },
+    (s) => {
+      if (s.categoryFilter === 'all' || s.categoryFilter === 'assessment_lifecycle' || s.categoryFilter === 'candidate_activity') setCategoryFilter(s.categoryFilter);
+      if (typeof s.query === 'string' && s.query) {
+        // Its debounced value lands after the page is restored; the search
+        // effect below fetches for it once.
+        restoredQueryRef.current = s.query;
+        search.setQuery(s.query);
+      }
+      const dateFrom = typeof s.dateFrom === 'string' ? s.dateFrom : '';
+      const dateTo = typeof s.dateTo === 'string' ? s.dateTo : '';
+      const activityType = typeof s.activityType === 'string' ? s.activityType : '';
+      const scoreMin = typeof s.scoreMin === 'string' ? s.scoreMin : '';
+      const scoreMax = typeof s.scoreMax === 'string' ? s.scoreMax : '';
+      if (dateFrom || dateTo || activityType || scoreMin || scoreMax) search.setFilters({ dateFrom, dateTo, activityType, scoreMin, scoreMax });
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
 
   const [selectedActivity, setSelectedActivity] = useState<string | null>(null);
 
@@ -206,6 +254,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         search: searchTerm || undefined,
         date_from: filterDateFrom || undefined,
         date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
         page,
         page_size: pageSize,
       });
@@ -265,8 +316,11 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
   // rather than per keystroke — the hand-rolled timer this replaced did the
   // same job, and the hook's page reset covers the page > 1 case.
   useEffect(() => {
-    if (page === 1) loadAuditTrail();
-  }, [searchTerm, filterDateFrom, filterDateTo]);
+    // A restored search on a restored page > 1: fetch once when it settles.
+    const restoredSearchSettled = restoredQueryRef.current !== null && searchTerm === restoredQueryRef.current;
+    if (restoredSearchSettled) restoredQueryRef.current = null;
+    if (page === 1 || restoredSearchSettled) loadAuditTrail();
+  }, [searchTerm, filterDateFrom, filterDateTo, filterActivityType, filterScoreMin, filterScoreMax]);
 
   const [isExporting, setIsExporting] = useState(false);
   // "Export Logs" opens the format dialog rather than downloading straight
@@ -301,6 +355,15 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           activity.candidate_email ?? '',
           activity.score !== null && activity.score !== undefined ? formatScore(activity.score) : '',
         ]);
+        // Server authorisation + audit row BEFORE the file exists: a 403 or a
+        // network failure aborts the export instead of leaving an unaudited file.
+        await assessmentService.logListExport({
+          format: exportFormat,
+          record_count: rows.length,
+          export_type: 'assessment_activity_logs_selected',
+          tab: 'audit',
+          ids: picked.map((activity) => String(activity.id ?? '')).filter(Boolean),
+        }, { strict: true });
         await exportRows(
           exportFormat === 'excel' ? 'xlsx' : 'csv',
           ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Assessment', 'Job', 'Candidate ID', 'Candidate Email', 'Score'],
@@ -309,15 +372,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           { sheetName: 'Activity Logs', title: 'Assessment Activity Logs' },
         );
         toast.success(`Exported ${rows.length} activity log entries as ${exportFormat === 'excel' ? 'Excel' : 'CSV'}`);
-        // Built in the browser, so the audit row comes from this call. (The
-        // nothing-ticked path below is a server export that audits itself.)
-        void assessmentService.logListExport({
-          format: exportFormat,
-          record_count: rows.length,
-          export_type: 'assessment_activity_logs_selected',
-          tab: 'audit',
-          ids: picked.map((activity) => String(activity.id ?? '')).filter(Boolean),
-        });
         // Export done — clear the ticked rows; nothing changed, so no reload.
         setSelectedKeys(new Set());
       } catch (error) {
@@ -334,6 +388,9 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
         search: searchTerm || undefined,
         date_from: filterDateFrom || undefined,
         date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
         format: exportFormat,
       });
       const url = window.URL.createObjectURL(blob);
@@ -581,6 +638,18 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                 : filterDateFrom ? `From ${formatChipDate(filterDateFrom)}` : `Until ${formatChipDate(filterDateTo)}`,
               onRemove: () => search.setFilters({ ...search.filters, dateFrom: '', dateTo: '' }),
             },
+            filterActivityType && {
+              key: 'activityType',
+              label: 'Activity Type',
+              value: activityTypeLabel(filterActivityType),
+              onRemove: () => search.setFilter('activityType', ''),
+            },
+            (filterScoreMin || filterScoreMax) && {
+              key: 'score',
+              label: 'Score',
+              value: filterScoreMin && filterScoreMax ? `${filterScoreMin}–${filterScoreMax}%` : filterScoreMin ? `≥ ${filterScoreMin}%` : `≤ ${filterScoreMax}%`,
+              onRemove: () => search.setFilters({ ...search.filters, scoreMin: '', scoreMax: '' }),
+            },
           ].filter(Boolean) as FilterChip[];
           const toolbarEl = (
           <ListToolbar
@@ -589,8 +658,90 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
             // The hook debounces into `appliedQuery`, so keystrokes pass through.
             searchDebounceMs={0}
             searchPlaceholder="Search by assessment, candidate, or user..."
-            onToggleFilters={() => setShowFilters(!showFilters)}
+            /* More Filters opens a popup beside the button (a bottom sheet on
+               phones). Its controls edit the hook's draft: Apply commits it,
+               closing without Apply drops it. */
             filtersOpen={showFilters}
+            onFiltersOpenChange={(open) => {
+              if (!open) search.discardDraft();
+              setShowFilters(open);
+            }}
+            filtersPopover={
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <div>
+                    <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
+                    <DateField
+                      id="audit-date-from"
+                      aria-label="Date From"
+                      value={search.draftFilters.dateFrom}
+                      max={search.draftFilters.dateTo || undefined}
+                      onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                      className="min-w-0 h-9"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
+                    <DateField
+                      id="audit-date-to"
+                      aria-label="Date To"
+                      value={search.draftFilters.dateTo}
+                      min={search.draftFilters.dateFrom || undefined}
+                      onChange={(v) => search.setDraftFilter('dateTo', v)}
+                      className="min-w-0 h-9"
+                    />
+                  </div>
+                  <FilterSelect
+                    id="audit-activity-type"
+                    label="Activity Type"
+                    value={search.draftFilters.activityType}
+                    onChange={(v) => search.setDraftFilter('activityType', v)}
+                    options={ACTIVITY_TYPE_OPTIONS}
+                    anyLabel="All Activity Types"
+                  />
+                  <FilterDecimalRange
+                    idPrefix="audit-score"
+                    label="Score (%)"
+                    min={search.draftFilters.scoreMin}
+                    max={search.draftFilters.scoreMax}
+                    onMinChange={(v) => search.setDraftFilter('scoreMin', v)}
+                    onMaxChange={(v) => search.setDraftFilter('scoreMax', v)}
+                  />
+                </div>
+
+                {/* Active filter tags — the popup's last line (phones / tablets). */}
+                <FilterChipsPanelLine chips={activeFilterChips} />
+              </>
+            }
+            filtersPopoverFooter={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!search.draftFilters.dateFrom && !search.draftFilters.dateTo && !search.draftFilters.activityType && !search.draftFilters.scoreMin && !search.draftFilters.scoreMax}
+                  onClick={() => {
+                    search.setDraftFilter('dateFrom', '');
+                    search.setDraftFilter('dateTo', '');
+                    search.setDraftFilter('activityType', '');
+                    search.setDraftFilter('scoreMin', '');
+                    search.setDraftFilter('scoreMax', '');
+                  }}
+                >
+                  Clear all
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    search.applyFilters();
+                    setShowFilters(false);
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
+            }
             activeFilterCount={search.activeFilterCount}
             filtersApplied={search.filtersApplied}
             onClearFilters={search.reset}
@@ -609,37 +760,6 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
                 total={stats.total_lifecycle_events + stats.total_candidate_events}
                 noun="event"
               />
-            }
-            filterPanel={
-            <div>
-              <div className="tf-grid-4">
-                <div>
-                  <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
-                  <DateField
-                    id="audit-date-from"
-                    aria-label="Date From"
-                    value={search.filters.dateFrom}
-                    max={search.filters.dateTo || undefined}
-                    onChange={(v) => search.setFilter('dateFrom', v)}
-                    className="min-w-0 h-9"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
-                  <DateField
-                    id="audit-date-to"
-                    aria-label="Date To"
-                    value={search.filters.dateTo}
-                    min={search.filters.dateFrom || undefined}
-                    onChange={(v) => search.setFilter('dateTo', v)}
-                    className="min-w-0 h-9"
-                  />
-                </div>
-              </div>
-
-              {/* Active filter tags — the panel's last line (phones / tablets). */}
-              <FilterChipsPanelLine chips={activeFilterChips} />
-            </div>
             }
             trailing={onDisplayModeChange ? <ListViewToggle value={displayMode} onChange={onDisplayModeChange} /> : undefined}
           />

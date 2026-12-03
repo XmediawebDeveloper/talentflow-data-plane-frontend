@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Eye, Loader2, X } from 'lucide-react';
+import { Eye, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import { aiInterviewService, type AIInterviewResponse } from '@/lib/services/aiInterviewService';
 import AIInterviewDetailsView from './AIInterviewDetailsView';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * Read-only popup of one interview's Interview Details → Configure Details
@@ -77,8 +78,23 @@ export default function ConfigurePreviewDialog({
           {error ? (
             <p className="text-sm text-destructive text-center py-12">{error}</p>
           ) : !config ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
+            <div aria-busy="true" aria-label="Loading interview configuration" className="space-y-4">
+              {[3, 4].map((fields, s) => (
+                <div key={s} className="tf-card-soft p-4 sm:p-5">
+                  <div className="flex items-center gap-3 mb-4">
+                    <Skeleton className="w-9 h-9 shrink-0 rounded-lg" />
+                    <Skeleton className="h-4 w-40" />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {Array.from({ length: fields }).map((_, i) => (
+                      <div key={i} className="space-y-1.5">
+                        <Skeleton className="h-3 w-20" />
+                        <Skeleton className="h-4 w-36 max-w-full" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <AIInterviewDetailsView config={config} onBack={onClose} configureOnly />

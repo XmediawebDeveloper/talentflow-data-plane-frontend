@@ -6,6 +6,7 @@ import { getLoginUrl } from '@/lib/services/authService';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useEffect, useState, useCallback, Suspense, useRef } from 'react';
 import Header from '@/components/Header';
+import FeatureTour from '@/components/FeatureTour';
 import { SessionTimeoutProvider } from '@/components/SessionTimeoutProvider';
 import { toast } from 'sonner';
 import { scoringService } from '@/lib/services/scoringService';
@@ -17,7 +18,7 @@ import { PlanChangeProvider, usePlanChange } from '@/components/providers/PlanCh
 import { SUBSCRIPTION_INACTIVE_EVENT, SubscriptionInactiveDetail, PAYMENT_PENDING_EVENT, PaymentPendingDetail, redirectToPaymentPage, SESSION_EXPIRED_EVENT, clearTokens } from '@/lib/services/api';
 import SuspendedAccountBlock from '@/components/subscription/SuspendedAccountBlock';
 import ExpiredAccountBlock from '@/components/subscription/ExpiredAccountBlock';
-import TermsBlockingOverlay from '@/components/terms/TermsBlockingOverlay';
+import TermsBlockingOverlay, { SuspendedUnlessTermsBlocked } from '@/components/terms/TermsBlockingOverlay';
 import PlanChangeSuspendedBlock from '@/components/plan-change/PlanChangeSuspendedBlock';
 import { AdminAssignedPlanProvider } from '@/components/providers/AdminAssignedPlanProvider';
 import { InviteDialogProvider } from '@/components/talent-match-invite/InviteDialogProvider';
@@ -215,10 +216,12 @@ export default function DashboardLayout({
   const [accountSuspended, setAccountSuspended] = useState<boolean>(false);
   const [suspensionReason, setSuspensionReason] = useState<string | undefined>(undefined);
   const [suspendedAt, setSuspendedAt] = useState<string | undefined>(undefined);
-  const [supportEmail, setSupportEmail] = useState<string>('support@talentflow.com');
+  const [supportEmail, setSupportEmail] = useState<string>('support@talent72.ai');
 
   // Mobile menu state — retained because Header still reads the prop, but no longer toggled.
   const [isMobileMenuOpen] = useState(false);
+  // Product tour: opened only from the profile menu ("Take a Tour"), never automatically.
+  const [tourOpen, setTourOpen] = useState(false);
 
   // Track whether the session-expired modal is showing.
   // While true, the dashboard's "redirect to login if not authenticated" effect
@@ -490,11 +493,17 @@ export default function DashboardLayout({
                 tenant={tenant}
                 onLogout={logout}
                 onOpenSettings={() => router.push('/settings')}
+                onOpenTour={() => {
+                  // The tour points at the dashboard's tiles, so start there.
+                  if (pathname !== '/dashboard') router.push('/dashboard');
+                  setTourOpen(true);
+                }}
                 onMenuClick={undefined}
                 isMobileMenuOpen={isMobileMenuOpen}
                 subscriptionExpired={subscriptionExpired === true}
               />
 
+              <FeatureTour isOpen={tourOpen} onClose={() => setTourOpen(false)} />
               <TermsReminderBanner />
               <PlanChangeReviewBanner />
               <AdminAssignedPlanBanner />
@@ -527,13 +536,17 @@ export default function DashboardLayout({
             <PlanChangeSuspendedOverlay />
 
             {accountSuspended && (
-              <div className="fixed inset-0 z-[100]">
-                <SuspendedAccountBlock
-                  suspensionReason={suspensionReason}
-                  suspendedAt={suspendedAt}
-                  contactEmail={supportEmail}
-                />
-              </div>
+              // Suspended for not accepting legal documents: the acceptance
+              // overlay above is shown instead, so the admin can fix it.
+              <SuspendedUnlessTermsBlocked>
+                <div className="fixed inset-0 z-[100]">
+                  <SuspendedAccountBlock
+                    suspensionReason={suspensionReason}
+                    suspendedAt={suspendedAt}
+                    contactEmail={supportEmail}
+                  />
+                </div>
+              </SuspendedUnlessTermsBlocked>
             )}
 
             {/* Non-admin expired overlay - blocks all interaction, logout only */}

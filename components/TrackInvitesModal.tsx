@@ -11,6 +11,7 @@ import { assessmentInviteSource, InviteSourceValue } from '@/components/AIInterv
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTrackerPoll } from '@/lib/hooks/useTrackerPoll';
+import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import api from '@/lib/services/api';
 import { formatIST } from '@/lib/utils/dateUtils';
 import InviteFilterBar, {
@@ -28,6 +29,7 @@ import { ASSESSMENT_JOB_ARCHIVED_MESSAGE, ASSESSMENT_JOB_DISABLED_MESSAGE } from
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import RevokeLinkModal from '@/components/recruitment/RevokeLinkModal';
 import { TRACKER_DIALOG_PANEL_CLASS, TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
+import { TrackerTableSkeleton } from '@/components/ui/tracker-table-skeleton';
 import { assessmentService, isAssessmentArchived } from '@/lib/services/assessmentService';
 import { isJdDisabled } from '@/lib/utils/assessmentJobLock';
 import {
@@ -41,12 +43,15 @@ import {
   ViewFullHistoryLink,
   InvitationHistoryDialog,
   RevokeInvitationDialog,
+  ReshareInvitationDialog,
+  SystemIssueBadge,
   EditInvitationModal,
   isRevocableInvitation,
   canResendInvite,
 } from '@/components/AssessmentInviteActions';
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import InviteStatusChip, { type InviteStatusKind } from '@/components/ui/invite-status-chip';
 import { StatusLegend, UpdatedAgo } from '@/components/ui/guided-tracker';
 import ListPagination from '@/components/ListPagination';
@@ -109,6 +114,10 @@ interface TrackInvitesModalProps {
    *  its job versions (each with `jd_version` set to the version it belongs
    *  to). Left out, the popup reads every assessment of `jdId` itself. */
   assessments?: any[];
+  /** Reopened by the host after the user left from inside it (View Result)
+   *  and came back: the saved status, search, filters and page come back.
+   *  Off, the popup opens fresh as before. */
+  restoreView?: boolean;
 }
 
 
@@ -160,7 +169,7 @@ const cardBucketOf = (inv: any): CardBucket => {
   return 'invited';
 };
 
-export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdShortId, jobVersion, onViewResult, onInviteMore, inviteMoreDeniedReason, jdDisabled: jdDisabledProp = false, onChanged, initialSearch, pageSize: initialPageSize = INVITES_PAGE_SIZE, paginationBelowTable = true, guided = true, assessments: scopedAssessments }: TrackInvitesModalProps) {
+export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdShortId, jobVersion, onViewResult, onInviteMore, inviteMoreDeniedReason, jdDisabled: jdDisabledProp = false, onChanged, initialSearch, pageSize: initialPageSize = INVITES_PAGE_SIZE, paginationBelowTable = true, guided = true, assessments: scopedAssessments, restoreView = false }: TrackInvitesModalProps) {
   // Resend / Edit / Revoke need Assessments "Invite" (2026-11-10).
   const { isTenantAdmin: isOwnerForInvites, hasPermissionCode: hasCodeForInvites } = useAuth();
   const canInviteRows = isOwnerForInvites || hasCodeForInvites('assessments:invite');
@@ -229,12 +238,39 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const [page, setPage] = useState(1);
   // Rows a page: the host's size to start, then the pager's 5 / 10 / 20 / 40 / 100.
   const [pageSize, setPageSize] = useState(initialPageSize);
+  /* The view is saved per job as it changes, and put back only when the host
+     reopens the popup on the way back from a result (`restoreView`); a fresh
+     open drops the old one. Page last, after the filters. Remounts the filter
+     bar (its search box reads `filters.search` once). */
+  const viewStorageKey = `track-invites:${jdId}`;
+  const viewRestored = useListStatePersistence(
+    viewStorageKey,
+    { filters, jdVersionFilter, assessmentVersionFilter, sourceFilter, resultFilter, pageSize, page },
+    (s) => {
+      if (!restoreView || initialSearch) {
+        try { sessionStorage.removeItem(`listState:${viewStorageKey}`); } catch { /* ignore */ }
+        return;
+      }
+      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_INVITE_FILTERS, ...s.filters });
+      if (typeof s.jdVersionFilter === 'string') {
+        // The first load must not re-seed it to the opened version.
+        jdFilterSeeded.current = true;
+        setJdVersionFilter(s.jdVersionFilter);
+      }
+      if (typeof s.assessmentVersionFilter === 'string') setAssessmentVersionFilter(s.assessmentVersionFilter);
+      if (typeof s.sourceFilter === 'string') setSourceFilter(s.sourceFilter);
+      if (typeof s.resultFilter === 'string') setResultFilter(s.resultFilter);
+      if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
+      if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
+    },
+  );
   const [resendingId, setResendingId] = useState<string | null>(null);
   /* The row's Resend asks first — the shared resend popup — like the
      Assessments page's own Track Invites popup. */
   const [resendTarget, setResendTarget] = useState<{ id: string; assessment_id?: string; candidate_email?: string; sent_at?: string | null; created_at?: string | null; expires_at?: string | null } | null>(null);
   const [historyTarget, setHistoryTarget] = useState<any | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<any | null>(null);
+  const [reshareTarget, setReshareTarget] = useState<any | null>(null);
   const [editTarget, setEditTarget] = useState<any | null>(null);
   useEffect(() => {
     if (isOpen && jdId) loadInvitations();
@@ -455,6 +491,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const rowActionOptions = {
     unitRefund,
     onResend: (inv) => setResendTarget(inv),
+    onReshare: (inv: any) => setReshareTarget(inv),
     resendingId,
     onEdit: (inv: any) => setEditTarget(inv),
     onRevoke: (inv: any) => setRevokeTarget(inv),
@@ -874,6 +911,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         )}
 
         <InviteFilterBar
+          key={viewRestored ? 'restored' : 'initial'}
           filters={filters}
           onChange={(nextFilters) => {
             setFilters(nextFilters);
@@ -906,13 +944,13 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
           extraSelects={[
             {
               key: 'jd-version', ariaLabel: 'Job Version', anyLabel: 'All Job Versions', value: jdVersionFilter,
-              options: jdVersions.map((v: any) => ({ value: String(v), label: `JD V${v}` })),
+              options: jdVersions.filter(isAllowedVersion).map((v: any) => ({ value: String(v), label: `JD V${v}` })),
               // The assessment versions narrow to the JD version's: a pick from another one is dropped.
               onChange: (value) => { setJdVersionFilter(value); setAssessmentVersionFilter(''); setPage(1); },
             },
             {
               key: 'assessment-version', ariaLabel: 'Assessment Version', anyLabel: 'All Assessment Versions', value: assessmentVersionFilter,
-              options: assessmentVersions.map((v: any) => ({ value: String(v), label: `Assessment V${v}` })),
+              options: assessmentVersions.filter(isAllowedVersion).map((v: any) => ({ value: String(v), label: `Assessment V${v}` })),
               onChange: (value) => { setAssessmentVersionFilter(value); setPage(1); },
             },
             {
@@ -1008,9 +1046,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                TRACKER_DIALOG_PLACEHOLDER_CLASS. The dialog's min-height
                reserves the space; this occupies it, so the swap to the table
                happens inside a box that does not change size. */
-            <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
-              <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 text-brand-blue animate-spin" />
-            </div>
+            <TrackerTableSkeleton />
           ) : visibleInvitations.length === 0 ? (
             <div className={`${TRACKER_DIALOG_PLACEHOLDER_CLASS} text-gray-500 dark:text-slate-500`}>
               <Users className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-gray-300" />
@@ -1049,6 +1085,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       title={
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate max-sm:whitespace-normal max-sm:break-words">{capitalizedCase(invitation.candidate_name)}</span>
+                          <SystemIssueBadge inv={invitation} />
                         </span>
                       }
                       badges={
@@ -1281,6 +1318,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
                                 <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
+                                <SystemIssueBadge inv={invitation} />
                               </div>
                             </div>
                           </td>
@@ -1499,6 +1537,12 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         </div>
       </div>
 
+      <ReshareInvitationDialog
+        target={reshareTarget}
+        onClose={() => setReshareTarget(null)}
+        getAssessmentId={(inv) => inv.assessment_id}
+        onDone={handleInvitesChanged}
+      />
       <RevokeInvitationDialog
         target={revokeTarget}
         onClose={() => setRevokeTarget(null)}

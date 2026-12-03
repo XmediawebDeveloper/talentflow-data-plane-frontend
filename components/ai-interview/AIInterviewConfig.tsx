@@ -66,6 +66,7 @@ import {
   closestDuplicate,
   findInvalidSkillPunctuation,
   normalizeSkillName as normalizeSkillNameShared,
+  splitPastedSkillList,
 } from '@/lib/skillDuplicates';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -475,8 +476,69 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
     onChange({ skills: config.skills.map(s => s.name === name ? { ...s, type } : s) });
   };
 
+  // Pasted comma list (2026-12-03): each item becomes its own skill. Same-meaning
+  // variants ("Python" / "Python Programming", or an item that repeats an existing
+  // skill in other words) are NOT blocked here — the dedup that runs on Continue
+  // (/generate-clusters) removes them, so the Clusters step shows only unique
+  // skills. Exact repeats are skipped now: two rows with the same name cannot
+  // coexist in this list (rows are keyed, edited and removed by name).
+  const addPastedSkills = (parts: string[]) => {
+    for (const part of parts) {
+      const invalidChar = findInvalidSkillPunctuation(part, { allowComma: true, allowPeriod: true });
+      if (invalidChar) {
+        const msg = `"${invalidChar}" is not allowed in a skill name — use letters, numbers and spaces only`;
+        setAddSkillError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+    const taken = new Set([
+      ...config.skills.map(s => normalizeSkillName(s.name)),
+      ...(otherBucketSkills || []).map(s => normalizeSkillName(s)),
+    ]);
+    const added: string[] = [];
+    const skipped: string[] = [];
+    for (const part of parts) {
+      const key = normalizeSkillName(part);
+      if (taken.has(key)) {
+        skipped.push(part);
+        continue;
+      }
+      taken.add(key);
+      added.push(part);
+    }
+    if (added.length === 0) {
+      setAddSkillError('These skills are already in the list');
+      toast.error('Duplicate skills are not allowed');
+      return;
+    }
+    onChange({
+      skills: [...config.skills, ...added.map(name => ({ name, comment: '', type: 'Skill' as SkillType }))],
+    });
+    setNewSkillName('');
+    setAddSkillError('');
+    setPendingOverride(null);
+    if (skipped.length > 0) {
+      toast.info(
+        `Added ${added.length} skill${added.length === 1 ? '' : 's'}. Skipped ${skipped.length} already in the list: ${skipped
+          .map(s => `"${s}"`).join(', ')}`,
+      );
+    }
+  };
+
   const addSkill = async () => {
-    const trimmed = newSkillName.trim().replace(/\s+/g, ' ');
+    let trimmed = newSkillName.trim().replace(/\s+/g, ' ');
+    // A comma list adds several skills (see addPastedSkills). A single item
+    // ("Java,") or a sentence the splitter keeps whole continues below as one
+    // skill, through the usual checks.
+    if (trimmed.includes(',')) {
+      const parts = splitPastedSkillList(trimmed);
+      if (parts.length > 1) {
+        addPastedSkills(parts);
+        return;
+      }
+      trimmed = parts[0] ?? '';
+    }
     if (!trimmed) {
       setAddSkillError('Enter a skill name');
       return;
@@ -487,7 +549,7 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
     // through made duplicate detection inconsistent (the same skill was
     // caught or missed purely based on whether it had one). Blocking it here
     // is clearer than silently stripping it: the recruiter sees why.
-    const invalidChar = findInvalidSkillPunctuation(trimmed);
+    const invalidChar = findInvalidSkillPunctuation(trimmed, { allowComma: true, allowPeriod: true });
     if (invalidChar) {
       const msg = `"${invalidChar}" is not allowed in a skill name — use letters, numbers and spaces only`;
       setAddSkillError(msg);

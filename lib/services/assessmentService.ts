@@ -239,6 +239,15 @@ export interface AssessmentResultsPageFilters {
   outcome?: 'all' | 'pass' | 'fail';
   completed_from?: string;
   completed_to?: string;
+  /** Score ranges (0-100, inclusive) on the row's shown scores. */
+  technical_score_min?: number;
+  technical_score_max?: number;
+  coding_score_min?: number;
+  coding_score_max?: number;
+  invite_source?: 'email' | 'resume';
+  /** The job / assessment version number the row shows. */
+  jd_version?: number;
+  assessment_version?: number;
 }
 
 export interface AssessmentResultsPageQuery extends AssessmentResultsPageFilters {
@@ -318,6 +327,13 @@ export interface InvitationStatusPageQuery {
   sort_dir?: 'asc' | 'desc';
   include_stats?: boolean;
   id_list?: boolean;
+  invite_source?: 'email' | 'resume';
+  jd_version?: number;
+  assessment_version?: number;
+  technical_score_min?: number;
+  technical_score_max?: number;
+  coding_score_min?: number;
+  coding_score_max?: number;
 }
 
 export interface InvitationStatusStats {
@@ -464,6 +480,12 @@ export interface ProctoringStats {
   total_violations: number;
   integrity_status: 'clean' | 'flagged' | 'suspicious';
   proctoring_score?: number;
+  /** Per-event-type counts straight from the events table (every type, incl. unknown ones). */
+  by_type?: Record<string, number>;
+  /** high + medium + low == total_violations. */
+  severity_counts?: { high: number; medium: number; low: number };
+  /** True when the summary could not be fully computed — numbers are not final. */
+  stats_error?: boolean;
 }
 
 export interface DetailedResultResponse {
@@ -495,6 +517,8 @@ export interface DetailedResultResponse {
   overall_score?: number;
   passed?: boolean;
   scoring_status: 'pending' | 'processing' | 'completed' | 'error';
+  /** Why scoring failed, when scoring_status === 'error'. */
+  scoring_error?: string | null;
   round_scores: RoundScore[];
   question_evaluations: QuestionEvaluation[];
   candidate_insights?: Record<string, any>;
@@ -542,6 +566,14 @@ export interface AssessmentListFilterParams {
   invited_only?: boolean;
   /** The Total Jobs Type filter: 'Technical' | 'Behavioral' | 'Aptitude'. */
   type?: string;
+  /** Count-column ranges, inclusive. On Total Jobs they apply to the job's
+   *  totals (invitations / completed summed over its assessments). */
+  invitations_min?: number;
+  invitations_max?: number;
+  completed_min?: number;
+  completed_max?: number;
+  job_versions_min?: number;
+  job_versions_max?: number;
 }
 
 export type AssessmentListSortKey =
@@ -907,7 +939,9 @@ export const assessmentService = {
 
   /**
    * Audit-log a client-side export of the assessment list (All / Active /
-   * Draft / Archived bulk Export). Best-effort: never blocks the download.
+   * Draft / Archived bulk Export). Best-effort by default; with `strict` the
+   * call is the export's authorisation and throws on a 403 / network error so
+   * the caller can abort BEFORE building the file.
    */
   async logListExport(payload: {
     format: 'csv' | 'xls' | 'excel';
@@ -920,10 +954,11 @@ export const assessmentService = {
       | 'assessment_results';
     tab?: string;
     ids: string[];
-  }): Promise<void> {
+  }, options: { strict?: boolean } = {}): Promise<void> {
     try {
       await api.post('/assessments/export/log', payload);
     } catch (error) {
+      if (options.strict) throw new Error(handleApiError(error));
       console.warn('[assessmentService] export audit log failed:', error);
     }
   },
@@ -1163,9 +1198,9 @@ export const assessmentService = {
   },
 
   /** Results tab Job filter options — fetched when the panel opens. */
-  async getResultsPageFilterOptions(): Promise<{ jobs: string[] }> {
+  async getResultsPageFilterOptions(): Promise<{ jobs: string[]; jd_versions?: number[]; assessment_versions?: number[] }> {
     try {
-      const response = await api.get<{ jobs: string[] }>('/assessments/results-page/filter-options');
+      const response = await api.get<{ jobs: string[]; jd_versions?: number[]; assessment_versions?: number[] }>('/assessments/results-page/filter-options');
       return response.data || { jobs: [] };
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1221,7 +1256,7 @@ export const assessmentService = {
    * Get detailed results for a specific candidate
    */
   /** Presigned stream/download URL for the candidate (webcam) recording; null url when none. */
-  async getRecordingUrl(assessmentId: string, resultId: string, kind: 'candidate' | 'screen'): Promise<{ url: string | null; download_url: string | null; size: number | null; expired?: boolean; view_days?: number; view_until?: string | null } | null> {
+  async getRecordingUrl(assessmentId: string, resultId: string, kind: 'candidate' | 'screen'): Promise<{ url: string | null; download_url: string | null; size: number | null; expired?: boolean; processing?: boolean; view_days?: number; view_until?: string | null } | null> {
     try {
       const path = kind === 'screen' ? 'screen-recording-url' : 'recording-url';
       const response = await api.get(`/assessments/${assessmentId}/results/${resultId}/${path}`);
@@ -1251,6 +1286,28 @@ export const assessmentService = {
       );
       return response.data;
     } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /**
+   * Re-run scoring for a result whose scoring failed.
+   * A 409 means scoring is already fine / was just dispatched — reported as
+   * `alreadyInProgress` rather than thrown, so callers just resume polling.
+   */
+  async retryScoring(
+    assessmentId: string,
+    resultId: string,
+  ): Promise<{ scoring_status: string; alreadyInProgress?: boolean }> {
+    try {
+      const response = await api.post<{ scoring_status: string }>(
+        `/assessments/${assessmentId}/results/${resultId}/retry-scoring`,
+      );
+      return { scoring_status: response.data?.scoring_status ?? 'processing' };
+    } catch (error) {
+      if ((error as { response?: { status?: number } })?.response?.status === 409) {
+        return { scoring_status: 'processing', alreadyInProgress: true };
+      }
       throw new Error(handleApiError(error));
     }
   },
@@ -1439,6 +1496,26 @@ export const assessmentService = {
   async resendInvitation(assessmentId: string, invitationId: string, data?: { keep_link?: boolean }): Promise<any> {
     try {
       const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/resend`, data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** What the Re-share confirmation shows: last status, problem on our side, cost. */
+  async getReshareInvitationPreview(assessmentId: string, invitationId: string): Promise<any> {
+    try {
+      const response = await api.get(`/assessments/${assessmentId}/invitations/${invitationId}/reshare-preview`);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }): Promise<any> {
+    try {
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, dispute ? { reason, dispute } : { reason });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1649,6 +1726,10 @@ export const assessmentService = {
     date_from?: string;
     date_to?: string;
     search?: string;
+    /** Exact activity type, e.g. 'candidate_completed'. */
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
     page?: number;
     page_size?: number;
   }): Promise<CombinedAuditTrailResponse> {
@@ -1670,6 +1751,9 @@ export const assessmentService = {
     date_from?: string;
     date_to?: string;
     search?: string;
+    activity_type?: string;
+    score_min?: number;
+    score_max?: number;
     /** Only these two — the endpoint rejects anything else. Defaults to CSV
      *  server-side; the tab's export dialog always sends one explicitly. */
     format?: 'csv' | 'excel';
@@ -1858,6 +1942,7 @@ withListCacheInvalidation(assessmentService, [
   'revokePendingInvitations',
   'createInviteLink',
   'resendInvitation',
+  'reshareInvitation',
   'revokeInvitation',
   'updateInvitationEmail',
   'updateInvitationDetails',

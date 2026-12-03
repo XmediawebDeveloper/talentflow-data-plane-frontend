@@ -1,12 +1,13 @@
 'use client';
 
-import { CalendarDays, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import FilterChips, { type FilterChip } from '@/components/ui/filter-chips';
+import { FilterChipsHover, FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import { FiltersPopup, ToolbarResetButton } from '@/components/ui/list-toolbar';
+import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 
 export interface InviteFilterState {
@@ -14,6 +15,15 @@ export interface InviteFilterState {
   status: string;
   dateFrom: string;
   dateTo: string;
+  /** Column filters of the cross-assessment Invitation Status tab (strings,
+   *  '' / undefined = any). Unused by the per-assessment Track popups. */
+  techMin?: string;
+  techMax?: string;
+  codingMin?: string;
+  codingMax?: string;
+  inviteSource?: string;
+  jdVersion?: string;
+  assessmentVersion?: string;
 }
 
 export interface InviteStatusOption {
@@ -46,10 +56,10 @@ interface InviteFilterBarProps {
   /** Drawn first on the `moreFilters` line, before the search box — the
    *  trackers' Select All pill. */
   beforeSearch?: ReactNode;
-  /** With `moreFilters`: one compact line (36px controls, the invite dates
-   *  behind a single button) that stays on one line from lg and sticks to
-   *  the top of its scroller from sm — the Track popups. The dropdowns give
-   *  up width (to 5.25rem, their text truncating) before the line overflows. */
+  /** With `moreFilters`: the Track popups' line — search, Status, a More
+   *  Filters button (the extra dropdowns and the invite dates in the shared
+   *  filters popup, applied with Apply) and Reset; sticks to the top of its
+   *  scroller from sm. */
   compact?: boolean;
 }
 
@@ -59,12 +69,6 @@ const chipDate = (v: string) => {
   return Number.isNaN(d.getTime())
     ? v
     : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-/* compact: "1 Nov – 10 Nov" for the dates button. */
-const shortDate = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 };
 
 /**
@@ -136,8 +140,11 @@ export default function InviteFilterBar({
   compact = false,
 }: InviteFilterBarProps) {
   const [localSearch, setLocalSearch] = useState(filters.search);
-  /* compact, phones only: the dropdowns and dates sit behind a Filters button. */
-  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
+  /* compact: the extra dropdowns and the invite dates sit in the More Filters
+     popup, edited as a draft that Apply commits (closing drops it). */
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftExtras, setDraftExtras] = useState<Record<string, string>>({});
+  const [draftDates, setDraftDates] = useState({ dateFrom: '', dateTo: '' });
   const debouncedSearch = useDebounce(localSearch, 300);
 
   useEffect(() => {
@@ -192,51 +199,47 @@ export default function InviteFilterBar({
   const fluidField = 'flex-[1_1_8.5rem] min-w-[8rem]';
   const selectClass = 'w-full sm:w-full min-w-0 data-[size=default]:h-[38px] sm:data-[size=default]:h-[38px] py-0 sm:py-0 px-3 sm:pl-3 sm:pr-3 rounded-lg sm:rounded-lg dark:text-slate-100';
 
-  if (moreFilters) {
-    const selectFor = (select: InviteFilterExtraSelect, className: string) => (
-      <FilterSelect
-        key={select.key}
-        value={select.value}
-        onChange={(v) => select.onChange(v)}
-        ariaLabel={select.ariaLabel}
-        options={[
-          { value: '', label: select.anyLabel },
-          ...select.options.map((option) => ({ value: option.value, label: option.label })),
-        ]}
-        className={className}
-      />
-    );
-    /* On the line: a fixed width from sm (the shared select class is full
-       width), two to a row on phones. */
-    /* compact below lg: the dropdowns sit in the Filters panel, two to a row
-       on phones and three on tablets; phones get 32px controls with 13px
-       text. From lg: a fixed width on the one line. */
-    const onLineClass = compact
-      ? `${selectClass.replace(/h-\[38px\]/g, 'h-9')} max-sm:data-[size=default]:!h-8 max-sm:text-[0.8125rem] max-lg:basis-[calc(50%-0.25rem)] sm:max-lg:basis-[calc(33.333%-0.34rem)] max-lg:grow lg:!w-[7.25rem] lg:min-w-[5.25rem]`
-      : `${selectClass} ${fluidField}`;
-    const hasDates = !!(filters.dateFrom || filters.dateTo);
-    /* The Filters button's badge: Status, each extra dropdown and the dates. */
-    const phoneFilterCount = (filters.status !== 'all' ? 1 : 0)
-      + extraSelects.filter((select) => select.value !== '').length
-      + (hasDates ? 1 : 0);
+  if (moreFilters && compact) {
+    const onFiltersOpenChange = (open: boolean) => {
+      if (open) {
+        setDraftExtras(Object.fromEntries(extraSelects.map((select) => [select.key, select.value])));
+        setDraftDates({ dateFrom: filters.dateFrom, dateTo: filters.dateTo });
+      }
+      setFiltersOpen(open);
+    };
+    const applyDraft = () => {
+      extraSelects.forEach((select) => {
+        const next = draftExtras[select.key] ?? '';
+        if (next !== select.value) select.onChange(next);
+      });
+      if (draftDates.dateFrom !== filters.dateFrom || draftDates.dateTo !== filters.dateTo) {
+        onChange({ ...filters, ...draftDates });
+      }
+      setFiltersOpen(false);
+    };
+    const draftActive = extraSelects.some((select) => (draftExtras[select.key] ?? '') !== '')
+      || draftDates.dateFrom !== '' || draftDates.dateTo !== '';
+    /* The popup's own filters (Status stays on the line): the button's count,
+       its hover tags and the popup's last line. */
+    const popupChips = activeFilterChips.filter((chip) => chip.key !== 'status');
+    const popupCount = popupChips.length;
+    const statusClass = `${selectClass.replace(/h-\[38px\]/g, 'h-9')} max-sm:data-[size=default]:!h-8 max-sm:text-[0.8125rem] max-sm:!w-auto max-sm:flex-1 sm:!w-44 shrink-0`;
     return (
-      <div className={compact
-        ? 'px-2.5 sm:px-6 py-2.5 border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 sm:sticky sm:top-0 z-20 shrink-0'
-        : 'px-2.5 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40'}>
-        <div className={`flex flex-wrap items-center gap-2 ${compact ? 'lg:flex-nowrap' : ''}`}>
-          {compact && beforeSearch ? (
+      <div className="px-2.5 sm:px-6 py-2.5 border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900 sm:sticky sm:top-0 z-20 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          {beforeSearch && (
             /* Phones: Select All (and its bulk buttons) on a line of their
-               own, under the search line. */
+               own, under the filters. */
             <div className="flex items-center gap-2 shrink-0 max-sm:order-last max-sm:basis-full">{beforeSearch}</div>
-          ) : beforeSearch}
-          <div className={compact ? 'relative flex-1 min-w-[8rem] max-sm:min-w-0' : fluidSearch}>
+          )}
+          <div className="relative flex-1 min-w-[8rem] max-sm:min-w-0 max-sm:basis-full">
             <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
               placeholder={searchPlaceholder}
-              className={`tf-input pl-9 pr-9 ${compact ? 'h-9 max-sm:h-8 max-sm:text-[0.8125rem]' : ''}`}
+              className="tf-input pl-9 pr-9 h-9 max-sm:h-8 max-sm:text-[0.8125rem]"
             />
             {localSearch && (
               <IconButton bare label="Clear search"
@@ -251,32 +254,133 @@ export default function InviteFilterBar({
               </IconButton>
             )}
           </div>
-          {compact && (
-            <button
-              type="button"
-              onClick={() => setPhoneFiltersOpen((open) => !open)}
-              aria-expanded={phoneFiltersOpen}
-              aria-label={phoneFilterCount > 0 ? `Filters, ${phoneFilterCount} applied` : 'Filters'}
-              className={`lg:hidden relative inline-flex items-center gap-1.5 h-9 max-sm:h-8 px-2.5 rounded-lg border text-[0.8125rem] font-medium shrink-0 transition-colors ${
-                phoneFiltersOpen || phoneFilterCount > 0
-                  ? 'border-brand-blue/40 bg-brand-blue/5 text-brand-blue'
-                  : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              Filters
-              {phoneFilterCount > 0 && (
-                <span className="min-w-[1.125rem] h-[1.125rem] px-1 inline-flex items-center justify-center rounded-full bg-brand-blue text-white text-2xs font-semibold tabular-nums" aria-hidden="true">
-                  {phoneFilterCount}
-                </span>
-              )}
-            </button>
-          )}
-          {/* compact: below lg a panel under the search line, shown by the
-              Filters button; from lg its box drops (contents). */}
-          <div className={compact
-            ? `${phoneFiltersOpen ? 'flex' : 'hidden'} basis-full flex-wrap items-center gap-2 rounded-lg bg-gray-50 dark:bg-slate-800/50 ring-1 ring-gray-100 dark:ring-slate-700/60 p-2 lg:contents`
-            : 'contents'}>
+          <FilterSelect
+            value={filters.status}
+            onChange={(v) => onChange({ ...filters, status: v })}
+            ariaLabel="Status"
+            options={statusOptions.map((option) => ({ value: option.value, label: option.label }))}
+            className={statusClass}
+          />
+          <FiltersPopup
+            open={filtersOpen}
+            onOpenChange={onFiltersOpenChange}
+            wrapTrigger={(trigger) => <FilterChipsHover chips={popupChips} suppress={filtersOpen}>{trigger}</FilterChipsHover>}
+            trigger={
+              <button
+                type="button"
+                data-tb-filters=""
+                aria-label={popupCount > 0 ? `More Filters, ${popupCount} applied` : 'More Filters'}
+                className={`h-9 max-sm:h-8 px-3 shrink-0 rounded-lg font-medium transition-all inline-flex items-center justify-center gap-2 text-sm max-sm:text-[0.8125rem] whitespace-nowrap ${
+                  popupCount > 0
+                    ? 'bg-brand-blue text-white border border-brand-blue shadow-sm shadow-brand-blue/25'
+                    : filtersOpen
+                      ? 'bg-brand-blue/10 text-brand-blue border border-brand-blue/20'
+                      : 'bg-brand-blue/5 text-gray-700 dark:text-slate-300 border border-brand-blue/10 hover:bg-brand-blue/10 hover:text-brand-blue'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">More Filters</span>
+                <span className="sm:hidden">Filters</span>
+                {popupCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded text-xs bg-white text-brand-blue" aria-hidden="true">{popupCount}</span>
+                )}
+              </button>
+            }
+            footer={
+              <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 dark:border-slate-700/60 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!draftActive}
+                  onClick={() => {
+                    setDraftExtras(Object.fromEntries(extraSelects.map((select) => [select.key, ''])));
+                    setDraftDates({ dateFrom: '', dateTo: '' });
+                  }}
+                >
+                  Clear all
+                </Button>
+                <Button type="button" size="sm" onClick={applyDraft}>
+                  Apply
+                </Button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+              {extraSelects.map((select) => (
+                <div key={select.key}>
+                  <label className="block tf-label mb-1.5">{select.ariaLabel}</label>
+                  <FilterSelect
+                    value={draftExtras[select.key] ?? ''}
+                    onChange={(v) => setDraftExtras((current) => ({ ...current, [select.key]: v }))}
+                    ariaLabel={select.ariaLabel}
+                    options={[
+                      { value: '', label: select.anyLabel },
+                      ...select.options.map((option) => ({ value: option.value, label: option.label })),
+                    ]}
+                    className="w-full sm:w-full px-3 sm:pl-3 sm:pr-3 py-2 sm:py-2 rounded-lg sm:rounded-lg"
+                  />
+                </div>
+              ))}
+              <div>
+                <label className="block tf-label mb-1.5">Invited From</label>
+                <DateField
+                  value={draftDates.dateFrom}
+                  max={draftDates.dateTo || undefined}
+                  onChange={(v) => setDraftDates((d) => ({ ...d, dateFrom: v }))}
+                  aria-label="Invited from"
+                />
+              </div>
+              <div>
+                <label className="block tf-label mb-1.5">Invited To</label>
+                <DateField
+                  value={draftDates.dateTo}
+                  min={draftDates.dateFrom || undefined}
+                  onChange={(v) => setDraftDates((d) => ({ ...d, dateTo: v }))}
+                  aria-label="Invited to"
+                />
+              </div>
+            </div>
+            {/* Active filter tags as the popup's last line — phones / tablets only. */}
+            <FilterChipsPanelLine chips={popupChips} />
+          </FiltersPopup>
+          {/* Reset — immediately after More Filters, as on every list. */}
+          {hasActiveFilters && <ToolbarResetButton onClick={handleClear} className="max-sm:h-8 max-sm:text-[0.8125rem]" />}
+        </div>
+      </div>
+    );
+  }
+
+  if (moreFilters) {
+    /* On the line: a fixed width from sm (the shared select class is full
+       width), two to a row on phones. */
+    const onLineClass = `${selectClass} ${fluidField}`;
+    return (
+      <div className="px-2.5 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40">
+        <div className="flex flex-wrap items-center gap-2">
+          {beforeSearch}
+          <div className={fluidSearch}>
+            <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="tf-input pl-9 pr-9"
+            />
+            {localSearch && (
+              <IconButton bare label="Clear search"
+                type="button"
+                onClick={() => {
+                  setLocalSearch('');
+                  onChange({ ...filters, search: '' });
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-600 dark:hover:text-slate-300 rounded"
+              >
+                <X className="w-3.5 h-3.5" />
+              </IconButton>
+            )}
+          </div>
           <FilterSelect
             value={filters.status}
             onChange={(v) => onChange({ ...filters, status: v })}
@@ -284,31 +388,19 @@ export default function InviteFilterBar({
             options={statusOptions.map((option) => ({ value: option.value, label: option.label }))}
             className={onLineClass}
           />
-          {extraSelects.map((select) => selectFor(select, onLineClass))}
-          {compact ? (
-            /* The invite date range behind one button — the two fields took
-               a third of the line. */
-            <Popover>
-              <PopoverTrigger asChild>
-                <button type="button" aria-label="Invite date range"
-                  className={`inline-flex items-center gap-1.5 h-9 px-3 max-sm:h-8 max-sm:text-[0.8125rem] rounded-lg border text-sm whitespace-nowrap shrink-0 max-lg:grow transition-colors ${hasDates ? 'border-brand-blue/40 bg-brand-blue/5 text-brand-blue' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:border-brand-blue/40'}`}>
-                  <CalendarDays className="w-4 h-4 shrink-0" />
-                  {hasDates ? `${filters.dateFrom ? shortDate(filters.dateFrom) : '…'} – ${filters.dateTo ? shortDate(filters.dateTo) : '…'}` : 'Invited'}
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[min(18rem,calc(100vw-1.5rem))] p-3 space-y-2">
-                <p className="tf-caption">Invited between</p>
-                <DateField value={filters.dateFrom} onChange={(v) => onChange({ ...filters, dateFrom: v })} className="w-full h-9 px-3 text-sm" aria-label="Invite date from" />
-                <DateField value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(v) => onChange({ ...filters, dateTo: v })} className="w-full h-9 px-3 text-sm" aria-label="Invite date to" />
-                {hasDates && (
-                  <button type="button" onClick={() => onChange({ ...filters, dateFrom: '', dateTo: '' })} className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-slate-400 hover:underline">
-                    <X className="w-3 h-3" />Clear dates
-                  </button>
-                )}
-              </PopoverContent>
-            </Popover>
-          ) : (
+          {extraSelects.map((select) => (
+            <FilterSelect
+              key={select.key}
+              value={select.value}
+              onChange={(v) => select.onChange(v)}
+              ariaLabel={select.ariaLabel}
+              options={[
+                { value: '', label: select.anyLabel },
+                ...select.options.map((option) => ({ value: option.value, label: option.label })),
+              ]}
+              className={onLineClass}
+            />
+          ))}
           <div className="flex items-center gap-2 flex-[1_1_auto] max-sm:basis-full max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
             <span className="tf-body-secondary whitespace-nowrap">Invited</span>
             <DateField
@@ -326,24 +418,16 @@ export default function InviteFilterBar({
               aria-label="Invite date to"
             />
           </div>
-          )}
           {hasActiveFilters && (
             <button
               type="button"
               onClick={handleClear}
-              className={`tf-btn tf-btn-secondary ${compact ? 'h-9 max-sm:h-8 max-sm:text-[0.8125rem] shrink-0' : 'h-[38px]'} px-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors gap-1.5 whitespace-nowrap max-sm:flex-1`}
+              className={`tf-btn tf-btn-secondary h-[38px] px-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors gap-1.5 whitespace-nowrap max-sm:flex-1`}
             >
               <X className="w-3.5 h-3.5" /> Clear
             </button>
           )}
-          </div>
         </div>
-        {/* Active filter tags only where the controls are out of sight: compact, below lg,
-            the dropdowns and dates sit in the closed Filters panel. Elsewhere each control
-            shows its own value, so the tags only repeated it. */}
-        {compact && activeFilterChips.length > 0 && (
-          <FilterChips className="mt-3 lg:hidden" chips={activeFilterChips} />
-        )}
       </div>
     );
   }

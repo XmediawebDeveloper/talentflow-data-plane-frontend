@@ -52,7 +52,7 @@ const SECTIONS: LegalSection[] = [
   {
     title: "Contact Us",
     icon: <Mail />,
-    body: "If you have any questions about this Privacy Policy, please contact us at privacy@talentflow.com.",
+    body: "If you have any questions about this Privacy Policy, please contact us at privacy@talent72.ai.",
   },
 ];
 
@@ -66,7 +66,7 @@ const GLANCE: LegalGlance[] = [
   {
     icon: <Share2 />,
     title: "How it's used",
-    body: "To run and improve TalentFlow and keep in touch. Shared only as this policy describes.",
+    body: "To run and improve Talent72 and keep in touch. Shared only as this policy describes.",
   },
   {
     icon: <SlidersHorizontal />,
@@ -78,6 +78,7 @@ const GLANCE: LegalGlance[] = [
 export default function PrivacyPage() {
   return (
     <LegalPage
+      docType="PRIVACY_POLICY"
       title="Privacy Policy"
       updated="January 1, 2026"
       sections={SECTIONS}
@@ -85,7 +86,7 @@ export default function PrivacyPage() {
       actions={
         <>
           <Cta href="#information-we-collect" size="sm">Read the policy</Cta>
-          <Cta href="mailto:privacy@talentflow.com" variant="secondary" size="sm" arrow="upRight">
+          <Cta href="mailto:privacy@talent72.ai" variant="secondary" size="sm" arrow="upRight">
             Email our privacy team
           </Cta>
         </>

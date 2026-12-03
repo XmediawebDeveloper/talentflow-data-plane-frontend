@@ -106,7 +106,7 @@ const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLi
 // Detects SOURCE CODE pasted into a JD field.
 //
 // Deliberately narrow. Every pattern here must be something that CANNOT occur in
-// ordinary job-description prose in ANY industry. TalentFlow serves all industries,
+// ordinary job-description prose in ANY industry. Talent72 serves all industries,
 // and this guard sits on the very first screen (AI prompt + manual JD paste) where a
 // false positive hard-blocks the recruiter with no workaround - so it errs toward
 // letting text through. A stray line of code that slips past is cosmetic; a wrongly
@@ -577,7 +577,7 @@ const normalizeForDuplicate = (value: string): string => {
     .toLowerCase()
     .replace(/\((?:\s*(?:e\.?g\.?|i\.?e\.?|for example|such as|including)\b).*?\)/g, ' ');
   const tokens = withoutParens
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^a-z0-9#+]+/g, ' ')
     .split(' ')
     .filter((token) => token && !DUPLICATE_STOPWORDS.has(token));
   tokens.sort();
@@ -3190,7 +3190,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   }, [effectiveEditingJD]);
 
-  const { checkQuota, status: quotaStatus, canProceed: hasQuota, isChecking: isCheckingQuota, quotaError } = useQuotaCheck();
+  const { checkQuota, lastErrorRef: quotaCheckFailedRef, status: quotaStatus, canProceed: hasQuota, isChecking: isCheckingQuota, quotaError } = useQuotaCheck();
   const [quotaChecked, setQuotaChecked] = useState(false);
 
   const [jobTitle, setJobTitle] = useState('');
@@ -4977,7 +4977,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const checkJobQuota = async () => {
       const canCreate = await checkQuota('max_jobs', 1);
       setQuotaChecked(true);
-      if (!canCreate) {
+      if (!canCreate && quotaCheckFailedRef.current) {
+        toast.warning({
+          title: 'Could not check your plan limits',
+          description: quotaCheckFailedRef.current,
+        });
+      } else if (!canCreate) {
         toast.warning({
           title: 'Job Quota Limit Reached',
           description: 'You have reached your maximum job posting limit. Please upgrade your plan to create more jobs.',
@@ -9562,11 +9567,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <div className="flex items-center gap-2 p-3 bg-destructive-subtle border border-destructive-line rounded-lg mb-4">
                         <AlertTriangle className="w-5 h-5 text-destructive flex-shrink-0" />
                         <div className="flex-1">
-                          <p className="text-sm font-medium text-destructive-strong">Job Quota Exceeded</p>
+                          <p className="text-sm font-medium text-destructive-strong">{quotaStatus.error ? 'Plan limits unavailable' : 'Job Quota Exceeded'}</p>
+                          {quotaStatus.error ? (
+                            <p className="tf-error">{quotaStatus.error}</p>
+                          ) : (
                           <p className="tf-error">
                             You have reached your maximum job posting limit.{' '}
                             <Link href={billingHref('/subscription/current-plan')} className="underline font-medium">Upgrade your plan</Link> to create more jobs.
                           </p>
+                          )}
                         </div>
                       </div>
                     )}

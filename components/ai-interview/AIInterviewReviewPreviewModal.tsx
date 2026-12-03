@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Loader2, Clock, Users, Brain, Video, Globe, Timer, Layers, Settings,
+  Clock, Users, Brain, Video, Globe, Timer, Layers, Settings,
   ChevronDown, ClipboardList, Mic, Play, Eye, CheckCircle, AlertCircle,
 } from 'lucide-react';
 import { aiInterviewService } from '@/lib/services/aiInterviewService';
@@ -28,6 +28,7 @@ import { getSttModelOption } from '@/lib/constants/aiInterviewSttModels';
 import { getStatusVariant, getStatusLabel } from './AIInterviewResults';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * A read-only rendering of AIInterviewPreview.tsx's "Review & Publish" (step
@@ -291,8 +292,59 @@ export default function AIInterviewReviewPreviewModal({
 
           <div className="tf-page tf-page-pad min-h-0 overflow-y-auto">
             {loading || (!interview && !error) ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 text-brand-blue animate-spin" />
+              <div aria-busy="true" aria-label="Loading interview preview" className="flex flex-col lg:flex-row gap-5 lg:items-start">
+                <div className="flex-1 min-w-0 space-y-4">
+                  <div className="tf-card-soft px-4 py-3.5 flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-5 w-56 max-w-full" />
+                      <Skeleton className="h-3.5 w-72 max-w-full" />
+                    </div>
+                    <Skeleton className="h-8 w-24 shrink-0 rounded-lg" />
+                  </div>
+                  {[3, 2].map((tiles, s) => (
+                    <div key={s} className="tf-card-soft overflow-hidden">
+                      <div className="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-slate-700/60">
+                        <Skeleton className="w-10 h-10 shrink-0 rounded-xl" />
+                        <Skeleton className="h-4 w-40" />
+                      </div>
+                      <div className="p-4 sm:p-5 grid gap-3 sm:grid-cols-3">
+                        {Array.from({ length: tiles }).map((_, i) => (
+                          <div key={i} className="rounded-xl border border-gray-100 dark:border-slate-700/60 p-3 flex items-start gap-3">
+                            <Skeleton className="w-9 h-9 shrink-0 rounded-lg" />
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <Skeleton className="h-2.5 w-16" />
+                              <Skeleton className="h-4 w-24" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="w-full lg:w-72 flex-shrink-0">
+                  <div className="tf-card-soft p-4 space-y-4">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="w-9 h-9 shrink-0 rounded-lg" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-4 w-40" />
+                        <Skeleton className="h-3 w-full" />
+                      </div>
+                    </div>
+                    {[0, 1].map((g) => (
+                      <div key={g} className="border border-gray-100 dark:border-slate-700/60 rounded-lg overflow-hidden">
+                        <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-700/60">
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                        {[0, 1, 2].map((r) => (
+                          <div key={r} className="px-3 py-2 flex items-center justify-between gap-2">
+                            <Skeleton className="h-3 w-16" />
+                            <Skeleton className="h-3 w-20" />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : error ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">

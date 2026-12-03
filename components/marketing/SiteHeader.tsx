@@ -210,7 +210,7 @@ export function SiteHeader() {
       />
       <div className="mx-auto flex h-14 w-full max-w-[1200px] xl:max-w-[1320px] 2xl:max-w-[1480px] items-center justify-between gap-6 px-4 sm:h-16 sm:px-6 lg:px-8">
         <Link href="/" onClick={() => setMenuOpen(false)} className="flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mkt-accent-solid">
-          <img src="/logos/talent_flow_logo.png" alt="TalentFlow" className="h-7 w-auto sm:h-9" />
+          <img src="/logos/talent_flow_logo.png" alt="Talent72" className="h-7 w-auto sm:h-9" />
         </Link>
 
         <nav
