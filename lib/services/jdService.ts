@@ -95,6 +95,7 @@ export interface JDCreate {
   creation_stage?: 'create' | 'extract' | 'review';  // Where user left off in draft
   creation_method?: 'manual' | 'ai_generated';  // How the JD was created
   ai_prompt?: string;  // Original AI prompt used to generate JD
+  source_description?: string;  // Recruiter's Step 1 text; `description` is the Step 3 rewrite
   /** Create the editor's WORKING COPY of a new JD: hidden from every list, and no
    *  JD ID until Save as Draft / Publish commits it (commitWorkingCopy). */
   as_working_copy?: boolean;

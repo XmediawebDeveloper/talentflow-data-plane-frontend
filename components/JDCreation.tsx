@@ -803,6 +803,7 @@ interface EditingJDData {
   creation_stage: 'create' | 'extract' | 'review';
   creation_method?: 'manual' | 'ai_generated';
   ai_prompt?: string;  // Original AI prompt used to generate JD
+  source_description?: string;
   must_have_skills?: string[];
   nice_to_have_skills?: string[];
   education_requirements?: { degree?: string };
@@ -2859,6 +2860,7 @@ const NULLABLE_RESTORABLE_JD_FIELDS = [
   'department', 'location', 'education_requirements', 'experience_min', 'experience_max', 'job_level',
   'industry_type', 'industry_suggested_name', 'role_family', 'role_family_confidence', 'salary_min',
   'salary_max', 'assessment_guidance', 'internal_comments', 'additional_details', 'ai_prompt',
+  'source_description',
 ] as const satisfies readonly (keyof JDCreate)[];
 
 function buildRestorePayload(jd: JDResponse): Partial<JDCreate> {
@@ -3085,6 +3087,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             creation_stage: jd.creation_stage || 'create',
             creation_method: jd.creation_method,
             ai_prompt: jd.ai_prompt,
+            source_description: jd.source_description,
             must_have_skills: jd.must_have_skills,
             nice_to_have_skills: jd.nice_to_have_skills,
             education_requirements: jd.education_requirements,
@@ -3209,6 +3212,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [jobTitle, setJobTitle] = useState('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [manualJD, setManualJD] = useState('');
+  // Manual mode: the Step 3 rewrite, kept apart so Step 1 still shows the recruiter's text.
+  const [manualReviewJD, setManualReviewJD] = useState('');
+  const manualDescription = manualReviewJD || manualJD;
   const [generatedJD, setGeneratedJD] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isEditingJD, setIsEditingJD] = useState(false);
@@ -5046,7 +5052,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // For AI mode: use generated JD, or AI prompt as placeholder, or empty string
         const description = mode === 'ai'
           ? (generatedJD || (aiPrompt ? `[AI Prompt - Pending Generation]\n\n${aiPrompt}` : ''))
-          : manualJD;
+          : manualDescription;
 
         const jdData = {
           title: trimmedJobTitle,
@@ -5054,6 +5060,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           creation_stage: 'create' as const,
           creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
           ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+          source_description: mode === 'manual' ? manualJD : undefined,
         };
 
         let savedJd;
@@ -6434,6 +6441,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const nextExperienceLevelWord = levelWordFromParams(params);
       setExperienceLevelWord(nextExperienceLevelWord);
 
+      // Same title, already filed under a listed industry: keep the recruiter's industry.
+      const keepIndustry = isEditMode
+        && Boolean(originalStage1Values)
+        && jobTitle.trim() === (originalStage1Values?.jobTitle || '').trim()
+        && extractedData.industryType !== defaultIndustryCode
+        && validIndustryCodes.includes(extractedData.industryType);
+
       const extraction: ExtractedData = {
         mustHaveSkills: preserveUserEdits ? extractedData.mustHaveSkills : mergeExtractedListField(extractedData.mustHaveSkills, params.must_have_skills, isEditMode),
         mustHaveComments: preserveUserEdits ? extractedData.mustHaveComments : mergeExtractedListField(extractedData.mustHaveComments, params.must_have_comments, isEditMode),
@@ -6454,14 +6468,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           const range = inferExperienceRangeFromCustomValue(resolvedExperience);
           return Math.max(range.experienceMin ?? 0, range.experienceMax ?? 0) >= 3;
         })(),
-        industryType: industryValue, // Only from extraction, no fallback - user must select if not extracted
+        industryType: keepIndustry ? extractedData.industryType : industryValue,
         // A fresh extraction REPLACES any earlier suggestion, including clearing it:
         // the JD text has just been re-read, so a proposal it no longer makes is an
         // answer ("this is a listed industry after all"), not a gap to paper over with
         // the previous run's guess. Same reasoning as the salary bounds below.
-        industrySuggestedName: suggestedIndustry || undefined,
-        industrySuggestedReason: suggestedIndustryReason || undefined,
-        industryConfidence: params.industry_confidence ?? undefined,
+        industrySuggestedName: keepIndustry ? undefined : (suggestedIndustry || undefined),
+        industrySuggestedReason: keepIndustry ? undefined : (suggestedIndustryReason || undefined),
+        industryConfidence: keepIndustry ? extractedData.industryConfidence : (params.industry_confidence ?? undefined),
         industryIsCustom: false,
         // The role-family CODE extraction picked from the canonical list. It was left
         // out of this object (only the raw label was kept), so the save below sent
@@ -6473,7 +6487,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         roleFamilyConfidence: params.role_family_confidence ?? undefined,
         roleFamilyRaw: params.role_family_raw || undefined,
         // Use API's mandatory flag for industry
-        industryTypeRequired: params.industry_mandatory || false,
+        industryTypeRequired: keepIndustry ? extractedData.industryTypeRequired : (params.industry_mandatory || false),
         // Extraction's answer, not a blank. The prompt carries a nine-sector section
         // teaching the model to infer a department ("Nursing", "Site Execution", "Front
         // Office", ...) and it answers well, but this line discarded it unconditionally
@@ -6694,6 +6708,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         creation_stage: 'extract' as const,
         creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
         ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+        source_description: mode === 'manual' ? manualJD : undefined,
         must_have_skills: extraction.mustHaveSkills,
         nice_to_have_skills: extraction.niceToHaveSkills,
         must_have_comments: extraction.mustHaveComments,
@@ -7818,7 +7833,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // For manual JD mode: detect if the description lacks markdown formatting
     // (no headers, no line breaks, no bullets, no bold) → force reformat so the
     // published JD isn't a single run-on paragraph.
-    const currentDescription = mode === 'ai' ? generatedJD : manualJD;
+    const currentDescription = mode === 'ai' ? generatedJD : manualDescription;
     const lacksMarkdownFormatting = mode === 'manual' && currentDescription && !(
       /^#{1,6}\s/m.test(currentDescription) ||        // markdown headers
       /\n\n/.test(currentDescription) ||              // paragraph breaks
@@ -7928,7 +7943,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           if (mode === 'ai') {
             setGeneratedJD(reformattedJD.description);
           } else {
-            setManualJD(reformattedJD.description);
+            setManualReviewJD(reformattedJD.description);
           }
 
           const mergedCount = totalListItems(baseLists) - totalListItems(finalLists);
@@ -7945,7 +7960,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           }
         } else if (mode === 'manual') {
           finalDescription = normalizeManualJDToMarkdown(currentDescription);
-          setManualJD(finalDescription);
+          setManualReviewJD(finalDescription);
           toast.success({
             title: 'JD Formatted',
             description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}preview updated with structured markdown formatting.`,
@@ -7974,7 +7989,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const normalizedManualDescription = normalizeManualJDToMarkdown(finalDescription);
       if (normalizedManualDescription && normalizedManualDescription !== finalDescription) {
         finalDescription = normalizedManualDescription;
-        setManualJD(normalizedManualDescription);
+        setManualReviewJD(normalizedManualDescription);
       }
     }
 
@@ -8014,6 +8029,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         creation_stage: 'review' as const,
         creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
         ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+        source_description: mode === 'manual' ? manualJD : undefined,
         must_have_skills: finalLists.mustHaveSkills,
         nice_to_have_skills: finalLists.niceToHaveSkills,
         must_have_comments: finalLists.mustHaveComments,
@@ -8275,7 +8291,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      same lines, wrapped to the page). `docx` and `jspdf` load on demand so
      neither sits in the bundle until someone downloads. */
   const downloadReviewJD = async (format: 'txt' | 'docx' | 'pdf') => {
-    const text = mode === 'ai' ? generatedJD : manualJD;
+    const text = mode === 'ai' ? generatedJD : manualDescription;
     // The standalone "Education:" line was dropped 2026-08-21 and the Additional
     // Requirements lists added in its place. Education is a line inside those lists
     // now, so this export carries it exactly once - and it carries MHAR/NHAR at all,
@@ -8461,7 +8477,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // correctly (the preview reads mode-aware state) - and then Publish wrote the OLD
       // v1 body. The badge showed "Senior (8-12 years)" because the structured fields come
       // from extractedData, so the record and the text a candidate reads disagreed.
-      let publishDescription = (mode === 'ai' ? generatedJD : manualJD) || generatedJD || manualJD;
+      let publishDescription = (mode === 'ai' ? generatedJD : manualDescription) || generatedJD || manualDescription;
       const lacksMarkdownFormatting = mode === 'manual' && publishDescription && !(
         /^#{1,6}\s/m.test(publishDescription) ||      // markdown headers
         /\n\n/.test(publishDescription) ||            // paragraph breaks
@@ -8506,19 +8522,19 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           };
           const reformattedJD = await jdService.reformatWithParams(editingId, reformatParams);
           publishDescription = reformattedJD.description;
-          setManualJD(reformattedJD.description);
+          setManualReviewJD(reformattedJD.description);
           console.log('[DEBUG] Manual JD reformatted successfully before publish');
         } catch (reformatErr) {
           console.error('[ERROR] Failed to reformat before publish, proceeding with raw text:', reformatErr);
         }
       } else if (lacksMarkdownFormatting && mode === 'manual') {
         publishDescription = normalizeManualJDToMarkdown(publishDescription);
-        setManualJD(publishDescription);
+        setManualReviewJD(publishDescription);
       }
 
       if (mode === 'manual') {
         publishDescription = normalizeManualJDToMarkdown(publishDescription);
-        setManualJD(publishDescription);
+        setManualReviewJD(publishDescription);
       }
 
       const jdData = {
@@ -8635,7 +8651,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           // type uses the capitalized "Published" form. Cast preserves the
           // literal at runtime while satisfying the union.
           status: 'active' as unknown as Job['status'],
-          description: (mode === 'ai' ? generatedJD : manualJD) || generatedJD || manualJD,
+          description: (mode === 'ai' ? generatedJD : manualDescription) || generatedJD || manualDescription,
           mustHaveSkills: extractedData.mustHaveSkills,
           niceToHaveSkills: extractedData.niceToHaveSkills,
           education: extractedData.education,
@@ -8926,7 +8942,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // For manual mode: use manual JD
       const descriptionToSave = mode === 'ai'
         ? (generatedJD || (aiPrompt ? `[AI Prompt - Pending Generation]\n\n${aiPrompt}` : ''))
-        : manualJD;
+        : manualDescription;
       console.log('[DEBUG] handleSaveDraft - descriptionToSave:', descriptionToSave?.substring(0, 100));
 
       const jdData = {
@@ -9212,7 +9228,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (effectiveEditingJD.creation_method === 'ai_generated') {
         setAiPrompt(prev => prev || effectiveEditingJD.ai_prompt || '');  // Preserve user edits
       } else if (effectiveEditingJD.creation_method === 'manual') {
-        setManualJD(prev => prev || effectiveEditingJD.description || '');  // Preserve user edits
+        setManualJD(prev => prev || effectiveEditingJD.source_description || effectiveEditingJD.description || '');  // Preserve user edits
+        setManualReviewJD(prev => prev || (effectiveEditingJD.source_description ? effectiveEditingJD.description || '' : ''));
       }
 
       // Capture the Step-1 baseline for change detection on Next (used to skip the
@@ -9221,7 +9238,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         jobTitle: effectiveEditingJD.title || '',
         aiPrompt: effectiveEditingJD.ai_prompt || '',
         generatedJD: effectiveEditingJD.description || '',
-        manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.description || '') : '',
+        manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.source_description || effectiveEditingJD.description || '') : '',
       };
 
       // Hydrate lastExtractedJD/originalStage1Values from the persisted JD only if
@@ -9232,12 +9249,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // (e.g. overwriting a correctly-saved experience_min of 3.5 with 2) for text
       // that never changed.
       if (jdHasPersistedExtraction(effectiveEditingJD)) {
-        setLastExtractedJD(effectiveEditingJD.description || '');
+        setLastExtractedJD((effectiveEditingJD.creation_method === 'manual' && effectiveEditingJD.source_description) || effectiveEditingJD.description || '');
         setOriginalStage1Values({
           jobTitle: effectiveEditingJD.title || '',
           aiPrompt: effectiveEditingJD.ai_prompt || '',
           generatedJD: effectiveEditingJD.description || '',
-          manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.description || '') : ''
+          manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.source_description || effectiveEditingJD.description || '') : ''
         });
       }
 
@@ -9807,7 +9824,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       </label>
                       <textarea
                         value={manualJD}
-                        onChange={(e) => setManualJD(e.target.value)}
+                        onChange={(e) => { setManualJD(e.target.value); setManualReviewJD(''); }}
                         maxLength={VALIDATION.MANUAL_JD.max}
                         placeholder="Paste or write your job description here..."
                         rows={20}
@@ -11780,7 +11797,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex gap-2">
                     <button
                       onClick={() => {
-                        const text = mode === 'ai' ? generatedJD : manualJD;
+                        const text = mode === 'ai' ? generatedJD : manualDescription;
                         navigator.clipboard.writeText(text);
                         toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                       }}
@@ -11861,12 +11878,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </div>
 
                   <div className="markdown-content text-gray-700 dark:text-slate-300 leading-relaxed">
-                    {(() => { console.log('[DEBUG] Review stage showing JD, mode:', mode, 'length:', (mode === 'ai' ? generatedJD : manualJD)?.length); return null; })()}
+                    {(() => { console.log('[DEBUG] Review stage showing JD, mode:', mode, 'length:', (mode === 'ai' ? generatedJD : manualDescription)?.length); return null; })()}
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm, remarkBreaks]}
                       components={jdMarkdownComponents}
                     >
-                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualJD, mode, Boolean(extractedData.experience))}
+                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience))}
                     </ReactMarkdown>
                   </div>
                 </div>
