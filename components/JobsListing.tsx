@@ -27,6 +27,7 @@ import {
   sortJobs,
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
+import { masterDataService } from '@/lib/services/masterDataService';
 import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
@@ -83,6 +84,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /** The fields the job list sorts by — one list for the Sort control and the phone Sort menu. */
+const INDUSTRY_NOT_SET = '__not_set__';
+
 const JOB_SORT_OPTIONS: { value: JobSortBy; label: string }[] = [
   { value: 'date', label: 'Date Posted' },
   { value: 'updated', label: 'Last Updated' },
@@ -699,6 +702,12 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   });
   refreshListRef.current = paged.refresh;
   const serverStats = paged.stats;
+  const [industryLabels, setIndustryLabels] = useState<Record<string, string>>({});
+  useEffect(() => {
+    masterDataService.listIndustryTypes(true)
+      .then((res) => setIndustryLabels(Object.fromEntries(res.items.map((t) => [t.code, t.label]))))
+      .catch(() => {});
+  }, []);
 
   /* The four overview cards are the tenant's standing totals: they never move
      with search, the dropdowns, More Filters, AI / Manual or the status tab.
@@ -1176,6 +1185,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const uniqueLocations = serverStats?.facets?.locations ?? [];
   const uniqueEmploymentTypes = serverStats?.facets?.employment_types ?? [];
   const uniqueIndustries = serverStats?.facets?.industries ?? [];
+  const industryNotSet = Boolean(serverStats?.facets?.industry_not_set);
+  const industryLabel = (code: string) =>
+    code === INDUSTRY_NOT_SET ? 'Not specified' : industryLabels[code] || formatIndustryType(code);
   const uniqueCreators = serverStats?.facets?.creators ?? [];
   const uniqueWorkModes = serverStats?.facets?.work_modes ?? [];
 
@@ -1283,7 +1295,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     statusFilter !== 'all' && { key: 'status', label: 'Status', value: titleCase(String(statusFilter)), onRemove: () => search.setFilter('status', 'all') },
     creationMethodFilter !== null && { key: 'creationMethod', label: 'Created via', value: creationMethodFilter === 'ai' ? 'AI Generated' : 'Manual', onRemove: () => search.setFilter('creationMethod', null) },
     locationFilter !== 'all' && { key: 'location', label: 'Location', value: String(locationFilter), onRemove: () => search.setFilter('location', 'all') },
-    industryFilter !== 'all' && { key: 'industry', label: 'Industry', value: formatIndustryType(industryFilter), onRemove: () => search.setFilter('industry', 'all') },
+    industryFilter !== 'all' && { key: 'industry', label: 'Industry', value: industryLabel(industryFilter), onRemove: () => search.setFilter('industry', 'all') },
     createdByFilter !== 'all' && { key: 'createdBy', label: 'Created by', value: String(createdByFilter), onRemove: () => search.setFilter('createdBy', 'all') },
     workModeFilter !== 'all' && { key: 'workMode', label: 'Work Mode', value: formatEmploymentType(workModeFilter), onRemove: () => search.setFilter('workMode', 'all') },
     employmentTypeFilter !== 'all' && { key: 'employmentType', label: 'Job Type', value: formatEmploymentType(employmentTypeFilter), onRemove: () => search.setFilter('employmentType', 'all') },
@@ -1599,12 +1611,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     ariaLabel="Filter by location"
                   />
                 )}
-                {uniqueIndustries.length > 0 && (
+                {(uniqueIndustries.length > 0 || industryNotSet) && (
                   <SearchableSelect
                     className="w-full sm:w-48"
                     value={industryFilter === 'all' ? '' : industryFilter}
                     onChange={(v) => search.setFilter('industry', v || 'all')}
-                    options={uniqueIndustries.map((industry) => ({ value: String(industry), label: formatIndustryType(industry) }))}
+                    options={uniqueIndustries
+                      .map((industry) => ({ value: String(industry), label: industryLabel(String(industry)) }))
+                      .sort((a, b) => a.label.localeCompare(b.label))
+                      .concat(industryNotSet ? [{ value: INDUSTRY_NOT_SET, label: 'Not specified' }] : [])}
                     allLabel="All Industries"
                     placeholder="All Industries"
                     searchPlaceholder="Search industry..."

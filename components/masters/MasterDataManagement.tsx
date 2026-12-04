@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, X, Check, Power, PowerOff, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Plus, Edit2, Trash2, X, Check, Power, PowerOff, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical, ArrowUpDown } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,6 +26,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import ListToolbar from '@/components/ui/list-toolbar';
+import SearchableSelect from '@/components/ui/searchable-select';
+import FilterSelect from '@/components/ui/filter-select';
+import { formatDateTimeIST } from '@/lib/utils/timezone';
 
 type MasterDataType = 'experience' | 'education' | 'industry';
 
@@ -57,26 +61,44 @@ interface BaseItem {
   // declare these optional), whose values are passed to the helpers typed against this.
   created_at?: string;
   updated_at?: string;
+  created_by_name?: string | null;
 }
+
+type MasterSortBy = 'sort_order' | 'label' | 'created_at' | 'created_by';
+
+const MASTER_SORT_OPTIONS: { value: MasterSortBy; label: string }[] = [
+  { value: 'sort_order', label: 'Sort Order' },
+  { value: 'label', label: 'Label' },
+  { value: 'created_at', label: 'Created On' },
+  { value: 'created_by', label: 'Created By' },
+];
+
+const SYSTEM_CREATOR = 'System';
+
+const creatorOf = (item: BaseItem): string => item.created_by_name?.trim() || SYSTEM_CREATOR;
+
+/* The API sends naive UTC timestamps; without a zone the browser would read them as local time. */
+const toUtc = (value?: string): string | undefined =>
+  value && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? `${value}Z` : value;
 
 const typeConfig = {
   experience: {
     title: 'Experience Levels',
     description: 'Manage experience level options for job descriptions',
     icon: Clock,
-    columns: ['Label', 'Code', 'Years Range', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Years Range', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
   education: {
     title: 'Education Levels',
     description: 'Manage education level options for job descriptions',
     icon: GraduationCap,
-    columns: ['Label', 'Code', 'Level', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Level', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
   industry: {
     title: 'Industry Types',
     description: 'Manage industry type options for job descriptions',
     icon: Factory,
-    columns: ['Label', 'Code', 'Description', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Description', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
 };
 
@@ -102,6 +124,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [creatorFilter, setCreatorFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<MasterSortBy>('sort_order');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const [formData, setFormData] = useState({
     code: '',
@@ -133,6 +160,9 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   useEffect(() => {
     fetchData();
     setCurrentPage(1);
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCreatorFilter('all');
   }, [type]);
 
   // Declared AFTER the type effect above so, on mount, restore's page value
@@ -146,7 +176,45 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
     },
   );
 
-  const paginatedItems = items.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const creatorOptions = useMemo(
+    () => Array.from(new Set(items.map(creatorOf))).sort((a, b) =>
+      a === SYSTEM_CREATOR ? -1 : b === SYSTEM_CREATOR ? 1 : a.localeCompare(b)),
+    [items],
+  );
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = items.filter((item) => {
+      if (statusFilter === 'active' && !item.is_active) return false;
+      if (statusFilter === 'inactive' && item.is_active) return false;
+      if (creatorFilter !== 'all' && creatorOf(item) !== creatorFilter) return false;
+      if (!q) return true;
+      const description = (item as IndustryType).description || '';
+      return [item.label, item.code, description, creatorOf(item)].some((v) => v.toLowerCase().includes(q));
+    });
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let diff = 0;
+      if (sortBy === 'label') diff = a.label.localeCompare(b.label);
+      else if (sortBy === 'created_by') diff = creatorOf(a).localeCompare(creatorOf(b));
+      else if (sortBy === 'created_at') diff = new Date(toUtc(a.created_at) || 0).getTime() - new Date(toUtc(b.created_at) || 0).getTime();
+      else diff = a.sort_order - b.sort_order;
+      return diff * dir || a.label.localeCompare(b.label);
+    });
+  }, [items, searchQuery, statusFilter, creatorFilter, sortBy, sortOrder]);
+
+  const filtersActive = searchQuery.trim() !== '' || statusFilter !== 'all' || creatorFilter !== 'all';
+
+  const paginatedItems = visibleItems.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const renderCreatedBy = (item: BaseItem) => (
+    <div className="min-w-0">
+      <div className="tf-body truncate" title={creatorOf(item)}>{creatorOf(item)}</div>
+      {item.created_at && (
+        <div className="tf-meta whitespace-nowrap">{formatDateTimeIST(toUtc(item.created_at))}</div>
+      )}
+    </div>
+  );
   const itemLabel = type === 'industry' ? 'types' : 'levels';
 
   const fetchData = async () => {
@@ -436,6 +504,73 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const body = (
     <>
       {header}
+      {!loading && items.length > 0 && (
+        <div className="tf-card p-3 sm:p-4 mb-4">
+          <ListToolbar
+            searchValue={searchQuery}
+            onSearchChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+            searchDebounceMs={0}
+            searchPlaceholder={`Search ${config.title.toLowerCase()}...`}
+            controlsFollowSearch
+            compactOnMobile
+            leadingActions={
+              <>
+                <SearchableSelect
+                  className="w-full sm:w-40"
+                  value={statusFilter === 'all' ? '' : statusFilter}
+                  onChange={(v) => { setStatusFilter((v || 'all') as 'all' | 'active' | 'inactive'); setCurrentPage(1); }}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  allLabel="All Statuses"
+                  placeholder="All Statuses"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Filter by status"
+                />
+                <SearchableSelect
+                  className="w-full sm:w-48"
+                  value={creatorFilter === 'all' ? '' : creatorFilter}
+                  onChange={(v) => { setCreatorFilter(v || 'all'); setCurrentPage(1); }}
+                  options={creatorOptions.map((name) => ({ value: name, label: name }))}
+                  allLabel="All Creators"
+                  placeholder="All Creators"
+                  searchPlaceholder="Search user..."
+                  ariaLabel="Filter by created by"
+                />
+              </>
+            }
+            filtersApplied={filtersActive}
+            onClearFilters={() => {
+              setSearchQuery('');
+              setStatusFilter('all');
+              setCreatorFilter('all');
+              setCurrentPage(1);
+            }}
+            afterFiltersActions={
+              <div className="flex items-center gap-2">
+                <span className="tf-body">Sort by</span>
+                <div className="inline-flex items-center bg-brand-blue/5 rounded-lg p-1 transition-all">
+                  <FilterSelect
+                    value={sortBy}
+                    onChange={(v) => setSortBy(v as MasterSortBy)}
+                    ariaLabel={`Sort ${config.title.toLowerCase()} by`}
+                    className="w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700"
+                    options={MASTER_SORT_OPTIONS}
+                  />
+                  <IconButton bare label={sortOrder === 'asc' ? 'Sort Descending' : 'Sort Ascending'}
+                    type="button"
+                    onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    className="ml-0.5 h-7 w-7 flex items-center justify-center rounded-md bg-white text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors cursor-pointer"
+                  >
+                    <ArrowUpDown className={`w-3.5 h-3.5 transition-transform ${sortOrder === 'asc' ? '' : 'rotate-180'}`} />
+                  </IconButton>
+                </div>
+              </div>
+            }
+          />
+        </div>
+      )}
       <div className={`tf-card overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
         {loading ? (
           <div className="overflow-x-auto tf-table-shell">
@@ -461,6 +596,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : items.length > 0 && visibleItems.length === 0 ? (
+          <div className="p-12 text-center">
+            <h3 className="tf-section-title">No matching {config.title.toLowerCase()}</h3>
+            <p className="mt-1 tf-body-muted">Try a different search or clear the filters.</p>
           </div>
         ) : items.length === 0 ? (
           <div className="p-12 text-center">
@@ -512,6 +652,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                       {renderExtraColumn(item)}
                     </td>
                     <td className="tf-td tf-body">{item.sort_order}</td>
+                    <td className="tf-td max-w-[14rem]">{renderCreatedBy(item)}</td>
                     <td className="tf-td">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium ${
@@ -616,7 +757,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
           </div>
         )}
       </div>
-      {!loading && items.length > 0 && (
+      {!loading && visibleItems.length > 0 && (
         <MobileRecordList>
           {paginatedItems.map((item) => (
             <MobileRecordCard
@@ -686,6 +827,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
               fields={[
                 { label: config.columns[2], value: renderExtraColumn(item) },
                 { label: config.columns[3], value: item.sort_order },
+                { label: 'Created By', value: `${creatorOf(item)}${item.created_at ? ` · ${formatDateTimeIST(toUtc(item.created_at))}` : ''}` },
               ]}
             />
           ))}
@@ -695,7 +837,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
       <ListPagination
         currentPage={currentPage}
         itemsPerPage={itemsPerPage}
-        totalItems={items.length}
+        totalItems={visibleItems.length}
         onPageChange={setCurrentPage}
         onItemsPerPageChange={setItemsPerPage}
         itemLabel={itemLabel}

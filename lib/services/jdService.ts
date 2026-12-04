@@ -271,6 +271,7 @@ export interface JobOpeningsStats {
     industries: string[];
     creators: string[];
     work_modes: string[];
+    industry_not_set?: boolean;
   };
 }
 

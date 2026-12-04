@@ -554,6 +554,42 @@ const validateExtractedItemText = (value: string, fieldLabel: string): boolean =
   return validateEnglishOnlyExtractedValue(trimmed, fieldLabel);
 };
 
+const SALARY_SHORTHAND_RE = /^\s*(\d+(?:\.\d+)?)\s*(l(?:pa|akhs?|acs?)?|k)\b/i;
+
+const normalizeSalaryInput = (value: string, currency: string | undefined): string => {
+  const shorthand = value.match(SALARY_SHORTHAND_RE);
+  if (shorthand) {
+    const unit = shorthand[2].toLowerCase();
+    if (unit === 'k') return String(Math.round(parseFloat(shorthand[1]) * 1000));
+    if (currency !== 'USD') return String(Math.round(parseFloat(shorthand[1]) * 100000));
+  }
+  const cleaned = value.replace(/[^\d.,]/g, '');
+  const dot = cleaned.indexOf('.');
+  return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+};
+
+const getFreeTextError = (value: string | undefined): string | null => {
+  const text = (value || '').trim();
+  if (!text) return null;
+  if (!/\p{L}{2}/u.test(text) || containsJunkText(text)) {
+    return 'Use real words, not only numbers, symbols or emoji.';
+  }
+  return null;
+};
+
+const getCustomIndustryError = (value: string): string | null => {
+  const name = value.trim();
+  if (!name) return 'Type an industry name.';
+  if ((name.match(/\p{L}/gu) || []).length < 2 || containsJunkText(name)) {
+    return 'Use real words, not only numbers, symbols or emoji.';
+  }
+  if (/[^\p{L}\p{N}\s&,.'()/-]/u.test(name)) {
+    return "Only letters, numbers, spaces and & , . ' ( ) / - are allowed.";
+  }
+  if (!isEnglishOnly(name)) return 'Use English only.';
+  return null;
+};
+
 const validateEnglishOnlyExtractedList = (values: string[], fieldLabel: string): boolean => {
   const invalidValue = values.find((value) => value.trim() && !isEnglishOnly(value));
   if (!invalidValue) {
@@ -3528,6 +3564,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // an infrastructure failure, not a bad input - see handleSalaryCurrencyChange.
   const [isFetchingExchangeRate, setIsFetchingExchangeRate] = useState(false);
   const [exchangeRateError, setExchangeRateError] = useState<string | null>(null);
+  const [salaryConversionNote, setSalaryConversionNote] = useState<string | null>(null);
   const [, setJobTitleServerValidationError] = useState('');
   const [, setJobTitleServerValidatedValue] = useState('');
   const [isJobTitleValidating, setIsJobTitleValidating] = useState(false);
@@ -3749,6 +3786,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // cap typing at 8 whole-currency digits); it is checked on both bounds now that each
   // one can stand alone - previously only `to` was reachable with the other side empty.
   const validateSalaryRange = (from: string, to: string): string | undefined => {
+    if (/[^\d.,\s]/.test(from) || /[^\d.,\s]/.test(to)) {
+      return 'Salary must be a number, e.g. 800000.';
+    }
     const minSalary = parseSalaryValue(from);
     const maxSalary = parseSalaryValue(to);
 
@@ -3791,6 +3831,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const { salaryOriginalFrom, salaryOriginalTo, salaryOriginalCurrency } = extractedData;
 
     if (targetCurrency === salaryOriginalCurrency) {
+      setSalaryConversionNote(
+        salaryOriginalFrom || salaryOriginalTo
+          ? `Switched back to ${targetCurrency}. Your original figures (${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: targetCurrency })}) are restored.`
+          : null
+      );
       setExtractedData(prev => ({
         ...prev,
         salaryCurrency: targetCurrency,
@@ -3811,6 +3856,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const salaryFrom = convertSalaryAmount(salaryOriginalFrom, rate);
       const salaryTo = convertSalaryAmount(salaryOriginalTo, rate);
       setExtractedData(prev => ({ ...prev, salaryCurrency: targetCurrency, salaryFrom, salaryTo }));
+      if (salaryOriginalFrom || salaryOriginalTo) {
+        const shownRate = rate >= 1 ? rate.toFixed(2) : rate.toPrecision(3);
+        setSalaryConversionNote(
+          `Converted from ${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: salaryOriginalCurrency })} `
+          + `to ${formatSalaryRange({ min: salaryFrom, max: salaryTo, currency: targetCurrency })} `
+          + `at today's rate (1 ${salaryOriginalCurrency} = ${shownRate} ${targetCurrency}). `
+          + `Switch back to ${salaryOriginalCurrency} to restore the original figures.`
+        );
+      }
       setValidationErrors(prev => ({ ...prev, salaryRange: validateSalaryRange(salaryFrom, salaryTo) }));
       markExtractedDataModified();
     } catch (err) {
@@ -4046,6 +4100,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      resets `industryType`, because the code the JD was filed under was only ever a
      placeholder for the industry now being replaced. */
   const handleClearSuggestedIndustry = () => {
+    setCustomIndustryDraft('');
+    setCustomIndustryError(null);
     setExtractedData(prev => ({
       ...prev,
       industrySuggestedName: '',
@@ -4057,22 +4113,42 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   };
 
   const handleCustomIndustryChange = (typed: string) => {
-    setExtractedData(prev => ({
+    setCustomIndustryDraft(typed);
+    setCustomIndustryError(null);
+  };
+
+  const handleCommitCustomIndustry = () => {
+    const typed = (customIndustryDraft ?? extractedData.industrySuggestedName ?? '').replace(/\s+/g, ' ').trim();
+    const error = getCustomIndustryError(typed);
+    if (error) {
+      setCustomIndustryError(error);
+      return;
+    }
+    const existing = industryTypes.find(t => t.label.trim().toLowerCase() === typed.toLowerCase());
+    setCustomIndustryDraft(null);
+    setCustomIndustryError(null);
+    setExtractedData(prev => existing ? {
+      ...prev,
+      industryType: existing.code,
+      industrySuggestedName: undefined,
+      industrySuggestedReason: undefined,
+      industryIsCustom: false,
+    } : {
       ...prev,
       industrySuggestedName: typed,
       industrySuggestedReason: undefined,
-      industryType: typed.trim() ? PENDING_INDUSTRY_VALUE : '',
-    }));
+      industryType: PENDING_INDUSTRY_VALUE,
+    });
     markExtractedDataModified();
-    if (typed.trim()) {
-      setValidationErrors(prev => ({ ...prev, industryType: undefined }));
-    }
+    setValidationErrors(prev => ({ ...prev, industryType: undefined }));
   };
 
   /* Back to the dropdown. The typed name goes with it: leaving it behind would save a
      raw_industry the recruiter has just decided against, and Step 3 would then ask
      them to confirm an industry they are no longer proposing. */
   const handleCancelCustomIndustry = () => {
+    setCustomIndustryDraft(null);
+    setCustomIndustryError(null);
     setExtractedData(prev => ({
       ...prev,
       industrySuggestedName: undefined,
@@ -4204,6 +4280,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [experienceLevels, setExperienceLevels] = useState<ExperienceLevel[]>(FALLBACK_EXPERIENCE_LEVELS);
   const [educationLevels, setEducationLevels] = useState<EducationLevel[]>(FALLBACK_EDUCATION_LEVELS);
   const [industryTypes, setIndustryTypes] = useState<IndustryType[]>(FALLBACK_INDUSTRY_TYPES);
+  const [customIndustryDraft, setCustomIndustryDraft] = useState<string | null>(null);
+  const [customIndustryError, setCustomIndustryError] = useState<string | null>(null);
   const [masterDataLoading, setMasterDataLoading] = useState(false);  // Set to false since we have fallback data
   const [showCustomExperienceInput, setShowCustomExperienceInput] = useState(false);
 
@@ -7478,7 +7556,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
     if (!extractedData.industryType || extractedData.industryType.trim() === '') {
       missingFields.push('Industry Type');
-      errors.industryType = STEP2_REQUIRED_MESSAGES.industryType;
+      errors.industryType = extractedData.industryIsCustom && (customIndustryDraft ?? '').trim()
+        ? 'Press Enter or click Add to use the industry you typed'
+        : STEP2_REQUIRED_MESSAGES.industryType;
+    } else if (extractedData.industryIsCustom && customIndustryDraft !== null && customIndustryDraft.trim()
+        && customIndustryDraft.trim() !== (extractedData.industrySuggestedName || '').trim()) {
+      missingFields.push('Industry Type');
+      errors.industryType = 'Press Enter or click Add to use the industry you typed';
+    } else if (extractedData.industryType === PENDING_INDUSTRY_VALUE
+        && getCustomIndustryError(extractedData.industrySuggestedName || '')) {
+      missingFields.push('Industry Type');
+      errors.industryType = `Industry name: ${getCustomIndustryError(extractedData.industrySuggestedName || '')}`;
     }
 
     const salaryRangeError = validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '');
@@ -7504,6 +7592,21 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
 
     setValidationErrors(errors);
+
+    const notesFieldsWithJunk = [
+      ['Assessment Guidance', extractedData.assessmentGuidance],
+      ['Internal Recruiter Notes', extractedData.internalRecruiterComments.join('\n')],
+      ['Additional Details', extractedData.additionalDetails],
+    ].filter(([, value]) => getFreeTextError(value)).map(([label]) => label as string);
+    if (notesFieldsWithJunk.length > 0) {
+      toast.error({
+        title: 'Check your notes',
+        description: `${notesFieldsWithJunk.join(', ')}: use real words, not only numbers, symbols or emoji.`,
+      });
+      document.querySelector('[data-step2-field="notes"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     if (missingFields.length > 0) {
       toast.error({
@@ -10673,27 +10776,57 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="mb-1 block tf-meta">
                         Industry not on the list — type it here
                       </label>
-                      <input
-                        type="text"
-                        value={extractedData.industrySuggestedName || ''}
-                        onChange={(e) => handleCustomIndustryChange(e.target.value)}
-                        placeholder="e.g. Marine Logistics"
-                        maxLength={60}
-                        disabled={isRegenerating}
-                        className="tf-input disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
-                      />
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={customIndustryDraft ?? extractedData.industrySuggestedName ?? ''}
+                          onChange={(e) => handleCustomIndustryChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitCustomIndustry();
+                            }
+                          }}
+                          placeholder="e.g. Marine Logistics"
+                          maxLength={60}
+                          disabled={isRegenerating}
+                          aria-invalid={Boolean(customIndustryError)}
+                          className="tf-input min-w-0 flex-1 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCommitCustomIndustry}
+                          disabled={isRegenerating || !(customIndustryDraft ?? '').trim()}
+                          className="tf-btn tf-btn-primary bg-brand-blue px-3 py-2 text-xs shrink-0 transition-colors hover:bg-brand-blue/90 disabled:opacity-60 shadow-none"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden />
+                          Add
+                        </button>
+                      </div>
+                      <div className="mt-1 flex items-start justify-between gap-3">
+                        {customIndustryError ? (
+                          <p className="tf-error flex items-center gap-1">
+                            <AlertCircle className="w-4 h-4" />
+                            {customIndustryError}
+                          </p>
+                        ) : customIndustryDraft !== null && customIndustryDraft.trim() ? (
+                          <p className="tf-meta">Press Enter or click Add to use this industry.</p>
+                        ) : extractedData.industryType === PENDING_INDUSTRY_VALUE ? (
+                          <p className="tf-meta">Added. Checked against the JD at the next step.</p>
+                        ) : <span />}
+                        <p className={`shrink-0 text-xs ${customIndustryError ? 'text-destructive' : 'text-gray-500'}`}>
+                          {(customIndustryDraft ?? extractedData.industrySuggestedName ?? '').length}/60
+                        </p>
+                      </div>
+                      <div className="mt-2">
                         <button
                           type="button"
                           onClick={handleCancelCustomIndustry}
                           disabled={isRegenerating}
-                          className="text-xs text-gray-500 underline-offset-2 hover:text-brand-blue hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400"
+                          className="tf-btn tf-btn-secondary border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 whitespace-normal gap-0 font-normal hover:bg-white"
                         >
                           Pick from the list instead
                         </button>
-                        <span className="tf-meta">
-                          Checked against the JD at the next step.
-                        </span>
                       </div>
                     </div>
                   )}
@@ -10720,7 +10853,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       type="button"
                       onClick={handleClearSuggestedIndustry}
                       disabled={isRegenerating}
-                      className="mt-1 text-xs text-gray-500 underline-offset-2 hover:text-brand-blue hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400"
+                      className="tf-btn tf-btn-secondary mt-1 border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 whitespace-normal gap-0 font-normal hover:bg-white"
                     >
                       My industry is not on this list
                     </button>
@@ -10774,13 +10907,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={extractedData.salaryFrom || ''}
+                        inputMode="decimal"
                         onChange={(e) => {
-                          const newValue = e.target.value;
+                          const newValue = normalizeSalaryInput(e.target.value, extractedData.salaryCurrency);
                           // 8-DIGIT rule applies to the whole-currency part only. This
                           // counted every digit in the string, so with decimals now
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
+                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryFrom: newValue,
@@ -10812,13 +10947,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={extractedData.salaryTo || ''}
+                        inputMode="decimal"
                         onChange={(e) => {
-                          const newValue = e.target.value;
+                          const newValue = normalizeSalaryInput(e.target.value, extractedData.salaryCurrency);
                           // 8-DIGIT rule applies to the whole-currency part only. This
                           // counted every digit in the string, so with decimals now
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
+                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryTo: newValue,
@@ -10854,11 +10991,27 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       ]}
                     />
                   </div>
-                  {validationErrors.salaryRange && (
+                  {validationErrors.salaryRange ? (
                     <p className="tf-error mt-2 flex items-center gap-1">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       {validationErrors.salaryRange}
                     </p>
+                  ) : (
+                    <p className="tf-meta mt-2">
+                      {extractedData.salaryCurrency === 'USD'
+                        ? 'Numbers only. Typing 50k fills 50000.'
+                        : 'Numbers only. Typing 8L or 8 LPA fills 800000.'}
+                    </p>
+                  )}
+                  {salaryConversionNote && !exchangeRateError && (
+                    <div role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 px-3 py-2">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                      <p className="tf-meta flex-1">{salaryConversionNote}</p>
+                      <IconButton bare label="Dismiss" onClick={() => setSalaryConversionNote(null)}
+                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 hover:text-brand-blue">
+                        <X className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </div>
                   )}
                   {exchangeRateError && (
                     <p className="tf-error mt-2 flex items-center gap-1">
@@ -11056,7 +11209,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <Button
                     variant="primary"
                     onClick={handleAddLocation}
-                    className="whitespace-nowrap"
+                    disabled={!newLocation.city.trim() || isRegenerating}
+                    title={!newLocation.city.trim() ? 'Select a city to add' : undefined}
+                    className="whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus className="w-4 h-4" />
                     Add
@@ -11270,7 +11425,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               {/* NOTES & VISIBILITY - who sees each note is the thing that
                   separates them, so each sits in its own panel with its
                   visibility badge on the heading row. */}
-              <div className={STEP2_CARD_CLASS}>
+              <div data-step2-field="notes" className={STEP2_CARD_CLASS}>
               <Step2SectionHeader
                 icon={NotebookPen}
                 tone="orange"
@@ -11297,12 +11452,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       });
                     }}
                     placeholder="e.g., Focus on safety compliance, hands-on judgement, problem-solving approach..."
-                    className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.assessmentGuidance) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                     rows={4}
                     disabled={isRegenerating}
                     readOnly={isRegenerating}
                   />
-                  <div className="text-right tf-meta mt-1">{extractedData.assessmentGuidance?.length || 0}/500</div>
+                  <div className="mt-1 flex items-start justify-between gap-3">
+                    {getFreeTextError(extractedData.assessmentGuidance) ? (
+                      <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.assessmentGuidance)}</p>
+                    ) : <span />}
+                    <span className="tf-meta shrink-0">{extractedData.assessmentGuidance?.length || 0}/500</span>
+                  </div>
                 </div>
 
                 <div className={STEP2_PANEL_CLASS}>
@@ -11330,12 +11490,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       });
                     }}
                     placeholder="Add internal notes for recruiters..."
-                    className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.internalRecruiterComments.join('\n')) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                     rows={4}
                     disabled={isRegenerating}
                     readOnly={isRegenerating}
                   />
-                  <div className="text-right tf-meta mt-1">{extractedData.internalRecruiterComments.join('\n').length}/500</div>
+                  <div className="mt-1 flex items-start justify-between gap-3">
+                    {getFreeTextError(extractedData.internalRecruiterComments.join('\n')) ? (
+                      <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.internalRecruiterComments.join('\n'))}</p>
+                    ) : <span />}
+                    <span className="tf-meta shrink-0">{extractedData.internalRecruiterComments.join('\n').length}/500</span>
+                  </div>
                 </div>
               </div>
 
@@ -11379,12 +11544,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     });
                   }}
                   placeholder="e.g., Shift timings 2 PM - 11 PM IST. Work from office 3 days a week, remaining days work from home. Cab facility provided for night shifts."
-                  className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                  className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.additionalDetails) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                   rows={4}
                   disabled={isRegenerating}
                   readOnly={isRegenerating}
                 />
-                <div className="text-right tf-meta mt-1">{extractedData.additionalDetails?.length || 0}/2000</div>
+                <div className="mt-1 flex items-start justify-between gap-3">
+                  {getFreeTextError(extractedData.additionalDetails) ? (
+                    <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.additionalDetails)}</p>
+                  ) : <span />}
+                  <span className="tf-meta shrink-0">{extractedData.additionalDetails?.length || 0}/2000</span>
+                </div>
               </div>
               </div>
 

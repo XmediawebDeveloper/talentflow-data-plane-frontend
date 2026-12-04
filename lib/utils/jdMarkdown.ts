@@ -131,7 +131,7 @@ export const stripEmptyCertificationSections = (text: string): string =>
 // duration (a bare "Experience:" with no number is a real, non-duration requirement like
 // "Experience: Hands-on with CI/CD pipelines." and must stream through untouched).
 const EXPERIENCE_DURATION_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*(?:years?\s+of\s+experience|(?:required|minimum|min\.?|overall|total)\s+experience|experience\s+(?:required|needed))\s*(?:\*\*)?\s*:/i;
-const EXPERIENCE_BARE_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*experience\s*(?:\*\*)?\s*:/i;
+const EXPERIENCE_BARE_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*experience(?:\s+(?:level|range))?\s*(?:\*\*)?\s*:/i;
 const LINE_STATES_A_DURATION_RE = /\d{1,2}(?:\.\d+)?\s*(?:\+|plus)?\s*(?:years?|yrs?|months?|mos?)\b/i;
 
 const isExperienceDurationLine = (line: string): boolean =>
