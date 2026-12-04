@@ -213,8 +213,9 @@ const ALL_TIME_START = '2000-01-01';
 const UNIT_KEYS: UnitKey[] = ['RU', 'RS', 'AS', 'AIU'];
 
 
+// The user's own calendar day: toISOString() is UTC, which before 05:30 IST is still yesterday.
 function formatDateForInput(d: Date): string {
-  return d.toISOString().split('T')[0];
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function getUsagePct(consumed: number, allocated: number): number {
@@ -1797,7 +1798,10 @@ export default function UsageHistory() {
     team: ['Team', ...unitCols.map((k) => unitNames[k]), 'JDs created', 'Assessments created', 'Seats used'],
     refunds: ['Type', 'Unit', 'Units', 'Balance before', 'Balance after', 'By', 'Reason', 'Date'],
   };
-  const rangeLabel = `${formatDateForInput(dateStart)}-to-${formatDateForInput(dateEnd)}`;
+  // The range the list shows: an empty From is All Time, an empty To is today.
+  const exportStart = startDateInput || ALL_TIME_START;
+  const exportEnd = endDateInput || defaultEndDate;
+  const rangeLabel = `${startDateInput || 'all-time'}-to-${exportEnd}`;
   // Errors bubble up: ExportFormatModal stays open and shows the toast.
   const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
     if (activeTab === 'feature') {
@@ -1805,8 +1809,8 @@ export default function UsageHistory() {
         format: format === 'xlsx' ? 'excel' : 'csv',
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
         status: filterStatus === 'all' ? undefined : filterStatus,
-        start_date: formatDateForInput(dateStart),
-        end_date: formatDateForInput(dateEnd),
+        start_date: exportStart,
+        end_date: exportEnd,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

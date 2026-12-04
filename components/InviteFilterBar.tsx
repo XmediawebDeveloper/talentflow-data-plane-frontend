@@ -405,6 +405,7 @@ export default function InviteFilterBar({
             <span className="tf-body-secondary whitespace-nowrap">Invited</span>
             <DateField
               value={filters.dateFrom}
+              max={filters.dateTo || undefined}
               onChange={(v) => onChange({ ...filters, dateFrom: v })}
               className="min-w-0 h-9 px-2 sm:px-3 text-sm max-sm:w-full sm:w-32"
               aria-label="Invite date from"
@@ -484,6 +485,7 @@ export default function InviteFilterBar({
 
         <DateField
           value={filters.dateFrom}
+          max={filters.dateTo || undefined}
           onChange={(v) => onChange({ ...filters, dateFrom: v })}
           className={`${fluidField} h-9 px-2 sm:px-3 text-sm`}
           aria-label="Invite date from"

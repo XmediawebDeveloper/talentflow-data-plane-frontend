@@ -24,7 +24,7 @@ import teamService, { TeamMembersUsageSummary, TeamMemberUsage as MemberUsage } 
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Team } from '@/lib/services/teamService';
-import { formatISTDate } from '@/lib/utils/dateUtils';
+import { formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { useAuth } from '@/components/providers/AuthProvider';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -50,9 +50,9 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
   const [error, setError] = useState<string | null>(null);
   const [membersUsage, setMembersUsage] = useState<TeamMembersUsageSummary | null>(null);
   const [fromDate, setFromDate] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().split('T')[0];
+    const d = new Date(); d.setDate(d.getDate() - 30); return toISODateIST(d);
   });
-  const [toDate, setToDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [toDate, setToDate] = useState(() => toISODateIST(new Date()));
   // Opens on Total, highest first — the order this table has always used.
   const sort = useTableSort<MemberSortKey>({
     initialKey: 'total',
@@ -231,7 +231,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
               aria-label="To date"
               value={toDate}
               min={fromDate}
-              max={new Date().toISOString().split('T')[0]}
+              max={toISODateIST(new Date())}
               onChange={setToDate}
               className="min-w-0 flex-1 sm:flex-none sm:w-[150px]"
             />
