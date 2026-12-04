@@ -31,7 +31,7 @@ import type { IndustryValidationResponse } from '@/lib/services/jdService';
 import type { JDCreate, JDExtractedParams, JDMergeTrailEntry, JDResponse } from '@/lib/services/jdService';
 import { useQuotaCheck } from '@/lib/hooks/useQuotaCheck';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
-import { normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine } from '@/lib/utils/jdMarkdown';
+import { normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine, stripSalaryLine } from '@/lib/utils/jdMarkdown';
 import { convertSalaryAmount, formatSalaryRange, getSalaryCurrencySymbol, normalizeSalaryCurrency, parseSalaryInput } from '@/lib/utils/salary';
 import { setConfiguredExperienceLevels } from '@/lib/utils/jobExperience';
 import { getExchangeRate } from '@/lib/services/exchangeRateService';
@@ -112,10 +112,11 @@ const jdMarkdownComponents: Components = {
   ),
 };
 
-const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLine = false): string => {
+const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLine = false, hideSalaryLine = false): string => {
   const normalized = mode === 'manual' ? normalizeManualJDToMarkdown(text) : text;
   const withoutEmptyCerts = stripEmptyCertificationSections(normalized);
-  return hideExperienceLine ? stripExperienceDurationLine(withoutEmptyCerts) : withoutEmptyCerts;
+  const withoutExperience = hideExperienceLine ? stripExperienceDurationLine(withoutEmptyCerts) : withoutEmptyCerts;
+  return hideSalaryLine ? stripSalaryLine(withoutExperience) : withoutExperience;
 };
 
 // Detects SOURCE CODE pasted into a JD field.
@@ -11568,7 +11569,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       remarkPlugins={[remarkGfm, remarkBreaks]}
                       components={jdMarkdownComponents}
                     >
-                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience))}
+                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience), Boolean(extractedData.salaryFrom || extractedData.salaryTo))}
                     </ReactMarkdown>
                   </div>
                 </div>

@@ -153,6 +153,17 @@ export const stripExperienceDurationLine = (text: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
+const SALARY_LABEL_LINE_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*(?:salary(?:\s+range)?|ctc|compensation|pay(?:\s+range)?)\s*(?:\*\*)?\s*:(?:\*\*)?\s*\S.{0,80}$/i;
+
+/** Display-only: drop the body's "Salary:" line when the header already shows the salary. */
+export const stripSalaryLine = (text: string): string =>
+  (text || '')
+    .split('\n')
+    .filter((line) => !SALARY_LABEL_LINE_RE.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 export const normalizeManualJDToMarkdown = (text: string): string => {
   const source = (text || '').replace(/\r\n/g, '\n').trim();
   if (!source) return '';
