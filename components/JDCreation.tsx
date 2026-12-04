@@ -5076,6 +5076,87 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     return () => clearTimeout(autosaveTimer);
   }, [jobTitle, manualJD, aiPrompt, generatedJD, step, mode, editingId, isSavingDraft, isPublishing, isPublished, isJobTitleValidating, showUnsavedDialog]);
 
+  // Step 2 autosave: every Step 2 field is written 2s after the last change, like Step 1.
+  // Skill / must-have comment / certification / keyword lists are left out - each edit saves them.
+  const step2BaselineKeyRef = useRef<string | null>(null);
+  // Set where Step 2 is filled from a known source (extraction / reload); the next render becomes the baseline.
+  const step2ArmBaselineRef = useRef(false);
+  const step2UnsavedRef = useRef(false);
+  const step2FlushRef = useRef<(() => Promise<void>) | null>(null);
+  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  useEffect(() => {
+    if (step !== 'extract') return;
+    const exp = resolvePersistedExperiencePayload(extractedData.experience);
+    const payload = {
+      nice_to_have_comments: extractedData.niceToHaveComments || [],
+      internal_comments: extractedData.internalRecruiterComments.join('\n') || null,
+      education_requirements: extractedData.education ? { degree: extractedData.education } : undefined,
+      experience_min: exp.experienceMin,
+      experience_max: exp.experienceMax,
+      job_level: exp.jobLevel,
+      ...buildIndustryPayload(extractedData),
+      salary_min: parseSalaryInput(extractedData.salaryFrom) ?? null,
+      salary_max: parseSalaryInput(extractedData.salaryTo) ?? null,
+      compensation_type: extractedData.compensationType,
+      salary_currency: extractedData.salaryCurrency,
+      employment_type: extractedData.employmentType,
+      remote_type: extractedData.workModel,
+      assessment_guidance: extractedData.assessmentGuidance || undefined,
+      additional_details: extractedData.additionalDetails?.trim() ? extractedData.additionalDetails : null,
+      allow_overqualified: extractedData.allowOverqualified,
+      coding_required: extractedData.codingRequired,
+      supported_languages: extractedData.suggestedLanguages,
+      locations: (extractedData.locations || []).map(loc => ({
+        city: loc.city,
+        radius_km: parseInt(loc.radius) || 50,
+        is_required: extractedData.locationsRequired,
+        country: loc.country || locationCountry,
+      })),
+      experience_mandatory: extractedData.experienceRequired || false,
+      education_mandatory: extractedData.educationRequired || false,
+      industry_mandatory: extractedData.industryTypeRequired || false,
+      location_mandatory: extractedData.locationsRequired || false,
+      job_hopping_enabled: extractedData.jobHoppingEnabled ?? true,
+    };
+    const key = JSON.stringify(payload);
+    if (step2ArmBaselineRef.current) {
+      step2ArmBaselineRef.current = false;
+      step2BaselineKeyRef.current = key;
+      step2UnsavedRef.current = false;
+      return;
+    }
+    if (step2BaselineKeyRef.current === null || key === step2BaselineKeyRef.current) {
+      step2UnsavedRef.current = false;
+      return;
+    }
+    step2UnsavedRef.current = true;
+    const expInvalid = exp.experienceMin != null && exp.experienceMax != null && exp.experienceMin > exp.experienceMax;
+    if (!editingId || isPublished || discardedRef.current || showUnsavedDialog || isRegenerating
+      || expInvalid || validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '')) {
+      step2FlushRef.current = null;
+      return;
+    }
+    const jdId = editingId;
+    const save = async () => {
+      step2FlushRef.current = null;
+      if (discardedRef.current) return;
+      setStep2AutosaveStatus('saving');
+      try {
+        await jdService.update(jdId, payload);
+        step2BaselineKeyRef.current = key;
+        step2UnsavedRef.current = false;
+        setStep2AutosaveStatus('idle');
+      } catch (error) {
+        console.error('[JD] Step 2 autosave failed:', error);
+        setStep2AutosaveStatus('error');
+      }
+    };
+    step2FlushRef.current = save;
+    const timer = setTimeout(() => { void save(); }, 2000);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extractedData, step, editingId, isPublished, showUnsavedDialog, isRegenerating, locationCountry, experienceYearsExplicit, experienceLevelWord]);
+
   // Track changes for unsaved changes warning
   useEffect(() => {
     if (jobTitle.trim() || aiPrompt.trim() || manualJD.trim() || generatedJD.trim()) {
@@ -5107,6 +5188,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // A forced sign-out redirect (session timeout / logout / 401) must not
       // be blocked by "Leave site?" — the session is already gone.
       if (isForcedNavigation()) return;
+      // Step 2 changes not yet written by its autosave (pending, invalid, or a failed save).
+      if (step2UnsavedRef.current && !isPublished) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
       // Everything already saved (autosave / Save as Draft / step save) —
       // nothing would be lost, so no "Changes may not be saved" prompt.
       if (currentContentKeyRef.current === savedContentKeyRef.current) return;
@@ -6529,6 +6616,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         niceToHaveComments: extraction.niceToHaveComments
       });
       setExtractedData(extraction);
+      step2ArmBaselineRef.current = true;
       // The backend's answer, not a second implementation of the rule here.
       setJdWelcomesFreshers(Boolean(params.experience_welcomes_freshers));
       lastExtractionSourceMode.current = mode;
@@ -9267,6 +9355,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // Computed server-side on every read, so a JD extracted before this rule
         // existed - or one whose text was edited since - still reports correctly.
         setJdWelcomesFreshers(Boolean(effectiveEditingJD.experience_welcomes_freshers));
+        step2ArmBaselineRef.current = true;
 
         // WORDS FIRST on reopen. The saved level is kept as the word-derived level
         // when the title names a grade, or when the JD saved no years at all (a
@@ -11577,6 +11666,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 <Button
                   variant="secondary"
                   onClick={async () => {
+                    // Save pending Step 2 changes now; leaving the step cancels the 2s timer.
+                    if (step2FlushRef.current) await step2FlushRef.current();
                     setStep('create');
                     setHasProceededToExtract(false);  // Re-enable regenerate button when going back
 
@@ -11598,6 +11689,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   Back
                 </Button>
               </div>
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+              {step2AutosaveStatus !== 'idle' && (
+                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : 'text-gray-500 dark:text-slate-500'}`} role="status">
+                  {step2AutosaveStatus === 'saving'
+                    ? <><Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />Saving...</>
+                    : <><CloudOff className="w-4 h-4" aria-hidden="true" />Save failed</>}
+                </span>
+              )}
               <Button
                 variant="primary"
                 onClick={handlePublish}
@@ -11616,6 +11715,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </>
                 )}
               </Button>
+              </div>
             </div>
           </div>
         )}
