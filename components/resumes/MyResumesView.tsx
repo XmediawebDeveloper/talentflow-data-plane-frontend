@@ -3082,6 +3082,19 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      the honest answer, so the table keeps its own copy. */
   const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0;
 
+  /* The view switch changes how the rows look, never which rows: the grid
+     opens on the folder the list is showing (All Resumes when a search or
+     filter is narrowing every folder), so "mani" found in the list is still
+     on screen after the switch. `selectedFolder` is left alone, so nothing
+     refetches and the page stays where it was. */
+  const showGridView = () => {
+    if (viewMode === 'card') return;
+    setViewMode('card');
+    const target = selectedFolder !== 'all' ? selectedFolder : listControlsActive ? 'all' : null;
+    setCardViewFolder(target);
+    setBreadcrumbPath(target && target !== 'all' ? buildBreadcrumbPath(target) : []);
+  };
+
   const renderNoResumesEmptyState = (folderId?: string) => {
     // The Archived Resumes folder is a dead end for uploads — resumes only
     // land there via archiving, never a direct upload — so it gets the bare
@@ -3492,7 +3505,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   </IconButton>
                   <IconButton bare label="Grid View"
                     type="button"
-                    onClick={() => setViewMode('card')}
+                    onClick={showGridView}
                     className={`rounded p-1.5 transition-all ${
                       viewMode === 'card'
                         ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10'
@@ -3507,7 +3520,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
           />
         </div>
 
-        {viewMode === 'list' && appliedSearchQuery && (
+        {appliedSearchQuery && (viewMode === 'list' || cardViewFolder !== null || selectedFolder === 'all') && (
           <div className="px-3 sm:px-4 py-2 sm:py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Search className="w-4 h-4 text-gray-500" />
@@ -3688,8 +3701,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   : currentFolderData?.children || []; // Children of current folder
 
               // Get resumes for current folder (only direct resumes, not nested)
+              /* At the root a search or filter also lists the matching resumes
+                 (below the matching folders) — the root shows every folder,
+                 so `selectedFolder` is 'all' and `resumes` already holds the
+                 server's matches. */
+              const rootResumeSearch = cardViewFolder === null && selectedFolder === 'all' && listControlsActive;
               const folderResumes = cardViewFolder === null
-                ? [] // No resumes at root level view
+                ? (rootResumeSearch ? filteredResumes : []) // Root shows folders; resumes only for a search
                 : cardViewFolder === 'all'
                   ? filteredResumes // Show all resumes
                   : filteredResumes.filter(r => r.folderId === cardViewFolder);
@@ -3949,7 +3967,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   {(cardViewFolder !== 'all' || foldersToDisplay.length > 0) && (
                     <div className="mb-4 sm:mb-6">
                       {cardViewFolder === null ? (
-                        showRootFolderNoMatches ? (
+                        showRootFolderNoMatches && !rootResumeSearch ? (
                           <NoFoldersMatchState />
                         ) : (
                           <>
@@ -4104,11 +4122,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {cardViewFolder !== null && (
+                  {(cardViewFolder !== null || rootResumeSearch) && (
                     <>
                       {visibleFolderResumes.length > 0 && (
                         <div>
-                          {foldersToDisplay.length > 0 && (
+                          {rootResumeSearch ? (
+                            <h3 className="tf-label mb-3">Matching resumes</h3>
+                          ) : foldersToDisplay.length > 0 && (
                             <h3 className="tf-label mb-3">Resumes in this folder</h3>
                           )}
                           {/* The list view's table, not a copy of it: one
@@ -4178,7 +4198,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             archivedFolderId={folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id}
                             /* All Resumes aggregates every folder, so each row
                                names the one it lives in. */
-                            getFolderName={cardViewFolder === 'all' ? getResumeFolderName : undefined}
+                            getFolderName={cardViewFolder === 'all' || rootResumeSearch ? getResumeFolderName : undefined}
                           />
                           </div>
                         </div>

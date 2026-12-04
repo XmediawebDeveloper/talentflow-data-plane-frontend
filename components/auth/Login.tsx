@@ -8,7 +8,6 @@ import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, ArrowLeft, Shield, Sh
 import { User } from '@/lib/types/tenant';
 import { authService, isTwoFactorRequired, LoginResponse, clearTokens } from '@/lib/services';
 import { takeSignedOutNotice } from '@/lib/services/api';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { mapApiUserToUser } from '@/components/providers/AuthProvider';
 import { encodeParam, encodePlanId } from '@/lib/utils/planEncoder';
@@ -66,10 +65,16 @@ export default function Login({ onBackToPublic }: LoginProps) {
   const forceRelogin = searchParams.get('force_relogin');
 
   // Why this tab was signed out (idle timeout, signed out in another tab) —
-  // handed over by performSessionLogout, shown once.
+  // handed over by performSessionLogout, shown once as a banner on the form
+  // until the next sign-in attempt. Read after mount (the form is also
+  // server-rendered, where there is no sessionStorage), on the next frame.
+  const [signedOutNotice, setSignedOutNotice] = useState<string | null>(null);
   useEffect(() => {
-    const notice = takeSignedOutNotice();
-    if (notice) toast.error(notice);
+    const id = requestAnimationFrame(() => {
+      const notice = takeSignedOutNotice();
+      if (notice) setSignedOutNotice(notice);
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
@@ -214,6 +219,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSignedOutNotice(null);
     setRestricted(false);
 
     // Prefer React state, but fall back to the live DOM value in case the field
@@ -494,6 +500,14 @@ export default function Login({ onBackToPublic }: LoginProps) {
               <>
                 <h2 className="tf-auth-title">Welcome back</h2>
                 <p className="tf-auth-subtitle">Sign in to access your recruitment dashboard and manage your hiring journey.</p>
+
+                {/* Session ended (e.g. idle timeout): said here, not in a toast that vanishes. */}
+                {signedOutNotice && !error && (
+                  <div className="tf-auth-alert tf-auth-alert--danger" role="alert">
+                    <AlertCircle style={{ width: 17, height: 17 }} aria-hidden="true" />
+                    <span>{signedOutNotice}</span>
+                  </div>
+                )}
 
                 {/* Announced as soon as it appears; both fields point at it. */}
                 {error && (
