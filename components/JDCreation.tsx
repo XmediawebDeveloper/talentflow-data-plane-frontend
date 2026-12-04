@@ -83,8 +83,9 @@ const containsMeaningfulText = (text: string): boolean => {
   if (!text || !text.trim()) return false;
   // Remove all special characters, keeping only letters, numbers, and spaces
   const cleanedText = text.replace(/[^a-zA-Z0-9\s]/g, '').trim();
-  // Split into words that are at least 2 characters long
-  const meaningfulWords = cleanedText.split(/\s+/).filter(word => word.length >= 2);
+  // Split into words that are at least 2 characters long and contain a letter, so
+  // number-only input ("12345 67890 ...") is never counted as meaningful text.
+  const meaningfulWords = cleanedText.split(/\s+/).filter(word => word.length >= 2 && /[a-zA-Z]/.test(word));
   // Require at least 3 meaningful words for a valid JD
   return meaningfulWords.length >= 3;
 };
@@ -362,6 +363,18 @@ const getJobTitleValidationError = (value: string): string => {
   }
 
   return '';
+};
+
+// A job title must hold at least one letter (any script): emoji-only, digit-only and
+// symbol-only titles ("😀😀", "12345", "!!!", "2024 - 25") are rejected. Mirrors the
+// backend's title_validation_issue so the inline error matches the 422.
+const JOB_TITLE_NO_LETTERS_MESSAGE = 'Job title must contain letters, not only emojis, numbers or symbols.';
+// Built at runtime: the tsconfig target (ES2017) predates Unicode property escapes.
+const ANY_LETTER_PATTERN = new RegExp('\\p{L}', 'u');
+const getJobTitleNoLettersError = (value: string): string => {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) return '';
+  return ANY_LETTER_PATTERN.test(trimmedValue) ? '' : JOB_TITLE_NO_LETTERS_MESSAGE;
 };
 
 const getAIPromptValidationError = (value: string): string => {
@@ -3496,6 +3509,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return '';
     }
 
+    // Deterministic check stays on even while the semantic validation below is bypassed.
+    const noLettersError = getJobTitleNoLettersError(trimmedValue);
+    if (noLettersError) {
+      return noLettersError;
+    }
+
     // Temporarily bypass semantic job title validation and let AI generation handle it.
     // const localValidationError = getJobTitleValidationError(trimmedValue);
     // if (localValidationError) {
@@ -3512,6 +3531,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   const ensureValidJobTitle = async (value: string): Promise<boolean> => {
     const trimmedValue = value.trim();
+    const noLettersError = getJobTitleNoLettersError(trimmedValue);
+    if (noLettersError) {
+      showJobTitleValidationToast(noLettersError);
+      return false;
+    }
     // Temporarily bypass semantic job title validation and let AI generation handle it.
     // const localValidationError = getJobTitleValidationError(trimmedValue);
     // if (!trimmedValue || localValidationError) {
@@ -5889,7 +5913,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (!containsMeaningfulText(jdText)) {
       toast.error({
         title: 'Please enter a valid Job Description',
-        description: 'JD must contain meaningful text, not just symbols or special characters.',
+        description: 'JD must contain meaningful text, not just numbers, symbols or special characters.',
       });
       return;
     }
@@ -9711,7 +9735,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && containsCodePatterns(manualJD)
                             ? 'Manual JD must describe a job role, not contain source code or programming syntax'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !containsMeaningfulText(manualJD)
-                            ? 'JD must contain meaningful text, not just symbols or special characters'
+                            ? 'JD must contain meaningful text, not just numbers, symbols or special characters'
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
                         <p className={`text-xs ${getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
