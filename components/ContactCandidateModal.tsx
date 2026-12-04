@@ -6,6 +6,7 @@ import FilterSelect from '@/components/ui/filter-select';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import { toISODateIST } from '@/lib/utils/dateUtils';
 
 interface ContactCandidateModalProps {
   candidateName: string;
@@ -264,7 +265,7 @@ export default function ContactCandidateModal({
                   aria-label="Interview Date"
                   value={scheduleDate}
                   onChange={setScheduleDate}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={toISODateIST(new Date())}
                 />
               </div>
 
