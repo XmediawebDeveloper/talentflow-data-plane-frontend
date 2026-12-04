@@ -43,7 +43,7 @@ export interface JDCreate {
   remote_type?: string;
   must_have_skills?: string[];
   nice_to_have_skills?: string[];
-  education_requirements?: Record<string, any>;
+  education_requirements?: { degree?: string; [key: string]: unknown };
   certifications?: string[];
   // `null` is a deliberate "clear this field" signal (distinct from `undefined`,
   // which the backend's exclude_unset PATCH treats as "leave whatever was
@@ -288,6 +288,7 @@ export interface ExtractedLocation {
   city?: string;
   state?: string;
   country?: string;
+  radius_km?: number;
 }
 
 /** One duplicate group the extraction collapsed, and why.
@@ -504,7 +505,7 @@ export interface JDVersion {
   remote_type?: string;
   must_have_skills: string[];
   nice_to_have_skills: string[];
-  education_requirements?: Record<string, any>;
+  education_requirements?: { degree?: string; [key: string]: unknown };
   certifications: string[];
   experience_min?: number;
   experience_max?: number;
@@ -596,7 +597,7 @@ export interface JDDownstreamResponse {
   domain_keywords: string[];
   experience_min?: number;
   experience_max?: number;
-  education_requirements?: Record<string, any>;
+  education_requirements?: { degree?: string; [key: string]: unknown };
   certifications: string[];
   job_level?: string;
   industry_type?: string;
