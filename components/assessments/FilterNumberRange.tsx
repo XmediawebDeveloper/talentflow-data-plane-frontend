@@ -1,6 +1,6 @@
 'use client';
 
-import { FILTER_FIELD_CLASS, FilterField } from '@/components/ai-interview/ColumnFilterFields';
+import { FILTER_FIELD_CLASS, FilterField, RangeOrderHint } from '@/components/ai-interview/ColumnFilterFields';
 
 /**
  * A min–max number pair for a column filter (scores, counts). Values are
@@ -53,6 +53,7 @@ export function FilterNumberRange({
           className={`${FILTER_FIELD_CLASS} min-w-0`}
         />
       </div>
+      <RangeOrderHint min={min} max={max} />
     </FilterField>
   );
 }

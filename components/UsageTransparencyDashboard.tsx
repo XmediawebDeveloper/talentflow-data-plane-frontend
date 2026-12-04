@@ -170,12 +170,17 @@ export default function UsageTransparencyDashboard({ onBack }: UsageTransparency
   };
 
   // The column filters the server applies (Units, Status, Score, User, Entity).
+  // A range typed back to front (Min above Max) is sent the right way round.
+  const ordered = (lo?: number, hi?: number): [number | undefined, number | undefined] =>
+    lo !== undefined && hi !== undefined && lo > hi ? [hi, lo] : [lo, hi];
+  const [unitsLo, unitsHi] = ordered(asNumber(unitsMin), asNumber(unitsMax));
+  const [scoreLo, scoreHi] = ordered(asNumber(scoreMin), asNumber(scoreMax));
   const columnFilterParams = {
-    units_min: asNumber(unitsMin),
-    units_max: asNumber(unitsMax),
+    units_min: unitsLo,
+    units_max: unitsHi,
     status: selectedStatus || undefined,
-    score_min: asNumber(scoreMin),
-    score_max: asNumber(scoreMax),
+    score_min: scoreLo,
+    score_max: scoreHi,
     user: userFilter.trim() || undefined,
     entity_type: selectedEntityType || undefined,
     entity: entityFilter.trim() || undefined,

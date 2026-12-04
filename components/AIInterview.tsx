@@ -2138,7 +2138,7 @@ export default function AIInterview() {
 
   // Compute the [start, end) date window for the active date filter.
   // Returns `null` when no date filter is active (or 'custom' has no valid input).
-  const dateWindow = (() => {
+  const dateWindow = ((): { from: Date | null; to: Date | null } | null => {
     if (dateFilter === 'all') return null;
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -2160,12 +2160,13 @@ export default function AIInterview() {
       const end = new Date(startOfToday); end.setDate(end.getDate() + 1);
       return { from: start, to: end };
     }
-    // custom: both ends required; treat 'to' as inclusive end-of-day
-    if (!customDateFrom || !customDateTo) return null;
-    const from = new Date(customDateFrom + 'T00:00:00');
-    const to = new Date(customDateTo + 'T00:00:00');
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null;
-    to.setDate(to.getDate() + 1); // inclusive end-of-day → strict-less-than tomorrow
+    // custom: either end may be open; treat 'to' as inclusive end-of-day
+    const from = customDateFrom ? new Date(customDateFrom + 'T00:00:00') : null;
+    const to = customDateTo ? new Date(customDateTo + 'T00:00:00') : null;
+    if (from && Number.isNaN(from.getTime())) return null;
+    if (to && Number.isNaN(to.getTime())) return null;
+    if (!from && !to) return null;
+    to?.setDate(to.getDate() + 1); // inclusive end-of-day → strict-less-than tomorrow
     return { from, to };
   })();
 
@@ -2202,7 +2203,7 @@ export default function AIInterview() {
           if (!c.created_at) return false;
           const t = new Date(c.created_at).getTime();
           if (Number.isNaN(t)) return false;
-          return t >= dateWindow.from.getTime() && t < dateWindow.to.getTime();
+          return (!dateWindow.from || t >= dateWindow.from.getTime()) && (!dateWindow.to || t < dateWindow.to.getTime());
         })
       : byCreator;
     const byStatus = statusFilter === 'all'
@@ -2285,9 +2286,9 @@ export default function AIInterview() {
     search_scope: debouncedSearch.trim() ? 'list' : undefined,
     mode: modeFilter === 'all' ? undefined : modeFilter === 'timed' ? 'timed' : 'flexible',
     created_by: creatorFilter === 'all' ? undefined : creatorFilter,
-    created_from: dateWindow ? dayKey(dateWindow.from) : undefined,
+    created_from: dateWindow?.from ? dayKey(dateWindow.from) : undefined,
     // The window's end is exclusive (start of the next day); the API's is inclusive.
-    created_to: dateWindow ? dayKey(new Date(dateWindow.to.getTime() - 86_400_000)) : undefined,
+    created_to: dateWindow?.to ? dayKey(new Date(dateWindow.to.getTime() - 86_400_000)) : undefined,
     invited_only: invitedOnly || undefined,
     job_versions_min: countParam(jobCountFilters.jobVersionsMin),
     job_versions_max: countParam(jobCountFilters.jobVersionsMax),
@@ -3082,7 +3083,7 @@ export default function AIInterview() {
       value: dateFilter === 'custom' && (customDateFrom || customDateTo)
         ? formatChipDateRange(customDateFrom, customDateTo)
         : AI_DATE_FILTER_LABELS[dateFilter],
-      onRemove: () => setDateFilter('all'),
+      onRemove: () => { setDateFilter('all'); setCustomDateFrom(''); setCustomDateTo(''); },
     },
     statusFilter !== 'all' && {
       key: 'status', label: 'Status',
@@ -4915,7 +4916,7 @@ export default function AIInterview() {
                     key: 'score', label: 'Score',
                     value: colFilters.scoreMin && colFilters.scoreMax ? `${colFilters.scoreMin}% – ${colFilters.scoreMax}%`
                       : colFilters.scoreMin ? `from ${colFilters.scoreMin}%` : `up to ${colFilters.scoreMax}%`,
-                    onRemove: () => setInviteStatusColumnFilters((prev) => ({ ...prev, scoreMin: '', scoreMax: '' })),
+                    onRemove: () => { setInviteStatusColumnFilters((prev) => ({ ...prev, scoreMin: '', scoreMax: '' })); setInviteStatusPage(1); },
                   },
                   inviteStatusFilters.status !== 'all' && {
                     key: 'status', label: 'Status',

@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import { billToFromAuth, generateDisputeRecordPDF } from '@/lib/utils/pdfInvoice';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { formatISTDate } from '@/lib/utils/dateUtils';
+import { formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
@@ -222,20 +222,10 @@ export default function DisputeHistoryPage() {
 
       const matchesStatus = statusFilter === 'all' || matchesDisputeStatus(inv, statusFilter);
 
-      let matchesDate = true;
-      if (inv.issue_date) {
-        const itemDate = new Date(inv.issue_date);
-        if (startDate) {
-          const start = new Date(startDate);
-          start.setHours(0, 0, 0, 0);
-          if (itemDate < start) matchesDate = false;
-        }
-        if (endDate) {
-          const end = new Date(endDate);
-          end.setHours(23, 59, 59, 999);
-          if (itemDate > end) matchesDate = false;
-        }
-      }
+      // Compared as IST calendar days; a row with no date is left out once a bound is set.
+      const itemDay = toISODateIST(inv.issue_date);
+      const matchesDate = (!startDate || (!!itemDay && itemDay >= startDate))
+        && (!endDate || (!!itemDay && itemDay <= endDate));
 
       return matchesSearch && matchesStatus && matchesDate;
     });
@@ -475,6 +465,7 @@ export default function DisputeHistoryPage() {
               aria-label="From date"
               placeholder="From date"
               value={startDate}
+              max={endDate || undefined}
               onChange={setStartDate}
             />
 
@@ -482,6 +473,7 @@ export default function DisputeHistoryPage() {
               aria-label="To date"
               placeholder="To date"
               value={endDate}
+              min={startDate || undefined}
               onChange={setEndDate}
             />
           </div>

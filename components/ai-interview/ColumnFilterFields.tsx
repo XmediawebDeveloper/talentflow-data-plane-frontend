@@ -58,7 +58,8 @@ export function FilterSelect({
   );
 }
 
-/** A from–to date pair; either end may be left open. */
+/** A from–to date pair; either end may be left open. `latest` (YYYY-MM-DD)
+ *  is the last day either end can pick, e.g. today for past-only dates. */
 export function FilterDateRange({
   idPrefix,
   label,
@@ -66,6 +67,7 @@ export function FilterDateRange({
   to,
   onFromChange,
   onToChange,
+  latest,
 }: {
   idPrefix: string;
   label: string;
@@ -73,6 +75,7 @@ export function FilterDateRange({
   to: string;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
+  latest?: string;
 }) {
   return (
     <FilterField id={`${idPrefix}-from`} label={label}>
@@ -81,7 +84,7 @@ export function FilterDateRange({
           id={`${idPrefix}-from`}
           aria-label={`${label} from`}
           value={from}
-          max={to || undefined}
+          max={to || latest || undefined}
           onChange={onFromChange}
           className="sm:flex-1 sm:min-w-0"
         />
@@ -90,11 +93,24 @@ export function FilterDateRange({
           aria-label={`${label} to`}
           value={to}
           min={from || undefined}
+          max={latest}
           onChange={onToChange}
           className="sm:flex-1 sm:min-w-0"
         />
       </div>
     </FilterField>
+  );
+}
+
+/** Shown under a min–max pair typed back to front, which would match nothing. */
+export function RangeOrderHint({ min, max }: { min: string; max: string }) {
+  const lo = parseFloat(min);
+  const hi = parseFloat(max);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo <= hi) return null;
+  return (
+    <p className="mt-1 text-2xs text-destructive" role="status">
+      Min is higher than Max, so nothing will match.
+    </p>
   );
 }
 
@@ -143,6 +159,7 @@ export function FilterNumberRange({
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
       </div>
+      <RangeOrderHint min={min} max={max} />
     </FilterField>
   );
 }
@@ -171,6 +188,8 @@ export function FilterDecimalRange({
   // Digits and at most one dot.
   const clean = (v: string) => {
     const digits = v.replace(/[^0-9.]/g, '');
+    // A lone "." reads as "0." so the box never holds a value that sends nothing.
+    if (digits === '.') return '0.';
     const dot = digits.indexOf('.');
     return dot === -1 ? digits : digits.slice(0, dot + 1) + digits.slice(dot + 1).replace(/\./g, '');
   };
@@ -198,6 +217,7 @@ export function FilterDecimalRange({
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
       </div>
+      <RangeOrderHint min={min} max={max} />
     </FilterField>
   );
 }

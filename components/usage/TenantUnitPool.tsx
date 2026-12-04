@@ -799,6 +799,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                           <label className="block tf-label mb-1">Start Date</label>
                           <DateField
                             value={exportStartDate}
+                            max={exportEndDate || undefined}
                             onChange={setExportStartDate}
                           />
                         </div>
@@ -806,6 +807,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                           <label className="block tf-label mb-1">End Date</label>
                           <DateField
                             value={exportEndDate}
+                            min={exportStartDate || undefined}
                             onChange={setExportEndDate}
                           />
                         </div>

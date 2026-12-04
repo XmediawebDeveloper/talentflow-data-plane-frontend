@@ -5500,8 +5500,10 @@ function AIMatchTabContent({
     (filterScored !== '' ? 1 : 0) +
     (filterUploadedBy !== '' ? 1 : 0) +
     (filterUploadedFrom !== '' ? 1 : 0) +
-    (filterUploadedTo !== '' ? 1 : 0);
+    (filterUploadedTo !== '' ? 1 : 0) +
+    (filterThreshold !== 0 ? 1 : 0);
   const clearAiMatchFilters = () => {
+    setFilterThreshold(0);
     setFilterPhone('');
     setFilterLocation('');
     setFilterExperienceMin('');
@@ -5514,6 +5516,7 @@ function AIMatchTabContent({
   };
   // One tag per filter the More Filters badge counts, so the two always agree.
   const aiMatchFilterChips: FilterChip[] = [
+    filterThreshold !== 0 && { key: 'threshold', label: 'Match', value: `${filterThreshold}%+`, onRemove: () => setFilterThreshold(0) },
     filterPhone.trim() !== '' && { key: 'phone', label: 'Phone', value: filterPhone.trim(), onRemove: () => setFilterPhone('') },
     filterLocation.trim() !== '' && { key: 'location', label: 'Location', value: filterLocation.trim(), onRemove: () => setFilterLocation('') },
     filterExperienceMin !== '' && { key: 'expMin', label: 'Experience (min)', value: `${filterExperienceMin} yrs`, onRemove: () => setFilterExperienceMin('') },
@@ -5601,7 +5604,8 @@ function AIMatchTabContent({
         ));
       const matchesLocation = filterLocation === '' ||
         (candidate.location && candidate.location.toLowerCase().includes(filterLocation.toLowerCase()));
-      const candidateExp = candidate.experience ? parseFloat(candidate.experience) : 0;
+      // 'Not specified' (no / zero experience) parses to NaN: count it as 0 years.
+      const candidateExp = parseFloat(candidate.experience ?? '') || 0;
       const matchesExpMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
       const matchesExpMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
       const matchesResumeVersion = filterResumeVersion === '' || String(candidate.resumeVersion ?? 1) === filterResumeVersion;
