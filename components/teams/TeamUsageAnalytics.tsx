@@ -269,6 +269,13 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
   // filter on, the pages cover the loaded matches only.
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  // A new Unit / Status filter starts again from page 1.
+  const filterKey = `${f.unit}|${f.status}`;
+  const [pagedFilterKey, setPagedFilterKey] = useState(filterKey);
+  if (pagedFilterKey !== filterKey) {
+    setPagedFilterKey(filterKey);
+    setPage(1);
+  }
   const totalItems = f.active ? sorted.length : total;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
   const current = Math.min(page, pageCount);

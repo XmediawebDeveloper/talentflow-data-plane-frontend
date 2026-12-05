@@ -24,8 +24,10 @@ import {
   lineageKey,
   mapJDToJob,
   mapJDStatus,
+  sortJobs,
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
+import { masterDataService } from '@/lib/services/masterDataService';
 import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
@@ -82,20 +84,22 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
 /** The fields the job list sorts by — one list for the Sort control and the phone Sort menu. */
+const INDUSTRY_NOT_SET = '__not_set__';
+
 const JOB_SORT_OPTIONS: { value: JobSortBy; label: string }[] = [
   { value: 'date', label: 'Date Posted' },
+  { value: 'updated', label: 'Last Updated' },
   { value: 'applicants', label: 'Scored' },
   { value: 'assessed', label: 'Assessed' },
   { value: 'interviewed', label: 'Interviewed' },
   { value: 'title', label: 'Job Title' },
   { value: 'status', label: 'Status' },
-  { value: 'industry', label: 'Industry Type' },
 ];
 
 /** The two sort orders, worded for the field: dates newest / oldest, counts highest / lowest,
  *  text A → Z / Z → A. */
 const sortOrderLabels = (field: JobSortBy): { desc: string; asc: string } =>
-  field === 'date'
+  field === 'date' || field === 'updated'
     ? { desc: 'Newest first', asc: 'Oldest first' }
     : field === 'applicants' || field === 'assessed' || field === 'interviewed'
       ? { desc: 'Highest first', asc: 'Lowest first' }
@@ -115,6 +119,19 @@ const RANGE_FILTER_KEYS = [
   'salaryMin', 'salaryMax', 'updatedFrom', 'updatedTo',
   'assessedMin', 'assessedMax', 'interviewedMin', 'interviewedMax',
 ] as const;
+
+/** The user's own calendar day (YYYY-MM-DD) of an ISO timestamp. */
+const localDay = (iso?: string): string => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** n within [min, max]; an empty end is open. */
+const inCountRange = (n: number, min?: string, max?: string) =>
+  (!min || n >= Number(min)) && (!max || n <= Number(max));
+/** A range typed back to front (From after To, Min above Max) is swapped, not matched to nothing. */
+const orderedRange = (lo: string, hi: string, numeric: boolean): [string, string] =>
+  lo !== '' && hi !== '' && (numeric ? Number(lo) > Number(hi) : lo > hi) ? [hi, lo] : [lo, hi];
 
 const JOBS_EXPORT_HEADERS = [
   'JD ID', 'Title', 'Status', 'Creation Method', 'Version',
@@ -560,7 +577,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         workMode: typeof s.workModeFilter === 'string' ? s.workModeFilter : 'all',
         version: typeof s.versionFilter === 'string' ? s.versionFilter : 'all',
       });
-      if (typeof s.sortBy === 'string') setSortBy(s.sortBy as JobSortBy);
+      // A saved sort that is no longer offered (Industry Type) falls back to the default.
+      if (JOB_SORT_OPTIONS.some((o) => o.value === s.sortBy)) setSortBy(s.sortBy as JobSortBy);
       if (s.sortOrder === 'asc' || s.sortOrder === 'desc') setSortOrder(s.sortOrder);
       if (typeof s.currentPage === 'number') setCurrentPage(forceListView ? 1 : s.currentPage);
       if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
@@ -609,12 +627,60 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     page_size: itemsPerPage,
   }), [serverFilters, statusTab, sortBy, sortOrder, currentPage, itemsPerPage]);
 
+  /* Last Updated / Assessed / Interviewed ranges and the Last Updated sort are
+     applied here, not by GET /jd: every job matching the other filters is read
+     (pages of 100, cached until the next write), then kept when inside the
+     ranges — dates by the user's own calendar day, either end optional —
+     sorted and paged locally. */
+  type JobListBase = Omit<typeof listQuery, 'page' | 'page_size'>;
+  const filtersLocally = (q: JobListBase) =>
+    q.sort_by === 'updated' ||
+    !!(q.updated_from || q.updated_to || q.assessed_min || q.assessed_max || q.interviewed_min || q.interviewed_max);
+  const fetchLocallyFiltered = async (q: JobListBase): Promise<JobRow[]> => {
+    const server = {
+      ...q,
+      updated_from: undefined, updated_to: undefined,
+      assessed_min: undefined, assessed_max: undefined,
+      interviewed_min: undefined, interviewed_max: undefined,
+      sort_by: 'date', sort_order: 'desc' as const,
+    };
+    const all = await cachedList(listCacheKey(`job-openings:local:${JSON.stringify(server)}`), async () => {
+      const PAGE = 100;
+      const first = await jdService.listJobs({ ...server, page: 1, page_size: PAGE });
+      const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
+      const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...server, page, page_size: PAGE }));
+      const responses = [first, ...rest];
+      const counts: Record<string, { assessed: number; interviewed: number }> = Object.assign({}, ...responses.map((res) => res.candidate_counts ?? {}));
+      const rows: JobRow[] = responses.flatMap((res) => (res.items ?? []).map((jd) => ({
+        ...mapJDToJob(jd),
+        versionCount: res.versions_meta?.[jd.id]?.version_count,
+        tabVersionCount: res.versions_meta?.[jd.id]?.tab_version_count,
+      })));
+      const missing = rows.map((row) => row.id).filter((id) => !counts[id]);
+      if (missing.length) Object.assign(counts, await jdService.getCandidateCounts(missing));
+      seedJobCandidateCounts(counts);
+      return rows.map((row) => ({ ...row, assessed: counts[row.id]?.assessed ?? 0, interviewed: counts[row.id]?.interviewed ?? 0 }));
+    }, { ttlMs: LIST_CACHE_TTL_MS });
+    const kept = all.filter((row) => {
+      const day = localDay(row.updated_at || row.created_at);
+      return (!q.updated_from || day >= q.updated_from)
+        && (!q.updated_to || day <= q.updated_to)
+        && inCountRange(row.assessed ?? 0, q.assessed_min, q.assessed_max)
+        && inCountRange(row.interviewed ?? 0, q.interviewed_min, q.interviewed_max);
+    });
+    return sortJobs(kept, q.sort_by, q.sort_order) as JobRow[];
+  };
+
   const paged = usePagedList<JobRow, JobOpeningsStats, typeof listQuery>({
     name: 'job-openings',
     query: listQuery,
     // Wait for the saved filters/page, or landing fetches twice.
     enabled: listStateRestored,
     fetchPage: async (q) => {
+      if (filtersLocally(q)) {
+        const rows = await fetchLocallyFiltered(q);
+        return { items: rows.slice((q.page - 1) * q.page_size, q.page * q.page_size), total: rows.length };
+      }
       const res = await jdService.listJobs(q);
       // Chips' counts came in this response: seed them so the hook below does
       // not ask /jd/candidate-counts after the list (one round trip, not two).
@@ -636,6 +702,12 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   });
   refreshListRef.current = paged.refresh;
   const serverStats = paged.stats;
+  const [industryLabels, setIndustryLabels] = useState<Record<string, string>>({});
+  useEffect(() => {
+    masterDataService.listIndustryTypes(true)
+      .then((res) => setIndustryLabels(Object.fromEntries(res.items.map((t) => [t.code, t.label]))))
+      .catch(() => {});
+  }, []);
 
   /* The four overview cards are the tenant's standing totals: they never move
      with search, the dropdowns, More Filters, AI / Manual or the status tab.
@@ -741,6 +813,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const fetchAllMatching = async (): Promise<Job[]> => {
     const PAGE = 100;
     const base = { ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder };
+    if (filtersLocally(base)) return fetchLocallyFiltered(base);
     const first = await jdService.listJobs({ ...base, page: 1, page_size: PAGE });
     const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
     const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...base, page, page_size: PAGE }));
@@ -775,7 +848,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         fetchAllMatching(),
         jdService.listJobVersions({ ...serverFilters, status_tab: statusTab }),
       ]);
-      const versionJobs = versions.map(mapJDToJob);
+      // With a locally applied range, keep only the versions of the jobs it kept.
+      const keptLineages = new Set(rows.map(lineageKey));
+      const versionJobs = versions.map(mapJDToJob).filter((version) => keptLineages.has(lineageKey(version)));
       rememberJobs(rows);
       rememberJobs(versionJobs);
       const rowIds = rows.map((row) => row.id).filter((id) => !deletedVersionIds?.has(id));
@@ -1110,6 +1185,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const uniqueLocations = serverStats?.facets?.locations ?? [];
   const uniqueEmploymentTypes = serverStats?.facets?.employment_types ?? [];
   const uniqueIndustries = serverStats?.facets?.industries ?? [];
+  const industryNotSet = Boolean(serverStats?.facets?.industry_not_set);
+  const industryLabel = (code: string) =>
+    code === INDUSTRY_NOT_SET ? 'Not specified' : industryLabels[code] || formatIndustryType(code);
   const uniqueCreators = serverStats?.facets?.creators ?? [];
   const uniqueWorkModes = serverStats?.facets?.work_modes ?? [];
 
@@ -1156,6 +1234,34 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const popupDraftActive = MORE_FILTER_KEYS.some((key) => draft[key] !== moreFilterBlank(key));
   const filtersActive = search.filtersApplied;
 
+  // Posted / Last Updated dates can't be in the future.
+  const todayDay = localDay(new Date().toISOString());
+  /* More Filters' Apply. Ranges typed back to front are swapped. A Last
+     Updated / Assessed / Interviewed range that changed also sorts the list by
+     that field from its low end (oldest first from the From date, lowest count
+     first), so the results read in the range's order; the sort can still be
+     changed afterwards. */
+  const applyMoreFilters = () => {
+    const next = { ...draft };
+    [next.datePostedFrom, next.datePostedTo] = orderedRange(next.datePostedFrom, next.datePostedTo, false);
+    [next.salaryMin, next.salaryMax] = orderedRange(next.salaryMin, next.salaryMax, true);
+    [next.updatedFrom, next.updatedTo] = orderedRange(next.updatedFrom, next.updatedTo, false);
+    [next.assessedMin, next.assessedMax] = orderedRange(next.assessedMin, next.assessedMax, true);
+    [next.interviewedMin, next.interviewedMax] = orderedRange(next.interviewedMin, next.interviewedMax, true);
+    const rangeChanged = (lo: keyof typeof next, hi: keyof typeof next) =>
+      (next[lo] !== '' || next[hi] !== '') && (next[lo] !== search.filters[lo] || next[hi] !== search.filters[hi]);
+    const rangeSort: JobSortBy | null = rangeChanged('updatedFrom', 'updatedTo') ? 'updated'
+      : rangeChanged('assessedMin', 'assessedMax') ? 'assessed'
+      : rangeChanged('interviewedMin', 'interviewedMax') ? 'interviewed'
+      : null;
+    search.setFilters(next);
+    if (rangeSort) {
+      setSortBy(rangeSort);
+      setSortOrder('asc');
+    }
+    setShowAdvancedFilters(false);
+  };
+
   // Reset every filter AND the search box. Shared by the toolbar's Reset, the
   // panel's "Clear Filters", and the empty state, so all three stay in step —
   // the empty state's own version used to miss creation method, industry and
@@ -1179,6 +1285,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       ? v
       : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   };
+  /** "3 – 8", "At least 3" or "Up to 8" (dates: "From …" / "Until …"). */
+  const rangeChipValue = (lo: string, hi: string, loWord: string, hiWord: string, fmt: (v: string) => string = (v) => v) =>
+    lo && hi ? `${fmt(lo)} – ${fmt(hi)}` : lo ? `${loWord} ${fmt(lo)}` : `${hiWord} ${fmt(hi)}`;
   const titleCase = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase();
   // One tag per filter `countFilters` counts, so the More Filters badge and the
   // tags always agree.
@@ -1186,7 +1295,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     statusFilter !== 'all' && { key: 'status', label: 'Status', value: titleCase(String(statusFilter)), onRemove: () => search.setFilter('status', 'all') },
     creationMethodFilter !== null && { key: 'creationMethod', label: 'Created via', value: creationMethodFilter === 'ai' ? 'AI Generated' : 'Manual', onRemove: () => search.setFilter('creationMethod', null) },
     locationFilter !== 'all' && { key: 'location', label: 'Location', value: String(locationFilter), onRemove: () => search.setFilter('location', 'all') },
-    industryFilter !== 'all' && { key: 'industry', label: 'Industry', value: formatIndustryType(industryFilter), onRemove: () => search.setFilter('industry', 'all') },
+    industryFilter !== 'all' && { key: 'industry', label: 'Industry', value: industryLabel(industryFilter), onRemove: () => search.setFilter('industry', 'all') },
     createdByFilter !== 'all' && { key: 'createdBy', label: 'Created by', value: String(createdByFilter), onRemove: () => search.setFilter('createdBy', 'all') },
     workModeFilter !== 'all' && { key: 'workMode', label: 'Work Mode', value: formatEmploymentType(workModeFilter), onRemove: () => search.setFilter('workMode', 'all') },
     employmentTypeFilter !== 'all' && { key: 'employmentType', label: 'Job Type', value: formatEmploymentType(employmentTypeFilter), onRemove: () => search.setFilter('employmentType', 'all') },
@@ -1194,9 +1303,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     datePostedFromFilter !== '' && { key: 'datePostedFrom', label: 'Posted From', value: formatChipDate(datePostedFromFilter), onRemove: () => search.setFilter('datePostedFrom', '') },
     datePostedToFilter !== '' && { key: 'datePostedTo', label: 'Posted To', value: formatChipDate(datePostedToFilter), onRemove: () => search.setFilter('datePostedTo', '') },
     (salaryMinFilter !== '' || salaryMaxFilter !== '') && { key: 'salaryAmount', label: 'Salary', value: `${salaryMinFilter || 'Any'} - ${salaryMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('salaryMin', ''); search.setFilter('salaryMax', ''); } },
-    (updatedFromFilter !== '' || updatedToFilter !== '') && { key: 'updatedRange', label: 'Updated', value: `${updatedFromFilter ? formatChipDate(updatedFromFilter) : 'Any'} - ${updatedToFilter ? formatChipDate(updatedToFilter) : 'Any'}`, onRemove: () => { search.setFilter('updatedFrom', ''); search.setFilter('updatedTo', ''); } },
-    (assessedMinFilter !== '' || assessedMaxFilter !== '') && { key: 'assessedRange', label: 'Assessed', value: `${assessedMinFilter || '0'} - ${assessedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('assessedMin', ''); search.setFilter('assessedMax', ''); } },
-    (interviewedMinFilter !== '' || interviewedMaxFilter !== '') && { key: 'interviewedRange', label: 'Interviewed', value: `${interviewedMinFilter || '0'} - ${interviewedMaxFilter || 'Any'}`, onRemove: () => { search.setFilter('interviewedMin', ''); search.setFilter('interviewedMax', ''); } },
+    (updatedFromFilter !== '' || updatedToFilter !== '') && { key: 'updatedRange', label: 'Updated', value: rangeChipValue(updatedFromFilter, updatedToFilter, 'From', 'Until', formatChipDate), onRemove: () => { search.setFilter('updatedFrom', ''); search.setFilter('updatedTo', ''); } },
+    (assessedMinFilter !== '' || assessedMaxFilter !== '') && { key: 'assessedRange', label: 'Assessed', value: rangeChipValue(assessedMinFilter, assessedMaxFilter, 'At least', 'Up to'), onRemove: () => { search.setFilter('assessedMin', ''); search.setFilter('assessedMax', ''); } },
+    (interviewedMinFilter !== '' || interviewedMaxFilter !== '') && { key: 'interviewedRange', label: 'Interviewed', value: rangeChipValue(interviewedMinFilter, interviewedMaxFilter, 'At least', 'Up to'), onRemove: () => { search.setFilter('interviewedMin', ''); search.setFilter('interviewedMax', ''); } },
     versionFilter !== 'all' && { key: 'version', label: 'Version', value: `v${versionFilter}`, onRemove: () => search.setFilter('version', 'all') },
     // No control on this page sets these, but a restored saved view can — and they count.
     departmentFilter !== 'all' && { key: 'department', label: 'Department', value: String(departmentFilter), onRemove: () => search.setFilter('department', 'all') },
@@ -1502,12 +1611,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     ariaLabel="Filter by location"
                   />
                 )}
-                {uniqueIndustries.length > 0 && (
+                {(uniqueIndustries.length > 0 || industryNotSet) && (
                   <SearchableSelect
                     className="w-full sm:w-48"
                     value={industryFilter === 'all' ? '' : industryFilter}
                     onChange={(v) => search.setFilter('industry', v || 'all')}
-                    options={uniqueIndustries.map((industry) => ({ value: String(industry), label: formatIndustryType(industry) }))}
+                    options={uniqueIndustries
+                      .map((industry) => ({ value: String(industry), label: industryLabel(String(industry)) }))
+                      .sort((a, b) => a.label.localeCompare(b.label))
+                      .concat(industryNotSet ? [{ value: INDUSTRY_NOT_SET, label: 'Not specified' }] : [])}
                     allLabel="All Industries"
                     placeholder="All Industries"
                     searchPlaceholder="Search industry..."
@@ -1611,6 +1723,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                         same as Search and the SearchableSelect filters. */}
                     <DateField
                       value={draft.datePostedFrom}
+                      max={draft.datePostedTo || todayDay}
                       onChange={(v) => search.setDraftFilter('datePostedFrom', v)}
                       aria-label="Posted From"
                     />
@@ -1619,6 +1732,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     <label className="block tf-label mb-1.5">Posted To</label>
                     <DateField
                       value={draft.datePostedTo}
+                      min={draft.datePostedFrom || undefined}
+                      max={todayDay}
                       onChange={(v) => search.setDraftFilter('datePostedTo', v)}
                       aria-label="Posted To"
                     />
@@ -1630,30 +1745,31 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     to={draft.updatedTo}
                     onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
                     onToChange={(v) => search.setDraftFilter('updatedTo', v)}
+                    latest={todayDay}
                   />
                   <FilterNumberRange
                     idPrefix="jobs-salary"
                     label="Salary"
                     min={draft.salaryMin}
                     max={draft.salaryMax}
-                    onMinChange={(v) => search.setDraftFilter('salaryMin', v)}
-                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v)}
+                    onMinChange={(v) => search.setDraftFilter('salaryMin', v.slice(0, 10))}
+                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v.slice(0, 10))}
                   />
                   <FilterNumberRange
                     idPrefix="jobs-assessed"
                     label="Assessed"
                     min={draft.assessedMin}
                     max={draft.assessedMax}
-                    onMinChange={(v) => search.setDraftFilter('assessedMin', v)}
-                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v)}
+                    onMinChange={(v) => search.setDraftFilter('assessedMin', v.slice(0, 6))}
+                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v.slice(0, 6))}
                   />
                   <FilterNumberRange
                     idPrefix="jobs-interviewed"
                     label="Interviewed"
                     min={draft.interviewedMin}
                     max={draft.interviewedMax}
-                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v)}
-                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v)}
+                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v.slice(0, 6))}
+                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
                   />
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
@@ -1674,10 +1790,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => {
-                    search.applyFilters();
-                    setShowAdvancedFilters(false);
-                  }}
+                  onClick={applyMoreFilters}
                 >
                   Apply
                 </Button>

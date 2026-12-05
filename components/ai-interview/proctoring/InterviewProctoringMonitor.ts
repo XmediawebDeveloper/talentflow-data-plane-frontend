@@ -404,6 +404,7 @@ export function useInterviewProctoringMonitor({
     details: Record<string, any>;
   }
   const backendQueueRef = useRef<QueuedEvent[]>([]);
+  const sessionClosedRef = useRef(false);
 
   // UI warning cooldown per event type
   const lastUiWarningTimeRef = useRef<Record<string, number>>({});
@@ -448,7 +449,7 @@ export function useInterviewProctoringMonitor({
     //    natural firing rate is already low.
     //    UI-only events skip this branch entirely.
     const lastEnqueued = lastBackendEnqueueTimeRef.current[eventType] || 0;
-    if (!UI_ONLY_EVENT_TYPES.has(eventType) && now - lastEnqueued >= cooldown) {
+    if (!UI_ONLY_EVENT_TYPES.has(eventType) && !sessionClosedRef.current && now - lastEnqueued >= cooldown) {
       lastBackendEnqueueTimeRef.current[eventType] = now;
       backendQueueRef.current.push({
         event_type: eventType,
@@ -494,6 +495,17 @@ export function useInterviewProctoringMonitor({
           console.warn(`[INTERVIEW_PROCTORING] Backend rejected ${event.event_type}:`, result);
         }
       } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 409) {
+          // Session already closed on the server: later events can't be stored.
+          backendQueueRef.current = [];
+          sessionClosedRef.current = true;
+          return;
+        }
+        if (status && status >= 400 && status < 500 && status !== 429) {
+          console.warn(`[INTERVIEW_PROCTORING] Backend refused ${event.event_type} (HTTP ${status})`);
+          continue;
+        }
         console.error(`[INTERVIEW_PROCTORING] Failed to send event ${event.event_type}:`, err);
         // Re-queue failed event for next flush (max 3 retries via retry_count)
         const retryCount = (event.details?._retry ?? 0) as number;
@@ -1253,7 +1265,7 @@ export function useInterviewProctoringMonitor({
     const unsubIdentity = InterviewEventBus.subscribe((event) => {
       // `__server`: raised from a server proctor-frame answer — the server
       // already persisted it, so it is a toast only, never re-queued.
-      if (IDENTITY_EVENTS.includes(event.type) && !event.details?.__server) {
+      if (IDENTITY_EVENTS.includes(event.type) && !event.details?.__server && !sessionClosedRef.current) {
         backendQueueRef.current.push({
           event_type: event.type,
           timestamp: event.timestamp.toISOString(),

@@ -1903,7 +1903,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             meetsAllFilters = false;
           } else if (range === 'fail' && techScore >= passingThreshold) {
             meetsAllFilters = false;
-          } else if (range === '50-70' && !(techScore > 50 && techScore < 70)) {
+          } else if (range === '50-70' && !(techScore >= 50 && techScore < 70)) {
             meetsAllFilters = false;
           } else if (range === '70-90' && !(techScore >= 70 && techScore < 90)) {
             meetsAllFilters = false;
@@ -1923,7 +1923,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             meetsAllFilters = false;
           } else if (range === 'fail' && codingScore >= passingThreshold) {
             meetsAllFilters = false;
-          } else if (range === '50-70' && !(codingScore > 50 && codingScore < 70)) {
+          } else if (range === '50-70' && !(codingScore >= 50 && codingScore < 70)) {
             meetsAllFilters = false;
           } else if (range === '70-90' && !(codingScore >= 70 && codingScore < 90)) {
             meetsAllFilters = false;

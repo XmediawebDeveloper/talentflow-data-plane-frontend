@@ -5,7 +5,7 @@ import { Shield, Search, Clock, CheckCircle2, XCircle, AlertCircle, Download, Ex
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import { toast } from 'sonner';
-import { formatIST, formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
+import { formatIST, formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { useAuth } from '@/lib/hooks/useAuth';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
@@ -273,20 +273,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
       const matchesType = typeFilter === 'all' || d.unit_type === typeFilter;
       const matchesUser = userFilter === 'all' || userKey(d) === userFilter;
 
-      let matchesDate = true;
-      if (d.created_at) {
-        const itemDate = new Date(d.created_at);
-        if (startDate) {
-          const start = new Date(startDate);
-          start.setHours(0, 0, 0, 0);
-          if (itemDate < start) matchesDate = false;
-        }
-        if (endDate) {
-          const end = new Date(endDate);
-          end.setHours(23, 59, 59, 999);
-          if (itemDate > end) matchesDate = false;
-        }
-      }
+      // Compared as IST calendar days; a row with no date is left out once a bound is set.
+      const itemDay = toISODateIST(d.created_at);
+      const matchesDate = (!startDate || (!!itemDay && itemDay >= startDate))
+        && (!endDate || (!!itemDay && itemDay <= endDate));
       return matchesSearch && matchesStatus && matchesType && matchesUser && matchesDate;
     });
   }, [disputes, searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
@@ -524,8 +514,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               options={userOptions}
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
-            <DateField aria-label="Filed from" value={startDate} onChange={setStartDate} />
-            <DateField aria-label="Filed until" value={endDate} onChange={setEndDate} />
+            <DateField aria-label="Filed from" value={startDate} max={endDate || undefined} onChange={setStartDate} />
+            <DateField aria-label="Filed until" value={endDate} min={startDate || undefined} onChange={setEndDate} />
           </div>
           {hasActiveFilters && (
             <div className="mt-3 flex flex-wrap items-center gap-2">

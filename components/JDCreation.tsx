@@ -28,10 +28,10 @@ import { Job } from '@/lib/types/types';
 import { toast } from '@/components/ui/enhanced-toast';
 import { jdService, masterDataService, ExperienceLevel, EducationLevel, IndustryType } from '@/lib/services';
 import type { IndustryValidationResponse } from '@/lib/services/jdService';
-import type { JDCreate, JDMergeTrailEntry, JDResponse } from '@/lib/services/jdService';
+import type { JDCreate, JDExtractedParams, JDMergeTrailEntry, JDResponse } from '@/lib/services/jdService';
 import { useQuotaCheck } from '@/lib/hooks/useQuotaCheck';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
-import { normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine } from '@/lib/utils/jdMarkdown';
+import { normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine, stripSalaryLine } from '@/lib/utils/jdMarkdown';
 import { convertSalaryAmount, formatSalaryRange, getSalaryCurrencySymbol, normalizeSalaryCurrency, parseSalaryInput } from '@/lib/utils/salary';
 import { setConfiguredExperienceLevels } from '@/lib/utils/jobExperience';
 import { getExchangeRate } from '@/lib/services/exchangeRateService';
@@ -79,12 +79,27 @@ const isValidLength = (value: string, min: number, max: number): boolean => {
   return len >= min && len <= max;
 };
 
+// Junk a JD cannot contain: a line of only symbols/emoji (markdown rules excepted),
+// or a "word" that is one character repeated ("@@@@@@", "1111111111").
+const containsJunkText = (text: string): boolean => {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').trim();
+    if (!line || /^[\s\-=_*#~|:.>`]+$/.test(line)) continue;
+    if (!/[\p{L}\p{N}]/u.test(line)) return true;
+  }
+  return text.split(/\s+/)
+    .map(token => token.replace(/^[,;:()"']+|[,;:()"']+$/g, ''))
+    .some(token => /^(.)\1{5,}$/u.test(token) && !/^[-=_*#~.]+$/.test(token));
+};
+
 const containsMeaningfulText = (text: string): boolean => {
   if (!text || !text.trim()) return false;
+  if (containsJunkText(text)) return false;
   // Remove all special characters, keeping only letters, numbers, and spaces
   const cleanedText = text.replace(/[^a-zA-Z0-9\s]/g, '').trim();
-  // Split into words that are at least 2 characters long
-  const meaningfulWords = cleanedText.split(/\s+/).filter(word => word.length >= 2);
+  // Split into words that are at least 2 characters long and contain a letter, so
+  // number-only input ("12345 67890 ...") is never counted as meaningful text.
+  const meaningfulWords = cleanedText.split(/\s+/).filter(word => word.length >= 2 && /[a-zA-Z]/.test(word));
   // Require at least 3 meaningful words for a valid JD
   return meaningfulWords.length >= 3;
 };
@@ -97,10 +112,11 @@ const jdMarkdownComponents: Components = {
   ),
 };
 
-const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLine = false): string => {
+const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLine = false, hideSalaryLine = false): string => {
   const normalized = mode === 'manual' ? normalizeManualJDToMarkdown(text) : text;
   const withoutEmptyCerts = stripEmptyCertificationSections(normalized);
-  return hideExperienceLine ? stripExperienceDurationLine(withoutEmptyCerts) : withoutEmptyCerts;
+  const withoutExperience = hideExperienceLine ? stripExperienceDurationLine(withoutEmptyCerts) : withoutEmptyCerts;
+  return hideSalaryLine ? stripSalaryLine(withoutExperience) : withoutExperience;
 };
 
 // Detects SOURCE CODE pasted into a JD field.
@@ -338,6 +354,7 @@ const isPlaceholderLikeToken = (token: string): boolean => {
 const isRoleHeadToken = (token: string): boolean =>
   TITLE_ROLE_HEADWORDS.has(token) || token.endsWith('ologist');
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked: used by the commented-out job title validation
 const getJobTitleValidationError = (value: string): string => {
   const trimmedValue = value.trim();
   if (!trimmedValue) {
@@ -362,6 +379,18 @@ const getJobTitleValidationError = (value: string): string => {
   }
 
   return '';
+};
+
+// A job title must hold at least one letter (any script): emoji-only, digit-only and
+// symbol-only titles ("😀😀", "12345", "!!!", "2024 - 25") are rejected. Mirrors the
+// backend's title_validation_issue so the inline error matches the 422.
+const JOB_TITLE_NO_LETTERS_MESSAGE = 'Job title must contain letters, not only emojis, numbers or symbols.';
+// Built at runtime: the tsconfig target (ES2017) predates Unicode property escapes.
+const ANY_LETTER_PATTERN = new RegExp('\\p{L}', 'u');
+const getJobTitleNoLettersError = (value: string): string => {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) return '';
+  return ANY_LETTER_PATTERN.test(trimmedValue) ? '' : JOB_TITLE_NO_LETTERS_MESSAGE;
 };
 
 const getAIPromptValidationError = (value: string): string => {
@@ -491,6 +520,7 @@ const showJobTitleValidationToast = (validationError: string): void => {
   });
 };
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked: used by the commented-out job title validation
 const fetchJobTitleValidationError = async (value: string): Promise<string> => {
   const response = await jdService.validateTitle(value);
   if (response.is_valid) {
@@ -509,6 +539,55 @@ const validateEnglishOnlyExtractedValue = (value: string, fieldLabel: string): b
     description: `${fieldLabel} must be written in English only. Other languages are not supported.`,
   });
   return false;
+};
+
+// A list entry must name something: at least one letter, not one character repeated.
+const validateExtractedItemText = (value: string, fieldLabel: string): boolean => {
+  const trimmed = value.trim();
+  if (!/\p{L}/u.test(trimmed) || /^(.)\1{3,}$/u.test(trimmed.replace(/\s+/g, ''))) {
+    toast.error({
+      title: 'Invalid entry',
+      description: `${fieldLabel} must be real words, not only numbers, symbols or emoji.`,
+    });
+    return false;
+  }
+  return validateEnglishOnlyExtractedValue(trimmed, fieldLabel);
+};
+
+const SALARY_SHORTHAND_RE = /^\s*(\d+(?:\.\d+)?)\s*(l(?:pa|akhs?|acs?)?|k)\b/i;
+
+const normalizeSalaryInput = (value: string, currency: string | undefined): string => {
+  const shorthand = value.match(SALARY_SHORTHAND_RE);
+  if (shorthand) {
+    const unit = shorthand[2].toLowerCase();
+    if (unit === 'k') return String(Math.round(parseFloat(shorthand[1]) * 1000));
+    if (currency !== 'USD') return String(Math.round(parseFloat(shorthand[1]) * 100000));
+  }
+  const cleaned = value.replace(/[^\d.,]/g, '');
+  const dot = cleaned.indexOf('.');
+  return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+};
+
+const getFreeTextError = (value: string | undefined): string | null => {
+  const text = (value || '').trim();
+  if (!text) return null;
+  if (!/\p{L}{2}/u.test(text) || containsJunkText(text)) {
+    return 'Use real words, not only numbers, symbols or emoji.';
+  }
+  return null;
+};
+
+const getCustomIndustryError = (value: string): string | null => {
+  const name = value.trim();
+  if (!name) return 'Type an industry name.';
+  if ((name.match(/\p{L}/gu) || []).length < 2 || containsJunkText(name)) {
+    return 'Use real words, not only numbers, symbols or emoji.';
+  }
+  if (/[^\p{L}\p{N}\s&,.'()/-]/u.test(name)) {
+    return "Only letters, numbers, spaces and & , . ' ( ) / - are allowed.";
+  }
+  if (!isEnglishOnly(name)) return 'Use English only.';
+  return null;
 };
 
 const validateEnglishOnlyExtractedList = (values: string[], fieldLabel: string): boolean => {
@@ -790,6 +869,7 @@ interface EditingJDData {
   creation_stage: 'create' | 'extract' | 'review';
   creation_method?: 'manual' | 'ai_generated';
   ai_prompt?: string;  // Original AI prompt used to generate JD
+  source_description?: string;
   must_have_skills?: string[];
   nice_to_have_skills?: string[];
   education_requirements?: { degree?: string };
@@ -2846,6 +2926,7 @@ const NULLABLE_RESTORABLE_JD_FIELDS = [
   'department', 'location', 'education_requirements', 'experience_min', 'experience_max', 'job_level',
   'industry_type', 'industry_suggested_name', 'role_family', 'role_family_confidence', 'salary_min',
   'salary_max', 'assessment_guidance', 'internal_comments', 'additional_details', 'ai_prompt',
+  'source_description',
 ] as const satisfies readonly (keyof JDCreate)[];
 
 function buildRestorePayload(jd: JDResponse): Partial<JDCreate> {
@@ -2866,7 +2947,7 @@ const aiFailureReason = (error: unknown) => {
   return /\bAI\b/.test(text) ? { description: text } : undefined;
 };
 
-export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onClose, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
+export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
   const router = useRouter();
   const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -3047,7 +3128,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // text as of the checkpoint, and whether Step 2 was edited since.
   const [checkpointContentKey, setCheckpointContentKey] = useState<string | null>(null);
   const [step2EditedSinceCheckpoint, setStep2EditedSinceCheckpoint] = useState(false);
-  const [sourceJdId, setSourceJdId] = useState<string | null>(null);
+  const [, setSourceJdId] = useState<string | null>(null);
 
   // FIX-003: State for loading JD in embedded mode
   // Starts true when the effect below will fetch, so the blank form never flashes first.
@@ -3072,6 +3153,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             creation_stage: jd.creation_stage || 'create',
             creation_method: jd.creation_method,
             ai_prompt: jd.ai_prompt,
+            source_description: jd.source_description,
             must_have_skills: jd.must_have_skills,
             nice_to_have_skills: jd.nice_to_have_skills,
             education_requirements: jd.education_requirements,
@@ -3174,6 +3256,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (effectiveEditingJD) {
       console.log('[DEBUG] editingJD received:', { id: effectiveEditingJD.id, status: effectiveEditingJD.status });
       if (effectiveEditingJD.status === 'draft') {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the effectiveEditingJD prop into local editing state
         setEditingId(effectiveEditingJD.id);
         // The draft this visit created, handed back by the parent's re-fetch, is
         // not one the recruiter opened - Discard must still be able to delete it.
@@ -3190,18 +3273,21 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   }, [effectiveEditingJD]);
 
-  const { checkQuota, lastErrorRef: quotaCheckFailedRef, status: quotaStatus, canProceed: hasQuota, isChecking: isCheckingQuota, quotaError } = useQuotaCheck();
+  const { checkQuota, lastErrorRef: quotaCheckFailedRef, status: quotaStatus, canProceed: hasQuota } = useQuotaCheck();
   const [quotaChecked, setQuotaChecked] = useState(false);
 
   const [jobTitle, setJobTitle] = useState('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [manualJD, setManualJD] = useState('');
+  // Manual mode: the Step 3 rewrite, kept apart so Step 1 still shows the recruiter's text.
+  const [manualReviewJD, setManualReviewJD] = useState('');
+  const manualDescription = manualReviewJD || manualJD;
   const [generatedJD, setGeneratedJD] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [isEditingJD, setIsEditingJD] = useState(false);
 
   const [isStreaming, setIsStreaming] = useState(false);
-  const [streamedContent, setStreamedContent] = useState('');
+  const [, setStreamedContent] = useState('');
   const [streamError, setStreamError] = useState<string | null>(null);
 
   const [extractedData, setExtractedData] = useState<ExtractedData>({
@@ -3256,12 +3342,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [isExtracting, setIsExtracting] = useState(false);
   const [newSkill, setNewSkill] = useState('');
   const [newComment, setNewComment] = useState('');
-  const [newCertification, setNewCertification] = useState('');
-  const [newDomainKeyword, setNewDomainKeyword] = useState('');
   const [newLocation, setNewLocation] = useState({ city: '', radius: '50' });
-  const [newCodingLanguage, setNewCodingLanguage] = useState('');
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
-  const [showLocationMenu, setShowLocationMenu] = useState(false);
+  const [, setShowLocationMenu] = useState(false);
   const [locationStateFilter, setLocationStateFilter] = useState<string>('all');
   const [locationCountry, setLocationCountry] = useState<'IN' | 'US'>('IN');
   const [usStates, setUsStates] = useState<USStateOption[]>([]);
@@ -3287,9 +3370,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [editingCommentValue, setEditingCommentValue] = useState('');
   const [editingNiceCommentIndex, setEditingNiceCommentIndex] = useState<number | null>(null);
   const [editingNiceCommentValue, setEditingNiceCommentValue] = useState('');
-  const [editingRecruiterCommentIndex, setEditingRecruiterCommentIndex] = useState<number | null>(null);
-  const [editingRecruiterCommentValue, setEditingRecruiterCommentValue] = useState('');
-  const [newRecruiterComment, setNewRecruiterComment] = useState('');
   const [showDragTips, setShowDragTips] = useState(true);
   /** The missed panel shows a few source lines and folds the rest away. */
   const [showAllMissed, setShowAllMissed] = useState(false);
@@ -3484,16 +3564,25 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // an infrastructure failure, not a bad input - see handleSalaryCurrencyChange.
   const [isFetchingExchangeRate, setIsFetchingExchangeRate] = useState(false);
   const [exchangeRateError, setExchangeRateError] = useState<string | null>(null);
-  const [jobTitleServerValidationError, setJobTitleServerValidationError] = useState('');
-  const [jobTitleServerValidatedValue, setJobTitleServerValidatedValue] = useState('');
+  const [salaryConversionNote, setSalaryConversionNote] = useState<string | null>(null);
+  const [, setJobTitleServerValidationError] = useState('');
+  const [, setJobTitleServerValidatedValue] = useState('');
   const [isJobTitleValidating, setIsJobTitleValidating] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked: used by the commented-out job title validation
   const jobTitleValidationRequestIdRef = useRef(0);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked: used by the commented-out job title validation
   const jobTitleValidationCacheRef = useRef(new Map<string, string>());
 
   const getResolvedJobTitleValidationError = (value: string): string => {
     const trimmedValue = value.trim();
     if (!trimmedValue) {
       return '';
+    }
+
+    // Deterministic check stays on even while the semantic validation below is bypassed.
+    const noLettersError = getJobTitleNoLettersError(trimmedValue);
+    if (noLettersError) {
+      return noLettersError;
     }
 
     // Temporarily bypass semantic job title validation and let AI generation handle it.
@@ -3512,6 +3601,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   const ensureValidJobTitle = async (value: string): Promise<boolean> => {
     const trimmedValue = value.trim();
+    const noLettersError = getJobTitleNoLettersError(trimmedValue);
+    if (noLettersError) {
+      showJobTitleValidationToast(noLettersError);
+      return false;
+    }
     // Temporarily bypass semantic job title validation and let AI generation handle it.
     // const localValidationError = getJobTitleValidationError(trimmedValue);
     // if (!trimmedValue || localValidationError) {
@@ -3619,6 +3713,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // }, 300);
     //
     // return () => window.clearTimeout(validationTimer);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets parked title-validation state when the title changes
     setJobTitleServerValidatedValue('');
     setJobTitleServerValidationError('');
     setIsJobTitleValidating(false);
@@ -3646,7 +3741,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const parseSalaryValue = (value: string): number | null => {
     if (!value || value.trim() === '') return null;
 
-    let cleaned = value.replace(/[₹,\s]/g, '').replace(/Rs\.?/gi, '').trim();
+    const cleaned = value.replace(/[₹,\s]/g, '').replace(/Rs\.?/gi, '').trim();
 
     // Handle LPA (Lakhs Per Annum) - multiply by 100000
     if (/lpa$/i.test(cleaned)) {
@@ -3691,6 +3786,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // cap typing at 8 whole-currency digits); it is checked on both bounds now that each
   // one can stand alone - previously only `to` was reachable with the other side empty.
   const validateSalaryRange = (from: string, to: string): string | undefined => {
+    if (/[^\d.,\s]/.test(from) || /[^\d.,\s]/.test(to)) {
+      return 'Salary must be a number, e.g. 800000.';
+    }
     const minSalary = parseSalaryValue(from);
     const maxSalary = parseSalaryValue(to);
 
@@ -3733,6 +3831,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const { salaryOriginalFrom, salaryOriginalTo, salaryOriginalCurrency } = extractedData;
 
     if (targetCurrency === salaryOriginalCurrency) {
+      setSalaryConversionNote(
+        salaryOriginalFrom || salaryOriginalTo
+          ? `Switched back to ${targetCurrency}. Your original figures (${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: targetCurrency })}) are restored.`
+          : null
+      );
       setExtractedData(prev => ({
         ...prev,
         salaryCurrency: targetCurrency,
@@ -3753,6 +3856,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const salaryFrom = convertSalaryAmount(salaryOriginalFrom, rate);
       const salaryTo = convertSalaryAmount(salaryOriginalTo, rate);
       setExtractedData(prev => ({ ...prev, salaryCurrency: targetCurrency, salaryFrom, salaryTo }));
+      if (salaryOriginalFrom || salaryOriginalTo) {
+        const shownRate = rate >= 1 ? rate.toFixed(2) : rate.toPrecision(3);
+        setSalaryConversionNote(
+          `Converted from ${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: salaryOriginalCurrency })} `
+          + `to ${formatSalaryRange({ min: salaryFrom, max: salaryTo, currency: targetCurrency })} `
+          + `at today's rate (1 ${salaryOriginalCurrency} = ${shownRate} ${targetCurrency}). `
+          + `Switch back to ${salaryOriginalCurrency} to restore the original figures.`
+        );
+      }
       setValidationErrors(prev => ({ ...prev, salaryRange: validateSalaryRange(salaryFrom, salaryTo) }));
       markExtractedDataModified();
     } catch (err) {
@@ -3988,6 +4100,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      resets `industryType`, because the code the JD was filed under was only ever a
      placeholder for the industry now being replaced. */
   const handleClearSuggestedIndustry = () => {
+    setCustomIndustryDraft('');
+    setCustomIndustryError(null);
     setExtractedData(prev => ({
       ...prev,
       industrySuggestedName: '',
@@ -3999,22 +4113,42 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   };
 
   const handleCustomIndustryChange = (typed: string) => {
-    setExtractedData(prev => ({
+    setCustomIndustryDraft(typed);
+    setCustomIndustryError(null);
+  };
+
+  const handleCommitCustomIndustry = () => {
+    const typed = (customIndustryDraft ?? extractedData.industrySuggestedName ?? '').replace(/\s+/g, ' ').trim();
+    const error = getCustomIndustryError(typed);
+    if (error) {
+      setCustomIndustryError(error);
+      return;
+    }
+    const existing = industryTypes.find(t => t.label.trim().toLowerCase() === typed.toLowerCase());
+    setCustomIndustryDraft(null);
+    setCustomIndustryError(null);
+    setExtractedData(prev => existing ? {
+      ...prev,
+      industryType: existing.code,
+      industrySuggestedName: undefined,
+      industrySuggestedReason: undefined,
+      industryIsCustom: false,
+    } : {
       ...prev,
       industrySuggestedName: typed,
       industrySuggestedReason: undefined,
-      industryType: typed.trim() ? PENDING_INDUSTRY_VALUE : '',
-    }));
+      industryType: PENDING_INDUSTRY_VALUE,
+    });
     markExtractedDataModified();
-    if (typed.trim()) {
-      setValidationErrors(prev => ({ ...prev, industryType: undefined }));
-    }
+    setValidationErrors(prev => ({ ...prev, industryType: undefined }));
   };
 
   /* Back to the dropdown. The typed name goes with it: leaving it behind would save a
      raw_industry the recruiter has just decided against, and Step 3 would then ask
      them to confirm an industry they are no longer proposing. */
   const handleCancelCustomIndustry = () => {
+    setCustomIndustryDraft(null);
+    setCustomIndustryError(null);
     setExtractedData(prev => ({
       ...prev,
       industrySuggestedName: undefined,
@@ -4055,42 +4189,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     markExtractedDataModified();
   };
 
-  /* "Use the one you already have." The proposal is withdrawn with it: saving the
-     name as raw_industry would keep proposing an industry the recruiter just
-     declined, on every reopen. */
-  const handleIndustryGateUseExisting = () => {
-    if (!industryGate?.industry_type) return;
-    applyResolvedIndustryCode(industryGate.industry_type, industryGate.industry_label, false);
-    setIndustryGate(null);
-    void advanceToReviewStep();
-  };
-
-  /* "Add mine anyway." The recruiter has read the warning; the gate asks, it does
-     not block. Force skips the model - it has already given its answer - and mints
-     the row, and the review step resumes exactly where it stopped. */
-  const handleIndustryGateInsist = async () => {
-    const name = extractedData.industrySuggestedName?.trim();
-    if (!editingId || !name) return;
-    setIsResolvingIndustryGate(true);
-    try {
-      const result = await jdService.validateIndustry(editingId, name, {
-        force: true,
-        source: extractedData.industryIsCustom ? 'manual' : 'suggested',
-      });
-      if (result.outcome === 'created' && result.industry_type) {
-        applyResolvedIndustryCode(result.industry_type, result.industry_label || name, true);
-        setIndustryGate(null);
-        void advanceToReviewStep();
-      } else {
-        setIndustryGate(result);
-      }
-    } catch (error) {
-      showErrorToast(error, "Couldn't add the industry");
-    } finally {
-      setIsResolvingIndustryGate(false);
-    }
-  };
-
   // Track if user has proceeded to extract stage (to disable regenerate button)
   const [hasProceededToExtract, setHasProceededToExtract] = useState(false);
 
@@ -4106,11 +4204,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   } | null>(null);
 
   const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [isNavigatingBack, setIsNavigatingBack] = useState(false);
 
   // JD06: Autosave state
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [lastAutosaveTime, setLastAutosaveTime] = useState<Date | null>(null);
+  const [, setLastAutosaveTime] = useState<Date | null>(null);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   // What the BROWSER's "Leave site? Changes you made may not be saved" prompt
@@ -4178,14 +4275,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      transition still holds the old extractedData (sentinel and all), so it must
      re-enter through a fresh closure, not call itself. */
   const advanceToReviewStepRef = useRef<(() => Promise<void>) | null>(null);
-  useEffect(() => {
-    advanceToReviewStepRef.current = advanceToReviewStep;
-  });
 
   // Master data state - initialized with fallback data so dropdowns work immediately
   const [experienceLevels, setExperienceLevels] = useState<ExperienceLevel[]>(FALLBACK_EXPERIENCE_LEVELS);
   const [educationLevels, setEducationLevels] = useState<EducationLevel[]>(FALLBACK_EDUCATION_LEVELS);
   const [industryTypes, setIndustryTypes] = useState<IndustryType[]>(FALLBACK_INDUSTRY_TYPES);
+  const [customIndustryDraft, setCustomIndustryDraft] = useState<string | null>(null);
+  const [customIndustryError, setCustomIndustryError] = useState<string | null>(null);
   const [masterDataLoading, setMasterDataLoading] = useState(false);  // Set to false since we have fallback data
   const [showCustomExperienceInput, setShowCustomExperienceInput] = useState(false);
 
@@ -4574,6 +4670,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       prev.allowOverqualified === true ? prev : { ...prev, allowOverqualified: true },
       jobTitle,
     );
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the overqualified error when the ceiling flag flips
     setValidationErrors(prev => (prev.allowOverqualified ? { ...prev, allowOverqualified: undefined } : prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [experienceHasCeiling]);
@@ -4583,6 +4680,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // Only the "is required" messages Next sets: Experience also carries its own
   // range / English-only errors, which their own handlers manage.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears required-field errors once the field is filled
     setValidationErrors(prev => {
       const next = { ...prev };
       if (prev.mustHaveSkills === STEP2_REQUIRED_MESSAGES.mustHaveSkills && (extractedData.mustHaveSkills?.length ?? 0) > 0) next.mustHaveSkills = undefined;
@@ -4672,9 +4770,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // never said - a defaulted "Entry Level (0-2)" was persisted as job_level and the
   // scorer then judged every candidate against a requirement nobody wrote. Experience
   // is a required Step 2 field, so the recruiter types the real years instead.
-  // `_skillCount` stays in the signature for the callers; it no longer changes the
-  // outcome (the old rule only used it to decide WHEN to default).
-  const applyExperienceFallback = (mapped: string, _skillCount: number): string => mapped;
+  const applyExperienceFallback = (mapped: string): string => mapped;
 
   const resolveExperiencePayload = (value?: string | null) => {
     const normalized = value?.trim() || '';
@@ -4990,7 +5086,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }
     };
     checkJobQuota();
-  }, [checkQuota]);
+  }, [checkQuota, quotaCheckFailedRef]);
 
   // JD06: Autosave as draft when user types (debounced)
   // Works in both AI mode and manual mode during create step
@@ -5007,6 +5103,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const trimmedJobTitle = jobTitle.trim();
     if (!trimmedJobTitle) return;
     if (getResolvedJobTitleValidationError(trimmedJobTitle) || isJobTitleValidating) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets autosave status before the debounced save
       setAutosaveStatus('idle');
       return;
     }
@@ -5022,7 +5119,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // For AI mode: use generated JD, or AI prompt as placeholder, or empty string
         const description = mode === 'ai'
           ? (generatedJD || (aiPrompt ? `[AI Prompt - Pending Generation]\n\n${aiPrompt}` : ''))
-          : manualJD;
+          : manualDescription;
 
         const jdData = {
           title: trimmedJobTitle,
@@ -5030,6 +5127,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           creation_stage: 'create' as const,
           creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
           ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+          source_description: mode === 'manual' ? manualJD : undefined,
         };
 
         let savedJd;
@@ -5074,11 +5172,94 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }, 2000); // 2 second debounce
 
     return () => clearTimeout(autosaveTimer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- adding createWorkingCopy (new each render) or manualDescription would re-arm the autosave debounce
   }, [jobTitle, manualJD, aiPrompt, generatedJD, step, mode, editingId, isSavingDraft, isPublishing, isPublished, isJobTitleValidating, showUnsavedDialog]);
+
+  // Step 2 autosave: every Step 2 field is written 2s after the last change, like Step 1.
+  // Skill / must-have comment / certification / keyword lists are left out - each edit saves them.
+  const step2BaselineKeyRef = useRef<string | null>(null);
+  // Set where Step 2 is filled from a known source (extraction / reload); the next render becomes the baseline.
+  const step2ArmBaselineRef = useRef(false);
+  const step2UnsavedRef = useRef(false);
+  const step2FlushRef = useRef<(() => Promise<void>) | null>(null);
+  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  useEffect(() => {
+    if (step !== 'extract') return;
+    const exp = resolvePersistedExperiencePayload(extractedData.experience);
+    const payload = {
+      nice_to_have_comments: extractedData.niceToHaveComments || [],
+      internal_comments: extractedData.internalRecruiterComments.join('\n') || null,
+      education_requirements: extractedData.education ? { degree: extractedData.education } : undefined,
+      experience_min: exp.experienceMin,
+      experience_max: exp.experienceMax,
+      job_level: exp.jobLevel,
+      ...buildIndustryPayload(extractedData),
+      salary_min: parseSalaryInput(extractedData.salaryFrom) ?? null,
+      salary_max: parseSalaryInput(extractedData.salaryTo) ?? null,
+      compensation_type: extractedData.compensationType,
+      salary_currency: extractedData.salaryCurrency,
+      employment_type: extractedData.employmentType,
+      remote_type: extractedData.workModel,
+      assessment_guidance: extractedData.assessmentGuidance || undefined,
+      additional_details: extractedData.additionalDetails?.trim() ? extractedData.additionalDetails : null,
+      allow_overqualified: extractedData.allowOverqualified,
+      coding_required: extractedData.codingRequired,
+      supported_languages: extractedData.suggestedLanguages,
+      locations: (extractedData.locations || []).map(loc => ({
+        city: loc.city,
+        radius_km: parseInt(loc.radius) || 50,
+        is_required: extractedData.locationsRequired,
+        country: loc.country || locationCountry,
+      })),
+      experience_mandatory: extractedData.experienceRequired || false,
+      education_mandatory: extractedData.educationRequired || false,
+      industry_mandatory: extractedData.industryTypeRequired || false,
+      location_mandatory: extractedData.locationsRequired || false,
+      job_hopping_enabled: extractedData.jobHoppingEnabled ?? true,
+    };
+    const key = JSON.stringify(payload);
+    if (step2ArmBaselineRef.current) {
+      step2ArmBaselineRef.current = false;
+      step2BaselineKeyRef.current = key;
+      step2UnsavedRef.current = false;
+      return;
+    }
+    if (step2BaselineKeyRef.current === null || key === step2BaselineKeyRef.current) {
+      step2UnsavedRef.current = false;
+      return;
+    }
+    step2UnsavedRef.current = true;
+    const expInvalid = exp.experienceMin != null && exp.experienceMax != null && exp.experienceMin > exp.experienceMax;
+    if (!editingId || isPublished || discardedRef.current || showUnsavedDialog || isRegenerating
+      || expInvalid || validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '')) {
+      step2FlushRef.current = null;
+      return;
+    }
+    const jdId = editingId;
+    const save = async () => {
+      step2FlushRef.current = null;
+      if (discardedRef.current) return;
+      setStep2AutosaveStatus('saving');
+      try {
+        await jdService.update(jdId, payload);
+        step2BaselineKeyRef.current = key;
+        step2UnsavedRef.current = false;
+        setStep2AutosaveStatus('idle');
+      } catch (error) {
+        console.error('[JD] Step 2 autosave failed:', error);
+        setStep2AutosaveStatus('error');
+      }
+    };
+    step2FlushRef.current = save;
+    const timer = setTimeout(() => { void save(); }, 2000);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extractedData, step, editingId, isPublished, showUnsavedDialog, isRegenerating, locationCountry, experienceYearsExplicit, experienceLevelWord]);
 
   // Track changes for unsaved changes warning
   useEffect(() => {
     if (jobTitle.trim() || aiPrompt.trim() || manualJD.trim() || generatedJD.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- flags unsaved changes when Step 1 content changes
       setHasUnsavedChanges(true);
     }
     const key = jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD);
@@ -5107,6 +5288,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // A forced sign-out redirect (session timeout / logout / 401) must not
       // be blocked by "Leave site?" — the session is already gone.
       if (isForcedNavigation()) return;
+      // Step 2 changes not yet written by its autosave (pending, invalid, or a failed save).
+      if (step2UnsavedRef.current && !isPublished) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
       // Everything already saved (autosave / Save as Draft / step save) —
       // nothing would be lost, so no "Changes may not be saved" prompt.
       if (currentContentKeyRef.current === savedContentKeyRef.current) return;
@@ -5264,6 +5451,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
     document.addEventListener('click', handleClick, true);
     return () => document.removeEventListener('click', handleClick, true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- click interceptor is registered once on mount
   }, []);
 
   // Intercept the browser Back/Forward buttons the same way the click
@@ -5339,6 +5527,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         setStreamedContent('');
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only cleanup; with isStreaming it would also run on every streaming toggle
   }, []);
 
   const handleGenerateJD = async () => {
@@ -5430,12 +5619,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
     // Helper function to process extracted params from generation response
     // This pre-fills step 2 form with salary, skills, etc. extracted by backend
-    const processExtractedParams = (params: any, experienceSourceText: string) => {
+    const processExtractedParams = (params: JDExtractedParams, experienceSourceText: string) => {
       console.log('[TalentFlow] Processing extracted params from generation:', params);
 
       const expValue = applyExperienceFallback(
-        mapExtractedExperienceValue(params, experienceSourceText),
-        (params.must_have_skills?.length || 0) + (params.nice_to_have_skills?.length || 0)
+        mapExtractedExperienceValue(params, experienceSourceText)
       );
       const hasExplicitExperienceYears = (
         params.experience_min !== null
@@ -5540,7 +5728,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // meant an extracted "Chennai, Tamil Nadu" reached Step 2 as a bare "Chennai" and
         // was persisted with state=null, so it no longer matched the city the recruiter
         // would pick by hand.
-        locations: (params.locations || []).length > 0 ? params.locations.map((loc: any) => ({
+        locations: (params.locations || []).length > 0 ? params.locations.map((loc) => ({
           city: loc.state ? `${loc.city}, ${loc.state}` : (loc.city || ''),
           radius: loc.radius_km != null ? String(loc.radius_km) : '50'
         })) : (isEditMode ? prev.locations : []),
@@ -5889,7 +6077,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (!containsMeaningfulText(jdText)) {
       toast.error({
         title: 'Please enter a valid Job Description',
-        description: 'JD must contain meaningful text, not just symbols or special characters.',
+        description: 'JD must contain meaningful text, not just numbers, symbols or special characters.',
       });
       return;
     }
@@ -6101,8 +6289,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             job_level: params.job_level,
           },
           jdText
-        ),
-        (params.must_have_skills?.length || 0) + (params.nice_to_have_skills?.length || 0)
+        )
       );
 
       if (!experienceValue) {
@@ -6190,7 +6377,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         return educationMap[normalized] || 'others';
       };
 
-      let educationValue = mapToEducationCode(params.education_requirements?.degree);
+      const educationValue = mapToEducationCode(params.education_requirements?.degree);
       // No fallback - leave empty if not extracted
       if (!educationValue) {
         console.log('[TalentFlow] No education extracted, leaving empty');
@@ -6251,7 +6438,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         'entertainment': 'media',
       };
 
-      let rawIndustry = params.industry_type?.toLowerCase().replace(/[^a-z_]/g, '_') || '';
+      const rawIndustry = params.industry_type?.toLowerCase().replace(/[^a-z_]/g, '_') || '';
       let industryValue = '';
 
       if (rawIndustry) {
@@ -6323,6 +6510,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const nextExperienceLevelWord = levelWordFromParams(params);
       setExperienceLevelWord(nextExperienceLevelWord);
 
+      // Same title, already filed under a listed industry: keep the recruiter's industry.
+      const keepIndustry = isEditMode
+        && Boolean(originalStage1Values)
+        && jobTitle.trim() === (originalStage1Values?.jobTitle || '').trim()
+        && extractedData.industryType !== defaultIndustryCode
+        && validIndustryCodes.includes(extractedData.industryType);
+
       const extraction: ExtractedData = {
         mustHaveSkills: preserveUserEdits ? extractedData.mustHaveSkills : mergeExtractedListField(extractedData.mustHaveSkills, params.must_have_skills, isEditMode),
         mustHaveComments: preserveUserEdits ? extractedData.mustHaveComments : mergeExtractedListField(extractedData.mustHaveComments, params.must_have_comments, isEditMode),
@@ -6343,14 +6537,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           const range = inferExperienceRangeFromCustomValue(resolvedExperience);
           return Math.max(range.experienceMin ?? 0, range.experienceMax ?? 0) >= 3;
         })(),
-        industryType: industryValue, // Only from extraction, no fallback - user must select if not extracted
+        industryType: keepIndustry ? extractedData.industryType : industryValue,
         // A fresh extraction REPLACES any earlier suggestion, including clearing it:
         // the JD text has just been re-read, so a proposal it no longer makes is an
         // answer ("this is a listed industry after all"), not a gap to paper over with
         // the previous run's guess. Same reasoning as the salary bounds below.
-        industrySuggestedName: suggestedIndustry || undefined,
-        industrySuggestedReason: suggestedIndustryReason || undefined,
-        industryConfidence: params.industry_confidence ?? undefined,
+        industrySuggestedName: keepIndustry ? undefined : (suggestedIndustry || undefined),
+        industrySuggestedReason: keepIndustry ? undefined : (suggestedIndustryReason || undefined),
+        industryConfidence: keepIndustry ? extractedData.industryConfidence : (params.industry_confidence ?? undefined),
         industryIsCustom: false,
         // The role-family CODE extraction picked from the canonical list. It was left
         // out of this object (only the raw label was kept), so the save below sent
@@ -6362,7 +6556,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         roleFamilyConfidence: params.role_family_confidence ?? undefined,
         roleFamilyRaw: params.role_family_raw || undefined,
         // Use API's mandatory flag for industry
-        industryTypeRequired: params.industry_mandatory || false,
+        industryTypeRequired: keepIndustry ? extractedData.industryTypeRequired : (params.industry_mandatory || false),
         // Extraction's answer, not a blank. The prompt carries a nine-sector section
         // teaching the model to infer a department ("Nursing", "Site Execution", "Front
         // Office", ...) and it answers well, but this line discarded it unconditionally
@@ -6415,7 +6609,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // meant an extracted "Chennai, Tamil Nadu" reached Step 2 as a bare "Chennai" and
         // was persisted with state=null, so it no longer matched the city the recruiter
         // would pick by hand.
-        locations: (params.locations || []).length > 0 ? params.locations.map((loc: any) => ({
+        locations: (params.locations || []).length > 0 ? params.locations.map((loc) => ({
           city: loc.state ? `${loc.city}, ${loc.state}` : (loc.city || ''),
           radius: loc.radius_km != null ? String(loc.radius_km) : '50'  // Use JD-stated radius when extracted, else default
         })) : (isEditMode ? extractedData.locations : []),
@@ -6529,6 +6723,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         niceToHaveComments: extraction.niceToHaveComments
       });
       setExtractedData(extraction);
+      step2ArmBaselineRef.current = true;
       // The backend's answer, not a second implementation of the rule here.
       setJdWelcomesFreshers(Boolean(params.experience_welcomes_freshers));
       lastExtractionSourceMode.current = mode;
@@ -6582,6 +6777,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         creation_stage: 'extract' as const,
         creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
         ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+        source_description: mode === 'manual' ? manualJD : undefined,
         must_have_skills: extraction.mustHaveSkills,
         nice_to_have_skills: extraction.niceToHaveSkills,
         must_have_comments: extraction.mustHaveComments,
@@ -6739,7 +6935,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const skillToAdd = newSkill.trim();
       const fieldLabel = category === 'mustHaveSkills' ? 'Must-have skills' : 'Nice-to-have skills';
 
-      if (!validateEnglishOnlyExtractedValue(skillToAdd, fieldLabel)) {
+      if (!validateExtractedItemText(skillToAdd, fieldLabel)) {
         return;
       }
 
@@ -6881,7 +7077,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (newComment.trim()) {
       const commentToAdd = newComment.trim();
 
-      if (!validateEnglishOnlyExtractedValue(commentToAdd, 'Must-have additional requirements')) {
+      if (!validateExtractedItemText(commentToAdd, 'Must-have additional requirements')) {
         return;
       }
 
@@ -6918,27 +7114,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  const handleRemoveComment = async (index: number) => {
-    const updatedComments = extractedData.mustHaveComments.filter((_, i) => i !== index);
-    setExtractedData(prev => ({
-      ...prev,
-      mustHaveComments: updatedComments,
-    }));
-    markExtractedDataModified();  // Mark as modified to prevent reload from DB
-
-    if (editingId) {
-      try {
-        await jdService.update(editingId, {
-          must_have_comments: updatedComments,
-        });
-        console.log('[Delete] Comment deleted and saved to DB');
-      } catch (error) {
-        console.error('[Delete] Failed to save comment deletion:', error);
-        showErrorToast(error, "Couldn't save the comment removal");
-      }
-    }
-  };
-
   const handleStartEditSkill = (category: 'mustHaveSkills' | 'niceToHaveSkills', index: number, value: string) => {
     setEditingSkillIndex({ category, index });
     setEditingSkillValue(value);
@@ -6950,7 +7125,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const newValue = editingSkillValue.trim();
       const fieldLabel = category === 'mustHaveSkills' ? 'Must-have skills' : 'Nice-to-have skills';
 
-      if (!validateEnglishOnlyExtractedValue(newValue, fieldLabel)) {
+      if (!validateExtractedItemText(newValue, fieldLabel)) {
         return;
       }
 
@@ -7002,16 +7177,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setEditingSkillValue('');
   };
 
-  const handleStartEditComment = (index: number, value: string) => {
-    setEditingCommentIndex(index);
-    setEditingCommentValue(value);
-  };
-
   const handleSaveEditComment = async () => {
     if (editingCommentIndex !== null && editingCommentValue.trim()) {
       const newValue = editingCommentValue.trim();
 
-      if (!validateEnglishOnlyExtractedValue(newValue, 'Must-have additional requirements')) {
+      if (!validateExtractedItemText(newValue, 'Must-have additional requirements')) {
         return;
       }
 
@@ -7054,7 +7224,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (newComment.trim()) {
       const commentToAdd = newComment.trim();
 
-      if (!validateEnglishOnlyExtractedValue(commentToAdd, 'Nice-to-have additional requirements')) {
+      if (!validateExtractedItemText(commentToAdd, 'Nice-to-have additional requirements')) {
         return;
       }
 
@@ -7074,37 +7244,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  const handleRemoveNiceComment = async (index: number) => {
-    const updatedComments = (extractedData.niceToHaveComments || []).filter((_, i) => i !== index);
-    setExtractedData(prev => ({
-      ...prev,
-      niceToHaveComments: updatedComments,
-    }));
-    markExtractedDataModified();  // Mark as modified to prevent reload from DB
-
-    if (editingId) {
-      try {
-        await jdService.update(editingId, {
-          nice_to_have_comments: updatedComments,
-        });
-        console.log('[Delete] Nice comment deleted and saved to DB');
-      } catch (error) {
-        console.error('[Delete] Failed to save nice comment deletion:', error);
-        showErrorToast(error, "Couldn't save the comment removal");
-      }
-    }
-  };
-
-  const handleStartEditNiceComment = (index: number, value: string) => {
-    setEditingNiceCommentIndex(index);
-    setEditingNiceCommentValue(value);
-  };
-
   const handleSaveEditNiceComment = () => {
     if (editingNiceCommentIndex !== null && editingNiceCommentValue.trim()) {
       const newValue = editingNiceCommentValue.trim();
 
-      if (!validateEnglishOnlyExtractedValue(newValue, 'Nice-to-have additional requirements')) {
+      if (!validateExtractedItemText(newValue, 'Nice-to-have additional requirements')) {
         return;
       }
 
@@ -7127,185 +7271,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const handleCancelEditNiceComment = () => {
     setEditingNiceCommentIndex(null);
     setEditingNiceCommentValue('');
-  };
-
-  const handleAddRecruiterComment = () => {
-    if (newRecruiterComment.trim()) {
-      const commentToAdd = newRecruiterComment.trim();
-
-      if (!validateEnglishOnlyExtractedValue(commentToAdd, 'Internal recruiter notes')) {
-        return;
-      }
-
-      setExtractedData(prev => ({
-        ...prev,
-        internalRecruiterComments: [...prev.internalRecruiterComments, commentToAdd],
-      }));
-      setNewRecruiterComment('');
-      setEditingCategory(null);
-      markExtractedDataModified();
-    }
-  };
-
-  const handleRemoveRecruiterComment = async (index: number) => {
-    const updatedComments = extractedData.internalRecruiterComments.filter((_, i) => i !== index);
-    setExtractedData(prev => ({
-      ...prev,
-      internalRecruiterComments: updatedComments,
-    }));
-    markExtractedDataModified();
-
-    if (editingId) {
-      try {
-        await jdService.update(editingId, {
-          internal_comments: updatedComments.join('\n') || undefined,
-        });
-        console.log('[Delete] Recruiter comment deleted and saved to DB');
-      } catch (error) {
-        console.error('[Delete] Failed to save recruiter comment deletion:', error);
-        showErrorToast(error, "Couldn't save the recruiter comment removal");
-      }
-    }
-  };
-
-  const handleStartEditRecruiterComment = (index: number, value: string) => {
-    setEditingRecruiterCommentIndex(index);
-    setEditingRecruiterCommentValue(value);
-  };
-
-  const handleSaveEditRecruiterComment = () => {
-    if (editingRecruiterCommentIndex !== null && editingRecruiterCommentValue.trim()) {
-      const newValue = editingRecruiterCommentValue.trim();
-
-      if (!validateEnglishOnlyExtractedValue(newValue, 'Internal recruiter notes')) {
-        return;
-      }
-
-      setExtractedData(prev => ({
-        ...prev,
-        internalRecruiterComments: prev.internalRecruiterComments.map((comment, i) =>
-          i === editingRecruiterCommentIndex ? newValue : comment
-        ),
-      }));
-      markExtractedDataModified();
-    }
-    setEditingRecruiterCommentIndex(null);
-    setEditingRecruiterCommentValue('');
-  };
-
-  const handleCancelEditRecruiterComment = () => {
-    setEditingRecruiterCommentIndex(null);
-    setEditingRecruiterCommentValue('');
-  };
-
-  const handleAddCertification = async () => {
-    if (newCertification.trim()) {
-      const certToAdd = newCertification.trim();
-
-      if (!validateEnglishOnlyExtractedValue(certToAdd, 'Certifications')) {
-        return;
-      }
-
-      const updatedCertifications = [...extractedData.certifications, certToAdd];
-
-      setExtractedData(prev => ({
-        ...prev,
-        certifications: updatedCertifications,
-      }));
-      setNewCertification('');
-      setEditingCategory(null);
-      markExtractedDataModified();
-
-      if (editingId) {
-        try {
-          await jdService.update(editingId, {
-            certifications: updatedCertifications,
-          });
-          console.log('[Add] Certification added and saved to DB');
-        } catch (error) {
-          console.error('[Add] Failed to save certification addition:', error);
-          showErrorToast(error, "Couldn't save the new certification");
-        }
-      }
-    }
-  };
-
-  const handleRemoveCertification = async (index: number) => {
-    const deletedCert = extractedData.certifications[index];
-    const updatedCertifications = extractedData.certifications.filter((_, i) => i !== index);
-
-    setExtractedData(prev => ({
-      ...prev,
-      certifications: updatedCertifications,
-    }));
-    markExtractedDataModified();
-
-    if (editingId) {
-      try {
-        await jdService.update(editingId, {
-          certifications: updatedCertifications,
-        });
-        console.log('[Delete] Certification deleted and saved to DB:', deletedCert);
-      } catch (error) {
-        console.error('[Delete] Failed to save certification deletion:', error);
-        showErrorToast(error, "Couldn't save the certification removal");
-      }
-    }
-  };
-
-  const handleAddDomainKeyword = async () => {
-    if (newDomainKeyword.trim()) {
-      const keywordToAdd = newDomainKeyword.trim();
-
-      if (!validateEnglishOnlyExtractedValue(keywordToAdd, 'Domain keywords')) {
-        return;
-      }
-
-      const updatedKeywords = [...extractedData.domainKeywords, keywordToAdd];
-
-      setExtractedData(prev => ({
-        ...prev,
-        domainKeywords: updatedKeywords,
-      }));
-      setNewDomainKeyword('');
-      setEditingCategory(null);
-      markExtractedDataModified();
-
-      if (editingId) {
-        try {
-          await jdService.update(editingId, {
-            domain_keywords: updatedKeywords,
-          });
-          console.log('[Add] Domain keyword added and saved to DB');
-        } catch (error) {
-          console.error('[Add] Failed to save domain keyword addition:', error);
-          showErrorToast(error, "Couldn't save the new domain keyword");
-        }
-      }
-    }
-  };
-
-  const handleRemoveDomainKeyword = async (index: number) => {
-    const deletedKeyword = extractedData.domainKeywords[index];
-    const updatedKeywords = extractedData.domainKeywords.filter((_, i) => i !== index);
-
-    setExtractedData(prev => ({
-      ...prev,
-      domainKeywords: updatedKeywords,
-    }));
-    markExtractedDataModified();
-
-    if (editingId) {
-      try {
-        await jdService.update(editingId, {
-          domain_keywords: updatedKeywords,
-        });
-        console.log('[Delete] Domain keyword deleted and saved to DB:', deletedKeyword);
-      } catch (error) {
-        console.error('[Delete] Failed to save domain keyword deletion:', error);
-        showErrorToast(error, "Couldn't save the domain keyword removal");
-      }
-    }
   };
 
   /* Moves `item` within one list so it ends up at `insertIndex` (an index in
@@ -7423,7 +7388,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const cityToAdd = newLocation.city.trim();
       const radiusToAdd = newLocation.radius || '50';
 
-      if (!validateEnglishOnlyExtractedValue(cityToAdd, 'Locations')) {
+      if (!validateExtractedItemText(cityToAdd, 'Locations')) {
         return;
       }
 
@@ -7591,7 +7556,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
     if (!extractedData.industryType || extractedData.industryType.trim() === '') {
       missingFields.push('Industry Type');
-      errors.industryType = STEP2_REQUIRED_MESSAGES.industryType;
+      errors.industryType = extractedData.industryIsCustom && (customIndustryDraft ?? '').trim()
+        ? 'Press Enter or click Add to use the industry you typed'
+        : STEP2_REQUIRED_MESSAGES.industryType;
+    } else if (extractedData.industryIsCustom && customIndustryDraft !== null && customIndustryDraft.trim()
+        && customIndustryDraft.trim() !== (extractedData.industrySuggestedName || '').trim()) {
+      missingFields.push('Industry Type');
+      errors.industryType = 'Press Enter or click Add to use the industry you typed';
+    } else if (extractedData.industryType === PENDING_INDUSTRY_VALUE
+        && getCustomIndustryError(extractedData.industrySuggestedName || '')) {
+      missingFields.push('Industry Type');
+      errors.industryType = `Industry name: ${getCustomIndustryError(extractedData.industrySuggestedName || '')}`;
     }
 
     const salaryRangeError = validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '');
@@ -7617,6 +7592,21 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
 
     setValidationErrors(errors);
+
+    const notesFieldsWithJunk = [
+      ['Assessment Guidance', extractedData.assessmentGuidance],
+      ['Internal Recruiter Notes', extractedData.internalRecruiterComments.join('\n')],
+      ['Additional Details', extractedData.additionalDetails],
+    ].filter(([, value]) => getFreeTextError(value)).map(([label]) => label as string);
+    if (notesFieldsWithJunk.length > 0) {
+      toast.error({
+        title: 'Check your notes',
+        description: `${notesFieldsWithJunk.join(', ')}: use real words, not only numbers, symbols or emoji.`,
+      });
+      document.querySelector('[data-step2-field="notes"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     if (missingFields.length > 0) {
       toast.error({
@@ -7706,7 +7696,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // For manual JD mode: detect if the description lacks markdown formatting
     // (no headers, no line breaks, no bullets, no bold) → force reformat so the
     // published JD isn't a single run-on paragraph.
-    const currentDescription = mode === 'ai' ? generatedJD : manualJD;
+    const currentDescription = mode === 'ai' ? generatedJD : manualDescription;
     const lacksMarkdownFormatting = mode === 'manual' && currentDescription && !(
       /^#{1,6}\s/m.test(currentDescription) ||        // markdown headers
       /\n\n/.test(currentDescription) ||              // paragraph breaks
@@ -7816,7 +7806,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           if (mode === 'ai') {
             setGeneratedJD(reformattedJD.description);
           } else {
-            setManualJD(reformattedJD.description);
+            setManualReviewJD(reformattedJD.description);
           }
 
           const mergedCount = totalListItems(baseLists) - totalListItems(finalLists);
@@ -7833,7 +7823,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           }
         } else if (mode === 'manual') {
           finalDescription = normalizeManualJDToMarkdown(currentDescription);
-          setManualJD(finalDescription);
+          setManualReviewJD(finalDescription);
           toast.success({
             title: 'JD Formatted',
             description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}preview updated with structured markdown formatting.`,
@@ -7862,7 +7852,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const normalizedManualDescription = normalizeManualJDToMarkdown(finalDescription);
       if (normalizedManualDescription && normalizedManualDescription !== finalDescription) {
         finalDescription = normalizedManualDescription;
-        setManualJD(normalizedManualDescription);
+        setManualReviewJD(normalizedManualDescription);
       }
     }
 
@@ -7902,6 +7892,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         creation_stage: 'review' as const,
         creation_method: (mode === 'ai' ? 'ai_generated' : 'manual') as 'ai_generated' | 'manual',
         ai_prompt: mode === 'ai' ? aiPrompt : undefined,  // Save AI prompt
+        source_description: mode === 'manual' ? manualJD : undefined,
         must_have_skills: finalLists.mustHaveSkills,
         nice_to_have_skills: finalLists.niceToHaveSkills,
         must_have_comments: finalLists.mustHaveComments,
@@ -8002,6 +7993,46 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     } catch (saveError) {
       console.error('[TalentFlow] Failed to save review stage:', saveError);
       showErrorToast(saveError, "Couldn't save your progress — it may be lost on refresh");
+    }
+  };
+
+  useEffect(() => {
+    advanceToReviewStepRef.current = advanceToReviewStep;
+  });
+
+  /* "Use the one you already have." The proposal is withdrawn with it: saving the
+     name as raw_industry would keep proposing an industry the recruiter just
+     declined, on every reopen. */
+  const handleIndustryGateUseExisting = () => {
+    if (!industryGate?.industry_type) return;
+    applyResolvedIndustryCode(industryGate.industry_type, industryGate.industry_label, false);
+    setIndustryGate(null);
+    void advanceToReviewStep();
+  };
+
+  /* "Add mine anyway." The recruiter has read the warning; the gate asks, it does
+     not block. Force skips the model - it has already given its answer - and mints
+     the row, and the review step resumes exactly where it stopped. */
+  const handleIndustryGateInsist = async () => {
+    const name = extractedData.industrySuggestedName?.trim();
+    if (!editingId || !name) return;
+    setIsResolvingIndustryGate(true);
+    try {
+      const result = await jdService.validateIndustry(editingId, name, {
+        force: true,
+        source: extractedData.industryIsCustom ? 'manual' : 'suggested',
+      });
+      if (result.outcome === 'created' && result.industry_type) {
+        applyResolvedIndustryCode(result.industry_type, result.industry_label || name, true);
+        setIndustryGate(null);
+        void advanceToReviewStep();
+      } else {
+        setIndustryGate(result);
+      }
+    } catch (error) {
+      showErrorToast(error, "Couldn't add the industry");
+    } finally {
+      setIsResolvingIndustryGate(false);
     }
   };
 
@@ -8163,7 +8194,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      same lines, wrapped to the page). `docx` and `jspdf` load on demand so
      neither sits in the bundle until someone downloads. */
   const downloadReviewJD = async (format: 'txt' | 'docx' | 'pdf') => {
-    const text = mode === 'ai' ? generatedJD : manualJD;
+    const text = mode === 'ai' ? generatedJD : manualDescription;
     // The standalone "Education:" line was dropped 2026-08-21 and the Additional
     // Requirements lists added in its place. Education is a line inside those lists
     // now, so this export carries it exactly once - and it carries MHAR/NHAR at all,
@@ -8239,72 +8270,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  const handleRegenerateFromExtractedData = async () => {
-    const trimmedJobTitle = jobTitle.trim();
-    if (!trimmedJobTitle) {
-      toast.error({
-        title: 'Job Title Required',
-        description: 'Please enter a valid job title before regenerating the JD.',
-      });
-      return;
-    }
-
-    if (!(await ensureValidJobTitle(trimmedJobTitle))) {
-      return;
-    }
-
-    if (!validateExtractionPageEnglishOnlyFields()) {
-      return;
-    }
-
-    setIsRegenerating(true);
-
-    try {
-      // Build a prompt from the extracted data to regenerate the JD
-      const skillsText = [
-        ...extractedData.mustHaveSkills.map(s => `Must have: ${s}`),
-        ...extractedData.niceToHaveSkills.map(s => `Nice to have: ${s}`),
-      ].join(', ');
-
-      const requirementsText = [
-        extractedData.experience ? `Experience: ${extractedData.experience}` : '',
-        extractedData.education ? `Education: ${extractedData.education}` : '',
-        extractedData.industryType ? `Industry: ${extractedData.industryType}` : '',
-      ].filter(Boolean).join('. ');
-
-      const locationsText = extractedData.locations.length > 0
-        ? `Location: ${extractedData.locations.map(l => l.city).join(', ')}`
-        : '';
-
-      const regenerateDetailsPrompt = [
-        skillsText ? `Skills: ${skillsText}` : '',
-        requirementsText,
-        locationsText,
-      ].filter(Boolean).join('. ') || 'Regenerate the JD using the extracted details.';
-
-      const response = await jdService.generate({
-        jobTitle: trimmedJobTitle,
-        aiPrompt: regenerateDetailsPrompt,
-        preGeneratedId: usageJdId(),
-      });
-
-      if (response?.description) {
-        setGeneratedJD(response.description);
-        setExtractedDataModified(false);
-
-        toast.success({
-          title: 'JD Regenerated',
-          description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}job description has been updated based on your changes.`
-        });
-      }
-    } catch (error) {
-      console.error('[TalentFlow] Regeneration failed:', error);
-      showErrorToast(error, "Couldn't regenerate the job description", aiFailureReason(error));
-    } finally {
-      setIsRegenerating(false);
-    }
-  };
-
   const handleConfirmPublish = async () => {
     const trimmedJobTitle = jobTitle.trim();
     console.log('[DEBUG] handleConfirmPublish called');
@@ -8349,7 +8314,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // correctly (the preview reads mode-aware state) - and then Publish wrote the OLD
       // v1 body. The badge showed "Senior (8-12 years)" because the structured fields come
       // from extractedData, so the record and the text a candidate reads disagreed.
-      let publishDescription = (mode === 'ai' ? generatedJD : manualJD) || generatedJD || manualJD;
+      let publishDescription = (mode === 'ai' ? generatedJD : manualDescription) || generatedJD || manualDescription;
       const lacksMarkdownFormatting = mode === 'manual' && publishDescription && !(
         /^#{1,6}\s/m.test(publishDescription) ||      // markdown headers
         /\n\n/.test(publishDescription) ||            // paragraph breaks
@@ -8394,19 +8359,19 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           };
           const reformattedJD = await jdService.reformatWithParams(editingId, reformatParams);
           publishDescription = reformattedJD.description;
-          setManualJD(reformattedJD.description);
+          setManualReviewJD(reformattedJD.description);
           console.log('[DEBUG] Manual JD reformatted successfully before publish');
         } catch (reformatErr) {
           console.error('[ERROR] Failed to reformat before publish, proceeding with raw text:', reformatErr);
         }
       } else if (lacksMarkdownFormatting && mode === 'manual') {
         publishDescription = normalizeManualJDToMarkdown(publishDescription);
-        setManualJD(publishDescription);
+        setManualReviewJD(publishDescription);
       }
 
       if (mode === 'manual') {
         publishDescription = normalizeManualJDToMarkdown(publishDescription);
-        setManualJD(publishDescription);
+        setManualReviewJD(publishDescription);
       }
 
       const jdData = {
@@ -8523,7 +8488,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           // type uses the capitalized "Published" form. Cast preserves the
           // literal at runtime while satisfying the union.
           status: 'active' as unknown as Job['status'],
-          description: (mode === 'ai' ? generatedJD : manualJD) || generatedJD || manualJD,
+          description: (mode === 'ai' ? generatedJD : manualDescription) || generatedJD || manualDescription,
           mustHaveSkills: extractedData.mustHaveSkills,
           niceToHaveSkills: extractedData.niceToHaveSkills,
           education: extractedData.education,
@@ -8576,52 +8541,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     }
   };
 
-  // Check if there's unsaved data worth saving
-  const hasUnsavedData = () => {
-    // Need at least 1 non-space character in job title
-    return jobTitle.trim().length > 0;
-  };
-
-  // Handle back button click - auto save as draft if there's unsaved data
-  const handleBackClick = async () => {
-    // Prevent multiple clicks from creating multiple JDs
-    if (isNavigatingBack || isSavingDraft) {
-      console.log('[DEBUG] handleBackClick - already navigating or saving, ignoring click');
-      return;
-    }
-
-    if (isGenerating || isStreaming) {
-      toast.error({
-        title: 'Generation in progress',
-        description: 'Please wait until the JD finishes generating before leaving this page.',
-      });
-      return;
-    }
-
-    console.log('[DEBUG] handleBackClick called');
-    console.log('[DEBUG] hasUnsavedData:', hasUnsavedData());
-    console.log('[DEBUG] mode:', mode, 'jobTitle:', jobTitle, 'aiPrompt:', aiPrompt, 'generatedJD:', generatedJD?.substring(0, 50));
-    console.log('[DEBUG] isPublished:', isPublished);
-
-    setIsNavigatingBack(true);
-
-    if (hasUnsavedData() && !isPublished) {
-      console.log('[DEBUG] Saving draft before navigating back...');
-      // Auto save as draft; navigateAfter=false because we navigate below via onClose/onBack
-      await handleSaveDraft(false);
-      console.log('[DEBUG] Draft save completed, now navigating back');
-    } else {
-      console.log('[DEBUG] No unsaved data or already published, skipping save');
-    }
-    // Always navigate back after saving (or if no unsaved data)
-    // FIX-003: In embedded mode, call onClose instead of onBack
-    if (isEmbedded && onClose) {
-      onClose();
-    } else if (onBack) {
-      onBack();
-    }
-  };
-
   // Actually leaves the page once the dialog is resolved (Save or Discard).
   // A back-triggered dialog has no `pendingNavigation` URL to push — instead
   // it has to unwind the two history entries the popstate guard above put in
@@ -8652,9 +8571,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
      the record alone made a new JD's prompt change with autosave timing: a
      disabled "Delete this entire JD" before the first autosave, gone after it.
      Editing an existing draft keeps Delete. */
-  const isNewCreationLeave = !editingId
-    || isUnsavedNewCopy
-    || (jdWorkflow === 'new-version' && !userSavedDraftRef.current);
+  // eslint-disable-next-line react-hooks/refs -- render-time ref read kept as-is; mirroring it in state would change when the leave prompt updates
+  const isNewCreationLeave = !editingId || isUnsavedNewCopy || (jdWorkflow === 'new-version' && !userSavedDraftRef.current);
   const leaveDeleteBlockedReason = !editingId
     ? 'Nothing has been saved yet, so there is no JD to delete.'
     : leaveIsPublishedJD
@@ -8749,11 +8667,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     setIsPendingBackNavigation(false);
   };
 
-  // Handle cancel JD creation - delete draft and navigate away
-  const handleCancelJD = () => {
-    setShowCancelDialog(true);
-  };
-
   const confirmCancelJD = async () => {
     setIsCancelling(true);
     try {
@@ -8814,7 +8727,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // For manual mode: use manual JD
       const descriptionToSave = mode === 'ai'
         ? (generatedJD || (aiPrompt ? `[AI Prompt - Pending Generation]\n\n${aiPrompt}` : ''))
-        : manualJD;
+        : manualDescription;
       console.log('[DEBUG] handleSaveDraft - descriptionToSave:', descriptionToSave?.substring(0, 100));
 
       const jdData = {
@@ -9061,6 +8974,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   useEffect(() => {
     if (selectedJob) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- copies the selected job title into the editable field
       setJobTitle(selectedJob.title);
     }
   }, [selectedJob]);
@@ -9092,6 +9006,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // which any `generatedJD || manualJD` expression would then prefer over the live
       // manual text. Manual JDs hydrate `manualJD` a few lines below.
       if (effectiveEditingJD.creation_method !== 'manual') {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from effectiveEditingJD
         setGeneratedJD(prev => prev || effectiveEditingJD.description);
       }
 
@@ -9100,7 +9015,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (effectiveEditingJD.creation_method === 'ai_generated') {
         setAiPrompt(prev => prev || effectiveEditingJD.ai_prompt || '');  // Preserve user edits
       } else if (effectiveEditingJD.creation_method === 'manual') {
-        setManualJD(prev => prev || effectiveEditingJD.description || '');  // Preserve user edits
+        setManualJD(prev => prev || effectiveEditingJD.source_description || effectiveEditingJD.description || '');  // Preserve user edits
+        setManualReviewJD(prev => prev || (effectiveEditingJD.source_description ? effectiveEditingJD.description || '' : ''));
       }
 
       // Capture the Step-1 baseline for change detection on Next (used to skip the
@@ -9109,7 +9025,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         jobTitle: effectiveEditingJD.title || '',
         aiPrompt: effectiveEditingJD.ai_prompt || '',
         generatedJD: effectiveEditingJD.description || '',
-        manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.description || '') : '',
+        manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.source_description || effectiveEditingJD.description || '') : '',
       };
 
       // Hydrate lastExtractedJD/originalStage1Values from the persisted JD only if
@@ -9120,12 +9036,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       // (e.g. overwriting a correctly-saved experience_min of 3.5 with 2) for text
       // that never changed.
       if (jdHasPersistedExtraction(effectiveEditingJD)) {
-        setLastExtractedJD(effectiveEditingJD.description || '');
+        setLastExtractedJD((effectiveEditingJD.creation_method === 'manual' && effectiveEditingJD.source_description) || effectiveEditingJD.description || '');
         setOriginalStage1Values({
           jobTitle: effectiveEditingJD.title || '',
           aiPrompt: effectiveEditingJD.ai_prompt || '',
           generatedJD: effectiveEditingJD.description || '',
-          manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.description || '') : ''
+          manualJD: effectiveEditingJD.creation_method === 'manual' ? (effectiveEditingJD.source_description || effectiveEditingJD.description || '') : ''
         });
       }
 
@@ -9267,6 +9183,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // Computed server-side on every read, so a JD extracted before this rule
         // existed - or one whose text was edited since - still reports correctly.
         setJdWelcomesFreshers(Boolean(effectiveEditingJD.experience_welcomes_freshers));
+        step2ArmBaselineRef.current = true;
 
         // WORDS FIRST on reopen. The saved level is kept as the word-derived level
         // when the title names a grade, or when the JD saved no years at all (a
@@ -9306,6 +9223,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         console.log('[TalentFlow] Extracted data loaded successfully from database');
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- helpers are recreated every render; must run only when effectiveEditingJD changes
   }, [effectiveEditingJD]);
 
   // Seed the "what Step 3 was last built from" snapshot, once.
@@ -9328,6 +9246,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     if (step === 'extract' || loadedJDHasData) {
       step2DataSnapshot.current = step2Fingerprint(extractedData, jobTitle);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- adding jobTitle and the per-render helper would re-seed the snapshot while typing
   }, [step, extractedData, effectiveEditingJD]);
 
   // FIX-003: Show loading state when fetching JD in embedded mode
@@ -9694,7 +9613,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       </label>
                       <textarea
                         value={manualJD}
-                        onChange={(e) => setManualJD(e.target.value)}
+                        onChange={(e) => { setManualJD(e.target.value); setManualReviewJD(''); }}
                         maxLength={VALIDATION.MANUAL_JD.max}
                         placeholder="Paste or write your job description here..."
                         rows={20}
@@ -9711,7 +9630,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && containsCodePatterns(manualJD)
                             ? 'Manual JD must describe a job role, not contain source code or programming syntax'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !containsMeaningfulText(manualJD)
-                            ? 'JD must contain meaningful text, not just symbols or special characters'
+                            ? 'JD must contain meaningful text, not just numbers, symbols or special characters'
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
                         <p className={`text-xs ${getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
@@ -10857,27 +10776,57 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="mb-1 block tf-meta">
                         Industry not on the list — type it here
                       </label>
-                      <input
-                        type="text"
-                        value={extractedData.industrySuggestedName || ''}
-                        onChange={(e) => handleCustomIndustryChange(e.target.value)}
-                        placeholder="e.g. Marine Logistics"
-                        maxLength={60}
-                        disabled={isRegenerating}
-                        className="tf-input disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
-                      />
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={customIndustryDraft ?? extractedData.industrySuggestedName ?? ''}
+                          onChange={(e) => handleCustomIndustryChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitCustomIndustry();
+                            }
+                          }}
+                          placeholder="e.g. Marine Logistics"
+                          maxLength={60}
+                          disabled={isRegenerating}
+                          aria-invalid={Boolean(customIndustryError)}
+                          className="tf-input min-w-0 flex-1 disabled:bg-gray-100 dark:disabled:bg-[var(--surface-hover)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCommitCustomIndustry}
+                          disabled={isRegenerating || !(customIndustryDraft ?? '').trim()}
+                          className="tf-btn tf-btn-primary bg-brand-blue px-3 py-2 text-xs shrink-0 transition-colors hover:bg-brand-blue/90 disabled:opacity-60 shadow-none"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden />
+                          Add
+                        </button>
+                      </div>
+                      <div className="mt-1 flex items-start justify-between gap-3">
+                        {customIndustryError ? (
+                          <p className="tf-error flex items-center gap-1">
+                            <AlertCircle className="w-4 h-4" />
+                            {customIndustryError}
+                          </p>
+                        ) : customIndustryDraft !== null && customIndustryDraft.trim() ? (
+                          <p className="tf-meta">Press Enter or click Add to use this industry.</p>
+                        ) : extractedData.industryType === PENDING_INDUSTRY_VALUE ? (
+                          <p className="tf-meta">Added. Checked against the JD at the next step.</p>
+                        ) : <span />}
+                        <p className={`shrink-0 text-xs ${customIndustryError ? 'text-destructive' : 'text-gray-500'}`}>
+                          {(customIndustryDraft ?? extractedData.industrySuggestedName ?? '').length}/60
+                        </p>
+                      </div>
+                      <div className="mt-2">
                         <button
                           type="button"
                           onClick={handleCancelCustomIndustry}
                           disabled={isRegenerating}
-                          className="text-xs text-gray-500 underline-offset-2 hover:text-brand-blue hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400"
+                          className="tf-btn tf-btn-secondary border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 whitespace-normal gap-0 font-normal hover:bg-white"
                         >
                           Pick from the list instead
                         </button>
-                        <span className="tf-meta">
-                          Checked against the JD at the next step.
-                        </span>
                       </div>
                     </div>
                   )}
@@ -10904,7 +10853,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       type="button"
                       onClick={handleClearSuggestedIndustry}
                       disabled={isRegenerating}
-                      className="mt-1 text-xs text-gray-500 underline-offset-2 hover:text-brand-blue hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-slate-400"
+                      className="tf-btn tf-btn-secondary mt-1 border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 transition-colors hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 whitespace-normal gap-0 font-normal hover:bg-white"
                     >
                       My industry is not on this list
                     </button>
@@ -10958,13 +10907,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={extractedData.salaryFrom || ''}
+                        inputMode="decimal"
                         onChange={(e) => {
-                          const newValue = e.target.value;
+                          const newValue = normalizeSalaryInput(e.target.value, extractedData.salaryCurrency);
                           // 8-DIGIT rule applies to the whole-currency part only. This
                           // counted every digit in the string, so with decimals now
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
+                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryFrom: newValue,
@@ -10996,13 +10947,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={extractedData.salaryTo || ''}
+                        inputMode="decimal"
                         onChange={(e) => {
-                          const newValue = e.target.value;
+                          const newValue = normalizeSalaryInput(e.target.value, extractedData.salaryCurrency);
                           // 8-DIGIT rule applies to the whole-currency part only. This
                           // counted every digit in the string, so with decimals now
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
+                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryTo: newValue,
@@ -11038,11 +10991,27 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       ]}
                     />
                   </div>
-                  {validationErrors.salaryRange && (
+                  {validationErrors.salaryRange ? (
                     <p className="tf-error mt-2 flex items-center gap-1">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       {validationErrors.salaryRange}
                     </p>
+                  ) : (
+                    <p className="tf-meta mt-2">
+                      {extractedData.salaryCurrency === 'USD'
+                        ? 'Numbers only. Typing 50k fills 50000.'
+                        : 'Numbers only. Typing 8L or 8 LPA fills 800000.'}
+                    </p>
+                  )}
+                  {salaryConversionNote && !exchangeRateError && (
+                    <div role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 px-3 py-2">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                      <p className="tf-meta flex-1">{salaryConversionNote}</p>
+                      <IconButton bare label="Dismiss" onClick={() => setSalaryConversionNote(null)}
+                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 hover:text-brand-blue">
+                        <X className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </div>
                   )}
                   {exchangeRateError && (
                     <p className="tf-error mt-2 flex items-center gap-1">
@@ -11240,7 +11209,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <Button
                     variant="primary"
                     onClick={handleAddLocation}
-                    className="whitespace-nowrap"
+                    disabled={!newLocation.city.trim() || isRegenerating}
+                    title={!newLocation.city.trim() ? 'Select a city to add' : undefined}
+                    className="whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus className="w-4 h-4" />
                     Add
@@ -11454,7 +11425,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               {/* NOTES & VISIBILITY - who sees each note is the thing that
                   separates them, so each sits in its own panel with its
                   visibility badge on the heading row. */}
-              <div className={STEP2_CARD_CLASS}>
+              <div data-step2-field="notes" className={STEP2_CARD_CLASS}>
               <Step2SectionHeader
                 icon={NotebookPen}
                 tone="orange"
@@ -11481,12 +11452,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       });
                     }}
                     placeholder="e.g., Focus on safety compliance, hands-on judgement, problem-solving approach..."
-                    className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.assessmentGuidance) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                     rows={4}
                     disabled={isRegenerating}
                     readOnly={isRegenerating}
                   />
-                  <div className="text-right tf-meta mt-1">{extractedData.assessmentGuidance?.length || 0}/500</div>
+                  <div className="mt-1 flex items-start justify-between gap-3">
+                    {getFreeTextError(extractedData.assessmentGuidance) ? (
+                      <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.assessmentGuidance)}</p>
+                    ) : <span />}
+                    <span className="tf-meta shrink-0">{extractedData.assessmentGuidance?.length || 0}/500</span>
+                  </div>
                 </div>
 
                 <div className={STEP2_PANEL_CLASS}>
@@ -11514,12 +11490,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       });
                     }}
                     placeholder="Add internal notes for recruiters..."
-                    className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.internalRecruiterComments.join('\n')) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                     rows={4}
                     disabled={isRegenerating}
                     readOnly={isRegenerating}
                   />
-                  <div className="text-right tf-meta mt-1">{extractedData.internalRecruiterComments.join('\n').length}/500</div>
+                  <div className="mt-1 flex items-start justify-between gap-3">
+                    {getFreeTextError(extractedData.internalRecruiterComments.join('\n')) ? (
+                      <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.internalRecruiterComments.join('\n'))}</p>
+                    ) : <span />}
+                    <span className="tf-meta shrink-0">{extractedData.internalRecruiterComments.join('\n').length}/500</span>
+                  </div>
                 </div>
               </div>
 
@@ -11563,12 +11544,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     });
                   }}
                   placeholder="e.g., Shift timings 2 PM - 11 PM IST. Work from office 3 days a week, remaining days work from home. Cab facility provided for night shifts."
-                  className={`w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                  className={`w-full px-4 py-3 border ${getFreeTextError(extractedData.additionalDetails) ? 'border-destructive-line' : 'border-gray-200'} rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black resize-none ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                   rows={4}
                   disabled={isRegenerating}
                   readOnly={isRegenerating}
                 />
-                <div className="text-right tf-meta mt-1">{extractedData.additionalDetails?.length || 0}/2000</div>
+                <div className="mt-1 flex items-start justify-between gap-3">
+                  {getFreeTextError(extractedData.additionalDetails) ? (
+                    <p className="tf-error flex items-center gap-1"><AlertCircle className="w-4 h-4 shrink-0" />{getFreeTextError(extractedData.additionalDetails)}</p>
+                  ) : <span />}
+                  <span className="tf-meta shrink-0">{extractedData.additionalDetails?.length || 0}/2000</span>
+                </div>
               </div>
               </div>
 
@@ -11577,6 +11563,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 <Button
                   variant="secondary"
                   onClick={async () => {
+                    // Save pending Step 2 changes now; leaving the step cancels the 2s timer.
+                    if (step2FlushRef.current) await step2FlushRef.current();
                     setStep('create');
                     setHasProceededToExtract(false);  // Re-enable regenerate button when going back
 
@@ -11598,6 +11586,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   Back
                 </Button>
               </div>
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+              {step2AutosaveStatus !== 'idle' && (
+                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : 'text-gray-500 dark:text-slate-500'}`} role="status">
+                  {step2AutosaveStatus === 'saving'
+                    ? <><Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />Saving...</>
+                    : <><CloudOff className="w-4 h-4" aria-hidden="true" />Save failed</>}
+                </span>
+              )}
               <Button
                 variant="primary"
                 onClick={handlePublish}
@@ -11616,6 +11612,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </>
                 )}
               </Button>
+              </div>
             </div>
           </div>
         )}
@@ -11656,7 +11653,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex gap-2">
                     <button
                       onClick={() => {
-                        const text = mode === 'ai' ? generatedJD : manualJD;
+                        const text = mode === 'ai' ? generatedJD : manualDescription;
                         navigator.clipboard.writeText(text);
                         toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                       }}
@@ -11737,12 +11734,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </div>
 
                   <div className="markdown-content text-gray-700 dark:text-slate-300 leading-relaxed">
-                    {(() => { console.log('[DEBUG] Review stage showing JD, mode:', mode, 'length:', (mode === 'ai' ? generatedJD : manualJD)?.length); return null; })()}
+                    {(() => { console.log('[DEBUG] Review stage showing JD, mode:', mode, 'length:', (mode === 'ai' ? generatedJD : manualDescription)?.length); return null; })()}
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm, remarkBreaks]}
                       components={jdMarkdownComponents}
                     >
-                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualJD, mode, Boolean(extractedData.experience))}
+                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience), Boolean(extractedData.salaryFrom || extractedData.salaryTo))}
                     </ReactMarkdown>
                   </div>
                 </div>
@@ -12180,6 +12177,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         discardTarget={leaveCheckpointMeta?.label ?? null}
         nothingSavedYet={!editingId || isUnsavedNewCopy}
         deleteBlockedReason={leaveDeleteBlockedReason}
+        // eslint-disable-next-line react-hooks/refs -- render-time ref read kept as-is; mirroring it in state would change when the leave prompt updates
         hideDelete={leaveCheckpointMeta?.isFreshFork === true || isNewCreationLeave}
         isPublishedJD={leaveIsPublishedJD}
         currentStepLabel={step === 'create' ? 'Step 1 (Create)' : step === 'extract' ? 'Step 2 (Extract)' : 'Step 3 (Review)'}

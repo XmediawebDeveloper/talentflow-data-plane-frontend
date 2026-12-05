@@ -9,7 +9,7 @@ import ExportFormatModal from '@/components/ExportFormatModal';
 import api from '@/lib/services/api';
 import { billToFromAuth, generateBillingInvoicePDF } from '@/lib/utils/pdfInvoice';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { formatIST, formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import ListPagination from '@/components/ListPagination';
@@ -90,8 +90,8 @@ const STATUS_FILTERS = [
 type StatusFilter = (typeof STATUS_FILTERS)[number]['value'];
 
 // Issue date as 'YYYY-MM-DD' in IST, comparable with the DateField values.
-const toISTDateKey = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+// toISODateIST reads a naive backend timestamp as IST, not as browser-local time.
+const toISTDateKey = (iso: string) => toISODateIST(iso);
 
 export default function BillingHistoryPage() {
   const { user, tenant, isTenantAdmin, hasPermission, hasPermissionCode } = useAuth();
@@ -289,7 +289,7 @@ export default function BillingHistoryPage() {
     const matchesStatus = statusFilter === 'all' || statuses.includes((inv.status || '').toUpperCase());
 
     const day = inv.issue_date ? toISTDateKey(inv.issue_date) : '';
-    const matchesDate = (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+    const matchesDate = (!dateFrom || (day !== '' && day >= dateFrom)) && (!dateTo || (day !== '' && day <= dateTo));
 
     return matchesSearch && matchesStatus && matchesDate;
   });
