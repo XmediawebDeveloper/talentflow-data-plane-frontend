@@ -88,6 +88,7 @@ import { isPhoneWidth } from '@/components/ai-interview/ResultRowActions';
 import ListCountBadge from '@/components/ui/list-count-badge';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import CandidateResultCard from '@/components/assessments/CandidateResultCard';
+import AttemptChip from '@/components/assessments/AttemptChip';
 /* The two shared empty states. ListEmptyState covers a LIST in its two
    flavours — narrowed to nothing by a search/filter (keep the controls, offer
    a reset) versus no records at all; TabEmptyState covers a tab that has no
@@ -8511,6 +8512,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                             <CandidateResultCard
                               key={`${result._assessment_id}-${result.invitation_id}`}
                               name={result.candidate_name}
+                              reshareCount={result.reshare_count}
                               email={result.candidate_email}
                               cid={result.candidate_display_id}
                               jobShortId={result._jd_short_id}
@@ -8643,6 +8645,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <p className="min-w-0 max-w-[240px] tf-row-name truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>
                                         {capitalizedCase(result.candidate_name) || 'Unknown'}
                                       </p>
+                                      <AttemptChip reshareCount={result.reshare_count} />
                                     </div>
                                   </td>
                                   <td className="tf-td tf-body-secondary whitespace-nowrap">
@@ -8833,6 +8836,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               title={
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>{capitalizedCase(result.candidate_name) || 'Unknown'}</span>
+                                  <AttemptChip reshareCount={result.reshare_count} />
                                 </span>
                               }
                               actions={
@@ -9840,7 +9844,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   <div className={`flex items-start justify-between gap-2 ${showInviteSelection && !inviteJobLock(inv) ? 'pl-7' : ''}`}>
                                     <div className="flex items-center gap-3 min-w-0">
                                       <div className="min-w-0">
-                                        <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                          <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                          <AttemptChip reshareCount={inv.reshare_count} />
+                                        </div>
                                         <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
                                         <SystemIssueBadge inv={inv} />
                                       </div>
@@ -10007,13 +10014,17 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                             title={[inv.candidate_name, inv.candidate_email].filter(Boolean).join(' — ')}
                                           >
                                             <span className="font-medium text-gray-900 dark:text-slate-50">{capitalizedCase(inv.candidate_name) || '-'}</span>
+                                            <AttemptChip reshareCount={inv.reshare_count} className="ml-1.5 align-middle" />
                                             {inv.candidate_email && (
                                               <span className="tf-meta"> — {inv.candidate_email}</span>
                                             )}
                                           </p>
                                         ) : (
                                           <div className="min-w-0 max-w-[240px]">
-                                            <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                            <div className="flex min-w-0 items-center gap-1.5">
+                                              <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                              <AttemptChip reshareCount={inv.reshare_count} />
+                                            </div>
                                             <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
                                             <SystemIssueBadge inv={inv} />
                                           </div>
@@ -10163,6 +10174,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               title={
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</span>
+                                  <AttemptChip reshareCount={inv.reshare_count} />
                                 </span>
                               }
                               actions={renderInviteRowActions(inv)}

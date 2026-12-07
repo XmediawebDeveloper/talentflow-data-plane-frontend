@@ -73,6 +73,10 @@ function DetailsContent() {
 
   const configId = params.id as string;
   const sessionId = searchParams.get('session_id');
+  // ?attempt=N shows an earlier attempt of a re-shared candidate (read-only).
+  const attemptRaw = searchParams.get('attempt');
+  const attemptIndex = attemptRaw !== null && /^\d+$/.test(attemptRaw) ? Number(attemptRaw) : null;
+  const attemptInvalid = attemptRaw !== null && attemptIndex === null;
   // Opened from the AI Interviews list's Candidate Results tab, which spans
   // every interview. Drives Back and the Prev/Next origin so both return to the
   // list they actually came from — the trail names the interview either way.
@@ -115,6 +119,11 @@ function DetailsContent() {
   const nextSession = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   // Carries the origin across Prev/Next — without it, paging to the next
   // candidate would silently re-add the Results crumb mid-session.
+  const latestHref = (() => {
+    const sp = new URLSearchParams(searchParams.toString());
+    sp.delete('attempt');
+    return `/recruitment/ai-interviews/${configId}/results/details?${sp.toString()}`;
+  })();
   const buildNavUrl = (entry: { id: string; configId?: string }) =>
     `/recruitment/ai-interviews/${entry.configId || configId}/results/details?session_id=${entry.id}` +
     (fromCandidateResults ? '&from=candidate-results' : fromInvitationStatus ? '&from=invitation-status'
@@ -126,22 +135,38 @@ function DetailsContent() {
       setIsLoading(false);
       return;
     }
+    if (attemptInvalid) {
+      setError('This earlier attempt was not found.');
+      setIsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
     const fetchSession = async () => {
       try {
-        const response = await aiInterviewService.get(sessionId);
+        const response = attemptIndex !== null
+          ? await aiInterviewService.getPreviousAttemptDetail(sessionId, attemptIndex)
+          : await aiInterviewService.get(sessionId);
+        if (cancelled) return;
         if (response) {
           setSession(response);
         } else {
           setError('Session not found');
         }
       } catch (err: any) {
-        setError(err.message || 'Failed to load session');
+        if (cancelled) return;
+        const detail = err?.response?.data?.detail;
+        setError(attemptIndex !== null && err?.response?.status === 404
+          ? (typeof detail === 'string' && detail ? detail : 'This earlier attempt was not found.')
+          : err.message || 'Failed to load session');
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchSession();
-  }, [sessionId]);
+    return () => { cancelled = true; };
+  }, [sessionId, attemptIndex, attemptInvalid]);
 
   const handleBack = () => {
     router.push(resumeTrail.backHref ?? originTabHref ?? resultsHref);
@@ -171,8 +196,13 @@ function DetailsContent() {
   if (error || !session) {
     return (
       <div className="w-full max-w-[1400px] mx-auto py-4 md:py-8">
-        <div className="flex flex-col items-center justify-center h-64 space-y-3">
+        <div className="flex flex-col items-center justify-center h-64 space-y-3 px-4 text-center">
           <div className="text-red-500 text-base">{error || 'Session not found'}</div>
+          {attemptRaw !== null && (
+            <button onClick={() => router.push(latestHref)} className="tf-btn tf-btn-primary px-4 py-2 bg-brand-blue hover:bg-brand-blue-2 text-sm shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal gap-0 font-normal">
+              View latest result
+            </button>
+          )}
           <button onClick={handleBack} className="tf-btn tf-btn-primary px-4 py-2 bg-brand-blue hover:bg-brand-blue-2 text-sm shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal gap-0 font-normal">
             {backLabel}
           </button>
@@ -190,6 +220,7 @@ function DetailsContent() {
   // already applies.
   return (
     <CandidateResultsView
+      key={attemptIndex ?? 'latest'}
       interview={session}
       onBack={handleBack}
       // Always the full chain: Dashboard › AI Interviews › <interview> ›

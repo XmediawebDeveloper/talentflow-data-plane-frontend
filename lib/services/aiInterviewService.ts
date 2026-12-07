@@ -420,6 +420,15 @@ export interface AIInterviewResponse {
   unit_consumed?: boolean;
   /** Fresh attempts given by Re-share; the row always holds the latest one. */
   reshare_count?: number;
+  /** Set only by GET /session/{id}/previous-attempts/{index}: an earlier attempt, read-only. */
+  is_previous_attempt?: boolean;
+  attempt_index?: number;
+  attempt_number?: number;
+  total_attempts?: number;
+  reshared_at?: string | null;
+  reshare_reason?: string | null;
+  reshare_free?: boolean;
+  reshare_dispute_filed?: boolean;
   recording_url?: string;
   introduction_video_url?: string;
   identity_name?: string;
@@ -2139,6 +2148,12 @@ export const aiInterviewService = {
   /** Earlier attempts of a re-shared session, newest first (reference only). */
   async getPreviousAttempts(sessionId: string): Promise<PreviousAttemptsResponse> {
     const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts`);
+    return response.data;
+  },
+
+  /** One earlier attempt shaped like the normal result (read-only). 404 = no such attempt. */
+  async getPreviousAttemptDetail(sessionId: string, index: number): Promise<AIInterviewResponse> {
+    const response = await api.get<AIInterviewResponse>(`/ai-interview/session/${sessionId}/previous-attempts/${index}`);
     return response.data;
   },
 

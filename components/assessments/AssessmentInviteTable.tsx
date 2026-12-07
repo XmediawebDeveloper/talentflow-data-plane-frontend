@@ -6,6 +6,7 @@ import { isValidEmailFormat } from '@/lib/utils/email';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { TRACKER_DIALOG_PLACEHOLDER_CLASS } from '@/lib/constants/trackerDialog';
 import { VersionChip } from '@/components/assessments/AssessmentVersionHistoryPanel';
+import AttemptChip from '@/components/assessments/AttemptChip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -392,7 +393,10 @@ export default function AssessmentInviteTable({
                             single long email would otherwise set the
                             column width for the whole table. */}
                         <div className="min-w-0 max-w-[180px] sm:max-w-[240px]">
-                          <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
+                            <AttemptChip reshareCount={invitation.reshare_count} />
+                          </div>
                           <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
                         </div>
                       </div>
@@ -640,6 +644,7 @@ export default function AssessmentInviteTable({
                 title={
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</span>
+                    <AttemptChip reshareCount={invitation.reshare_count} />
                   </span>
                 }
                 actions={actions.length > 0 ? <InvitationActionsMenu actions={actions} /> : undefined}

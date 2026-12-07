@@ -13,6 +13,7 @@ import ResultRowActions, { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWN
 import ListEmptyState from '@/components/ui/list-empty-state';
 import TimelineStamps from '@/components/ui/timeline-stamps';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { AttemptTag } from './AttemptTag';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -945,8 +946,9 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                     />
                     <div className="flex items-start gap-2.5 pl-7">
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium text-gray-900 dark:text-slate-50 truncate">
-                          {capitalizedCase(row.candidate_name) || 'Unknown'}
+                        <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={row.reshare_count} />
                         </p>
                         <p className="tf-meta truncate">
                           {row.candidate_email || '—'}
@@ -1111,8 +1113,9 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                               {/* Email under the name, as on Track Invites,
                                   rather than a column of its own. */}
                               <div className="min-w-0 max-w-[220px]">
-                                <p className="font-medium text-gray-900 dark:text-slate-50 truncate" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
-                                  {capitalizedCase(row.candidate_name) || 'Unknown'}
+                                <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
+                                  <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
+                                  <AttemptTag reshareCount={row.reshare_count} />
                                 </p>
                                 <p className="tf-meta truncate" title={row.candidate_email || undefined}>
                                   {row.candidate_email || '—'}
@@ -1336,6 +1339,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
+                    titleAddon={<AttemptTag reshareCount={row.reshare_count} />}
                     actions={<ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },

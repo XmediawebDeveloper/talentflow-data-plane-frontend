@@ -57,7 +57,8 @@ import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
-import PreviousAttemptsCard, { ReshareAttemptBadge } from './PreviousAttemptsCard';
+import PreviousAttemptsCard from './PreviousAttemptsCard';
+import { AttemptTag } from './AttemptTag';
 import RecordPager from '@/components/RecordPager';
 import IntegrityCheckTab from './IntegrityCheckTab';
 import { QuestionDistributionPopover } from './QuestionDistributionPopover';
@@ -699,6 +700,25 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   useEffect(() => { setLiveSession(interview); }, [interview]);
 
+  /* Earlier attempt of a re-shared candidate: a read-only copy of that attempt.
+     Nothing on this page may start an evaluation, poll or change the live result. */
+  const isPrev = !!interview.is_previous_attempt;
+  const prevAttemptNo = interview.attempt_number ?? 0;
+  const totalAttempts = interview.total_attempts ?? 0;
+  const prevAttemptIndex = interview.attempt_index ?? 0;
+  const attemptFileTag = isPrev ? `_attempt${prevAttemptNo}` : '';
+  const NOT_FOR_EARLIER_ATTEMPTS = 'Not available for earlier attempts';
+  /** This candidate's result page for one earlier attempt (index) or the latest (null). */
+  const attemptHref = (index: number | null) => {
+    const sp = new URLSearchParams(window.location.search);
+    sp.set('session_id', liveSession.id);
+    if (index === null) sp.delete('attempt'); else sp.set('attempt', String(index));
+    const path = window.location.pathname.endsWith('/results/details')
+      ? window.location.pathname
+      : `/recruitment/ai-interviews/${liveSession.config_id || ''}/results/details`;
+    return `${path}?${sp.toString()}`;
+  };
+
   /* View JD — the interview's job description, fetched the first time the
      button is opened and kept for this candidate (the AI Interview Details
      page's View JD tab does the same). */
@@ -755,7 +775,9 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     // local-filesystem storage, where no presigned URL exists.
     (async () => {
       try {
-        const meta = await api.get(`/ai-interview/${liveSession.id}/recording-url`);
+        const meta = await api.get(isPrev
+          ? `/ai-interview/session/${liveSession.id}/previous-attempts/${prevAttemptIndex}/recording-url`
+          : `/ai-interview/${liveSession.id}/recording-url`);
         const streamUrl = meta?.data?.url;
         if (cancelled) return;
         if (streamUrl) {
@@ -770,6 +792,11 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
           return;
         }
       } catch { /* fall through to blob download */ }
+      // The blob fallback reads the live row's file — never for an earlier attempt.
+      if (isPrev) {
+        if (!cancelled) { setVideoError(true); setVideoLoading(false); }
+        return;
+      }
       try {
         const res = await api.get(`/ai-interview/${liveSession.id}/recording`, { responseType: 'blob' });
         if (cancelled) return;
@@ -782,7 +809,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, liveSession.recording_file_path, liveSession.id, videoBlobUrl]);
+  }, [activeTab, liveSession.recording_file_path, liveSession.id, videoBlobUrl, isPrev, prevAttemptIndex]);
 
   useEffect(() => {
     if (activeTab !== 'recording' || !liveSession.screen_recording_file_path || screenBlobUrl || screenError) return;
@@ -792,7 +819,9 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     // <video> streaming; blob download only as the local-storage fallback.
     (async () => {
       try {
-        const meta = await api.get(`/ai-interview/${liveSession.id}/screen-recording-url`);
+        const meta = await api.get(isPrev
+          ? `/ai-interview/session/${liveSession.id}/previous-attempts/${prevAttemptIndex}/screen-recording-url`
+          : `/ai-interview/${liveSession.id}/screen-recording-url`);
         const streamUrl = meta?.data?.url;
         if (cancelled) return;
         if (streamUrl) {
@@ -804,6 +833,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
           return;
         }
       } catch { /* fall through to blob download */ }
+      if (isPrev) {
+        if (!cancelled) { setScreenError(true); setScreenLoading(false); }
+        return;
+      }
       try {
         const res = await api.get(`/ai-interview/${liveSession.id}/screen-recording`, { responseType: 'blob' });
         if (cancelled) return;
@@ -816,7 +849,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, liveSession.screen_recording_file_path, liveSession.id, screenBlobUrl, screenError]);
+  }, [activeTab, liveSession.screen_recording_file_path, liveSession.id, screenBlobUrl, screenError, isPrev, prevAttemptIndex]);
 
   // STREAM FALLBACK: the presigned URL is fetched by the viewer's browser
   // straight from object storage. On some networks (antivirus HTTPS scanning,
@@ -827,6 +860,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // it is cleared — Download then uses the same-origin blob.
   const fallbackToBackend = async (kind: 'candidate' | 'screen') => {
     const isCandidate = kind === 'candidate';
+    if (isPrev) { (isCandidate ? setVideoError : setScreenError)(true); return; }
     const streamedRef = isCandidate ? videoStreamedRef : screenStreamedRef;
     const setError = isCandidate ? setVideoError : setScreenError;
     if (!streamedRef.current) { setError(true); return; }   // already the blob path → real failure
@@ -1185,7 +1219,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   }, [isCompleted, evalIncomplete, wasTerminated, liveSession, eval_]);
 
   const evaluationInFlight = reachedEnd && !wasTerminated && !evaluationReady && !noAnswersRecorded;
-  const evaluationPending = ((isCompleted && !evaluationReady) || evaluationInFlight) && !noAnswersRecorded;
+  const evaluationPending = !isPrev && ((isCompleted && !evaluationReady) || evaluationInFlight) && !noAnswersRecorded;
 
   // Polling fallback — when the page loads after interview ended but before
   // evaluation finished, there's no WS to receive evaluation_ready. Poll
@@ -1227,6 +1261,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // re-evaluated once the server's in-progress window has passed.
   const [autoReevalTick, setAutoReevalTick] = useState(0);
   useEffect(() => {
+    if (isPrev) return; // an earlier attempt is never re-evaluated
     if (!isCompleted || !evalIncomplete || wasTerminated || noAnswersRecorded) return;
     if (_autoReevalFiredRef.current === liveSession.id) return;
     _autoReevalFiredRef.current = liveSession.id;
@@ -1246,7 +1281,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       })
       .catch((err: any) => { setEvalTriggerError(describeEvalError(err)); /* poll fallback keeps trying; stub remains re-evaluable */ });
     return () => { if (rearm) clearTimeout(rearm); };
-  }, [isCompleted, evalIncomplete, wasTerminated, noAnswersRecorded, liveSession.id, autoReevalTick]);
+  }, [isPrev, isCompleted, evalIncomplete, wasTerminated, noAnswersRecorded, liveSession.id, autoReevalTick]);
 
   // ── Recruiter "Re-Evaluate" (SAFE, ONE-TIME) ──────────────────────────────
   // Fallback for an interview whose candidate reached the END but whose result is
@@ -1261,7 +1296,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // A disabled JD's results stay viewable, but re-evaluating is an action.
   const jdDisabled = isJdDisabled(liveSession.jd_status);
   const handleReEvaluate = async () => {
-    if (reEvaluating) return;
+    if (reEvaluating || isPrev) return;
     if (jdDisabled) {
       toast.error(JD_DISABLED_ACTION_MESSAGE);
       return;
@@ -1495,6 +1530,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // flagged result before the recruiter even clicks into the tab.
   useEffect(() => {
     if (envVerifications !== null) return;
+    // Room-scan checks belong to the live attempt; none are kept for earlier ones.
+    if (isPrev) { setEnvVerifications([]); return; }
     let cancelled = false;
     setEnvVerificationsLoading(true);
     console.info(`[ENV-VERIFY] Fetching verification for interview=${liveSession.id}`);
@@ -1512,7 +1549,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       })
       .finally(() => { if (!cancelled) setEnvVerificationsLoading(false); });
     return () => { cancelled = true; };
-  }, [liveSession.id, envVerifications]);
+  }, [liveSession.id, envVerifications, isPrev]);
 
   // Auto-refresh while anything is still in flight — analysis queued/running,
   // or the QR still waiting on the phone (pending/opened). Silent re-fetch
@@ -2151,6 +2188,25 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             ) : undefined}
           />
 
+          {isPrev && (
+            <div role="status" className="mb-6 rounded-xl border border-warning-line bg-warning-subtle text-warning-strong ring-1 ring-warning-line/50 shadow-sm p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-semibold">
+                  You are viewing Attempt {prevAttemptNo} of {totalAttempts} · {formatISTDate(interview.completed_at || interview.started_at || interview.reshared_at || '')}. Reference only — this is not the final result.
+                </p>
+                <p className="text-sm">This candidate was re-shared. The final result is Attempt {totalAttempts}.</p>
+                <p className="text-sm">
+                  Re-shared on {interview.reshared_at ? formatISTDate(interview.reshared_at) : '—'}
+                  {interview.reshare_reason ? ` · Reason: ${interview.reshare_reason}` : ''}
+                  {' · '}{interview.reshare_free ? 'Free (problem on our side)' : 'Used a new interview unit'}
+                </p>
+              </div>
+              <Button variant="primary" size="sm" type="button" className="shrink-0 self-start" onClick={() => router.push(attemptHref(null))}>
+                View latest result (Attempt {totalAttempts})
+              </Button>
+            </div>
+          )}
+
       <div>
         <div className="w-full">
           {/* `relative overflow-hidden`: on sm+ the photo is absolutely
@@ -2186,7 +2242,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       <Badge variant={getStatusVariant(interview.status)}>
                         {getStatusLabel(interview.status)}
                       </Badge>
-                      <ReshareAttemptBadge reshareCount={liveSession.reshare_count ?? interview.reshare_count} />
+                      <AttemptTag size="md" reshareCount={liveSession.reshare_count ?? interview.reshare_count} attempt={isPrev ? prevAttemptNo : undefined} />
                       {/* Interview mode badge — reads from config (special_instructions.interview_mode) */}
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${
                         isFlexibleMode
@@ -2363,7 +2419,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!canDownloadReports) return;
+                    if (!canDownloadReports || isPrev) return;
                     setReportDownloading(true);
                     try {
                       await downloadSessionReport(liveSession.id);
@@ -2374,10 +2430,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       setReportDownloading(false);
                     }
                   }}
-                  disabled={reportDownloading}
-                  aria-disabled={!canDownloadReports || undefined}
-                  title={canDownloadReports ? undefined : AI_REPORT_DOWNLOAD_DENIED}
-                  className={`${canDownloadReports ? '' : 'opacity-60 cursor-not-allowed '}inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-brand-blue hover:bg-brand-blue-2 disabled:opacity-60 text-white text-sm font-medium shadow-sm shadow-brand-blue/25 transition-colors`}
+                  disabled={reportDownloading || isPrev}
+                  aria-disabled={!canDownloadReports || isPrev || undefined}
+                  title={isPrev ? NOT_FOR_EARLIER_ATTEMPTS : canDownloadReports ? undefined : AI_REPORT_DOWNLOAD_DENIED}
+                  className={`${canDownloadReports && !isPrev ? '' : 'opacity-60 cursor-not-allowed '}inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-brand-blue hover:bg-brand-blue-2 disabled:opacity-60 text-white text-sm font-medium shadow-sm shadow-brand-blue/25 transition-colors`}
                 >
                   {reportDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                   {reportDownloading ? 'Preparing…' : 'Report'}
@@ -2388,7 +2444,13 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             </div>
           </div>
 
-        <PreviousAttemptsCard sessionId={liveSession.id} reshareCount={liveSession.reshare_count ?? interview.reshare_count} />
+        {!isPrev && (
+          <PreviousAttemptsCard
+            sessionId={liveSession.id}
+            reshareCount={liveSession.reshare_count ?? interview.reshare_count}
+            onView={(index) => router.push(attemptHref(index))}
+          />
+        )}
 
         {evaluationPending && (
           <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-brand-blue/5 border border-brand-blue/20 ring-1 ring-brand-blue/10 rounded-xl text-sm text-brand-blue shadow-sm shadow-brand-blue/5">
@@ -2488,8 +2550,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                 size="sm"
                 type="button"
                 onClick={handleReEvaluate}
-                disabled={reEvaluating || jdDisabled}
-                title={jdDisabled ? JD_DISABLED_ACTION_MESSAGE : 'The candidate answered all questions — re-run the full evaluation. This can be done only once.'}
+                disabled={reEvaluating || jdDisabled || isPrev}
+                title={isPrev ? NOT_FOR_EARLIER_ATTEMPTS : jdDisabled ? JD_DISABLED_ACTION_MESSAGE : 'The candidate answered all questions — re-run the full evaluation. This can be done only once.'}
                 className="shrink-0"
               >
                 {reEvaluating ? 'Re-Evaluating…' : 'Re-Evaluate'}
@@ -3041,7 +3103,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                 if (groups.length === 0) return renderPlaceholder('No Q&A data available');
 
-                const qaBaseName = `qa_${interview.candidate_name || 'candidate'}_${liveSession.id.slice(0, 8)}`.replace(/\s+/g, '_');
+                const qaBaseName = `qa_${interview.candidate_name || 'candidate'}_${liveSession.id.slice(0, 8)}${attemptFileTag}`.replace(/\s+/g, '_');
                 const candidateNameLabel = interview.candidate_name || 'Candidate';
                 // Partial banner ONLY for a genuine early-end: a real
                 // termination, or a truncated interview explicitly marked
@@ -4091,7 +4153,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                   }
                   addDetail('Messages', String(labeled.length));
 
-                  const fileName = `chat_transcript_${candidateName}_${liveSession.id.slice(0, 8)}`.replace(/\s+/g, '_');
+                  const fileName = `chat_transcript_${candidateName}_${liveSession.id.slice(0, 8)}${attemptFileTag}`.replace(/\s+/g, '_');
                   // Each bubble exactly as the Chat view renders it.
                   const messages: ChatPdfMessage[] = labeled.map(({ label, isFollowUp, qtype }, idx) => {
                     const it = chatItems[idx];
@@ -4575,7 +4637,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                         r.language,
                         formatTs(r.timestamp),
                       ]);
-                      const baseName = `transcript_${interview.candidate_name || 'candidate'}_${liveSession.id.slice(0, 8)}`.replace(/\s+/g, '_');
+                      const baseName = `transcript_${interview.candidate_name || 'candidate'}_${liveSession.id.slice(0, 8)}${attemptFileTag}`.replace(/\s+/g, '_');
                       const exportTranscript = async (format: ExportFileFormat) => {
                         const rows = buildRows();
                         if (rows.length === 0) return;

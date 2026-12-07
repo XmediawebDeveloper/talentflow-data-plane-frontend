@@ -19,6 +19,8 @@ import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
 import PreviousAttemptsSection from '@/components/assessments/PreviousAttemptsSection';
+import AttemptChip from '@/components/assessments/AttemptChip';
+import { hasReshares } from '@/lib/utils/attempts';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
 import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
@@ -75,6 +77,8 @@ interface CandidateResultDetailsProps {
    * can name its deepest crumb after the candidate instead of a generic label.
    */
   onCandidateLoaded?: (name: string) => void;
+  /** Fired once the result loads, saying whether this is an earlier attempt kept for reference (the host hides Previous / Next then). */
+  onAttemptInfo?: (info: { isPrevious: boolean }) => void;
   /**
    * Ask the backend to record an ASSESSMENT_RESULT_VIEWED audit entry on the
    * initial load. Only the standalone results/details page sets this, so
@@ -287,6 +291,7 @@ export default function CandidateResultDetails({
   showRecordPager = true,
   breadcrumbItems,
   onCandidateLoaded,
+  onAttemptInfo,
   logView = false,
 }: CandidateResultDetailsProps) {
   // Report download is an action (2026-11-10): Assessments "Download Report".
@@ -541,6 +546,7 @@ export default function CandidateResultDetails({
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId, { logView });
         setDetailedResult(details);
+        onAttemptInfo?.({ isPrevious: !!details.is_previous_attempt && hasReshares(details.reshare_count) });
 
         if (details.round_scores.length > 0) {
           setActiveTab(details.round_scores[0].round_type);
@@ -829,8 +835,24 @@ export default function CandidateResultDetails({
   const [pollHealth, setPollHealth] = useState<'ok' | 'failing' | 'timeout'>('ok');
   const [isRetryingScoring, setIsRetryingScoring] = useState(false);
   const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  /* An earlier attempt of a re-shared candidate: kept for reference, so nothing
+     here may change it (no polling, re-scoring or insight generation). */
+  const isPreviousAttempt = !!detailedResult?.is_previous_attempt && hasReshares(detailedResult?.reshare_count);
+  const guardEarlier = (node: React.ReactNode) => isPreviousAttempt ? (
+    <HoverTooltip content="Not available for earlier attempts">
+      <span className="inline-flex cursor-not-allowed">{node}</span>
+    </HoverTooltip>
+  ) : node;
+  const viewLatestAttempt = () => {
+    const latestId = detailedResult?.latest_attempt_id;
+    if (!latestId) { onBack(); return; }
+    const onRoute = window.location.pathname.endsWith('/results/details');
+    const params = new URLSearchParams(onRoute ? window.location.search : '');
+    params.set('candidate_id', latestId);
+    router.push(`/recruitment/assessments/${assessmentId}/results/details?${params.toString()}`);
+  };
   useEffect(() => {
-    if (!detailedResult || detailedResult.scoring_status !== 'processing') return;
+    if (!detailedResult || isPreviousAttempt || detailedResult.scoring_status !== 'processing') return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
@@ -891,7 +913,7 @@ export default function CandidateResultDetails({
       if (timer) clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detailedResult?.scoring_status, assessmentId, candidateId, pollNonce]);
+  }, [detailedResult?.scoring_status, isPreviousAttempt, assessmentId, candidateId, pollNonce]);
 
   const handleRetryScoring = async () => {
     if (isRetryingScoring) return;
@@ -1155,7 +1177,7 @@ export default function CandidateResultDetails({
   // has no insights (background step skipped or failed), run it once for this
   // candidate. Manual retry is offered only if this attempt fails.
   useEffect(() => {
-    if (!detailedResult || detailedResult.scoring_status !== 'completed') return;
+    if (!detailedResult || isPreviousAttempt || detailedResult.scoring_status !== 'completed') return;
     // A result held for review keeps its review note instead of AI insights.
     if (detailedResult.review_reason) return;
     if (detailedResult.candidate_insights?.interview_strength) return;
@@ -1300,6 +1322,7 @@ export default function CandidateResultDetails({
       assessmentMeta?.jd_short_id || propJdId,
       assessmentMeta?.jd_title || jdTitle || jdData?.title,
       detailedResult?.candidate_name || candidateData?.name || candidateDisplayId,
+      hasReshares(detailedResult?.reshare_count) && detailedResult?.attempt_number ? `Attempt ${detailedResult.attempt_number}` : '',
       date,
     ].map(clean).filter(Boolean);
     return `${parts.join(' - ').slice(0, 200)}.pdf`;
@@ -1307,6 +1330,28 @@ export default function CandidateResultDetails({
 
   return (
     <div className="tf-page">
+      {isPreviousAttempt && (
+        <div role="status" className="mx-3 sm:mx-4 mt-3 rounded-xl border border-brand-orange/30 bg-brand-orange/10 p-3 sm:p-4 text-brand-orange-deep">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <p className="text-sm font-semibold">
+                  You are viewing Attempt {detailedResult?.attempt_number} of {detailedResult?.total_attempts}
+                  {detailedResult?.attempt_date ? ` · ${formatISTDate(detailedResult.attempt_date)}` : ''}. Reference only — this is not the final result.
+                </p>
+                <p className="mt-0.5 text-sm">
+                  This candidate was re-shared. The final result is Attempt {detailedResult?.total_attempts}.
+                  {!detailedResult?.latest_attempt_id && ' The new attempt has not started yet.'}
+                </p>
+              </div>
+            </div>
+            <Button variant="primary" size="sm" onClick={viewLatestAttempt} className="shrink-0 w-full sm:w-auto">
+              {detailedResult?.latest_attempt_id ? `View latest result (Attempt ${detailedResult?.total_attempts})` : 'Back to Results'}
+            </Button>
+          </div>
+        </div>
+      )}
       {breadcrumbItems && breadcrumbItems.length > 0 && (
         <div className="px-3 sm:px-4 pt-3">
           {/* Previous / Next rides inside the breadcrumb bar, as on
@@ -1364,14 +1409,14 @@ export default function CandidateResultDetails({
                   })()}
                   {/* A re-shared candidate's latest attempt is the final result;
                       an earlier one opened directly is reference only. */}
-                  {detailedResult?.is_previous_attempt ? (
-                    <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/20 px-2 py-0.5 text-xs font-medium">
-                      Reference only — not the final result
-                    </span>
-                  ) : (detailedResult?.reshare_count ?? 0) > 0 && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 text-xs font-medium">
-                      Re-shared · Attempt {(detailedResult?.reshare_count ?? 0) + 1}
-                    </span>
+                  {isPreviousAttempt ? (
+                    <HoverTooltip content={`Re-shared — this is attempt ${detailedResult?.attempt_number ?? ''}. Earlier attempts are kept for reference`}>
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/20 px-2 py-0.5 text-xs font-medium">
+                        Attempt {detailedResult?.attempt_number ?? ''}
+                      </span>
+                    </HoverTooltip>
+                  ) : (
+                    <AttemptChip reshareCount={detailedResult?.reshare_count} className="!text-xs !px-2" />
                   )}
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
@@ -1494,7 +1539,7 @@ export default function CandidateResultDetails({
                           result: detailedResult,
                           fileName: buildResultPdfFilename(),
                           passMark: Number(assessmentMeta?.passing_threshold) || 70,
-                          assessmentTitle: assessmentTitle || detailedResult.assessment_title,
+                          assessmentTitle: `${assessmentTitle || detailedResult.assessment_title}${isPreviousAttempt && detailedResult.attempt_number ? ` (Attempt ${detailedResult.attempt_number})` : ''}`,
                           roleTitle: jdTitle || assessmentMeta?.jd_title || detailedResult.ai_generation_audit?.generation_params?.jd_title || null,
                           candidateCid: candidateDisplayId || detailedResult.candidate_display_id || null,
                           resultUrl: typeof window !== 'undefined' ? window.location.href : null,
@@ -1600,7 +1645,7 @@ export default function CandidateResultDetails({
           })()}
         </div>
 
-        {!detailedResult?.is_previous_attempt && detailedResult?.invitation_id && (detailedResult.reshare_count ?? 0) > 0 && (
+        {!isPreviousAttempt && detailedResult?.invitation_id && hasReshares(detailedResult.reshare_count) && (
           <PreviousAttemptsSection
             assessmentId={assessmentId}
             invitationId={detailedResult.invitation_id}
@@ -1889,11 +1934,11 @@ export default function CandidateResultDetails({
                   <p className="tf-body-secondary mt-1">Advanced automated analysis for Technical & Coding rounds</p>
                 </div>
               </div>
-              {(!detailedResult.candidate_insights?.interview_strength) && (
+              {(!detailedResult.candidate_insights?.interview_strength) && guardEarlier(
                 <Button
                   variant="primary"
                   onClick={handleGenerateInsights}
-                  disabled={isGeneratingInsights}
+                  disabled={isGeneratingInsights || isPreviousAttempt}
                 >
                   {isGeneratingInsights ? (
                     <>
@@ -1970,10 +2015,10 @@ export default function CandidateResultDetails({
                   <p className="tf-body-secondary sm:text-base mb-4">
                     Click &quot;Generate Insights&quot; to analyze this candidate&apos;s Technical and Coding performance
                   </p>
-                  <Button
+                  {guardEarlier(<Button
                     variant="primary"
                     onClick={handleGenerateInsights}
-                    disabled={isGeneratingInsights}
+                    disabled={isGeneratingInsights || isPreviousAttempt}
                     className="mx-auto"
                   >
                     {isGeneratingInsights ? (
@@ -1987,7 +2032,7 @@ export default function CandidateResultDetails({
                         Generate AI Insights
                       </>
                     )}
-                  </Button>
+                  </Button>)}
                 </div>
               )}
             </div>
@@ -2298,8 +2343,8 @@ export default function CandidateResultDetails({
                     </div>
                   </div>
                 </div>
-                {canRetryScoring && (
-                  <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring}>
+                {canRetryScoring && guardEarlier(
+                  <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring || isPreviousAttempt}>
                     {isRetryingScoring ? 'Retrying…' : 'Retry scoring'}
                   </Button>
                 )}
@@ -2329,8 +2374,8 @@ export default function CandidateResultDetails({
                     <span>Taking longer than usual</span>
                     <div className="flex items-center gap-2">
                       <Button variant="secondary" size="sm" onClick={() => { setPollHealth('ok'); setPollNonce(n => n + 1); }}>Refresh</Button>
-                      {canRetryScoring && (
-                        <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring}>
+                      {canRetryScoring && guardEarlier(
+                        <Button variant="secondary" size="sm" onClick={handleRetryScoring} disabled={isRetryingScoring || isPreviousAttempt}>
                           {isRetryingScoring ? 'Retrying…' : 'Retry scoring'}
                         </Button>
                       )}

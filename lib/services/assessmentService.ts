@@ -200,6 +200,8 @@ export interface InvitationResponse {
   invite_source?: string;
   candidate_display_id?: string;
   resume_id?: string;
+  /** Times the candidate was re-shared; the Attempt tag shows only when above 0. */
+  reshare_count?: number;
   invitation_token: string;
   invitation_link?: string;
   /** @deprecated use invitation_token. Legacy alias kept for older invitee UI. */
@@ -285,6 +287,7 @@ export interface AssessmentAttemptResponse {
   invite_source?: string;
   candidate_display_id?: string;
   resume_id?: string;  // set only when the candidate was invited from a resume
+  reshare_count?: number;
   assessment_title: string;
   jd_title: string;
   started_at?: string;
@@ -531,6 +534,11 @@ export interface DetailedResultResponse {
   reshare_count?: number;
   /** True when this is an earlier attempt kept for reference, not the final result. */
   is_previous_attempt?: boolean;
+  /** Re-shared candidates only (null otherwise): this attempt's number, how many exist, the latest attempt's id and this attempt's date. */
+  attempt_number?: number | null;
+  total_attempts?: number | null;
+  latest_attempt_id?: string | null;
+  attempt_date?: string | null;
   /** Set when a question could not be loaded: no Pass / Fail, review first. */
   review_reason?: string | null;
   review_rounds?: string[];

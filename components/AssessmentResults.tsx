@@ -69,6 +69,7 @@ import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import AttemptChip from '@/components/assessments/AttemptChip';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
@@ -192,6 +193,8 @@ interface CandidateResult {
   id: string;
   invitation_id: string;  // For pending candidates without attempt
   candidateDisplayId?: string;  // Per-tenant candidate ID (CID-01, CID-02, ...)
+  /** Times re-shared; the Attempt tag shows only when above 0. */
+  reshareCount?: number;
   name: string;
   email: string;
   phone?: string;
@@ -1246,6 +1249,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               id: item.id || item.invitation_id,  // Use invitation_id for pending
               invitation_id: item.invitation_id,
               candidateDisplayId: item.candidate_display_id,
+              reshareCount: item.reshare_count ?? 0,
               name: item.candidate_name || 'Unknown',
               email: item.candidate_email || '',
               phone: item.candidate_phone || '',
@@ -3041,6 +3045,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 <CandidateResultCard
                   key={candidate.id}
                   name={showName(candidate.name)}
+                  reshareCount={candidate.reshareCount}
                   email={candidate.email}
                   cid={candidate.candidateDisplayId}
                   jobShortId={jdShortId}
@@ -3113,6 +3118,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={
                         <span className="flex items-center gap-2 min-w-0">
                           <span className="truncate">{showName(candidate.name) || 'Unknown'}</span>
+                          <AttemptChip reshareCount={candidate.reshareCount} />
                           {candidate.candidateDisplayId && (
                             <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                               {candidate.candidateDisplayId}
@@ -3163,6 +3169,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <div className="flex items-start justify-between gap-2">
                           <p className="min-w-0 font-medium text-blue-600 dark:text-blue-400 [overflow-wrap:anywhere]">
                             {showName(candidate.name) || 'Unknown'}
+                            <AttemptChip reshareCount={candidate.reshareCount} className="ml-1.5 align-middle" />
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {resultStatusChip(candidate.status, candidate)}
@@ -3438,7 +3445,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           {portaled ? (
                             /* The AI Talent Match table's name over email, no avatar. */
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                                <AttemptChip reshareCount={candidate.reshareCount} />
+                              </div>
                               {candidate.email && <p className="tf-meta truncate max-w-[16rem]" title={candidate.email}>{candidate.email}</p>}
                             </div>
                           ) : (
@@ -3447,7 +3457,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                                 shape the invite tracker uses, which is what
                                 let the separate Email column go. */}
                             <div className="min-w-0">
-                              <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                                <AttemptChip reshareCount={candidate.reshareCount} />
+                              </div>
                               <div className="truncate tf-meta" title={candidate.email || ''}>{candidate.email || '-'}</div>
                             </div>
                           </div>

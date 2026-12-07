@@ -1,6 +1,7 @@
 'use client';
 
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
+import { AttemptTag } from './AttemptTag';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -2020,8 +2021,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                         touch, on hover, and on every card once anything is selected. */}
                     <div className="flex items-start gap-2.5 pl-7">
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium text-gray-900 truncate">
-                          {showName(session.candidate_name) || 'Unknown'}
+                        <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={session.reshare_count} />
                         </p>
                         <p className="tf-meta truncate">
                           {session.candidate_email || '—'}
@@ -2159,6 +2161,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     /* CID chip right after the name, as on the Assessment Results card. */
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 [overflow-wrap:anywhere]">{showName(session.candidate_name) || 'Unknown'}</span>
+                      <AttemptTag reshareCount={session.reshare_count} />
                       {session.candidate_cid && (
                         <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                           {session.candidate_cid}
@@ -2275,8 +2278,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                               {/* Email under the name, as on Track Invites,
                                   rather than a column of its own. */}
                               <div className="min-w-0 max-w-[220px]">
-                                <p className="font-medium text-gray-900 truncate" title={showName(session.candidate_name) || 'Unknown'}>
-                                  {showName(session.candidate_name) || 'Unknown'}
+                                <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0" title={showName(session.candidate_name) || 'Unknown'}>
+                                  <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
+                                  <AttemptTag reshareCount={session.reshare_count} />
                                 </p>
                                 <p className="tf-meta truncate" title={session.candidate_email || undefined}>
                                   {session.candidate_email || '—'}
