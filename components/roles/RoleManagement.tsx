@@ -81,7 +81,10 @@ const getActionBadgeClass = (action: string) => {
 
 export default function RoleManagement() {
   const router = useRouter();
-  const { hasPermission } = useAuth();
+  const { hasPermission, isTenantAdmin } = useAuth();
+  // The activity log API (GET /rbac/audit-logs) is owner-only: others get the
+  // tab greyed with the reason instead of an empty "no activity" list.
+  const canViewActivity = isTenantAdmin;
   // Route access only requires view rights (canViewRoles); mutating actions
   // (create/edit/duplicate/delete) additionally require the manage permission.
   // Without it they stay visible but greyed (RBAC: grey out, never hide).
@@ -117,7 +120,8 @@ export default function RoleManagement() {
     (s) => {
       if (s.roleFilter === 'all' || s.roleFilter === 'system' || s.roleFilter === 'custom' || s.roleFilter === 'unused') setRoleFilter(s.roleFilter);
       if (s.roleSort === 'name' || s.roleSort === 'users-desc' || s.roleSort === 'users-asc') setRoleSort(s.roleSort);
-      if (s.activeTab === 'roles' || s.activeTab === 'audit') setActiveTab(s.activeTab as TabType);
+      // A saved "Activity Log" tab never reopens it for non-owners.
+      if (s.activeTab === 'roles' || (s.activeTab === 'audit' && canViewActivity)) setActiveTab(s.activeTab as TabType);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.auditPage === 'number' && s.auditPage >= 1) setAuditPage(s.auditPage);
       if (typeof s.auditPageSize === 'number' && s.auditPageSize >= 1) setAuditPageSize(s.auditPageSize);
@@ -181,11 +185,11 @@ export default function RoleManagement() {
   };
 
   useEffect(() => {
-    if (activeTab === 'audit') {
+    if (activeTab === 'audit' && canViewActivity) {
       loadAuditLogs();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadAuditLogs reads the page values listed here
-  }, [activeTab, auditPage, auditPageSize]);
+  }, [activeTab, auditPage, auditPageSize, canViewActivity]);
 
   const atLimit = roles.length >= roleLimit;
   const limitReason = `Role limit reached (${roleLimit}). Delete an unused role first.`;
@@ -461,10 +465,12 @@ export default function RoleManagement() {
                       type="button"
                       role="radio"
                       aria-checked={isActive}
+                      disabled={tab.id === 'audit' && !canViewActivity}
+                      title={tab.id === 'audit' && !canViewActivity ? 'Only the account owner can view the activity log' : undefined}
                       onClick={() => setActiveTab(tab.id)}
                       className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
                         isActive ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
-                      }`}
+                      } disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-600`}
                     >
                       <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span className="sm:hidden">{tab.short}</span>
@@ -732,7 +738,7 @@ export default function RoleManagement() {
           </>
         )}
 
-        {activeTab === 'audit' && (
+        {activeTab === 'audit' && canViewActivity && (
           <section className="tf-card-soft overflow-hidden">
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-3 py-3 sm:px-6 sm:py-4">
               <div>

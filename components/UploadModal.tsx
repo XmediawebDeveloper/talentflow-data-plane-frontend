@@ -882,7 +882,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
             ref={fileInputRef}
             type="file"
             multiple={activeTab === 'bulk'}
-            accept=".pdf,.doc,.docx"
+            accept=".pdf,.doc,.docx,.rtf,.txt"
             onChange={handleFileSelect}
             className="hidden"
           />

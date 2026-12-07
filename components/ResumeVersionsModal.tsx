@@ -119,7 +119,7 @@ export default function ResumeVersionsModal({
       a.download = version.file_name || `${candidate.name}_v${version.version}.pdf`;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(a);
     } catch (error) {
       console.error('Download failed:', error);

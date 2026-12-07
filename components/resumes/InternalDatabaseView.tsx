@@ -216,6 +216,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   const filters = search.filters as SearchFilters;
   const [sortBy, setSortBy] = useState('latest');
   const [versionFilter, setVersionFilter] = useState<ResumeVersionFilter>('all');
+  // Cache the full version-filtered fetch so paging within the same
+  // search/filters/sort doesn't re-scan the whole database on every page change.
+  const versionsAllCacheRef = useRef<{ key: string; at: number; all: Awaited<ReturnType<typeof resumeService.list>> } | null>(null);
   /* Header badge: the whole Shared Database, never the filtered view. */
   const [libraryTotal, setLibraryTotal] = useState<number | null>(null);
 
@@ -265,7 +268,17 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       /* Versions filter: every matching row, kept on `version_count`, then
          this page sliced out — the total is the filtered set's. */
       const { page, page_size, ...rest } = apiQuery;
-      const all = await fetchAllRows((ps, pg) => resumeService.list({ ...rest, page: pg, page_size: ps }));
+      const cacheKey = JSON.stringify(rest);
+      const cached = versionsAllCacheRef.current;
+      // 30s expiry so an upload/delete/refresh shows fresh rows soon after.
+      if (!cached || cached.key !== cacheKey || Date.now() - cached.at > 30_000) {
+        versionsAllCacheRef.current = {
+          key: cacheKey,
+          at: Date.now(),
+          all: await fetchAllRows((ps, pg) => resumeService.list({ ...rest, page: pg, page_size: ps })),
+        };
+      }
+      const all = versionsAllCacheRef.current.all as Awaited<ReturnType<typeof resumeService.list>>;
       noteVersions(all.total_including_versions);
       const kept = keepByVersion(all.items || [], version_filter);
       const start = (page - 1) * page_size;
@@ -282,6 +295,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
      and survives paging, so bulk actions read the ticked rows from the shared
      row cache, not from the 10 on screen. */
   const { selectedResumes, setSelectedResumes, rowById, selectedRows, rememberRows } = useResumeSelection(resumes);
+  // Clear the ticked resumes when the search, filters or Versions filter change,
+  // so a bulk action never hits rows hidden by the new search (the selection
+  // still survives paging, folders and switching tabs).
+  const selectionScopeKey = JSON.stringify([appliedSearchQuery, filters, versionFilter]);
+  const selectionScopeRef = useRef(selectionScopeKey);
+  useEffect(() => {
+    if (selectionScopeRef.current === selectionScopeKey) return;
+    selectionScopeRef.current = selectionScopeKey;
+    setSelectedResumes([]);
+  }, [selectionScopeKey, setSelectedResumes]);
   /* "Select all resumes" — every page of the current list (same search,
      filters, sort and versions). The rows go into the shared row cache so
      the bulk actions can read them; team-member email resumes stay out. */
@@ -513,7 +536,12 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
 
           toast.loading(`Processing resumes: ${processed}/${total} (${percentage}%)`, { id: toastId });
 
-          if (status.status === 'completed' || status.pending === 0) {
+          // Don't stop on pending === 0 alone: once a file moves to 'processing',
+          // pending drops to 0 while it is still running (same rule as useResumeUploadFlow).
+          const stillActive = status.items
+            ? status.items.some((item: { status?: string }) => item.status === 'pending' || item.status === 'processing')
+            : status.pending > 0;
+          if (status.status === 'completed' || !stillActive) {
             clearInterval(pollInterval);
 
             if (status.errors > 0) {
@@ -537,10 +565,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         }
       }, 2000); // Poll every 2 seconds
 
-      // Set a timeout to stop polling after 10 minutes
+      // Safety timeout: stop polling after 60 minutes (it stops by itself when done)
       setTimeout(() => {
         clearInterval(pollInterval);
-      }, 600000);
+      }, 3600000);
 
     } catch (error) {
       handleQuotaError(error, router, 'Failed to start bulk upload');
@@ -741,17 +769,20 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
 
     const selected = selectedRows;
-    const resume = selected[0];
+    // The row may be missing from the row cache; fall back to the selected id
+    // instead of crashing on undefined.
+    const resume = selected[0] as Resume | undefined;
+    const resumeId = resume?.id ?? selectedResumes[0];
     toast.loading('Downloading resume...', { id: 'db-download' });
     try {
-      const blob = await resumeService.download(resume.id);
+      const blob = await resumeService.download(resumeId);
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = resume.fileName || `${resume.name || 'resume'}.pdf`;
+      link.download = resume?.fileName || `${resume?.name || 'resume'}.pdf`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(link);
       toast.success('Resume downloaded', { id: 'db-download' });
       setSelectedResumes([]);
@@ -784,9 +815,13 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       for (let i = 0; i < selected.length; i++) {
         const resume = selected[i];
         const fileName = resume.fileName || `${resume.name || `resume_${i + 1}`}_resume`;
+        // Prefix the resume id so two candidates who both uploaded e.g.
+        // "Resume.pdf" don't overwrite each other inside the zip (which silently
+        // dropped files and under-reported the count).
+        const zipPath = `resumes/${resume.id || i + 1}_${fileName}`;
         try {
           const blob = await resumeService.download(resume.id);
-          files[`resumes/${fileName}`] = new Uint8Array(await blob.arrayBuffer());
+          files[zipPath] = new Uint8Array(await blob.arrayBuffer());
         } catch (error) {
           // One unreadable file shouldn't cost the recruiter the whole archive.
           console.error(`[TalentFlow] Failed to download ${fileName}:`, error);
@@ -807,7 +842,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       link.download = `resumes_${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(link);
 
       toast.success(
@@ -1379,7 +1414,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
               a.download = version?.name || `${selectedResumeForVersion.name}_resume.pdf`;
               document.body.appendChild(a);
               a.click();
-              window.URL.revokeObjectURL(url);
+              setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
               document.body.removeChild(a);
               toast.success('Resume downloaded', { id: 'download' });
             } catch (error) {

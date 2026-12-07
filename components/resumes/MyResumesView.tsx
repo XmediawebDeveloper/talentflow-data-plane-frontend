@@ -971,6 +971,16 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   const filters = search.filters;
   const [sortBy, setSortBy] = useState('date');
   const [versionFilter, setVersionFilter] = useState<ResumeVersionFilter>('all');
+  // Clear the ticked resumes when the search, filters or Versions filter change,
+  // so a bulk action never hits rows hidden by the new search (the selection
+  // still survives paging, folders and switching tabs).
+  const selectionScopeKey = JSON.stringify([appliedSearchQuery, filters, versionFilter]);
+  const selectionScopeRef = useRef(selectionScopeKey);
+  useEffect(() => {
+    if (selectionScopeRef.current === selectionScopeKey) return;
+    selectionScopeRef.current = selectionScopeKey;
+    setSelectedResumes([]);
+  }, [selectionScopeKey, setSelectedResumes]);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
