@@ -151,8 +151,8 @@ const verdictColour = (matchStatus: string) => {
 };
 
 /* AI Talent Match shows its 0-100 score as a 0-10 rating everywhere — the
-   same rounding as AITalentMatchPage's toMatchRating. */
-const toMatchRating = (score: number) => Math.max(0, Math.min(10, Math.round(score / 10)));
+   same rounding as AITalentMatchPage's toMatchRating (rounded down: 85 -> 8). */
+const toMatchRating = (score: number) => Math.max(0, Math.min(10, Math.floor(score / 10)));
 /* The AI Talent Match page's rating badge (candidateScoreBadgeClass): green for 10 (exact),
    orange for 7–9 (partial), red below 7. */
 const matchRatingBadgeClass = (rating: number) =>

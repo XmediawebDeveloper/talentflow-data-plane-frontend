@@ -335,9 +335,11 @@ function parseExperienceYears(value?: string): number | null {
  * badges, the Match History buckets — presents it as a 1-10 rating instead.
  * Every one of those spots converts through this single rounding rule, so
  * "80%" and a rating of "8" always mean the same candidate.
+ * The rating is always rounded DOWN (85% -> 8, never 9) — the same rule as the
+ * backend's stored rating (`rank`) and its listing SQL (RATING_SQL).
  */
 function toMatchRating(score: number): number {
-  return Math.max(0, Math.min(10, Math.round((score ?? 0) / 10)));
+  return Math.max(0, Math.min(10, Math.floor((score ?? 0) / 10)));
 }
 
 /** A native <select> popup grows to fit its widest <option>, so a full-address
