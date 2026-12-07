@@ -10,6 +10,7 @@ import { FilterChipsHover, type FilterChip } from './filter-chips';
 import { useMobileRecordCardVariant } from './mobile-record-card';
 import { useInListToolbarSlot } from './list-toolbar-slot';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { FiltersPanelContext } from './filters-panel-context';
 
 /**
  * The canonical list search/filter row, extracted verbatim from
@@ -564,7 +565,7 @@ export function FiltersPopup({
           <DialogHeader className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-slate-700/60 text-left">
             <DialogTitle>Filters</DialogTitle>
           </DialogHeader>
-          <div data-filters-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+          <div data-filters-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"><FiltersPanelContext.Provider value>{children}</FiltersPanelContext.Provider></div>
           {footer}
         </DialogContent>
       </Dialog>
@@ -592,7 +593,8 @@ export function FiltersPopup({
           data-filters-scroll=""
           className="max-h-[min(32rem,calc(var(--radix-popover-content-available-height,100dvh)_-_7.5rem))] overflow-y-auto overscroll-contain p-4"
         >
-          {children}
+          {/* Dropdowns here open a list as wide as their field (see filters-panel-context). */}
+          <FiltersPanelContext.Provider value>{children}</FiltersPanelContext.Provider>
         </div>
         {footer}
       </PopoverContent>

@@ -995,11 +995,15 @@ export default function SelectSourceModal({
     onScoringFinished?.();
   };
 
+  const submitInFlightRef = useRef(false);
+
   const handleSubmitForScoring = async (reviewedIds?: string[], reviewedVersions?: (number | undefined)[]) => {
+    if (submitInFlightRef.current) return;
     // From the review step: the resumes still ticked, each on its chosen version.
     const idsToScore = reviewedIds ?? selectedResumes;
     if (idsToScore.length === 0) return;
 
+    submitInFlightRef.current = true;
     let resumesToScore = [...idsToScore];
     setSubmitting(true);
 
@@ -1084,6 +1088,8 @@ export default function SelectSourceModal({
       console.error('Failed to start scoring:', error);
       showErrorToast(error, "Couldn't start scoring");
       setSubmitting(false);
+    } finally {
+      submitInFlightRef.current = false;
     }
   };
 

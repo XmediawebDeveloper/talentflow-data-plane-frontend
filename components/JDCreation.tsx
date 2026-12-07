@@ -11843,9 +11843,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   </div>
                 }
               />
-              {/* Document frame from sm only — on a phone a second bordered,
-                  padded box inside the card squeezed the JD text column. */}
-              <div className="min-w-0 sm:rounded-lg sm:border sm:border-gray-100 sm:dark:border-slate-700/60 sm:p-6 lg:p-8">
+              {/* No inner document frame — the JD sits directly in the card. */}
+              <div className="min-w-0">
                 <div className="prose prose-sm max-w-none">
                   <div className="mb-4 sm:mb-6 pb-4 sm:pb-6 border-b border-gray-200 dark:border-slate-700">
                     {/* JD ID · job name · version on ONE row, drawn exactly as

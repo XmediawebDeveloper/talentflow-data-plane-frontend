@@ -50,6 +50,8 @@ export interface OpenInviteRequest {
   /** Host-specific entry-point gate (AI Talent Match's own invite permission). */
   inviteGate?: { allowed: boolean; reason?: string };
   hideDuplicate?: boolean;
+  /** No job given: offer "+ Create new" (pick a job, then create) over the list. */
+  offerCreate?: boolean;
   /** Invitations went out (also after the popup closed). */
   onSent?: (kind: InviteKind, sentCount: number) => void;
   /** The popup closed. */
@@ -136,6 +138,7 @@ export function InviteDialogMount({ request, onClose }: { request: OpenInviteReq
       restore={request.restore}
       disabledReason={disabledReason}
       hideDuplicate={request.hideDuplicate}
+      offerCreate={request.offerCreate}
       inviteAllowed={request.inviteGate ? request.inviteGate.allowed : true}
       inviteDeniedReason={request.inviteGate?.reason}
       onSent={request.onSent}

@@ -9,6 +9,7 @@ import type { ActivityItemLine } from '@/components/activities/ActivityHistoryLi
 import AppModal from '@/components/ui/app-modal';
 import { bulkInviteService } from '@/lib/services/bulkInviteService';
 import { scoringService } from '@/lib/services/scoringService';
+import { pollBackoffDelay, shouldStopPolling } from '@/lib/utils/pollBackoff';
 import { useBulkInviteActions } from '@/components/bulk-invite/useBulkInviteActions';
 import { inviteStateOf, inviteVersionOf } from '@/components/bulk-invite/BulkInviteProgressIndicator';
 import { bulkInviteNeedsLook, formatTimeLeft, isBulkInviteActive } from '@/lib/services/bulkInviteService';
@@ -283,16 +284,23 @@ export default function GlobalScoringProgressIndicator() {
   useEffect(() => { applyRef.current = applyBatchStatus; });
   useEffect(() => {
     if (!followed.length) return;
+    const retry: Record<string, { failures: number; nextAt: number }> = {};
     const t = setInterval(() => {
       followed.forEach(jobId => {
         const job = jobsRef.current.find(j => j.jobId === jobId);
         if (!job?.batchId) { setFollowed(f => f.filter(x => x !== jobId)); return; }
+        if (Date.now() < (retry[jobId]?.nextAt ?? 0)) return;
         scoringService.getBatchStatus(job.batchId)
           .then(status => {
+            delete retry[jobId];
             applyRef.current(job, status);
             if ((status.queued ?? 0) === 0 && (status.processing ?? 0) === 0) setFollowed(f => f.filter(x => x !== jobId));
           })
-          .catch(() => { /* next tick tries again */ });
+          .catch(error => {
+            const failures = (retry[jobId]?.failures ?? 0) + 1;
+            if (shouldStopPolling(error, failures)) { setFollowed(f => f.filter(x => x !== jobId)); return; }
+            retry[jobId] = { failures, nextAt: Date.now() + pollBackoffDelay(3000, failures) };
+          });
       });
     }, 3000);
     return () => clearInterval(t);

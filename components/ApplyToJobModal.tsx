@@ -143,6 +143,7 @@ export default function ApplyToJobModal({
     fixedJob ? { job: fixedJob, lineage: fixedJob.job_id || fixedJob.id } : (restore?.selection ?? null),
   );
   const [isApplying, setIsApplying] = useState(false);
+  const applyInFlightRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   /* Candidate list state. Everything handed in starts ticked — the user
@@ -207,7 +208,8 @@ export default function ApplyToJobModal({
   };
 
   const handleApply = async () => {
-    if (canSubmit) {
+    if (canSubmit && !applyInFlightRef.current) {
+      applyInFlightRef.current = true;
       setIsApplying(true);
       // Only the candidates still ticked, each on its chosen version (the
       // latest unless one was picked from the version list).
@@ -222,20 +224,28 @@ export default function ApplyToJobModal({
          submit yet, so the confirm must not sit in a pending state pretending
          there is. */
       if (jobOnly) {
-        setIsApplying(false);
-        onApply([], [picked.id], [picked]);
+        try {
+          onApply([], [picked.id], [picked]);
+        } finally {
+          setIsApplying(false);
+          applyInFlightRef.current = false;
+        }
         return;
       }
 
       setTimeout(() => {
-        onApply(
-          resumeIds,
-          [picked.id],
-          [picked],
-          includedResumes.map(r => r.id),
-          includedResumes.map(r => versionChoice[r.id]?.number ?? r.version),
-        );
-        setIsApplying(false);
+        try {
+          onApply(
+            resumeIds,
+            [picked.id],
+            [picked],
+            includedResumes.map(r => r.id),
+            includedResumes.map(r => versionChoice[r.id]?.number ?? r.version),
+          );
+        } finally {
+          setIsApplying(false);
+          applyInFlightRef.current = false;
+        }
       }, 800);
     }
   };
@@ -415,8 +425,10 @@ export default function ApplyToJobModal({
                     <CheckCircle className="w-4 h-4 text-brand-blue flex-shrink-0" />
                     {isScoringMode
                       ? `Ready to score ${includedResumes.length} resume${includedResumes.length === 1 ? '' : 's'} against 1 job${
-                          // Cost before the click: 1 unit per resume, "up to" as resumes already scored for this job are skipped.
-                          rsState === 'unlimited' ? '' : ` · uses up to ${includedResumes.length} Resume Scoring unit${includedResumes.length === 1 ? '' : 's'}`}`
+                          // Cost before the click: 1 unit per resume.
+                          rsState === 'unlimited'
+                            ? ` · This uses ${includedResumes.length} RS unit${includedResumes.length === 1 ? '' : 's'} (Unlimited)`
+                            : ` · This uses ${includedResumes.length} RS unit${includedResumes.length === 1 ? '' : 's'}${rsAvailable !== null ? ` (${rsAvailable} left)` : ''}`}`
                       : isMatchMode
                         ? `Ready to match ${includedResumes.length} candidate${includedResumes.length === 1 ? '' : 's'} against 1 job`
                         : `Ready to apply ${includedResumes.length} candidate${includedResumes.length === 1 ? '' : 's'} to 1 job`}

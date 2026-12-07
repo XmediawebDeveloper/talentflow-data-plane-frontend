@@ -37,6 +37,7 @@ export function FilterNumberRange({
           min={lowest}
           max={highest}
           value={min}
+          title={min || undefined}
           onChange={(e) => onMinChange(e.target.value)}
           className={`${FILTER_FIELD_CLASS} min-w-0`}
         />
@@ -49,6 +50,7 @@ export function FilterNumberRange({
           min={lowest}
           max={highest}
           value={max}
+          title={max || undefined}
           onChange={(e) => onMaxChange(e.target.value)}
           className={`${FILTER_FIELD_CLASS} min-w-0`}
         />

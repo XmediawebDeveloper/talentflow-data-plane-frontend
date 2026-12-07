@@ -18,7 +18,6 @@ import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSource
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
 import JobEligibilityNote from './jobs/JobEligibilityNote';
-import ResumeScoringStatusPanel from './ResumeScoringStatusPanel';
 import BulkScoringProgressModal, { ScoringProgressItem } from './BulkScoringProgressModal';
 import { normalizeMatchResult } from '@/lib/utils/matchStatus';
 import CandidateScoringDetailPage from './CandidateScoringDetailPage';
@@ -397,25 +396,6 @@ const collapseHistoryToLatestVersions = (
     .sort((a, b) => new Date(b.scoredAt).getTime() - new Date(a.scoredAt).getTime());
 };
 
-interface AlreadyScoredItem {
-  resumeId: string;
-  candidateName: string;
-  score: number;
-  /** 0-10 Overall Rating — what the progress table's Score column prints. */
-  overallRating10?: number;
-  scoredAt?: string;
-  matchStatus?: string;
-}
-
-interface PendingScoringData {
-  jobId: string;
-  jobTitle: string;
-  resumeIds: string[];
-  resumeNames: string[];
-  source?: 'Internal DB' | 'My Resumes';
-  alreadyScoredItems?: AlreadyScoredItem[];
-}
-
 interface BatchProgressItem {
   resumeId: string;
   candidateName: string;
@@ -511,7 +491,6 @@ interface ResumeScoringPageProps {
   initialScoreId?: string | null;
   initialShowProgress?: boolean;
   initialNewScoring?: boolean;
-  pendingScoringData?: PendingScoringData | null;
   batchProgress?: BatchProgress | null;
 }
 
@@ -538,7 +517,6 @@ export default function ResumeScoringPage({
   initialScoreId,
   initialShowProgress = false,
   initialNewScoring = false,
-  pendingScoringData = null,
   batchProgress = null
 }: ResumeScoringPageProps) {
   const router = useRouter();
@@ -1940,7 +1918,7 @@ export default function ResumeScoringPage({
            load them first and come back here once they are in. The waiting
            timeout below still releases the page if that load never lands. */
         const needsJdScores = !!historyItem && !historyItem.scoresLoaded && !!historyItem.verdictCounts
-          && (!!initialScoreId || (initialShowProgress && !pendingScoringData));
+          && (!!initialScoreId || initialShowProgress);
         if (historyItem && needsJdScores) {
           if (!initialJdScoresRequestedRef.current) {
             initialJdScoresRequestedRef.current = true;
@@ -1959,7 +1937,7 @@ export default function ResumeScoringPage({
           if (initialScoreId && historyItem.scoredResumes) {
             const candidateResume = historyItem.scoredResumes.find((r: any) => r.id === initialScoreId);
             if (candidateResume) {
-              console.log('[ResumeScoringPage] Found candidate for score_id, opening candidate view:', candidateResume.candidateName);
+              console.log('[ResumeScoringPage] Found candidate for score_id, opening candidate view');
               setSelectedCandidateForView(candidateResume);
               setViewMode('candidateView');
             } else {
@@ -1981,8 +1959,7 @@ export default function ResumeScoringPage({
           }
 
           // If show_progress is requested, open the job progress modal
-          // Skip if pendingScoringData exists - that useEffect handles progress with already_scored items
-          if (initialShowProgress && !pendingScoringData) {
+          if (initialShowProgress) {
             console.log('[ResumeScoringPage] Show progress requested, opening progress modal');
             const progressItems = (historyItem.scoredResumes || []).map((r: any) => ({
               resumeId: r.id || r.resumeId || '',
@@ -2001,7 +1978,7 @@ export default function ResumeScoringPage({
         }
       }
     }
-  }, [initialJdId, initialScoreId, scoredHistory, initialShowProgress, initialJdHandled, isWaitingForInitialJd, pendingScoringData, initialNewScoring, jobs, jobsLoaded, initialOpenedFrom, globalSettled, globalScoredResumes, ensuredHistoryJds]);
+  }, [initialJdId, initialScoreId, scoredHistory, initialShowProgress, initialJdHandled, isWaitingForInitialJd, initialNewScoring, jobs, jobsLoaded, initialOpenedFrom, globalSettled, globalScoredResumes, ensuredHistoryJds]);
 
   // After scoring completes: auto-navigate to details view once scoredHistory is refreshed.
   // A layout effect, not useEffect: the popup that hid the "Choose JD" view has
@@ -2070,234 +2047,6 @@ export default function ResumeScoringPage({
     }
   }, [isWaitingForInitialJd]);
 
-  // Track jobs that have already started scoring to prevent duplicate scoring
-  const scoringStartedRef = useRef<Set<string>>(new Set());
-
-  // Handle pending scoring from my-resumes page - start scoring and show progress modal
-  useEffect(() => {
-    if (!pendingScoringData) return;
-
-    const { jobId, jobTitle, resumeIds, resumeNames, alreadyScoredItems = [], source = 'Internal DB' } = pendingScoringData;
-
-    // Prevent duplicate scoring - check if this job has already started
-    if (scoringStartedRef.current.has(jobId)) {
-      console.log('[ResumeScoringPage] Scoring already started for job:', jobId, '- skipping');
-      return;
-    }
-    scoringStartedRef.current.add(jobId);
-
-    const totalItems = resumeIds.length + alreadyScoredItems.length;
-    console.log('[ResumeScoringPage] Starting pending scoring for job:', jobTitle, 'with', resumeIds.length, 'new resumes,', alreadyScoredItems.length, 'already scored');
-
-    const alreadyScoredProgressItems: { resumeId: string; candidateName: string; status: 'already_scored'; score?: number; overallRating10?: number; scoredAt?: string; matchStatus?: string }[] =
-      alreadyScoredItems.map(item => ({
-        resumeId: item.resumeId,
-        candidateName: item.candidateName,
-        status: 'already_scored' as const,
-        score: item.score,
-        overallRating10: item.overallRating10,
-        scoredAt: item.scoredAt,
-        matchStatus: item.matchStatus,
-      }));
-
-    // Create initial items array with candidate names - new ones start as queued
-    const initialNewItems = resumeIds.map((resumeId, index) => ({
-      resumeId,
-      candidateName: resumeNames[index] || `Resume ${index + 1}`,
-      status: 'queued' as const,
-    }));
-
-    const allInitialItems = [...alreadyScoredProgressItems, ...initialNewItems];
-
-    shownJobsRef.current.add(jobId);
-    showBulkProgressFromJob(jobId, jobTitle, allInitialItems, source);
-
-    // Also start tracking in persistent context (survives page refresh)
-    const progressItems = resumeIds.map((resumeId, index) => ({
-      id: `${jobId}-${resumeId}`,
-      resumeId,
-      candidateName: resumeNames[index] || `Resume ${index + 1}`,
-      jobTitle,
-      jobId,
-      source: source,
-    }));
-    startScoringJob(jobId, jobTitle, progressItems);
-
-    // Track item statuses for the modal (only new items to score)
-    const newItemStatuses: { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed'; score?: number; matchStatus?: string; errorMessage?: string }[] =
-      resumeIds.map((resumeId, index) => ({
-        resumeId,
-        candidateName: resumeNames[index] || `Resume ${index + 1}`,
-        status: 'queued' as const,
-      }));
-
-    // Helper to build ScoringProgressItem[] from current statuses and push to BulkScoringProgressModal
-    const updateBulkProgress = () => {
-      const allItems = [...alreadyScoredProgressItems, ...newItemStatuses];
-      const progressItems: ScoringProgressItem[] = allItems.map((item: any) => ({
-        id: item.resumeId || '',
-        resumeId: item.resumeId || '',
-        candidateName: item.candidateName || 'Unknown',
-        jobTitle: jobTitle,
-        jobId: jobId,
-        source: source,
-        status: item.status === 'already_scored'
-          ? 'Already Scored - Skipped' as const
-          : item.status === 'cancelled'
-          ? 'Cancelled' as const
-          : normalizeScoringStatus(item.status) === 'completed'
-          ? 'Scored successfully' as const
-          : normalizeScoringStatus(item.status) === 'failed'
-          ? 'Failed' as const
-          : normalizeScoringStatus(item.status) === 'processing'
-          ? 'Scoring in progress' as const
-          : 'Queued' as const,
-        errorReason: item.errorMessage,
-        score: item.score,
-        overallRating10: item.overallRating10,
-        resumeDeleted: item.resumeDeleted,
-        scoredDateTime: item.status === 'already_scored' && item.scoredAt
-          ? new Date(item.scoredAt)
-          : normalizeScoringStatus(item.status) === 'completed'
-          ? new Date()
-          : undefined,
-        // Always derive the match result from the backend's authoritative
-        // match_status (AI-determined, with backend threshold fallback). Never
-        // recompute from the raw score on the frontend — those thresholds
-        // disagree with the backend and showed everything as "No Match".
-        matchResult: item.matchStatus
-          ? convertMatchStatus(item.matchStatus)
-          : undefined,
-      }));
-      setProgressData(progressItems);
-    };
-
-    // Dispatch all resumes to Celery, then poll for progress
-    const scoreResumes = async () => {
-      // Nothing new to score. AITalentMatchPage deliberately hands over an empty
-      // resumeIds when every selected resume already has a score for this JD
-      // ("All already scored - use pendingScoringData path (no batch needed)").
-      // Dispatching that anyway posts an empty list, the backend rejects it with
-      // 400 "At least one resume ID is required", and the catch below marks every
-      // already-scored row as Failed — so a job that was actually complete
-      // presented as a broken one, and no batch was ever created.
-      if (resumeIds.length === 0) {
-        console.log(
-          `[ResumeScoringPage] No new resumes to score for "${jobTitle}" — ` +
-          `${alreadyScoredItems.length} already scored, skipping dispatch`
-        );
-        updateBulkProgress();
-
-        // Stay where the recruiter is (2026-11-17): refresh the data, leave
-        // the popup open showing the result — no page or view change.
-        if (onRefreshHistory) {
-          invalidateGlobalScoredResumes();
-          await onRefreshHistory();
-        }
-        return;
-      }
-
-      try {
-        console.log(`[ResumeScoringPage] Dispatching ${resumeIds.length} resume(s) to Celery`);
-        const batch = await scoringService.startBulkScoringAsync(jobId, resumeIds);
-        const batchId = batch.batch_id;
-        setProgressBatchId(batchId);
-        // The corner run keeps following this batch after the page closes.
-        attachBatch(jobId, batchId);
-        console.log(`[ResumeScoringPage] Batch created: ${batchId}`);
-
-        // Map resumeId → array index for O(1) status updates
-        const resumeIdToIndex = new Map<string, number>(
-          resumeIds.map((id, idx) => [id, idx] as [string, number])
-        );
-
-        // Poll Celery batch status every 2 seconds
-        let isDone = false;
-        const pollIntervalId = setInterval(async () => {
-          if (isDone) return;
-          try {
-            const status = await scoringService.getBatchStatus(batchId);
-
-            // Merge item statuses into newItemStatuses (only advance, never regress)
-            if (status.items) {
-              for (const item of status.items) {
-                const idx = resumeIdToIndex.get(item.resume_id);
-                if (idx === undefined) continue;
-                const itemId = `${jobId}-${item.resume_id}`;
-                const itemStatus = normalizeScoringStatus(item.status);
-
-                if (itemStatus === 'completed' && newItemStatuses[idx].status !== 'completed') {
-                  newItemStatuses[idx].status = 'completed';
-                  newItemStatuses[idx].score = item.overall_score ?? 0;
-                  (newItemStatuses[idx] as any).overallRating10 = item.overall_rating_10;
-                  newItemStatuses[idx].matchStatus = item.match_status;
-                  updateItemStatus(jobId, itemId, 'Scored successfully', {
-                    score: item.overall_score ?? 0,
-                    overallRating10: item.overall_rating_10,
-                    matchResult: convertMatchStatus(item.match_status),
-                    scoredDateTime: new Date().toISOString(),
-                  });
-                } else if (itemStatus === 'failed' && newItemStatuses[idx].status !== 'failed') {
-                  newItemStatuses[idx].status = 'failed';
-                  newItemStatuses[idx].errorMessage = item.error_message || 'Scoring failed';
-                  updateItemStatus(jobId, itemId, 'Failed', {
-                    errorReason: item.error_message || 'Scoring failed',
-                  });
-                } else if (itemStatus === 'processing' && newItemStatuses[idx].status === 'queued') {
-                  newItemStatuses[idx].status = 'processing';
-                  updateItemStatus(jobId, itemId, 'Scoring in progress');
-                }
-              }
-            }
-
-            updateBulkProgress();
-
-            if (status.queued === 0 && status.processing === 0 && status.total > 0) {
-              isDone = true;
-              clearInterval(pollIntervalId);
-              updateBulkProgress();
-              console.log(`[ResumeScoringPage] Celery scoring complete`);
-              // Refresh header quota dropdown — Celery just finished deducting RS units on CP
-              dispatchUnitsConsumed();
-
-              // Auto-closing/navigating away here used to always fire on
-              // completion, success or not. A permanent-config failure (e.g.
-              // missing scoring API key) now fails fast — a couple of seconds,
-              // not the old ~90s retry loop — so the redirect below fired
-              // before anyone could read the failed row's error message. Only
-              // auto-advance on a clean run; on any failure, leave the modal
-              // open so the user can read it and use Retry/Retry All.
-              // Never navigate on completion (2026-11-17): the recruiter stays
-              // on this page and view; the popup stays open with the result,
-              // and only the data underneath is refreshed.
-              if (onRefreshHistory) {
-                invalidateGlobalScoredResumes();
-                await onRefreshHistory();
-              }
-            }
-          } catch (pollErr) {
-            console.error(`[ResumeScoringPage] Batch poll error:`, pollErr);
-          }
-        }, 2000);
-      } catch (err) {
-        console.error(`[ResumeScoringPage] Failed to dispatch scoring batch:`, err);
-        // Show the reason (e.g. not enough Resume Scoring units) when there is one.
-        showErrorToast(err, "Couldn't start scoring");
-        // Mark all queued items as failed so the modal shows the error
-        for (let i = 0; i < newItemStatuses.length; i++) {
-          newItemStatuses[i].status = 'failed';
-          newItemStatuses[i].errorMessage = err instanceof Error ? err.message : 'Failed to start scoring';
-          updateItemStatus(jobId, `${jobId}-${resumeIds[i]}`, 'Failed', {
-            errorReason: err instanceof Error ? err.message : 'Failed to start scoring',
-          });
-        }
-        updateBulkProgress();
-      }
-    };
-
-    scoreResumes();
-  }, [pendingScoringData, startScoringJob, updateItemStatus, onRefreshHistory, router, attachBatch]);
-
   // Track completed job IDs to prevent flickering from stale polling data
   const completedJobsRef = useRef<Set<string>>(new Set());
 
@@ -2328,7 +2077,7 @@ export default function ResumeScoringPage({
       completedJobsRef.current.add(batchProgress.jobId);
     }
 
-    console.log('[ResumeScoringPage] Batch progress update:', batchProgress, 'isComplete:', isComplete);
+    console.log('[ResumeScoringPage] Batch progress update, isComplete:', isComplete);
 
     const items = (batchProgress.items || []).map(item => ({
       resumeId: item.resumeId,
@@ -2661,9 +2410,7 @@ export default function ResumeScoringPage({
   };
 
   const convertToScoredResumesFormat = (scoredData: ScoredResumeData) => {
-    console.log('[ResumeScoringPage] Converting scored resumes:', scoredData.scoredResumes);
     return scoredData.scoredResumes.map((resume, index) => {
-      console.log('[ResumeScoringPage] Resume:', resume.id);
       const getResumeVersion = () => {
         if (resume.name === 'Sarah Johnson') return 'Current';
         if (resume.name === 'Michael Chen') return 'Version 2';
@@ -3564,9 +3311,11 @@ export default function ResumeScoringPage({
                     : p
                 ));
 
+                if (!item.scoreId) throw new Error('This resume cannot be retried yet. Please refresh and try again.');
+
                 // ✅ NEW: Use retry endpoint
-                const retryResponse = await api.post('/api/v1/scoring/retry/single', {
-                  score_id: item.id,
+                const retryResponse = await api.post('/scoring/retry/single', {
+                  score_id: item.scoreId,
                   force: false
                 });
 
@@ -5722,9 +5471,11 @@ export default function ResumeScoringPage({
                     : p
                 ));
 
+                if (!item.scoreId) throw new Error('This resume cannot be retried yet. Please refresh and try again.');
+
                 // ✅ NEW: Use retry endpoint
-                const retryResponse = await api.post('/api/v1/scoring/retry/single', {
-                  score_id: item.id,
+                const retryResponse = await api.post('/scoring/retry/single', {
+                  score_id: item.scoreId,
                   force: false
                 });
 
@@ -6526,39 +6277,6 @@ export default function ResumeScoringPage({
           `resumeSelectionModal` above the per-view returns, not here, so it
           survives the switch to the results view behind its popup. */}
 
-      {/* Real-Time Scoring Status Panel - COMMENTED OUT: Now redirects to resume-scoring page with progress view instead */}
-      {/* {showScoringPanel && selectedJobData && (
-        <div className={isScoringMinimized ? 'hidden' : ''}>
-          <ResumeScoringStatusPanel
-            resumes={resumesToScore}
-            jobTitle={selectedJobData.title}
-            jobId={selectedJob}
-            isMinimized={isScoringMinimized}
-            onComplete={(scoredResults) => {
-              setShowScoringPanel(false);
-              setIsScoringMinimized(false);
-
-              if (onSaveScores) {
-                const scoredData: ScoredResumeData = {
-                  id: Date.now().toString(),
-                  jobId: selectedJob,
-                  jobTitle: selectedJobData.title,
-                  scoredAt: new Date(),
-                  source: scoringSource,
-                  totalScored: scoredResults.length,
-                  scoredResumes: scoredResults,
-                };
-
-                onSaveScores(scoredData);
-                setSelectedHistoryItem(scoredData);
-                setViewMode('details');
-              }
-            }}
-            onMinimize={() => setIsScoringMinimized(true)}
-          />
-        </div>
-      )} */}
-
       {showProgressModal && (
         <BulkScoringProgressModal
           progressData={progressData}
@@ -6596,7 +6314,7 @@ export default function ResumeScoringPage({
           }}
           onRetryFailed={!canRunScoring ? undefined : async (item) => {
             try {
-              console.log('[Retry] Starting retry for:', item.candidateName, 'resumeId:', item.resumeId, 'jobId:', item.jobId);
+              console.log('[Retry] Starting retry for resumeId:', item.resumeId, 'jobId:', item.jobId);
 
               // Update item status to "Scoring in progress"
               setProgressData(prev => prev.map(p =>
@@ -6605,9 +6323,11 @@ export default function ResumeScoringPage({
                   : p
               ));
 
+              if (!item.scoreId) throw new Error('This resume cannot be retried yet. Please refresh and try again.');
+
               // ✅ NEW: Use retry endpoint instead of direct scoring
-              const retryResponse = await api.post('/api/v1/scoring/retry/single', {
-                score_id: item.id,
+              const retryResponse = await api.post('/scoring/retry/single', {
+                score_id: item.scoreId,
                 force: false
               });
 
