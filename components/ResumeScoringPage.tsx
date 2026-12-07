@@ -3060,9 +3060,10 @@ export default function ResumeScoringPage({
     const matchesCreatedBy = historyCreatedBy === '' ||
       (item.jdCreatedByName || '') === historyCreatedBy;
 
-    let matchesScoredDate = true;
-    if (historyScoredFrom) matchesScoredDate = matchesScoredDate && new Date(item.scoredAt) >= new Date(historyScoredFrom);
-    if (historyScoredTo) matchesScoredDate = matchesScoredDate && new Date(item.scoredAt) <= new Date(historyScoredTo);
+    // IST calendar days, To inclusive (new Date('YYYY-MM-DD') is UTC midnight = 05:30 IST).
+    const scoredDay = toISODateIST(item.scoredAt);
+    const matchesScoredDate = (!historyScoredFrom || (!!scoredDay && scoredDay >= historyScoredFrom))
+      && (!historyScoredTo || (!!scoredDay && scoredDay <= historyScoredTo));
 
     const matchesLocation = historyLocation === '' ||
       (item.jdLocation || '').toLowerCase().includes(historyLocation.toLowerCase());
@@ -4314,11 +4315,11 @@ export default function ResumeScoringPage({
                       </div>
                       <div>
                         <label className={labelCls}>Scored From</label>
-                        <DateField aria-label="Scored From" value={draft.scoredFrom} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
+                        <DateField aria-label="Scored From" value={draft.scoredFrom} max={draft.scoredTo || undefined} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
                       </div>
                       <div>
                         <label className={labelCls}>Scored To</label>
-                        <DateField aria-label="Scored To" value={draft.scoredTo} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
+                        <DateField aria-label="Scored To" value={draft.scoredTo} min={draft.scoredFrom || undefined} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
                       </div>
                       <div>
                         <label className={labelCls}>Work Mode</label>

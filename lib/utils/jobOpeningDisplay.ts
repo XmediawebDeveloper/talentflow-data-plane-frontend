@@ -603,7 +603,7 @@ export const needsVersionPicker = (
   return !(buildable.size === 1 && buildable.has(card.id));
 };
 
-export type JobSortBy = 'date' | 'applicants' | 'assessed' | 'interviewed' | 'title' | 'status' | 'industry';
+export type JobSortBy = 'date' | 'updated' | 'applicants' | 'assessed' | 'interviewed' | 'title' | 'status' | 'industry';
 export type JobSortOrder = 'asc' | 'desc';
 
 /** The listing's sort. 'desc' inverts the natural order (newest/largest first). */
@@ -616,6 +616,12 @@ export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder
         const dateA = a.created_at ? new Date(a.created_at).getTime() : (a.postedDate ? new Date(a.postedDate).getTime() : 0);
         const dateB = b.created_at ? new Date(b.created_at).getTime() : (b.postedDate ? new Date(b.postedDate).getTime() : 0);
         comparison = dateA - dateB; // ascending; 'desc' flips it to newest first
+        break;
+      }
+      case 'updated': {
+        // Last edit; a JD never edited counts from its creation.
+        const at = (j: Job) => new Date(j.updated_at || j.created_at || 0).getTime() || 0;
+        comparison = at(a) - at(b);
         break;
       }
       case 'applicants':

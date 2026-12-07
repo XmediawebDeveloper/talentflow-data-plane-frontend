@@ -131,7 +131,7 @@ export const stripEmptyCertificationSections = (text: string): string =>
 // duration (a bare "Experience:" with no number is a real, non-duration requirement like
 // "Experience: Hands-on with CI/CD pipelines." and must stream through untouched).
 const EXPERIENCE_DURATION_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*(?:years?\s+of\s+experience|(?:required|minimum|min\.?|overall|total)\s+experience|experience\s+(?:required|needed))\s*(?:\*\*)?\s*:/i;
-const EXPERIENCE_BARE_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*experience\s*(?:\*\*)?\s*:/i;
+const EXPERIENCE_BARE_LABEL_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*experience(?:\s+(?:level|range))?\s*(?:\*\*)?\s*:/i;
 const LINE_STATES_A_DURATION_RE = /\d{1,2}(?:\.\d+)?\s*(?:\+|plus)?\s*(?:years?|yrs?|months?|mos?)\b/i;
 
 const isExperienceDurationLine = (line: string): boolean =>
@@ -152,6 +152,25 @@ export const stripExperienceDurationLine = (text: string): string =>
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+const SALARY_LABEL_LINE_RE = /^[ \t]*[-*]?\s*(?:\*\*)?\s*(?:salary(?:\s+range)?|ctc|compensation|pay(?:\s+range)?)\s*(?:\*\*)?\s*:(?:\*\*)?\s*\S.{0,80}$/i;
+
+/** Display-only: drop the body's "Salary:" line when the header already shows the salary. */
+export const stripSalaryLine = (text: string): string =>
+  (text || '')
+    .split('\n')
+    .filter((line) => !SALARY_LABEL_LINE_RE.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+/** The body's "Salary:" line value (with a figure), for the header tag; null when absent. */
+export const getSalaryLineText = (text: string): string | null => {
+  const line = (text || '').split('\n').find((l) => SALARY_LABEL_LINE_RE.test(l));
+  if (!line) return null;
+  const value = line.replace(/^[^:]*:/, '').replace(/\*\*/g, '').trim();
+  return /\d/.test(value) ? value : null;
+};
 
 export const normalizeManualJDToMarkdown = (text: string): string => {
   const source = (text || '').replace(/\r\n/g, '\n').trim();

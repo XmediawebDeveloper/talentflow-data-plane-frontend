@@ -1035,13 +1035,15 @@ Best regards`);
   // Search + filters in the shared hook. The inline controls commit as you
   // pick (`setFilter`); the More Filters popup stages in the draft until Apply.
   const search = useListSearch({
+    /* Neutral values, so Reset really clears: reset() goes back to these.
+       The host's preselected status / day land through the effects below. */
     initialFilters: {
-      matchStatus: initialMatchStatus,
+      matchStatus: 'all' as typeof initialMatchStatus,
       // On the 0.0-10.0 scale the Score column prints (see rowRating10).
       scoreMin: 0,
       scoreMax: 10,
-      dateFrom: initialScoredDate,
-      dateTo: initialScoredDate,
+      dateFrom: '',
+      dateTo: '',
       recruiter: 'all',
       /* Which job the rows belong to, as two independent narrowings: the title,
          and the JD version they were scored against. Separate rather than one

@@ -13,6 +13,7 @@ export interface ExperienceLevel {
   max_years: number | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   // Optional because static fallback constants (used before master data loads)
   // do not carry persistence timestamps.
   created_at?: string;
@@ -26,6 +27,7 @@ export interface EducationLevel {
   level: number | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -37,6 +39,7 @@ export interface IndustryType {
   description: string | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -141,5 +144,11 @@ export const masterDataService = {
 
   async deleteIndustryType(id: number): Promise<void> {
     await api.delete(`/master-data/industry-types/${id}`);
+  },
+
+  /** How many job descriptions (drafts included) use each code of one list. */
+  async getUsage(type: 'experience' | 'education' | 'industry'): Promise<Record<string, number>> {
+    const response = await api.get<{ counts: Record<string, number> }>(`/master-data/usage/${type}`);
+    return response.data.counts;
   },
 };

@@ -2901,7 +2901,8 @@ export default function AITalentMatchPage({
         (!!candidate.location && candidate.location.toLowerCase().includes(query)) ||
         candidate.skills.some(skill => skill.toLowerCase().includes(query));
 
-      const candidateExp = candidate.experience ? parseFloat(candidate.experience) : 0;
+      // 'Not specified' (no / zero experience) parses to NaN: count it as 0 years.
+      const candidateExp = parseFloat(candidate.experience ?? '') || 0;
       const matchesExperienceMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
       const matchesExperienceMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
 
@@ -2934,8 +2935,8 @@ export default function AITalentMatchPage({
         break;
       case 'experience':
         sorted.sort((a, b) => {
-          const expA = a.experience ? parseFloat(a.experience) : 0;
-          const expB = b.experience ? parseFloat(b.experience) : 0;
+          const expA = parseFloat(a.experience ?? '') || 0;
+          const expB = parseFloat(b.experience ?? '') || 0;
           return expB - expA;
         });
         break;
@@ -7650,7 +7651,7 @@ export default function AITalentMatchPage({
             (f.rating === 'exact' && v10 > 0) ||
             (f.rating === 'partial' && v9to7 > 0) ||
             (f.rating === 'no_match' && vBelow7 > 0);
-          const lastMatchedDay = version.lastMatchedAt ? version.lastMatchedAt.slice(0, 10) : '';
+          const lastMatchedDay = version.lastMatchedAt ? toISODateIST(version.lastMatchedAt) : '';
           const matchesDateFrom = !f.dateFrom || (!!lastMatchedDay && lastMatchedDay >= f.dateFrom);
           const matchesDateTo = !f.dateTo || (!!lastMatchedDay && lastMatchedDay <= f.dateTo);
           const matchesMatchedBy = f.matchedBy === 'all' || f.matchedBy === matchedBy;

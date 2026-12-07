@@ -358,7 +358,8 @@ export default function AuditTrailPage() {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const isCustomRange = dateRange === 'custom';
-  const customRangeReady = !!customFrom && !!customTo && customFrom <= customTo;
+  // Either end may be left open (From only = since that day, To only = up to it).
+  const customRangeReady = (!!customFrom || !!customTo) && (!customFrom || !customTo || customFrom <= customTo);
   const [errorOriginFilter, setErrorOriginFilter] = useState<'' | ErrorOrigin>('');
   const [errorCodeFilter, setErrorCodeFilter] = useState('');
   const [refundFilter, setRefundFilter] = useState<'' | RefundFlag>('');
@@ -423,8 +424,8 @@ export default function AuditTrailPage() {
   const appendListDateRange = (params: URLSearchParams) => {
     if (isCustomRange) {
       if (customRangeReady) {
-        params.append('start_date', dayStartISO(customFrom));
-        params.append('end_date', dayEndISO(customTo));
+        if (customFrom) params.append('start_date', dayStartISO(customFrom));
+        if (customTo) params.append('end_date', dayEndISO(customTo));
       }
       return;
     }
@@ -593,7 +594,9 @@ export default function AuditTrailPage() {
     const seq = ++statsFetchSeqRef.current;
     const isStale = () => seq !== statsFetchSeqRef.current;
     // The stats endpoint only takes "last N days"; a custom range maps to its start → today.
-    const statsDays = isCustomRange
+    const statsDays = isCustomRange && !customFrom
+      ? '3650'
+      : isCustomRange
       ? String(Math.max(1, Math.ceil((Date.now() - new Date(`${customFrom}T00:00:00`).getTime()) / 86_400_000)))
       : dateRange;
     try {
@@ -800,7 +803,7 @@ export default function AuditTrailPage() {
   const openExportModal = (format: 'csv' | 'excel') => {
     setExportFormat(format);
     setExportDropdownOpen(false);
-    if (isCustomRange && customRangeReady) {
+    if (isCustomRange && customFrom && customTo) {
       setExportDateMode('custom');
       setExportStartDate(customFrom);
       setExportEndDate(customTo);
@@ -1177,7 +1180,7 @@ export default function AuditTrailPage() {
                     >
                       <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
                       <span>
-                        {isCustomRange && customFrom ? `Since ${customFrom}` : `Last ${cardStats.period_days} days`}
+                        {isCustomRange ? (customFrom ? `Since ${customFrom}` : 'All time') : `Last ${cardStats.period_days} days`}
                         {/* Hidden lg–2xl (the card's tooltip says the same): at
                             1280 it wrapped "all" onto a 2nd line and lifted this
                             card's number out of line with the other three. */}
@@ -1560,6 +1563,8 @@ export default function AuditTrailPage() {
                   <Button
                     type="button"
                     size="sm"
+                    // A custom range needs at least one end.
+                    disabled={filtersDraft.dateRange === 'custom' && !filtersDraft.customFrom && !filtersDraft.customTo}
                     onClick={() => {
                       setActionFilter(filtersDraft.action);
                       setEntityFilter(filtersDraft.entity);
@@ -2275,6 +2280,7 @@ export default function AuditTrailPage() {
                       <DateField
                         aria-label="Start Date"
                         value={exportStartDate}
+                        max={exportEndDate || localDay(new Date())}
                         onChange={setExportStartDate}
                       />
                     </div>
@@ -2283,6 +2289,8 @@ export default function AuditTrailPage() {
                       <DateField
                         aria-label="End Date"
                         value={exportEndDate}
+                        min={exportStartDate || undefined}
+                        max={localDay(new Date())}
                         onChange={setExportEndDate}
                       />
                     </div>
