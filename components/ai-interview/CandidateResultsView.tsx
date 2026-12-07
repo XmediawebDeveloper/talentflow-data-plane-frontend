@@ -57,6 +57,7 @@ import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
+import PreviousAttemptsCard, { ReshareAttemptBadge } from './PreviousAttemptsCard';
 import RecordPager from '@/components/RecordPager';
 import IntegrityCheckTab from './IntegrityCheckTab';
 import { QuestionDistributionPopover } from './QuestionDistributionPopover';
@@ -2185,6 +2186,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       <Badge variant={getStatusVariant(interview.status)}>
                         {getStatusLabel(interview.status)}
                       </Badge>
+                      <ReshareAttemptBadge reshareCount={liveSession.reshare_count ?? interview.reshare_count} />
                       {/* Interview mode badge — reads from config (special_instructions.interview_mode) */}
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${
                         isFlexibleMode
@@ -2385,6 +2387,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               </div>
             </div>
           </div>
+
+        <PreviousAttemptsCard sessionId={liveSession.id} reshareCount={liveSession.reshare_count ?? interview.reshare_count} />
 
         {evaluationPending && (
           <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-brand-blue/5 border border-brand-blue/20 ring-1 ring-brand-blue/10 rounded-xl text-sm text-brand-blue shadow-sm shadow-brand-blue/5">

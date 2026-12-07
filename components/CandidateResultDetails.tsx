@@ -18,6 +18,7 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
+import PreviousAttemptsSection from '@/components/assessments/PreviousAttemptsSection';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
 import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
@@ -1361,6 +1362,17 @@ export default function CandidateResultDetails({
                       </Badge>
                     );
                   })()}
+                  {/* A re-shared candidate's latest attempt is the final result;
+                      an earlier one opened directly is reference only. */}
+                  {detailedResult?.is_previous_attempt ? (
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/20 px-2 py-0.5 text-xs font-medium">
+                      Reference only — not the final result
+                    </span>
+                  ) : (detailedResult?.reshare_count ?? 0) > 0 && (
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20 px-2 py-0.5 text-xs font-medium">
+                      Re-shared · Attempt {(detailedResult?.reshare_count ?? 0) + 1}
+                    </span>
+                  )}
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
@@ -1587,6 +1599,14 @@ export default function CandidateResultDetails({
             );
           })()}
         </div>
+
+        {!detailedResult?.is_previous_attempt && detailedResult?.invitation_id && (detailedResult.reshare_count ?? 0) > 0 && (
+          <PreviousAttemptsSection
+            assessmentId={assessmentId}
+            invitationId={detailedResult.invitation_id}
+            reshareCount={detailedResult.reshare_count ?? 0}
+          />
+        )}
 
         {/* Violations — prominent red banner under the header, as on the AI
             Interview candidate result page (CandidateResultsView). Built from
