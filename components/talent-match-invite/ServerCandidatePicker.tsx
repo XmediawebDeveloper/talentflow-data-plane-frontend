@@ -1127,6 +1127,8 @@ export default function ServerCandidatePicker({
     return out;
   }, [selection]);
   const loadedEligible = rows.filter(canTickBase);
+  /* Loaded rows that could be invited at all — the Select loaded count. */
+  const loadedInvitable = rows.filter(invitable).length;
   const loadedAllOn = loadedEligible.length > 0 && loadedEligible.every(isOn);
   const noEmailLoaded = rows.filter((r) => !r.email).length;
 
@@ -1257,8 +1259,13 @@ export default function ServerCandidatePicker({
      invite-eligible, so these must never add them to the selection. */
   const pickControls = archivedHere ? null : (
     <>
-      {!inFilterMode && (
-        <label className={`inline-flex items-center gap-1.5 text-xs font-medium ${pickingDisabled || loadedEligible.length === 0 ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 dark:text-slate-300 cursor-pointer'}`}>
+      {/* Counts only the loaded rows that can be selected — already invited
+          (and other uninvitable) rows are left out; none left, no control. */}
+      {!inFilterMode && loadedInvitable > 0 && (
+        <label
+          title={pickingDisabled ? 'Pick a version first' : loadedInvitable !== rows.length ? 'Already invited candidates are left out' : undefined}
+          className={`inline-flex items-center gap-1.5 text-xs font-medium ${pickingDisabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 dark:text-slate-300 cursor-pointer'}`}
+        >
           <input
             type="checkbox"
             checked={loadedAllOn}
@@ -1267,7 +1274,7 @@ export default function ServerCandidatePicker({
             onChange={tickLoaded}
             className="m-0 rounded border-gray-300 cursor-pointer disabled:cursor-not-allowed"
           />
-          Select loaded ({fmt(rows.length)})
+          Select loaded ({fmt(loadedInvitable)})
         </label>
       )}
       {/* Only when there is someone left to add: matching rows that are all
