@@ -326,6 +326,38 @@ export interface AIInterviewInviteRequest {
   resume_id?: string;
 }
 
+export interface PreviousAttempt {
+  /** Position in the snapshot list (0 = oldest) — what the sub-endpoints take. */
+  index: number;
+  attempt_number: number;
+  reshared_at: string | null;
+  reason: string | null;
+  status: string | null;
+  score: number | null;
+  started_at: string | null;
+  ended_at: string | null;
+  capability_score: number | null;
+  hiring_recommendation: string | null;
+  summary: string | null;
+  key_strengths: string[];
+  key_concerns: string[];
+  skill_scores: Array<{ skill: string; priority: string | null; final_score: number | null; final_pct: number | null }>;
+  proctoring: { risk_level: string | null; proctoring_score: number | null; violation_count: number; tab_switch_count: number; copy_paste_count: number };
+  has_transcript: boolean;
+  has_recording: boolean;
+  has_screen_recording: boolean;
+  recording_duration_seconds: number | null;
+  free_reshare: boolean;
+  dispute_filed: boolean;
+  dispute_id: string | null;
+}
+
+export interface PreviousAttemptsResponse {
+  reshare_count: number;
+  current_attempt_number: number;
+  attempts: PreviousAttempt[];
+}
+
 export interface AIInterviewResponse {
   id: string;
   tenant_id: string;
@@ -386,6 +418,8 @@ export interface AIInterviewResponse {
   proctoring_score?: number;
   risk_level?: string;  // "none" | "low" | "medium" | "high"
   unit_consumed?: boolean;
+  /** Fresh attempts given by Re-share; the row always holds the latest one. */
+  reshare_count?: number;
   recording_url?: string;
   introduction_video_url?: string;
   identity_name?: string;
@@ -2099,6 +2133,26 @@ export const aiInterviewService = {
     keep_link?: boolean;
   }): Promise<{ message: string; session_id: string }> {
     const response = await api.post(`/ai-interview/session/${sessionId}/send-invite-email`, data);
+    return response.data;
+  },
+
+  /** Earlier attempts of a re-shared session, newest first (reference only). */
+  async getPreviousAttempts(sessionId: string): Promise<PreviousAttemptsResponse> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts`);
+    return response.data;
+  },
+
+  async getPreviousAttemptTranscript(sessionId: string, index: number): Promise<Array<Record<string, unknown>>> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts/${index}/transcript`);
+    return response.data?.transcript || [];
+  },
+
+  /** Signed URL for an earlier attempt's recording; 404 = no file, 410 = retention expired. */
+  async getPreviousAttemptRecordingUrl(
+    sessionId: string, index: number, kind: 'camera' | 'screen' = 'camera',
+  ): Promise<{ url: string | null; download_url?: string; size?: number }> {
+    const tail = kind === 'screen' ? 'screen-recording-url' : 'recording-url';
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts/${index}/${tail}`);
     return response.data;
   },
 

@@ -488,7 +488,49 @@ export interface ProctoringStats {
   stats_error?: boolean;
 }
 
+/** One attempt replaced by a Re-share. Reference only; never the final result. */
+export interface PreviousAttempt {
+  attempt_number: number;
+  attempt_id: string | null;
+  status?: string | null;
+  reshared_at?: string | null;
+  reshare_reason?: string | null;
+  free_reshare?: boolean;
+  started_at?: string | null;
+  completed_at?: string | null;
+  exited_at?: string | null;
+  time_spent_seconds?: number | null;
+  termination_code?: string | null;
+  overall_score?: number | null;
+  passed?: boolean | null;
+  hr_score?: number | null;
+  technical_score?: number | null;
+  coding_score?: number | null;
+  round_scores?: RoundScore[];
+  proctoring?: {
+    tab_switch_count: number;
+    copy_paste_count: number;
+    violation_count: number;
+    integrity_status?: string | null;
+    proctoring_score?: number | null;
+  };
+  /** False when only the Re-share snapshot is left (no per-question detail). */
+  details_available: boolean;
+}
+
+export interface PreviousAttemptsResponse {
+  invitation_id: string;
+  reshare_count: number;
+  current_attempt_number: number;
+  items: PreviousAttempt[];
+}
+
 export interface DetailedResultResponse {
+  /** The invitation behind this result, and how many times it was Re-shared. */
+  invitation_id?: string | null;
+  reshare_count?: number;
+  /** True when this is an earlier attempt kept for reference, not the final result. */
+  is_previous_attempt?: boolean;
   /** Set when a question could not be loaded: no Pass / Fail, review first. */
   review_reason?: string | null;
   review_rounds?: string[];
@@ -1496,6 +1538,16 @@ export const assessmentService = {
   async resendInvitation(assessmentId: string, invitationId: string, data?: { keep_link?: boolean }): Promise<any> {
     try {
       const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/resend`, data);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Attempts replaced by a Re-share, newest first (reference only). */
+  async getPreviousAttempts(assessmentId: string, invitationId: string): Promise<PreviousAttemptsResponse> {
+    try {
+      const response = await api.get<PreviousAttemptsResponse>(`/assessments/${assessmentId}/invitations/${invitationId}/previous-attempts`);
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
