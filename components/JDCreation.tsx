@@ -392,6 +392,13 @@ const getJobTitleValidationError = (value: string): string => {
 const JOB_TITLE_NO_LETTERS_MESSAGE = 'Job title must contain letters, not only emojis, numbers or symbols.';
 // Built at runtime: the tsconfig target (ES2017) predates Unicode property escapes.
 const ANY_LETTER_PATTERN = new RegExp('\\p{L}', 'u');
+// Emoji are not allowed in a job title; the backend strips them too.
+const TITLE_EMOJI_PATTERN = new RegExp(
+  '\\u200D*(?:[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}\\uFE0E\\uFE0F\\u20E3\\u{E0020}-\\u{E007F}]+\\u200D*)+',
+  'gu',
+);
+const stripTitleEmoji = (value: string): string =>
+  value.replace(TITLE_EMOJI_PATTERN, '').replace(/[ \t]{2,}/g, ' ');
 const getJobTitleNoLettersError = (value: string): string => {
   const trimmedValue = value.trim();
   if (!trimmedValue) return '';
@@ -3499,7 +3506,21 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // Scroll the step container back to the top whenever the step changes so each
   // step (create / extract / review) opens from the top instead of wherever the
   // previous step's Next button left the scroll position.
+  // Step 2 section a Step 3 "Edit" asked for; scrolled to instead of the top.
+  const pendingStep2SectionRef = useRef<string | null>(null);
   useEffect(() => {
+    const section = pendingStep2SectionRef.current;
+    pendingStep2SectionRef.current = null;
+    if (step === 'extract' && section) {
+      let tries = 0;
+      const scrollToSection = () => {
+        const el = document.querySelector(`[data-step2-section="${section}"]`);
+        if (el) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        else if (++tries < 20) requestAnimationFrame(scrollToSection);
+      };
+      requestAnimationFrame(scrollToSection);
+      return;
+    }
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [step]);
 
@@ -5834,7 +5855,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
         if (response?.description) {
           if (response.title && !titleLockedRef.current) {
-            setJobTitle(response.title);
+            setJobTitle(stripTitleEmoji(response.title).trim());
         }
           setGeneratedJD(response.description);
 
@@ -5899,7 +5920,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         onTitle: (title: string) => {
           // Update title if provided (never over a locked title)
           if (title && !titleLockedRef.current) {
-            setJobTitle(title);
+            setJobTitle(stripTitleEmoji(title).trim());
           }
         },
         onTextComplete: () => {
@@ -9389,7 +9410,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={jobTitle}
-                        onChange={(e) => setJobTitle(e.target.value)}
+                        onChange={(e) => setJobTitle(stripTitleEmoji(e.target.value))}
                         maxLength={VALIDATION.JOB_TITLE.max}
                         placeholder="e.g., Registered Nurse, CNC Machinist, Senior Java Developer"
                         disabled={isJDInUse || isTitleLocked}
@@ -9559,7 +9580,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <input
                         type="text"
                         value={jobTitle}
-                        onChange={(e) => setJobTitle(e.target.value)}
+                        onChange={(e) => setJobTitle(stripTitleEmoji(e.target.value))}
                         maxLength={VALIDATION.JOB_TITLE.max}
                         placeholder="e.g., Registered Nurse, CNC Machinist, Senior Java Developer"
                         disabled={isJDInUse || isTitleLocked}
@@ -9957,7 +9978,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
             )}
 
-            <div className={`${STEP2_CARD_CLASS} [&>*:last-child]:mb-0`}>
+            <div data-step2-section="skills" className={`${STEP2_CARD_CLASS} scroll-mt-4 [&>*:last-child]:mb-0`}>
               {/* Laid out as `Step2SectionHeader` lays out the cards below -
                   icon tile beside a title-over-paragraph column, gap-3, mt-0.5,
                   then mb-4 sm:mb-5 to the content - with this card's own text
@@ -10472,7 +10493,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 columns now that Education is gone, rather than a three-column
                 grid with an empty third), then Salary, then the Allow
                 Overqualified choice that reads the Experience range. */}
-            <div className={STEP2_CARD_CLASS}>
+            <div data-step2-section="role" className={`${STEP2_CARD_CLASS} scroll-mt-4`}>
               <Step2SectionHeader
                 icon={Briefcase}
                 tone="success"
@@ -11150,7 +11171,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
               {/* LOCATION & WORK SETUP - Locations, then Employment Type and
                   Work Mode under a divider, in one card. */}
-              <div className={STEP2_CARD_CLASS}>
+              <div data-step2-section="location" className={`${STEP2_CARD_CLASS} scroll-mt-4`}>
                 <Step2SectionHeader
                   icon={MapPin}
                   tone="cyan"
@@ -11471,7 +11492,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               {/* NOTES & VISIBILITY - who sees each note is the thing that
                   separates them, so each sits in its own panel with its
                   visibility badge on the heading row. */}
-              <div data-step2-field="notes" className={STEP2_CARD_CLASS}>
+              <div data-step2-field="notes" data-step2-section="notes" className={`${STEP2_CARD_CLASS} scroll-mt-4`}>
               <Step2SectionHeader
                 icon={NotebookPen}
                 tone="orange"
@@ -11824,14 +11845,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       : <><Circle className="w-3.5 h-3.5 flex-shrink-0" />Preferred</>}
                   </p>
                 );
-                const sectionHeading = (Icon: typeof Info, tone: keyof typeof STEP2_SECTION_TONES, title: string) => (
+                const sectionHeading = (Icon: typeof Info, tone: keyof typeof STEP2_SECTION_TONES, title: string, section: string) => (
                   <SummarySectionHeading
                     icon={Icon}
                     tone={tone}
                     title={title}
                     actions={
                       <button
-                        onClick={() => setStep('extract')}
+                        onClick={() => {
+                          pendingStep2SectionRef.current = section;
+                          setStep('extract');
+                        }}
                         className="flex items-center gap-1 text-sm text-gray-600 dark:text-slate-400 hover:text-gray-800 transition-colors"
                       >
                         <Edit2 className="w-4 h-4" />
@@ -11859,7 +11883,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
               {/* Skills & Requirements - Step 2's four lists */}
               <div className="py-4 sm:py-5">
-                {sectionHeading(Sparkles, 'blue', 'Skills & Requirements')}
+                {sectionHeading(Sparkles, 'blue', 'Skills & Requirements', 'skills')}
                 <div className="tf-grid-2">
                   <div className="min-w-0">
                     <h4 className="tf-body mb-3">Must-Have Skills ({extractedData.mustHaveSkills.length})</h4>
@@ -11881,7 +11905,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
 
               <div className="py-4 sm:py-5">
-                {sectionHeading(Briefcase, 'success', 'Role Requirements')}
+                {sectionHeading(Briefcase, 'success', 'Role Requirements', 'role')}
                 <div className="tf-grid-2">
                   <div className={tile}>
                     <h4 className={fieldLabel}>Experience</h4>
@@ -11929,7 +11953,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
 
               <div className="py-4 sm:py-5">
-                {sectionHeading(MapPin, 'cyan', 'Location & Work Setup')}
+                {sectionHeading(MapPin, 'cyan', 'Location & Work Setup', 'location')}
                 <div className="tf-grid-2">
                   <div className={`${tile} sm:col-span-2`}>
                     <h4 className={fieldLabel}>Locations ({extractedData.locations.length})</h4>
@@ -11975,7 +11999,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
               {/* Notes & Visibility - each with Step 2's visibility marker */}
               <div className="pt-4 sm:pt-5">
-                {sectionHeading(NotebookPen, 'orange', 'Notes & Visibility')}
+                {sectionHeading(NotebookPen, 'orange', 'Notes & Visibility', 'notes')}
                 <div className="tf-grid-2">
                   <div className={tile}>
                     <h4 className={`${fieldLabel} flex flex-wrap items-center gap-2`}>
