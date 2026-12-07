@@ -955,7 +955,7 @@ export default function BulkScoringProgressModal({
                 <div className="mt-0.5 flex flex-wrap items-center gap-2">
                   {scopedToJobTitle && (
                     <span className="tf-label">
-                      Bulk scoring progress
+                      {totalResumes === 1 ? 'Resume scoring progress' : 'Bulk scoring progress'}
                     </span>
                   )}
                   {totalResumes > 0 && (

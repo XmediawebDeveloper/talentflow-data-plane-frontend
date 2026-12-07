@@ -13,6 +13,7 @@ export interface ExperienceLevel {
   max_years: number | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   // Optional because static fallback constants (used before master data loads)
   // do not carry persistence timestamps.
   created_at?: string;
@@ -26,6 +27,7 @@ export interface EducationLevel {
   level: number | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -37,6 +39,7 @@ export interface IndustryType {
   description: string | null;
   sort_order: number;
   is_active: boolean;
+  created_by_name?: string | null;
   created_at: string;
   updated_at: string;
 }
