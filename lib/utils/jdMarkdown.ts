@@ -164,6 +164,14 @@ export const stripSalaryLine = (text: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
+/** The body's "Salary:" line value (with a figure), for the header tag; null when absent. */
+export const getSalaryLineText = (text: string): string | null => {
+  const line = (text || '').split('\n').find((l) => SALARY_LABEL_LINE_RE.test(l));
+  if (!line) return null;
+  const value = line.replace(/^[^:]*:/, '').replace(/\*\*/g, '').trim();
+  return /\d/.test(value) ? value : null;
+};
+
 export const normalizeManualJDToMarkdown = (text: string): string => {
   const source = (text || '').replace(/\r\n/g, '\n').trim();
   if (!source) return '';

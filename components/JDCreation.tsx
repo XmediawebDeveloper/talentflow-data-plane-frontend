@@ -31,7 +31,7 @@ import type { IndustryValidationResponse } from '@/lib/services/jdService';
 import type { JDCreate, JDExtractedParams, JDMergeTrailEntry, JDResponse } from '@/lib/services/jdService';
 import { useQuotaCheck } from '@/lib/hooks/useQuotaCheck';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
-import { normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine, stripSalaryLine } from '@/lib/utils/jdMarkdown';
+import { getSalaryLineText, normalizeManualJDToMarkdown, stripEmptyCertificationSections, stripExperienceDurationLine, stripSalaryLine } from '@/lib/utils/jdMarkdown';
 import { convertSalaryAmount, formatSalaryRange, getSalaryCurrencySymbol, normalizeSalaryCurrency, parseSalaryInput } from '@/lib/utils/salary';
 import { setConfiguredExperienceLevels } from '@/lib/utils/jobExperience';
 import { getExchangeRate } from '@/lib/services/exchangeRateService';
@@ -51,6 +51,7 @@ import { formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { downloadJobDescription, type JDDownloadFormat, type JDDownloadSection } from '@/lib/utils/jdDownload';
 import { useBillingHref } from '@/lib/navigation/billingOrigin';
 
 type CreationMode = 'ai' | 'manual';
@@ -111,6 +112,10 @@ const jdMarkdownComponents: Components = {
     </div>
   ),
 };
+
+// Manual Step 1 preview: show the job title on top unless the pasted JD already opens with a heading.
+const withJobTitleHeading = (markdown: string, title: string): string =>
+  !title.trim() || /^\s*#{1,2}\s+\S/.test(markdown) ? markdown : `# ${title.trim()}\n\n${markdown}`;
 
 const getDisplayJDMarkdown = (text: string, mode: CreationMode, hideExperienceLine = false, hideSalaryLine = false): string => {
   const normalized = mode === 'manual' ? normalizeManualJDToMarkdown(text) : text;
@@ -565,7 +570,8 @@ const normalizeSalaryInput = (value: string, currency: string | undefined): stri
   }
   const cleaned = value.replace(/[^\d.,]/g, '');
   const dot = cleaned.indexOf('.');
-  return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
+  // At most 2 digits after the decimal point.
+  return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/[.,]/g, '').slice(0, 2);
 };
 
 const getFreeTextError = (value: string | undefined): string | null => {
@@ -955,6 +961,8 @@ interface JDCreationProps {
   onClose?: () => void;  // Callback when closed
   onSuccess?: (jdId?: string) => void;  // Callback on successful create/update (with optional JD ID)
   isEmbedded?: boolean;  // Flag to indicate embedded mode
+  /** Reopened after a publish (?stage=published): show the success screen. */
+  openPublished?: boolean;
 }
 
 /**
@@ -2947,7 +2955,7 @@ const aiFailureReason = (error: unknown) => {
   return /\bAI\b/.test(text) ? { description: text } : undefined;
 };
 
-export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onSuccess, isEmbedded, jdWorkflow = 'create' }: JDCreationProps = {}) {
+export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onSuccess, isEmbedded, jdWorkflow = 'create', openPublished = false }: JDCreationProps = {}) {
   const router = useRouter();
   const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -3022,7 +3030,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     lastMirroredStepRef.current = step;
     const params = new URLSearchParams(window.location.search);
     if (!params.get('id')) return;
-    if (params.get('stage') === step) return;
+    if (params.get('stage') === step || params.get('stage') === 'published') return;
     params.set('stage', step);
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
     console.log('[TalentFlow] URL stage synced to current step:', step);
@@ -3283,6 +3291,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [manualReviewJD, setManualReviewJD] = useState('');
   const manualDescription = manualReviewJD || manualJD;
   const [generatedJD, setGeneratedJD] = useState('');
+  // Description a reopened published JD loaded with (the Step 3 reformat, not the first draft).
+  const [publishedStep1Text, setPublishedStep1Text] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isEditingJD, setIsEditingJD] = useState(false);
 
@@ -3402,6 +3412,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       : step === 'extract' ? 2
         : isPublished ? 4
           : 3;
+
+  // Step 3 shows the salary in the tag row: the saved figures, else the JD's own Salary line.
+  const reviewSalaryTag: string | null = (extractedData.salaryFrom || extractedData.salaryTo)
+    ? `${formatSalaryRange({
+        min: extractedData.salaryFrom,
+        max: extractedData.salaryTo,
+        currency: extractedData.salaryCurrency,
+      })} / ${extractedData.compensationType}`
+    : getSalaryLineText(mode === 'ai' ? generatedJD : manualDescription);
 
   /* Reported to the host so its breadcrumb can name the current step. In an
      effect, not during render: `onStepChange` sets state in the parent, and
@@ -3788,6 +3807,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const validateSalaryRange = (from: string, to: string): string | undefined => {
     if (/[^\d.,\s]/.test(from) || /[^\d.,\s]/.test(to)) {
       return 'Salary must be a number, e.g. 800000.';
+    }
+    if (/\.\d{3,}/.test(from) || /\.\d{3,}/.test(to)) {
+      return 'Salary can have at most 2 digits after the decimal point, e.g. 2000.50.';
     }
     const minSalary = parseSalaryValue(from);
     const maxSalary = parseSalaryValue(to);
@@ -7773,6 +7795,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             experience_mandatory: extractedData.experienceRequired,
             job_level: persistedExperiencePayload.jobLevel,
             education_requirements: educationRequirements,
+            education_mandatory: extractedData.educationRequired,
             certifications: extractedData.certifications,
             coding_required: extractedData.codingRequired,
             supported_languages: extractedData.suggestedLanguages,
@@ -8187,83 +8210,26 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, reviewJdId, effectiveEditingJD?.version_number]);
 
-  /* Step 3's Download, in the format picked in the format dialog. The CONTENT is
-     the one the Download button always wrote - built below exactly as it was -
-     and only the container differs: a .txt, a .docx (one paragraph per line,
-     the way the JD version history writes its Word download) or a .pdf (the
-     same lines, wrapped to the page). `docx` and `jspdf` load on demand so
-     neither sits in the bundle until someone downloads. */
-  const downloadReviewJD = async (format: 'txt' | 'docx' | 'pdf') => {
-    const text = mode === 'ai' ? generatedJD : manualDescription;
-    // The standalone "Education:" line was dropped 2026-08-21 and the Additional
-    // Requirements lists added in its place. Education is a line inside those lists
-    // now, so this export carries it exactly once - and it carries MHAR/NHAR at all,
-    // which it previously omitted entirely.
-    const fullContent = [
-      jobTitle,
-      '',
-      text,
-      '',
-      '--- Skills ---',
-      `Must Have: ${extractedData.mustHaveSkills.join(', ')}`,
-      `Nice to Have: ${extractedData.niceToHaveSkills.join(', ')}`,
-      '',
-      '--- Additional Requirements ---',
-      `Must Have: ${(extractedData.mustHaveComments || []).join('; ') || 'None'}`,
-      `Nice to Have: ${(extractedData.niceToHaveComments || []).join('; ') || 'None'}`,
-      '',
-      `Experience: ${extractedData.experience}`,
-    ].join('\n');
-    const baseName = `${jobTitle.replace(/[^a-z0-9]/gi, '_')}_JD`;
-
-    const saveBlob = (blob: Blob, fileName: string) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
+  /* Step 1 and Step 3 Download, in the format picked in the format dialog. Step 3 adds the criteria. */
+  const downloadReviewJD = async (format: JDDownloadFormat) => {
+    const text = mode === 'ai' ? generatedJD : (step === 'review' ? manualDescription : manualJD);
+    const sections: JDDownloadSection[] = step === 'review'
+      ? [
+          { heading: 'Skills', lines: [
+            `**Must Have:** ${extractedData.mustHaveSkills.join(', ') || 'None'}`,
+            `**Nice to Have:** ${extractedData.niceToHaveSkills.join(', ') || 'None'}`,
+          ] },
+          { heading: 'Additional Requirements', lines: [
+            `**Must Have:** ${(extractedData.mustHaveComments || []).join('; ') || 'None'}`,
+            `**Nice to Have:** ${(extractedData.niceToHaveComments || []).join('; ') || 'None'}`,
+          ] },
+          ...(extractedData.experience ? [{ heading: 'Experience', lines: [String(extractedData.experience)] }] : []),
+        ]
+      : [];
+    const label = format === 'txt' ? 'a text' : format === 'docx' ? 'a DOCX' : 'a PDF';
     try {
-      if (format === 'txt') {
-        saveBlob(new Blob([fullContent], { type: 'text/plain' }), `${baseName}.txt`);
-        toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as a text file.` });
-        return;
-      }
-
-      if (format === 'docx') {
-        const { Document, Packer, Paragraph, TextRun } = await import('docx');
-        // Blank lines included - an empty paragraph is the spacer Word expects.
-        const children = fullContent.split('\n').map(line => new Paragraph({ children: [new TextRun({ text: line })] }));
-        const blob = await Packer.toBlob(new Document({ sections: [{ properties: {}, children }] }));
-        saveBlob(blob, `${baseName}.docx`);
-        toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as a DOCX file.` });
-        return;
-      }
-
-      const { default: jsPDF } = await import('jspdf');
-      const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-      const margin = 15;
-      const lineHeight = 5.5;
-      const maxWidth = doc.internal.pageSize.getWidth() - margin * 2;
-      const pageBottom = doc.internal.pageSize.getHeight() - margin;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(11);
-      let y = margin;
-      for (const line of fullContent.split('\n')) {
-        const wrapped: string[] = line ? doc.splitTextToSize(line, maxWidth) : [''];
-        for (const part of wrapped) {
-          if (y + lineHeight > pageBottom) {
-            doc.addPage();
-            y = margin;
-          }
-          doc.text(part, margin, y);
-          y += lineHeight;
-        }
-      }
-      doc.save(`${baseName}.pdf`);
-      toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as a PDF file.` });
+      await downloadJobDescription(format, jobTitle, getDisplayJDMarkdown(text, mode), sections);
+      toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as ${label} file.` });
     } catch (error) {
       console.error('[TalentFlow] JD download failed:', error);
       showErrorToast(error, "Couldn't download the job description", { retry: () => downloadReviewJD(format) });
@@ -8342,6 +8308,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             education_requirements: extractedData.education
               ? (typeof extractedData.education === 'string' ? { degree: extractedData.education } : extractedData.education)
               : null,
+            education_mandatory: extractedData.educationRequired,
             certifications: extractedData.certifications,
             coding_required: extractedData.codingRequired,
             supported_languages: extractedData.suggestedLanguages,
@@ -8459,6 +8426,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setPublishedJdId(publishedJd.id);
       setPublishedJobCode(publishedJd.job_id || null);
       setPublishedVersion(publishedJd.current_version || 1);
+      if (!isEmbedded && typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        params.set('id', publishedJd.id);
+        params.set('stage', 'published');
+        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+      }
       // The badge's number comes from the published row itself: its lineage
       // `version_number`. When the publish response does not carry it, the
       // lineage endpoint is asked for THIS row's entry - never the publish count,
@@ -9008,6 +8981,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (effectiveEditingJD.creation_method !== 'manual') {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from effectiveEditingJD
         setGeneratedJD(prev => prev || effectiveEditingJD.description);
+        if (effectiveEditingJD.status === 'published') setPublishedStep1Text(prev => prev ?? effectiveEditingJD.description ?? null);
       }
 
       // Populate AI prompt field with saved ai_prompt (not description)
@@ -9047,6 +9021,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       setStep(effectiveEditingJD.creation_stage);
       console.log('[TalentFlow] Set step to:', effectiveEditingJD.creation_stage);
+
+      if (openPublished && effectiveEditingJD.status === 'published' && !effectiveEditingJD.is_working_copy) {
+        setIsPublished(true);
+        setPublishedJdId(effectiveEditingJD.id);
+        setPublishedJobCode(effectiveEditingJD.job_id || null);
+        setPublishedVersion(effectiveEditingJD.current_version || 1);
+        setPublishedVersionNumber(effectiveEditingJD.version_number ?? null);
+      }
 
       // If already at review stage, mark as formatted to skip reformatting on next "Next" click
       // and mark as proceeded to review to make Stage 2 fields read-only
@@ -9661,27 +9643,26 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       >
                         <Copy className="w-4 h-4" />
                       </IconButton>
-                      <IconButton label="Download as text file"
+                      <IconButton label="Download"
                         variant="secondary"
                         size="sm"
-                        onClick={() => {
-                          const text = mode === 'ai' ? generatedJD : manualJD;
-                          const blob = new Blob([`${jobTitle}\n\n${text}`], { type: 'text/plain' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = `${jobTitle.replace(/[^a-z0-9]/gi, '_')}_JD.txt`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                          toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as a text file.` });
-                        }}
-                        className=""
+                        aria-haspopup="dialog"
+                        onClick={() => setShowDownloadFormatDialog(true)}
                       >
                         <Download className="w-4 h-4" />
                       </IconButton>
                     </div>
                   )}
                 </div>
+
+                {mode === 'ai' && !isStreaming && isEditingPublished && !!generatedJD && generatedJD === publishedStep1Text && (
+                  <div role="note" className="mb-4 flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 px-3 py-2">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                    <p className="tf-meta flex-1">
+                      This is the job description as last published, after the Step 3 reformat. It may read differently from what was first generated.
+                    </p>
+                  </div>
+                )}
 
                 {mode === 'ai' ? (
                   isStreaming ? (
@@ -9802,7 +9783,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         remarkPlugins={[remarkGfm, remarkBreaks]}
                         components={jdMarkdownComponents}
                       >
-                        {getDisplayJDMarkdown(manualJD, 'manual')}
+                        {withJobTitleHeading(getDisplayJDMarkdown(manualJD, 'manual'), jobTitle)}
                       </ReactMarkdown>
                     </div>
                   ) : (
@@ -9843,6 +9824,71 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </Button>
             </div>
           </>
+        )}
+
+        {/* DOWNLOAD FORMAT - the house dialog (overlay, panel, slate header
+            with tile, title and close) around three option rows in the
+            export dialogs' row style. Each format keeps the icon colour it
+            already has in the app's export menus: Text the neutral file,
+            DOCX brand blue, PDF destructive red. Picking one downloads and
+            closes; the overlay and X close without downloading. */}
+        {showDownloadFormatDialog && (
+          <ModalA11y innerDialog><div
+            className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
+            onClick={() => setShowDownloadFormatDialog(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="jd-download-format-title"
+              className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex items-center gap-3">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
+                    <Download className="w-5 h-5 text-brand-blue" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 id="jd-download-format-title" className="tf-section-title sm:text-lg tracking-tight">Download Job Description</h2>
+                    <p className="tf-body-secondary">Choose a file format</p>
+                  </div>
+                </div>
+                <IconButton label="Close"
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  onClick={() => setShowDownloadFormatDialog(false)}
+                  className="flex-shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </IconButton>
+              </div>
+              <div className="p-4 sm:p-5 space-y-2.5">
+                {/* The upload modal's folded-corner format icon (FileFormatIcon),
+                    as it is - DOCX its Word chip in blue, PDF in its own red,
+                    Text in the neutral gray the app's plain-text exports use. */}
+                {([
+                  { format: 'txt', label: 'Text', icon: <FileFormatIcon color="var(--raw-6b7280)" accent="var(--raw-9ca3af)" label="TXT" className="h-7 w-7" /> },
+                  { format: 'docx', label: 'DOCX', icon: <FileFormatIcon color="var(--raw-2563eb)" accent="var(--raw-93c5fd)" label="W" className="h-7 w-7" /> },
+                  { format: 'pdf', label: 'PDF', icon: <FileFormatIcon color="var(--raw-dc2626)" accent="var(--raw-f87171)" label="PDF" className="h-7 w-7" /> },
+                ] as const).map(option => (
+                  <button
+                    key={option.format}
+                    type="button"
+                    onClick={() => {
+                      setShowDownloadFormatDialog(false);
+                      void downloadReviewJD(option.format);
+                    }}
+                    className="w-full flex items-center gap-3 p-3 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-300 transition-all text-left"
+                  >
+                    {option.icon}
+                    <span className="tf-row-name">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div></ModalA11y>
         )}
 
         {step === 'extract' && (
@@ -10999,8 +11045,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   ) : (
                     <p className="tf-meta mt-2">
                       {extractedData.salaryCurrency === 'USD'
-                        ? 'Numbers only. Typing 50k fills 50000.'
-                        : 'Numbers only. Typing 8L or 8 LPA fills 800000.'}
+                        ? 'Numbers only, up to 2 decimals. Typing 50k fills 50000.'
+                        : 'Numbers only, up to 2 decimals. Typing 8L or 8 LPA fills 800000.'}
                     </p>
                   )}
                   {salaryConversionNote && !exchangeRateError && (
@@ -11651,28 +11697,25 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 ) : undefined}
                 actions={
                   <div className="flex gap-2">
-                    <button
+                    <IconButton label="Copy to clipboard"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         const text = mode === 'ai' ? generatedJD : manualDescription;
                         navigator.clipboard.writeText(text);
                         toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                       }}
-                      className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-md hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-sm text-black"
-                      title="Copy to clipboard"
                     >
-                      <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      Copy
-                    </button>
-                    <button
-                      /* Opens the format picker; nothing downloads until a
-                         format is chosen there. */
-                      onClick={() => setShowDownloadFormatDialog(true)}
+                      <Copy className="w-4 h-4" />
+                    </IconButton>
+                    <IconButton label="Download"
+                      variant="secondary"
+                      size="sm"
                       aria-haspopup="dialog"
-                      className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-md hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-sm text-black"
+                      onClick={() => setShowDownloadFormatDialog(true)}
                     >
-                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      Download
-                    </button>
+                      <Download className="w-4 h-4" />
+                    </IconButton>
                   </div>
                 }
               />
@@ -11720,17 +11763,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       {extractedData.workModel && (
                         <span className="flex items-center gap-1.5"><Building2 className="w-4 h-4 text-gray-500 dark:text-slate-400 flex-shrink-0" />{extractedData.workModel === 'onsite' ? 'On-site' : extractedData.workModel === 'remote' ? 'Remote' : extractedData.workModel === 'hybrid' ? 'Hybrid' : extractedData.workModel}</span>
                       )}
+                      {reviewSalaryTag && (
+                        <span className="flex items-center gap-1.5 text-success font-medium"><Wallet className="w-4 h-4 flex-shrink-0" />{reviewSalaryTag}</span>
+                      )}
                     </div>
-                    {(extractedData.salaryFrom || extractedData.salaryTo) && (
-                      <div className="mt-3 text-sm text-success font-medium flex items-center gap-1.5">
-                        <Wallet className="w-4 h-4 flex-shrink-0" />
-                        {formatSalaryRange({
-                          min: extractedData.salaryFrom,
-                          max: extractedData.salaryTo,
-                          currency: extractedData.salaryCurrency,
-                        })} / {extractedData.compensationType}
-                      </div>
-                    )}
                   </div>
 
                   <div className="markdown-content text-gray-700 dark:text-slate-300 leading-relaxed">
@@ -11739,7 +11775,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       remarkPlugins={[remarkGfm, remarkBreaks]}
                       components={jdMarkdownComponents}
                     >
-                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience), Boolean(extractedData.salaryFrom || extractedData.salaryTo))}
+                      {getDisplayJDMarkdown(mode === 'ai' ? generatedJD : manualDescription, mode, Boolean(extractedData.experience), Boolean(reviewSalaryTag))}
                     </ReactMarkdown>
                   </div>
                 </div>
@@ -11992,70 +12028,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               })()}
             </ExtractedSummaryCard>
 
-            {/* DOWNLOAD FORMAT - the house dialog (overlay, panel, slate header
-                with tile, title and close) around three option rows in the
-                export dialogs' row style. Each format keeps the icon colour it
-                already has in the app's export menus: Text the neutral file,
-                DOCX brand blue, PDF destructive red. Picking one downloads and
-                closes; the overlay and X close without downloading. */}
-            {showDownloadFormatDialog && (
-              <ModalA11y innerDialog><div
-                className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
-                onClick={() => setShowDownloadFormatDialog(false)}
-              >
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="jd-download-format-title"
-                  className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex items-center gap-3">
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
-                        <Download className="w-5 h-5 text-brand-blue" />
-                      </div>
-                      <div className="min-w-0">
-                        <h2 id="jd-download-format-title" className="tf-section-title sm:text-lg tracking-tight">Download Job Description</h2>
-                        <p className="tf-body-secondary">Choose a file format</p>
-                      </div>
-                    </div>
-                    <IconButton label="Close"
-                      variant="secondary"
-                      size="sm"
-                      type="button"
-                      onClick={() => setShowDownloadFormatDialog(false)}
-                      className="flex-shrink-0"
-                    >
-                      <X className="w-5 h-5" />
-                    </IconButton>
-                  </div>
-                  <div className="p-4 sm:p-5 space-y-2.5">
-                    {/* The upload modal's folded-corner format icon (FileFormatIcon),
-                        as it is - DOCX its Word chip in blue, PDF in its own red,
-                        Text in the neutral gray the app's plain-text exports use. */}
-                    {([
-                      { format: 'txt', label: 'Text', icon: <FileFormatIcon color="var(--raw-6b7280)" accent="var(--raw-9ca3af)" label="TXT" className="h-7 w-7" /> },
-                      { format: 'docx', label: 'DOCX', icon: <FileFormatIcon color="var(--raw-2563eb)" accent="var(--raw-93c5fd)" label="W" className="h-7 w-7" /> },
-                      { format: 'pdf', label: 'PDF', icon: <FileFormatIcon color="var(--raw-dc2626)" accent="var(--raw-f87171)" label="PDF" className="h-7 w-7" /> },
-                    ] as const).map(option => (
-                      <button
-                        key={option.format}
-                        type="button"
-                        onClick={() => {
-                          setShowDownloadFormatDialog(false);
-                          void downloadReviewJD(option.format);
-                        }}
-                        className="w-full flex items-center gap-3 p-3 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-300 transition-all text-left"
-                      >
-                        {option.icon}
-                        <span className="tf-row-name">{option.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div></ModalA11y>
-            )}
 
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between">
               <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3 order-2 sm:order-1">
