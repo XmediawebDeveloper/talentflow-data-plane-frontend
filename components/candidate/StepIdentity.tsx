@@ -918,7 +918,7 @@ export default function StepIdentity({
                     variant="primary"
                     onClick={handleSendOtp}
                     disabled={!isEmailValid || otpSending || otpLockSeconds > 0}
-                    className="flex-shrink-0 whitespace-nowrap w-full xs:w-auto"
+                    className="flex-shrink-0 whitespace-nowrap w-full xs:w-auto h-9"
                   >
                     {otpSending
                       ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Sending…</>

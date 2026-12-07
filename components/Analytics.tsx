@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, TrendingUp, TrendingDown, Briefcase, Download, Activity, ClipboardCheck, Video, Sparkles, Zap, Upload, Info } from 'lucide-react';
+import { BarChart3, Users, TrendingUp, TrendingDown, Briefcase, Download, Activity, ClipboardCheck, Video, Sparkles, Zap, Upload, Info } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -16,6 +16,8 @@ import { reportsService, type PerformanceRange, type PerformanceReport } from '@
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import { tabPill } from '@/components/ui/filter-pills';
+import TeamPerformance from '@/components/reports/TeamPerformance';
 
 const RANGES: PerformanceRange[] = ['7days', '30days', '90days', '1year'];
 const RANGE_LABEL: Record<PerformanceRange, string> = {
@@ -203,6 +205,11 @@ export default function Analytics() {
   /* Which request finished last (ok or failed): loading = it isn't the current one. */
   const [settledFor, setSettledFor] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  /* Team Performance tab: admins see everyone, team leads their members. Whether
+     this user may see it is asked of the server (a 403 hides the tab), so the
+     team-lead rule lives in one place. */
+  const [tab, setTab] = useState<'mine' | 'team'>('mine');
+  const [teamAllowed, setTeamAllowed] = useState(false);
   const requestKey = `${timeRange}:${reloadKey}`;
   const loading = settledFor !== requestKey;
 
@@ -210,11 +217,22 @@ export default function Analytics() {
   const rootRef = useScrollRestoration<HTMLElement>('reports-performance', true);
   useListStatePersistence(
     'reports-performance',
-    { timeRange },
+    { timeRange, tab },
     (s) => {
       if (typeof s.timeRange === 'string' && (RANGES as string[]).includes(s.timeRange)) setTimeRange(s.timeRange as PerformanceRange);
+      if (s.tab === 'team' || s.tab === 'mine') setTab(s.tab);
     },
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    reportsService
+      .getTeamPerformance('7days')
+      .then(() => { if (!cancelled) setTeamAllowed(true); })
+      .catch(() => { if (!cancelled) setTeamAllowed(false); });
+    return () => { cancelled = true; };
+  }, []);
+  const showTeam = teamAllowed && tab === 'team';
 
   useEffect(() => {
     let cancelled = false;
@@ -295,7 +313,7 @@ export default function Analytics() {
           </span>
           <div className="min-w-0">
             <h1 className="tf-page-title">Performance Reports</h1>
-            <p className="tf-page-desc">How your hiring is performing</p>
+            <p className="tf-page-desc">{showTeam ? 'How each recruiter is performing' : 'How your hiring is performing'}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -306,7 +324,7 @@ export default function Analytics() {
             options={RANGES.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
             className="min-w-0 flex-1 rounded-lg border-gray-300 py-2 pl-3 pr-3 sm:w-auto sm:flex-initial"
           />
-          <Button
+          {!showTeam && <Button
             variant="primary"
             size="sm"
             icon={<Download className="h-4 w-4" />}
@@ -316,21 +334,44 @@ export default function Analytics() {
             className={!canExportAnalytics || !report ? 'cursor-not-allowed opacity-50' : ''}
           >
             Export
-          </Button>
+          </Button>}
         </div>
       </div>
 
-      {/* Skeleton on first load AND on every range change / retry. */}
-      {loading && <PerformanceReportSkeleton />}
+      {teamAllowed && (
+        <nav role="tablist" aria-label="Report views" className="tf-card-soft mb-5 flex flex-wrap items-center gap-2 p-1.5">
+          {([
+            { id: 'mine', label: 'My Performance', icon: BarChart3 },
+            { id: 'team', label: 'Team Performance', icon: Users },
+          ] as const).map(({ id, label, icon: TabIcon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`${tabPill(tab === id)} whitespace-nowrap`}
+            >
+              <TabIcon className="h-4 w-4 flex-shrink-0" />
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
 
-      {!loading && !report && (
+      {showTeam && <TeamPerformance range={timeRange} rangeLabel={RANGE_LABEL[timeRange]} canExport={canExportAnalytics} />}
+
+      {/* Skeleton on first load AND on every range change / retry. */}
+      {!showTeam && loading && <PerformanceReportSkeleton />}
+
+      {!showTeam && !loading && !report && (
         <div className="tf-card-soft p-8 text-center">
           <p className="tf-body mb-4">We couldn&apos;t load your performance report.</p>
           <Button variant="secondary" onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>
         </div>
       )}
 
-      {!loading && report && stats && (
+      {!showTeam && !loading && report && stats && (
       <div className="space-y-4">
         {/* KPIs: label, number + change vs the previous period, one short fact. */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
