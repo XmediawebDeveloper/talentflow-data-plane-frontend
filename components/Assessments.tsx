@@ -2884,7 +2884,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   /* ── Candidate Results: Actions (N) — Export and Download PDF Reports ──
      The Resume Scoring pattern: both act on the ticked rows only. */
-  const resultRowKey = (row: CandidateResultRow) => `${row._assessment_id}-${row.invitation_id}`;
+  /* One row per ATTEMPT: a re-shared candidate's rows share an invitation, so the key is the attempt id. */
+  const resultRowKey = (row: CandidateResultRow) => `${row._assessment_id}-${row.id || row.invitation_id}`;
   const toggleResultSelected = (row: CandidateResultRow) =>
     setSelectedResultKeys((prev) => {
       const next = new Set(prev);
@@ -2903,7 +2904,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     row.status === 'completed' ? 'Completed' : row.status === 'in_progress' ? 'In Progress' : 'Pending';
   const resultScoreText = (value?: number) => (typeof value === 'number' ? `${formatScore(value)}%` : '');
   const RESULT_EXPORT_COLUMNS: { id: string; label: string; headers: string[]; cells: (row: CandidateResultRow) => string[] }[] = [
-    { id: 'candidate', label: 'Candidate', headers: ['Candidate'], cells: (r) => [r.candidate_name || ''] },
+    { id: 'candidate', label: 'Candidate', headers: ['Candidate'], cells: (r) => [`${r.candidate_name || ''}${r.attempt_number ? ` (Attempt ${r.attempt_number})` : ''}`] },
     { id: 'email', label: 'Email', headers: ['Email'], cells: (r) => [r.candidate_email || ''] },
     { id: 'resultStatus', label: 'Status', headers: ['Status'], cells: (r) => [resultStatusLabel(r)] },
     { id: 'techScore', label: 'Tech Score', headers: ['Tech Score'], cells: (r) => [resultScoreText(r.technical_score)] },
@@ -3688,8 +3689,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setSelectingAllResults(true);
     try {
       const refs = await assessmentService.getResultsPageIds({ ...completedResultsFilters, sort_by: completedResultsSort });
-      const keyOf = (r: { assessment_id: string; invitation_id: string }) => `${r.assessment_id}-${r.invitation_id}`;
-      const missing = refs.filter((r) => !knownResultRows[keyOf(r)]).map((r) => r.invitation_id);
+      const keyOf = (r: { assessment_id: string; id: string }) => `${r.assessment_id}-${r.id}`;
+      const missing = refs.filter((r) => !knownResultRows[keyOf(r)]).map((r) => r.id);
       const fetched = missing.length
         ? await withResultVersions(await assessmentService.getResultsPageByInvitationIds(missing) as CandidateResultRow[])
         : [];
@@ -8510,9 +8511,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         <div className="grid grid-cols-1 @xl/result-cards:grid-cols-2 @4xl/result-cards:grid-cols-3 @7xl/result-cards:grid-cols-4 gap-4 sm:gap-5">
                           {pageItems.map((result) => (
                             <CandidateResultCard
-                              key={`${result._assessment_id}-${result.invitation_id}`}
+                              key={resultRowKey(result)}
                               name={result.candidate_name}
                               reshareCount={result.reshare_count}
+                              attemptNumber={result.attempt_number}
                               email={result.candidate_email}
                               cid={result.candidate_display_id}
                               jobShortId={result._jd_short_id}
@@ -8624,7 +8626,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                             {pageItems.map((result) => {
                               return (
-                                <tr key={`${result._assessment_id}-${result.invitation_id}`} {...clickableRowProps}
+                                <tr key={resultRowKey(result)} {...clickableRowProps}
                                   onClick={() => openCandidateResult(result, filteredResults)}
                                   className="transition-colors hover:bg-brand-blue/5 cursor-pointer"
                                   title={`View ${result.candidate_name || 'candidate'}'s result`}
@@ -8645,7 +8647,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <p className="min-w-0 max-w-[240px] tf-row-name truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>
                                         {capitalizedCase(result.candidate_name) || 'Unknown'}
                                       </p>
-                                      <AttemptChip reshareCount={result.reshare_count} />
+                                      <AttemptChip reshareCount={result.reshare_count} attemptNumber={result.attempt_number} />
                                     </div>
                                   </td>
                                   <td className="tf-td tf-body-secondary whitespace-nowrap">
@@ -8785,8 +8787,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                         </DropdownMenuItem>
-                                        {resultReshareItem(result)}
-                                        {resultRefundItem(result)}
+                                        {!result.is_previous_attempt && resultReshareItem(result)}
+                                        {!result.is_previous_attempt && resultRefundItem(result)}
                                         </>
                                       }
                                     />
@@ -8803,7 +8805,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           const isSelected = selectedResultKeys.has(resultRowKey(result));
                           return (
                             <MobileRecordCard
-                              key={`${result._assessment_id}-${result.invitation_id}`}
+                              key={resultRowKey(result)}
                               selected={isSelected}
                               onClick={() => openCandidateResult(result, filteredResults)}
                               select={
@@ -8836,7 +8838,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               title={
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>{capitalizedCase(result.candidate_name) || 'Unknown'}</span>
-                                  <AttemptChip reshareCount={result.reshare_count} />
+                                  <AttemptChip reshareCount={result.reshare_count} attemptNumber={result.attempt_number} />
                                 </span>
                               }
                               actions={
@@ -8852,8 +8854,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                       <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                     </DropdownMenuItem>
-                                    {resultReshareItem(result)}
-                                    {resultRefundItem(result)}
+                                    {!result.is_previous_attempt && resultReshareItem(result)}
+                                    {!result.is_previous_attempt && resultRefundItem(result)}
                                     </>
                                   }
                                 />

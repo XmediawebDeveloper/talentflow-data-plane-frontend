@@ -321,7 +321,8 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 /** View History on the Job Details AI Interview Result tab: the session's
  *  whole audit trail (the "View full history" modal's source), oldest first. */
 export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow[]> => {
-  const logs = await aiInterviewService.getSessionTimeline(inv.id);
+  // An earlier attempt's row has no audit trail of its own: its history is built from the row's own dates.
+  const logs = inv.is_previous_attempt ? [] : await aiInterviewService.getSessionTimeline(inv.id);
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),

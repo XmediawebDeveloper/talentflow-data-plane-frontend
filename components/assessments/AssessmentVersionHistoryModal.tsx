@@ -110,6 +110,8 @@ async function loadStats(a: AssessmentResponse): Promise<VersionStats> {
     const res = await assessmentService.listResults(a.id, { page, page_size: 100, status_filter: 'completed' });
     const items = (res as unknown as { items?: Record<string, unknown>[] }).items || [];
     for (const r of items) {
+      // One count per candidate: an earlier attempt of a re-shared candidate is listed, not counted.
+      if (r.is_previous_attempt) continue;
       // Each enabled round: pass at a score >= the pass mark.
       for (const k of rounds) {
         const raw = r[`${k}_score`];

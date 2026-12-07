@@ -84,7 +84,6 @@ function DetailsContent() {
   // this route, so the trail has to gain the extra crumb here rather than
   // through navigation. `close` comes back from the child so the candidate
   // crumb can return to the result.
-  const [isPreviousAttempt, setIsPreviousAttempt] = useState(false);
   const [resumeView, setResumeView] = useState<{ viewing: boolean; close?: () => void }>({ viewing: false });
 
   // Prev/Next navigation: AssessmentResults stores the visible candidate list
@@ -160,7 +159,7 @@ function DetailsContent() {
     router.push(backHref);
   };
 
-  const showRecordPagerRow = navList.length > 0 && !isPreviousAttempt && !resumeView.viewing && !isPending && !resumeTrail.fromResumeView;
+  const showRecordPagerRow = navList.length > 0 && !resumeView.viewing && !isPending && !resumeTrail.fromResumeView;
 
   // Fragment, not a wrapper div. PageBreadcrumb is sticky by default, but a
   // sticky element can only travel inside its parent's box — the div this used
@@ -305,7 +304,6 @@ function DetailsContent() {
         showRecordPager={false}
         logView
         onCandidateLoaded={setCandidateName}
-        onAttemptInfo={({ isPrevious }) => setIsPreviousAttempt(isPrevious)}
         onResumeViewChange={(viewing, close) => setResumeView({ viewing, close })}
       />
         </div>

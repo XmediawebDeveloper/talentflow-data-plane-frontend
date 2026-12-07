@@ -26,6 +26,8 @@ export interface CandidateResultCardProps {
   name?: string | null;
   /** Times the candidate was re-shared; shows the Attempt tag when above 0. */
   reshareCount?: number | null;
+  /** The attempt this card shows (a re-shared candidate has one card per attempt). */
+  attemptNumber?: number | null;
   email?: string | null;
   cid?: string | null;
   jobShortId?: string | null;
@@ -62,6 +64,7 @@ export interface CandidateResultCardProps {
 export default function CandidateResultCard({
   name,
   reshareCount,
+  attemptNumber,
   email,
   cid,
   jobShortId,
@@ -117,7 +120,7 @@ export default function CandidateResultCard({
             <p className="tf-row-name truncate" title={capitalizedCase(name) || 'Unknown'}>
               {capitalizedCase(name) || 'Unknown'}
             </p>
-            <AttemptChip reshareCount={reshareCount} />
+            <AttemptChip reshareCount={reshareCount} attemptNumber={attemptNumber} />
           </div>
           <p className="mt-0.5 tf-meta truncate" title={email || undefined}>
             {email || '—'}

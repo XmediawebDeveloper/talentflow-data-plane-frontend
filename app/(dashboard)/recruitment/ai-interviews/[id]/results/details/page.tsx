@@ -107,14 +107,15 @@ function DetailsContent() {
   // sessionStorage when the user opens the details view, so recruiters can step
   // through candidates without returning to the list each time.
   /** `configId` is set when the list spans interviews (Candidate Results). */
-  const [navList, setNavList] = useState<{ id: string; configId?: string }[]>([]);
+  /** `attempt` (0-based) is set on a list row that stands for an EARLIER attempt. */
+  const [navList, setNavList] = useState<{ id: string; configId?: string; attempt?: number | null }[]>([]);
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem('aiInterviewResultNavList');
       if (stored) setNavList(JSON.parse(stored));
     } catch { /* ignore */ }
   }, []);
-  const navIndex = navList.findIndex(n => n.id === sessionId);
+  const navIndex = navList.findIndex(n => n.id === sessionId && (n.attempt ?? null) === attemptIndex);
   const prevSession = navIndex > 0 ? navList[navIndex - 1] : null;
   const nextSession = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   // Carries the origin across Prev/Next — without it, paging to the next
@@ -124,8 +125,9 @@ function DetailsContent() {
     sp.delete('attempt');
     return `/recruitment/ai-interviews/${configId}/results/details?${sp.toString()}`;
   })();
-  const buildNavUrl = (entry: { id: string; configId?: string }) =>
+  const buildNavUrl = (entry: { id: string; configId?: string; attempt?: number | null }) =>
     `/recruitment/ai-interviews/${entry.configId || configId}/results/details?session_id=${entry.id}` +
+    (entry.attempt != null ? `&attempt=${entry.attempt}` : '') +
     (fromCandidateResults ? '&from=candidate-results' : fromInvitationStatus ? '&from=invitation-status'
       : jobResultsRoot ? `&from=job-results&root=${encodeURIComponent(jobResultsRoot)}` : '');
 

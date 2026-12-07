@@ -1,7 +1,7 @@
 'use client';
 
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
-import { AttemptTag } from './AttemptTag';
+import { AttemptTag, sessionIdOfRow, attemptIndexOfRow, attemptQueryOfRow } from './AttemptTag';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -36,7 +36,7 @@ import { tabPill } from '@/components/ui/filter-pills';
 import { useListSearch } from '@/lib/hooks/useListSearch';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import ResultRowActions, { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWNLOAD_DENIED, isForbiddenError } from './ResultRowActions';
-import { downloadSessionReport, downloadSessionReports, canTryReport, NoReportError } from './evaluation-dashboard/downloadSessionReport';
+import { downloadSessionReport, downloadSessionReports, canTryReport, reportTargetOf, NoReportError } from './evaluation-dashboard/downloadSessionReport';
 import { getProctoringRisk } from './proctoringRisk';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -331,6 +331,11 @@ const subscribeBelowLg = (onChange: () => void) => {
   return () => mq.removeEventListener('change', onChange);
 };
 
+/* An earlier attempt's row arrives with the real session id; give it its own row id so
+   selection, keys and expanding act on that one row. */
+const withAttemptRowIds = (items: AIInterviewResponse[]): AIInterviewResponse[] => items.map((s) => (
+  s.is_previous_attempt ? { ...s, session_id: s.id, id: `${s.id}:a${s.attempt_index ?? 0}` } : s));
+
 export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -425,6 +430,10 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [sortField, setSortField] = useState<'name' | 'score' | 'date'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
+  /* A re-shared candidate has one row per attempt. Those extra rows come with the whole list
+     (client-paged, like a Source filter), so this turns on once the server reports that this
+     list holds any re-shared candidate. */
+  const [hasAttemptRows, setHasAttemptRows] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   // With a Source filter the list is fetched whole and paged here (see
@@ -454,7 +463,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      (one per email) into the invite popup — the host's (Job Details), else
      the shared one, for their job when they share one. */
   const inviteSelected = (kind: 'assessment' | 'interview') => {
-    const rows = [...selected.values()];
+    const rows = [...selected.values()].filter((r) => !r.is_previous_attempt);
     const seen = new Set<string>();
     const candidates: InviteCandidate[] = rows
       .filter((r) => r.candidate_email)
@@ -541,7 +550,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      otherwise page this list itself (a specific status, no other filter). */
   const sortActive = !(sortField === 'date' && sortDirection === 'desc');
   /* A job-wide list merges several interviews' rows, so it is always paged here. */
-  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
+  const needsClientFilter = !!(scoped || hasAttemptRows || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
   const matchesClientFilters = useCallback((s: AIInterviewResponse) => {
     if (statusFilter === 'all' && !RESULT_STATUSES.has(String(s.status))) return false;
     if (sourceFilter && (s as any).invite_source !== sourceFilter) return false;
@@ -591,7 +600,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     page: needsClientFilter ? 1 : currentPage,
     page_size: needsClientFilter ? SOURCE_FETCH_LIMIT : PAGE_SIZE,
     compact: true,
-  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter]);
+    attempts: (hasAttemptRows ? 'rows' : 'count') as 'rows' | 'count',
+  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter, hasAttemptRows]);
 
   /* The interviews this list reads: the job's versions that pass the Job
      Version / Interview Version filters, or null for a single interview. */
@@ -605,11 +615,14 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      in scope, rows stamped with their versions and the counts summed, as the
      job row's Track popup does. */
   const fetchInvitations = useCallback(async (params: typeof requestParams): Promise<AIInterviewInvitationListResponse> => {
-    if (!scopeTargets) return aiInterviewService.getConfigInvitations(configId, params);
+    if (!scopeTargets) {
+      const res = await aiInterviewService.getConfigInvitations(configId, params);
+      return { ...res, items: withAttemptRowIds(res.items || []) };
+    }
     const lists = await Promise.all(scopeTargets.map((entry) =>
       aiInterviewService.getConfigInvitations(entry.configId, params).then((res) => ({
         ...res,
-        items: (res.items || []).map((s): ScopedSession => ({
+        items: withAttemptRowIds(res.items || []).map((s): ScopedSession => ({
           ...s,
           _config_id: entry.configId,
           _jd_version: entry.jobVersion,
@@ -626,6 +639,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       in_progress: sum((res) => res.in_progress),
       terminated: sum((res) => res.terminated),
       cancelled: sum((res) => res.cancelled),
+      reshared_total: sum((res) => res.reshared_total),
       total_pages: 1,
     } as AIInterviewInvitationListResponse;
   }, [scopeTargets, configId]);
@@ -660,13 +674,18 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       // an active search rather than always reading the whole config.
       const [result, expiredProbe, revokedProbe, invitedProbe, allProbe]: [AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse] = await Promise.all([
         fetchInvitations(requestParams),
-        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1 }),
-        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1 }),
-        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1, attempts: undefined }),
         // Every invite, whatever its status — decides "nobody invited yet".
-        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1, attempts: undefined }),
       ]);
       if (isStale()) return;
+      // A re-shared candidate is in this list: reload it whole, with a row per attempt.
+      if (!hasAttemptRows && (result.reshared_total ?? 0) > 0) {
+        setHasAttemptRows(true);
+        return;
+      }
       const shown = pageBySource(result);
       // A restored page past the end (rows removed since) — step back to the
       // last real page; that change re-runs this load.
@@ -695,7 +714,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       // A stale run leaves the spinner to the run that replaced it.
       if (!isStale()) setIsLoading(false);
     }
-  }, [fetchInvitations, requestParams, pageBySource, currentPage]);
+  }, [fetchInvitations, requestParams, pageBySource, currentPage, hasAttemptRows]);
 
   useEffect(() => {
     loadSessions();
@@ -711,11 +730,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       const seq = loadSeqRef.current;
       Promise.all([
         fetchInvitations(requestParams),
-        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1 }),
-        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1 }),
-        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1, attempts: undefined }),
         // Every invite, whatever its status — decides "nobody invited yet".
-        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1, attempts: undefined }),
       ])
         .then(([r, expiredProbe, revokedProbe, invitedProbe, allProbe]) => {
           if (seq !== loadSeqRef.current) return;
@@ -805,11 +824,12 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [downloadingReportId, setDownloadingReportId] = useState<string | null>(null);
   // ai_interview:download_report — the row ⋮ item and the bulk Download PDF Reports.
   const canDownloadReports = useCanDownloadAIReports();
-  const handleDownloadReport = async (sessionId: string) => {
+  const handleDownloadReport = async (row: AIInterviewResponse) => {
     if (!canDownloadReports) return;
-    setDownloadingReportId(sessionId);
+    setDownloadingReportId(row.id);
     try {
-      await downloadSessionReport(sessionId);
+      const target = reportTargetOf(row);
+      await downloadSessionReport(target.sessionId, true, target.attemptIndex);
     } catch (err) {
       if (err instanceof NoReportError) {
         toast.warning('No report yet — it is available once the interview is evaluated.');
@@ -818,7 +838,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       console.error('[AIInterviewResults] report download failed:', err);
       showErrorToast(err, "Couldn't download the report", isForbiddenError(err)
         ? { description: AI_REPORT_DOWNLOAD_DENIED }
-        : { retry: () => { void handleDownloadReport(sessionId); } });
+        : { retry: () => { void handleDownloadReport(row); } });
     } finally {
       setDownloadingReportId(null);
     }
@@ -879,8 +899,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     const all: AIInterviewResponse[] = [];
     for (let page = 1; ; page += 1) {
       const res = await aiInterviewService.getConfigInvitations(configId, { ...requestParams, page, page_size: 100 });
-      all.push(...(needsClientFilter ? res.items.filter(matchesClientFilters) : res.items));
-      if (res.items.length < 100 || page >= (res.total_pages || 1)) break;
+      const pageItems = withAttemptRowIds(res.items || []);
+      all.push(...(needsClientFilter ? pageItems.filter(matchesClientFilters) : pageItems));
+      if (pageItems.length < 100 || page >= (res.total_pages || 1)) break;
     }
     return all;
   };
@@ -903,7 +924,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         format: exportFormat,
         recordCount: rows.length,
         tab: configId,
-        ids: rows.map((row: any) => row.id),
+        ids: Array.from(new Set(rows.map((row: any) => sessionIdOfRow(row)))),
         exportType: 'ai_interview_results',
       }, { strict: true });
       await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
@@ -1047,8 +1068,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     // Embedded (Results tab inside the interview details page): open the
     // candidate inline so the breadcrumb stays anchored to that page instead
     // of jumping to the standalone results-details route.
-    if (onViewCandidate) {
-      onViewCandidate(session.id, paginatedSessions.map((s) => s.id));
+    if (onViewCandidate && !session.is_previous_attempt) {
+      onViewCandidate(session.id, paginatedSessions.filter((s) => !s.is_previous_attempt).map((s) => s.id));
       return;
     }
     // Persist the currently-visible session order so the details view can offer
@@ -1056,11 +1077,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     // A job-wide list spans interviews: each entry carries its own, and the
     // details page's Back returns to this job-wide list.
     try {
-      const navList = paginatedSessions.map((s) => ({ id: s.id, configId: (s as ScopedSession)._config_id }));
+      const navList = paginatedSessions.map((s) => ({ id: sessionIdOfRow(s), configId: (s as ScopedSession)._config_id, attempt: attemptIndexOfRow(s) }));
       sessionStorage.setItem('aiInterviewResultNavList', JSON.stringify(navList));
     } catch { /* ignore storage failures */ }
     const ownConfigId = (session as ScopedSession)._config_id ?? configId;
-    router.push(`/recruitment/ai-interviews/${ownConfigId}/results/details?session_id=${session.id}`
+    router.push(`/recruitment/ai-interviews/${ownConfigId}/results/details?session_id=${sessionIdOfRow(session)}${attemptQueryOfRow(session)}`
       + (scoped ? `&from=job-results&root=${encodeURIComponent(configId)}` : ''));
   };
 
@@ -1098,7 +1119,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             <span>View Resume</span>
           </DropdownMenuItem>
         )}
-        {onOpenInviteDialog && (
+        {onOpenInviteDialog && !session.is_previous_attempt && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <RowInviteItems
@@ -1116,7 +1137,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           className={portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'}
           disabled={!canDownloadReports || !canTryReport(session) || downloadingReportId === session.id}
           title={!canDownloadReports ? AI_REPORT_DOWNLOAD_DENIED : !canTryReport(session) ? 'Report available once the interview is evaluated' : undefined}
-          onClick={() => handleDownloadReport(session.id)}
+          onClick={() => handleDownloadReport(session)}
         >
           {downloadingReportId === session.id ? (
             <Loader2 className="w-4 h-4 animate-spin text-menu-icon-download" />
@@ -1125,7 +1146,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           )}
           <span>Download Report</span>
         </DropdownMenuItem>
-        {canReshareInvite(session) && (
+        {!session.is_previous_attempt && canReshareInvite(session) && (
           <DropdownMenuItem
             className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
             aria-disabled={!canInviteRows}
@@ -1136,7 +1157,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             <span>Re-share</span>
           </DropdownMenuItem>
         )}
-        {UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
+        {!session.is_previous_attempt && UNIT_USED_STATUSES.has(session.status || '') && session.candidate_email && (
           <>
             <DropdownMenuSeparator className="my-1 bg-gray-100" />
             <DropdownMenuItem
@@ -2023,7 +2044,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0">
                           <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
-                          <AttemptTag reshareCount={session.reshare_count} />
+                          <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
                         </p>
                         <p className="tf-meta truncate">
                           {session.candidate_email || '—'}
@@ -2161,7 +2182,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     /* CID chip right after the name, as on the Assessment Results card. */
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 [overflow-wrap:anywhere]">{showName(session.candidate_name) || 'Unknown'}</span>
-                      <AttemptTag reshareCount={session.reshare_count} />
+                      <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
                       {session.candidate_cid && (
                         <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                           {session.candidate_cid}
@@ -2280,7 +2301,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0" title={showName(session.candidate_name) || 'Unknown'}>
                                   <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
-                                  <AttemptTag reshareCount={session.reshare_count} />
+                                  <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
                                 </p>
                                 <p className="tf-meta truncate" title={session.candidate_email || undefined}>
                                   {session.candidate_email || '—'}

@@ -424,6 +424,8 @@ export interface AIInterviewResponse {
   is_previous_attempt?: boolean;
   attempt_index?: number;
   attempt_number?: number;
+  /** On an earlier-attempt list row: the real session id (`id` is the row's own id there). */
+  session_id?: string;
   total_attempts?: number;
   reshared_at?: string | null;
   reshare_reason?: string | null;
@@ -532,6 +534,8 @@ export interface AIInterviewInvitationListResponse extends AIInterviewListRespon
   /* Echoed only when `also` was sent: every config the rows were read across.
      Missing on an older backend that ignored `also` (its rows cover ONE config). */
   scoped_config_ids?: string[];
+  /** Re-shared sessions in the configs read; sent only when `attempts` was asked for. */
+  reshared_total?: number;
 }
 
 export interface AIInterviewStatsResponse {
@@ -1284,9 +1288,9 @@ export const aiInterviewService = {
   /** Every result row matching the filters, as {id, config_id}, in list order. */
   async getCandidateResultIds(
     filters: AICandidateResultsFilters & { sort_by?: 'newest' | 'oldest' } = {},
-  ): Promise<{ id: string; config_id: string }[]> {
+  ): Promise<{ id: string; config_id: string; session_id?: string; attempt_index?: number | null }[]> {
     try {
-      const response = await api.get<{ items: { id: string; config_id: string }[] }>(
+      const response = await api.get<{ items: { id: string; config_id: string; session_id?: string; attempt_index?: number | null }[] }>(
         '/ai-interview/candidate-results/ids',
         { params: cleanAIConfigParams(filters) },
       );
@@ -1400,9 +1404,11 @@ export const aiInterviewService = {
     sessionId: string,
     reportType: 'coverage' | 'evaluation',
     format: 'pdf' | 'excel' | 'json' = 'pdf',
+    /** Earlier attempt number (1 = first) to build the report from. */
+    attempt?: number,
   ): Promise<Blob> {
     const response = await api.get(
-      `/ai-interview/${sessionId}/reports/${reportType}?format=${format}`,
+      `/ai-interview/${sessionId}/reports/${reportType}?format=${format}${attempt ? `&attempt=${attempt}` : ''}`,
       { responseType: 'blob' },
     );
     return response.data;
@@ -1415,9 +1421,9 @@ export const aiInterviewService = {
    * so it calls this immediately after `doc.save()` triggers the download.
    * Best-effort: a logging failure should never surface as a download error.
    */
-  async logReportDownload(sessionId: string, reportType: 'coverage' | 'evaluation' = 'evaluation'): Promise<void> {
+  async logReportDownload(sessionId: string, reportType: 'coverage' | 'evaluation' = 'evaluation', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${sessionId}/reports/log-download?report_type=${reportType}`);
+      await api.post(`/ai-interview/${sessionId}/reports/log-download?report_type=${reportType}${attempt ? `&attempt=${attempt}` : ''}`);
     } catch (error) {
       console.error('Failed to log AI interview report download activity:', error);
     }
@@ -1428,9 +1434,9 @@ export const aiInterviewService = {
    * transcript). Throws on a 403 (no download_report) or when the audit write
    * fails, so the caller aborts before generating the file.
    */
-  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf'): Promise<void> {
+  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind });
+      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind, ...(attempt ? { attempt } : {}) });
     } catch (error) {
       const { response, status } = error as { response?: unknown; status?: number };
       throw Object.assign(new Error(handleApiError(error)), { response, status });
@@ -1461,9 +1467,9 @@ export const aiInterviewService = {
    * fetch resolves. Best-effort: a logging failure should never block or
    * surface as a download error.
    */
-  async logRecordingDownload(interviewId: string, recordingType: 'candidate' | 'screen'): Promise<void> {
+  async logRecordingDownload(interviewId: string, recordingType: 'candidate' | 'screen', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${interviewId}/recording/log-download?recording_type=${recordingType}`);
+      await api.post(`/ai-interview/${interviewId}/recording/log-download?recording_type=${recordingType}${attempt ? `&attempt=${attempt}` : ''}`);
     } catch (error) {
       console.error('Failed to log AI interview recording download activity:', error);
     }
@@ -1504,6 +1510,8 @@ export const aiInterviewService = {
     also?: string;
     /** 'invited' = newest invited first (default: newest created first). */
     order?: 'invited';
+    /** count = also report reshared_total; rows = also add one row per earlier attempt (page 1). */
+    attempts?: 'count' | 'rows';
   }): Promise<AIInterviewInvitationListResponse> {
     try {
       const response = await api.get<AIInterviewInvitationListResponse>(
@@ -2287,6 +2295,12 @@ export const aiInterviewService = {
     const response = await api.post(`/ai-interview/${sessionId}/re-evaluate`, {});
     return response.data;
   },
+
+  /** Same re-evaluation for ONE earlier attempt; the result is saved on that attempt only. Returns the attempt's refreshed result. */
+  async reEvaluatePreviousAttempt(sessionId: string, index: number): Promise<AIInterviewResponse> {
+    const response = await api.post<AIInterviewResponse>(`/ai-interview/session/${sessionId}/previous-attempts/${index}/re-evaluate`, {});
+    return response.data;
+  },
 };
 
 /* Every function that writes (or can change a config, its counts, its
@@ -2318,4 +2332,5 @@ withListCacheInvalidation(aiInterviewService, [
   'updateInvitation',
   'triggerEvaluation',
   'reEvaluatePartial',
+  'reEvaluatePreviousAttempt',
 ]);
