@@ -1,5 +1,6 @@
 import { scoringService, normalizeScoringStatus, type BatchScoringStatus } from '@/lib/services/scoringService';
 import { dispatchUnitsConsumed } from '@/lib/services/api';
+import { pollBackoffDelay, shouldStopPolling } from '@/lib/utils/pollBackoff';
 import type { useScoringProgress, ScoringJobMeta, ScoringJob, ScoringProgressItem } from '@/contexts/ScoringProgressContext';
 
 type ScoringProgressApi = Pick<ReturnType<typeof useScoringProgress>, 'startScoringJob' | 'updateItemStatus'>;
@@ -54,9 +55,12 @@ export function trackScoringBatch(
     { ...meta, batchId },
   );
 
-  const poll = setInterval(async () => {
+  let failures = 0;
+  let poll: ReturnType<typeof setTimeout>;
+  const tick = async () => {
     try {
       const status = await scoringService.getBatchStatus(batchId);
+      failures = 0;
       (status.items || []).forEach(item => {
         const itemId = `${batchId}-${item.resume_id}`;
         const itemStatus = normalizeScoringStatus(item.status);
@@ -84,17 +88,22 @@ export function trackScoringBatch(
 
       const aggregate = normalizeScoringStatus(status.status);
       if (aggregate === 'completed' || aggregate === 'failed' || (status.queued === 0 && status.processing === 0)) {
-        clearInterval(poll);
         clearTimeout(breaker);
         dispatchUnitsConsumed();
+        return;
       }
     } catch (error) {
-      // Keep retrying; one transient failure must not freeze the popup.
+      // One transient failure must not freeze the popup: back off and retry,
+      // but stop for a batch that is gone or after a long run of failures.
       console.error('[trackScoringBatch] Error polling batch status:', error);
+      failures += 1;
+      if (shouldStopPolling(error, failures)) { clearTimeout(breaker); return; }
     }
-  }, 3000);
+    poll = setTimeout(tick, pollBackoffDelay(3000, failures));
+  };
+  poll = setTimeout(tick, 3000);
 
-  const breaker = setTimeout(() => clearInterval(poll), 600000);
+  const breaker = setTimeout(() => clearTimeout(poll), 600000);
 }
 
 /**

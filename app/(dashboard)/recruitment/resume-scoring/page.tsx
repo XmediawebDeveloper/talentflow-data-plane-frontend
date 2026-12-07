@@ -159,19 +159,6 @@ export default function ResumeScoringRoute() {
   const [initialScoreId, setInitialScoreId] = useState<string | null>(null);
   const [showProgress, setShowProgress] = useState(false);
   const [initialNewScoring, setInitialNewScoring] = useState(false);
-  const [pendingScoringData, setPendingScoringData] = useState<{
-    jobId: string;
-    jobTitle: string;
-    resumeIds: string[];
-    resumeNames: string[];
-    source?: 'Internal DB' | 'My Resumes';
-    alreadyScoredItems?: Array<{
-      resumeId: string;
-      candidateName: string;
-      score: number;
-      overallRating10?: number;
-    }>;
-  } | null>(null);
   const [pendingBatchId, setPendingBatchId] = useState<string | null>(null);
   const [batchProgress, setBatchProgress] = useState<{
     /** The Celery batch — the progress popup's Cancel / Retry act on it. */
@@ -199,7 +186,6 @@ export default function ResumeScoringRoute() {
     const jdId = searchParams.get('jd_id');
     const scoreId = searchParams.get('score_id');
     const showProgressParam = searchParams.get('show_progress');
-    const startScoringParam = searchParams.get('start_scoring');
     const batchIdParam = searchParams.get('batch_id');
 
     if (jdId) {
@@ -332,21 +318,6 @@ export default function ResumeScoringRoute() {
       try {
         sessionStorage.removeItem('pendingScoringBatch');
       } catch (e) {
-      }
-    }
-
-    // Check for pending scoring data from my-resumes page (old sync method)
-    if (startScoringParam === 'true') {
-      try {
-        const storedData = sessionStorage.getItem('pendingScoringData');
-        if (storedData) {
-          const data = JSON.parse(storedData);
-          console.log('[ResumeScoringRoute] Found pending scoring data:', data);
-          setPendingScoringData(data);
-          sessionStorage.removeItem('pendingScoringData');
-        }
-      } catch (e) {
-        console.error('[ResumeScoringRoute] Error reading pending scoring data:', e);
       }
     }
 
@@ -1033,7 +1004,6 @@ export default function ResumeScoringRoute() {
         initialScoreId={initialScoreId}
         initialShowProgress={showProgress}
         initialNewScoring={initialNewScoring}
-        pendingScoringData={pendingScoringData}
         batchProgress={batchProgress}
       />
       </div>

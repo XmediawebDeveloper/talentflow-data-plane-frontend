@@ -107,7 +107,7 @@ interface ScoringProgressContextType {
    * instances of the same component never collide).
    *
    * Three independent components (ResumeScoringPage, SelectSourceModal,
-   * ResumeScoringStatusPanel) each show their own BulkScoringProgressModal /
+   * the old scoring status panel) each show their own BulkScoringProgressModal /
    * status panel and each need to hide the global floating widget while
    * theirs is on screen. They used to all call a single shared
    * `setMainPanelOpen(open)` boolean directly — whichever one last ran its

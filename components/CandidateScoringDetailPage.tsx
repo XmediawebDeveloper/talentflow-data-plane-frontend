@@ -577,15 +577,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     return (a.version || 0) <= (b.version || 0) ? { older: a, newer: b } : { older: b, newer: a };
   })();
 
-  console.log('[CandidateScoringDetailPage] Props:', {
-    hasResume: !!resume,
-    jobTitle,
-    jobId,
-    resumeId: resume?.id,
-    scorePercentage: resume?.scorePercentage,
-    criteriaScores: resume?.criteriaScores
-  });
-
   // Always fetch complete scoring data AND full resume data from API
   useEffect(() => {
     // A slower response for a candidate already stepped past must not
@@ -685,33 +676,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
           );
 
           if (completeResumeData) {
-            console.log('[CandidateScoringDetailPage] Complete data fetched successfully:', {
-              overall_score: completeResumeData.overall_score,
-              has_criteria_scores: !!completeResumeData.criteria_scores,
-              criteria_count: Object.keys(completeResumeData.criteria_scores || {}).length,
-              hasFullResume: !!fullResume
-            });
-
-            // Debug: Log full resume data to check available fields
             if (fullResume) {
-              const fr = fullResume as any;
-              console.log('[CandidateScoringDetailPage] Full resume data from API:', {
-                candidate_name: fr.candidate_name,
-                current_title: fr.current_title,
-                current_company: fr.current_company,
-                experience_years: fr.experience_years,
-                professional_summary: fr.professional_summary?.substring(0, 100) + '...',
-                experience_count: fr.experience?.length,
-                education_count: fr.education?.length,
-                skills_count: fr.skills?.length,
-                technical_skills_count: fr.technical_skills?.length,
-                soft_skills_count: fr.soft_skills?.length,
-                certifications_count: fr.certifications?.length,
-                languages_count: fr.languages?.length,
-                hasProjects: !!(fr.projects?.length),
-                hasAwards: !!(fr.awards?.length),
-                allKeys: Object.keys(fullResume),
-              });
               setFullResumeLoaded(true);
             } else {
               console.warn('[CandidateScoringDetailPage] Full resume fetch returned null - using fallback data');
