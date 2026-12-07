@@ -93,6 +93,22 @@ const containsJunkText = (text: string): boolean => {
     .some(token => /^(.)\1{5,}$/u.test(token) && !/^[-=_*#~.]+$/.test(token));
 };
 
+// The same phrase repeated back to back (5+ times, 10+ words) - filler, not a JD.
+const MANUAL_JD_REPEATED_TEXT_MESSAGE = 'Job description contains repeated text. Please write the role once with real details like responsibilities, skills, experience and location.';
+const hasRepeatedPhraseRun = (text: string): boolean => {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}+#.]+/gu) || [];
+  for (let k = 1; k <= 8; k++) {
+    for (let i = 0; i + 2 * k <= words.length; i++) {
+      let reps = 1;
+      while (i + (reps + 1) * k <= words.length
+        && words.slice(i + reps * k, i + (reps + 1) * k).join(' ') === words.slice(i, i + k).join(' ')) reps++;
+      if (reps >= 5 && reps * k >= 10) return true;
+      if (reps > 1) i += (reps - 1) * k;
+    }
+  }
+  return false;
+};
+
 const containsMeaningfulText = (text: string): boolean => {
   if (!text || !text.trim()) return false;
   if (containsJunkText(text)) return false;
@@ -1931,6 +1947,15 @@ const buildIndustryPayload = (data: Pick<ExtractedData, 'industryType' | 'indust
  *  rather than silently filing the JD under a fiction. It is swapped for the real code
  *  at Step 3 and must never reach the save payload — see buildIndustryPayload. */
 const PENDING_INDUSTRY_VALUE = '__pending_new_industry__';
+
+type RequiredFieldKey = 'experience' | 'education' | 'industry' | 'locations';
+const REQUIRED_FIELD_KEYS: RequiredFieldKey[] = ['experience', 'education', 'industry', 'locations'];
+const REQUIRED_FIELD_META: Record<RequiredFieldKey, { flag: 'experienceRequired' | 'educationRequired' | 'industryTypeRequired' | 'locationsRequired'; label: string }> = {
+  experience: { flag: 'experienceRequired', label: 'Experience' },
+  education: { flag: 'educationRequired', label: 'Education' },
+  industry: { flag: 'industryTypeRequired', label: 'Industry' },
+  locations: { flag: 'locationsRequired', label: 'Location' },
+};
 
 /* Trigger classes that keep FilterSelect matching the step-2 form fields. */
 const JD_FIELD_SELECT_CLASS = 'w-full sm:w-full px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg';
@@ -4596,6 +4621,61 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     return Number.isFinite(years) && years > 0;
   })();
 
+  // Required ticks follow their field: cleared -> unticked; filled again -> ticked back when the JD itself said required.
+  const jdRequiredFlagsRef = useRef<Record<RequiredFieldKey, boolean>>({ experience: false, education: false, industry: false, locations: false });
+  const requiredFieldEmptyRef = useRef<Record<RequiredFieldKey, boolean> | null>(null);
+  const requiredFieldEmpty: Record<RequiredFieldKey, boolean> = {
+    experience: !extractedData.experience?.trim(),
+    education: !extractedData.education?.trim(),
+    industry: !extractedData.industryType || (Boolean(extractedData.industryIsCustom) && !extractedData.industrySuggestedName?.trim()),
+    locations: !(extractedData.locations || []).some(loc => loc.city?.trim()),
+  };
+  const requiredFollowLatestRef = useRef({ requiredFieldEmpty, extractedData, step, experienceContradiction });
+  useEffect(() => {
+    requiredFollowLatestRef.current = { requiredFieldEmpty, extractedData, step, experienceContradiction };
+  });
+  useEffect(() => {
+    if (!requiredFieldEmptyRef.current) {
+      requiredFieldEmptyRef.current = requiredFollowLatestRef.current.requiredFieldEmpty;
+      return;
+    }
+    // Waits for the field to settle, so retyping a value does not untick and re-tick.
+    const timer = setTimeout(() => {
+      const latest = requiredFollowLatestRef.current;
+      const prevEmpty = requiredFieldEmptyRef.current;
+      requiredFieldEmptyRef.current = latest.requiredFieldEmpty;
+      if (!prevEmpty || latest.step !== 'extract') return;
+      const updates: Partial<ExtractedData> = {};
+      for (const key of REQUIRED_FIELD_KEYS) {
+        const { flag, label } = REQUIRED_FIELD_META[key];
+        const ticked = Boolean(latest.extractedData[flag]);
+        const jdSaysRequired = jdRequiredFlagsRef.current[key];
+        const nowEmpty = latest.requiredFieldEmpty[key];
+        if (!prevEmpty[key] && nowEmpty && ticked) {
+          updates[flag] = false;
+          toast.info({
+            title: `${label} is no longer Required`,
+            description: jdSaysRequired
+              ? `Your JD mentions ${label.toLowerCase()} as required, but you cleared it completely, so the Required tick was removed.`
+              : `You cleared ${label.toLowerCase()}, so the Required tick was removed.`,
+          });
+        } else if (prevEmpty[key] && !nowEmpty && !ticked && jdSaysRequired
+          && !(key === 'experience' && latest.experienceContradiction)) {
+          updates[flag] = true;
+          toast.info({
+            title: `${label} marked Required again`,
+            description: `Your JD mentions ${label.toLowerCase()} as required, so the Required tick was added back.`,
+          });
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        setExtractedData(prev => ({ ...prev, ...updates }));
+        markExtractedDataModified();
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [requiredFieldEmpty.experience, requiredFieldEmpty.education, requiredFieldEmpty.industry, requiredFieldEmpty.locations]);
+
   /* Is this a fresher / entry-level JD? Only then may it be saved with no years, or
      with 0-0 years. Any one signal is enough:
        - the backend says the JD text invites freshers (jdWelcomesFreshers),
@@ -5797,14 +5877,15 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         certifications: params.certifications?.length > 0 ? params.certifications : (isEditMode ? prev.certifications : []),
         domainKeywords: params.domain_keywords?.length > 0 ? params.domain_keywords : (isEditMode ? prev.domainKeywords : []),
         // JD22 - whatever the JD says that no other field models (shift timings,
-        // WFO/WFH, facilities). What the RECRUITER typed always wins: extraction fills
-        // this box only while it is still empty, so re-running extraction can never
-        // overwrite a sentence someone wrote by hand.
-        additionalDetails: resolveAdditionalDetails(
-          prev.additionalDetails,
-          extractionFilledAdditionalDetails.current,
-          params.additional_details,
-        ),
+        // WFO/WFH, facilities). What the RECRUITER typed wins on re-extraction, except
+        // after a Manual <-> AI switch: a new source JD starts Step 2 fresh.
+        additionalDetails: extractionSourceModeChanged
+          ? (params.additional_details || '')
+          : resolveAdditionalDetails(
+            prev.additionalDetails,
+            extractionFilledAdditionalDetails.current,
+            params.additional_details,
+          ),
         // Skills only: comment merges rest on judgement, so their reasons are vaguer, and
         // a vague explanation erodes trust faster than none.
         // `skill_merge_trail` is the same data read back from a SAVED JD; `merge_trail`
@@ -6122,6 +6203,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         title: 'Please enter a valid Job Description',
         description: 'JD must contain meaningful text, not just numbers, symbols or special characters.',
       });
+      return;
+    }
+
+    if (mode === 'manual' && hasRepeatedPhraseRun(jdText)) {
+      toast.error({ title: 'Invalid Job Description', description: MANUAL_JD_REPEATED_TEXT_MESSAGE });
       return;
     }
 
@@ -6663,11 +6749,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // it is filled from extraction only while the box is empty. Carrying `prev`
         // over otherwise is also what makes the text survive moving between steps
         // (JD22 req 3).
-        additionalDetails: resolveAdditionalDetails(
-          extractedData.additionalDetails,
-          extractionFilledAdditionalDetails.current,
-          params.additional_details,
-        ),
+        additionalDetails: extractionSourceModeChanged
+          ? (params.additional_details || '')
+          : resolveAdditionalDetails(
+            extractedData.additionalDetails,
+            extractionFilledAdditionalDetails.current,
+            params.additional_details,
+          ),
         // Both names: a fresh extraction returns `merge_trail`, a saved JD returns the
         // same groups as `skill_merge_trail`. See the other read site for why.
         // ALL kinds. This used to keep only skill entries, so requirement groups
@@ -6765,6 +6853,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         mustHaveComments: extraction.mustHaveComments,
         niceToHaveComments: extraction.niceToHaveComments
       });
+      jdRequiredFlagsRef.current = {
+        experience: Boolean(params.experience_mandatory),
+        education: Boolean(params.education_mandatory),
+        industry: Boolean(params.industry_mandatory),
+        locations: Boolean(params.location_mandatory),
+      };
       setExtractedData(extraction);
       step2ArmBaselineRef.current = true;
       // The backend's answer, not a second implementation of the rule here.
@@ -9110,6 +9204,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         console.log('[DEBUG] - must_have_skills from API:', effectiveEditingJD.must_have_skills);
         console.log('[DEBUG] - nice_to_have_skills from API:', effectiveEditingJD.nice_to_have_skills);
 
+        jdRequiredFlagsRef.current = {
+          experience: Boolean(effectiveEditingJD.experience_mandatory),
+          education: Boolean(effectiveEditingJD.education_mandatory),
+          industry: Boolean(effectiveEditingJD.industry_mandatory),
+          locations: Boolean(effectiveEditingJD.location_mandatory ?? effectiveEditingJD.locations?.some(loc => loc.is_required)),
+        };
         setExtractedData(prev => {
           const next = {
           ...prev,
@@ -9268,6 +9368,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     isJobTitleValidating
   );
   const aiPromptValidationError = getAIPromptValidationError(aiPrompt);
+  const manualJDHasRepeatedText = hasRepeatedPhraseRun(manualJD);
   // Carry whichever module opened JD creation into the follow-up links. Hard-
   // coding only the AI Interview case dropped the origin for every other flow,
   // so "Create Another JD" landed on the plain Dashboard › Job Descriptions
@@ -9621,19 +9722,21 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         placeholder="Paste or write your job description here..."
                         rows={20}
                         className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black placeholder-gray-500 ${
-                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD))
+                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
                             ? 'border-destructive-line bg-destructive-subtle'
                             : 'border-gray-200'
                         }`}
                       />
                       <div className="flex justify-between mt-1">
-                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD))) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
+                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
                           {manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !isEnglishOnly(manualJD)
                             ? 'Manual JD must be written in English only'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && containsCodePatterns(manualJD)
                             ? 'Manual JD must describe a job role, not contain source code or programming syntax'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !containsMeaningfulText(manualJD)
                             ? 'JD must contain meaningful text, not just numbers, symbols or special characters'
+                            : manualJD.length > 0 && manualJDHasRepeatedText
+                            ? MANUAL_JD_REPEATED_TEXT_MESSAGE
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
                         <p className={`text-xs ${getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
@@ -9837,7 +9940,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   isJobTitlePendingValidation ||
                   (mode === 'ai'
                     ? !generatedJD || !containsMeaningfulText(generatedJD) || !isEnglishOnly(generatedJD)
-                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD))
+                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
                 }
               >
                 {isStreaming ? 'Generating...' : isExtracting ? 'Extracting...' : 'Next'}
