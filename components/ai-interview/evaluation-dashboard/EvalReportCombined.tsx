@@ -110,8 +110,8 @@ function scoreColor(score: number) {
  */
 export async function exportEvalReportPDF(
   data: DashboardData,
-  { evaluationId, sessionId, save = true, details = {} }: {
-    evaluationId?: string | null; sessionId?: string | null; save?: boolean; details?: ReportSessionDetails;
+  { evaluationId, sessionId, attemptNo = null, save = true, details = {} }: {
+    evaluationId?: string | null; sessionId?: string | null; /** Earlier attempt number the report is built from. */ attemptNo?: number | null; save?: boolean; details?: ReportSessionDetails;
   } = {},
 ): Promise<{ blob: Blob | null; fileName: string }> {
   const {
@@ -846,12 +846,12 @@ export async function exportEvalReportPDF(
   // candidate/interview even without a backend report id.
   const fileDate = details.completedAt ? new Date(details.completedAt) : null;
   const fileDateStr = fileDate && !Number.isNaN(fileDate.getTime()) ? fileDate.toISOString().slice(0, 10) : '';
-  const fileName = ['eval_report', candidate.name || 'candidate', evalId || details.candidateCid, fileDateStr]
+  const fileName = ['eval_report', candidate.name || 'candidate', evalId || details.candidateCid, attemptNo ? `attempt${attemptNo}` : '', fileDateStr]
     .filter(Boolean).join('_').replace(/[\s/\:*?"<>|]+/g, '_') + '.pdf';
   if (save) doc.save(fileName);
 
   if (sessionId) {
-    aiInterviewService.logReportDownload(sessionId, 'evaluation');
+    aiInterviewService.logReportDownload(sessionId, 'evaluation', attemptNo ?? undefined);
   }
   return { blob: save ? null : doc.output('blob'), fileName };
 }

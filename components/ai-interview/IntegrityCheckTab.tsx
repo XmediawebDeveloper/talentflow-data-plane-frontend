@@ -50,6 +50,8 @@ interface IntegrityCheckTabProps {
    * endpoint for the "Violation evidence" section below the Event log.
    */
   interviewId: string;
+  /** 0-based index of an EARLIER attempt on screen; null/undefined = the latest attempt. */
+  attemptIndex?: number | null;
   /**
    * The pre-interview "hide the sharing bar" vision check's last recorded
    * result (system_check_results.share_bar_check on the session row) — the
@@ -239,7 +241,7 @@ interface TypeGroup {
 }
 
 export default function IntegrityCheckTab({
-  violations, startTs, completedAt, hasRecording, onJumpToRecording, interviewId, shareBarCheck,
+  violations, startTs, completedAt, hasRecording, onJumpToRecording, interviewId, attemptIndex, shareBarCheck,
   shareBarCheckAttempts,
 }: IntegrityCheckTabProps) {
   // Fall back to a single implicit attempt (the legacy "only latest kept"
@@ -947,13 +949,20 @@ export default function IntegrityCheckTab({
           </p>
           <div className="tf-grid-3">
             {evidenceGroups.map(g => (
-              <EvidenceCard key={g.key} interviewId={interviewId} record={g.record} label={g.label} />
+              <EvidenceCard key={g.key} interviewId={interviewId} attemptIndex={attemptIndex} record={g.record} label={g.label} />
             ))}
           </div>
         </div>
       )}
 
-      <VoiceEnrollmentSection interviewId={interviewId} />
+      {attemptIndex != null ? (
+        <div>
+          <h3 className="text-sm font-semibold text-gray-700 mb-3 tracking-tight">Voice enrollment</h3>
+          <p className="tf-body-muted">No data was saved for this attempt.</p>
+        </div>
+      ) : (
+        <VoiceEnrollmentSection interviewId={interviewId} />
+      )}
     </div>
   );
 }
@@ -1098,8 +1107,8 @@ function ImageLightbox({ url, alt, downloadName, onClose }: {
  * shows the AI summary underneath, and click-to-enlarges into a shared
  * ImageLightbox overlay with close and download controls.
  */
-function EvidenceCard({ interviewId, record, label }: {
-  interviewId: string; record: ViolationRecord; label: string;
+function EvidenceCard({ interviewId, attemptIndex, record, label }: {
+  interviewId: string; attemptIndex?: number | null; record: ViolationRecord; label: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -1111,11 +1120,12 @@ function EvidenceCard({ interviewId, record, label }: {
     let cancelled = false;
     const params = new URLSearchParams({ event_type: record.event_type });
     if (objectClass) params.set('object_class', objectClass);
+    if (attemptIndex != null) params.set('attempt', String(attemptIndex));
     api.get(`/ai-interview/${interviewId}/proctor-event-screenshot?${params.toString()}`, { responseType: 'blob' })
       .then((res) => { if (!cancelled) setUrl(URL.createObjectURL(res.data)); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [interviewId, record.event_type, objectClass, url, failed]);
+  }, [interviewId, attemptIndex, record.event_type, objectClass, url, failed]);
 
   if (failed) return null;
 

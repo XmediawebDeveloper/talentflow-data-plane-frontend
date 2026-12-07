@@ -906,14 +906,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           if (detail?.error === 'NO_CONTENT') {
             return {
               success: false,
-              error: detail?.message || 'The resume file has no readable content. The file may be blank, image-only, or heavily formatted.',
+              error: [detail?.message || "We couldn't read any text from this file. It may be blank or an image that is too small or blurry to read.", detail?.suggestion].filter(Boolean).join('\n'),
             };
           }
 
           // Handle other 400 errors
+          const msg400 = typeof detail === 'string' ? detail : detail?.message;
           return {
             success: false,
-            error: detail?.message || `Failed to upload ${files[0].name}`,
+            error: [msg400 || `We couldn't upload ${files[0].name}. Please check the file and try again.`, detail?.suggestion].filter(Boolean).join('\n'),
           };
         }
         // Check for read-only mode (403 Forbidden)

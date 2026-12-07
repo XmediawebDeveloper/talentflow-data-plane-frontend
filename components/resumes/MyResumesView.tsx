@@ -1131,9 +1131,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // Upload history is fetched by the `user?.id` effect below, which also
     // runs on mount whenever the user is already known — calling it here too
     // sent `upload/batches` twice on every visit.
-    // Self-heal admin-API resume usage on mount (fire-and-forget — capped at
-    // ±200). Throttled inside the service to once per 15 minutes per session.
-    resumeService.reconcileUsage();
+    // Check usage drift on every open (no throttle); corrects immediately if any.
+    resumeService.reconcileUsage({ force: true });
     hasMountedRef.current = true; // Mark as mounted
 
   }, []);

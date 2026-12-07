@@ -69,6 +69,7 @@ import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import AttemptChip from '@/components/assessments/AttemptChip';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
@@ -192,6 +193,11 @@ interface CandidateResult {
   id: string;
   invitation_id: string;  // For pending candidates without attempt
   candidateDisplayId?: string;  // Per-tenant candidate ID (CID-01, CID-02, ...)
+  /** Times re-shared; the Attempt tag shows only when above 0. */
+  reshareCount?: number;
+  /** A re-shared candidate lists one row per attempt; an earlier attempt's row cannot change the live invitation. */
+  attemptNumber?: number | null;
+  isPreviousAttempt?: boolean;
   name: string;
   email: string;
   phone?: string;
@@ -1246,6 +1252,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               id: item.id || item.invitation_id,  // Use invitation_id for pending
               invitation_id: item.invitation_id,
               candidateDisplayId: item.candidate_display_id,
+              reshareCount: item.reshare_count ?? 0,
+              attemptNumber: item.attempt_number ?? null,
+              isPreviousAttempt: !!item.is_previous_attempt,
               name: item.candidate_name || 'Unknown',
               email: item.candidate_email || '',
               phone: item.candidate_phone || '',
@@ -1331,11 +1340,14 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
              "processing" attempts show as In Progress. The rows are the full
              filtered set now (paging is client-side), so these count every
              candidate in scope rather than the page's worth. */
-          const completed = mapped.filter((c: CandidateResult) => c.status === 'Completed');
+          /* One count per candidate: earlier attempts of a re-shared candidate
+             are listed but not counted. */
+          const counted = mapped.filter((c: CandidateResult) => !c.isPreviousAttempt);
+          const completed = counted.filter((c: CandidateResult) => c.status === 'Completed');
           setApiStats({
             completed_count: completed.length,
-            in_progress_count: mapped.filter((c: CandidateResult) => c.status === 'In Progress').length,
-            pending_count: mapped.filter((c: CandidateResult) => c.status === 'Pending').length,
+            in_progress_count: counted.filter((c: CandidateResult) => c.status === 'In Progress').length,
+            pending_count: counted.filter((c: CandidateResult) => c.status === 'Pending').length,
             average_score: completed.length
               ? Math.round(completed.reduce((sum, c) => sum + c.percentage, 0) / completed.length)
               : null,
@@ -1726,7 +1738,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               Resumes row's invite entries, between View Details
               and Download (that row's order), for this row's
               candidate. */}
-          {onOpenInviteDialog && (
+          {onOpenInviteDialog && !candidate.isPreviousAttempt && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <RowInviteItems
@@ -1754,7 +1766,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
-          {UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
+          {!candidate.isPreviousAttempt && UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
             <DropdownMenuItem
               className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
               aria-disabled={!canInviteRows}
@@ -1770,7 +1782,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               <span className={MENU_ITEM_SCALE_CLASS}>Re-share</span>
             </DropdownMenuItem>
           )}
-          {UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
+          {!candidate.isPreviousAttempt && UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <DropdownMenuItem
@@ -1811,7 +1823,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   const inviteSelected = (kind: 'assessment' | 'interview') => {
     const seen = new Set<string>();
     const candidates: InviteCandidate[] = displayResults
-      .filter((c) => selectedRows.includes(c.id) && c.email)
+      .filter((c) => selectedRows.includes(c.id) && c.email && !c.isPreviousAttempt)
       .filter((c) => { const k = c.email.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
       .map((c) => ({ id: c.resumeId || c.id, name: c.name, email: c.email, phone: c.phone, resumeId: c.resumeId }));
     if (onOpenInviteDialog) { onOpenInviteDialog(kind, candidates); return; }
@@ -3041,6 +3053,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 <CandidateResultCard
                   key={candidate.id}
                   name={showName(candidate.name)}
+                  reshareCount={candidate.reshareCount}
+                  attemptNumber={candidate.attemptNumber}
                   email={candidate.email}
                   cid={candidate.candidateDisplayId}
                   jobShortId={jdShortId}
@@ -3113,6 +3127,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={
                         <span className="flex items-center gap-2 min-w-0">
                           <span className="truncate">{showName(candidate.name) || 'Unknown'}</span>
+                          <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
                           {candidate.candidateDisplayId && (
                             <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                               {candidate.candidateDisplayId}
@@ -3163,6 +3178,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <div className="flex items-start justify-between gap-2">
                           <p className="min-w-0 font-medium text-blue-600 dark:text-blue-400 [overflow-wrap:anywhere]">
                             {showName(candidate.name) || 'Unknown'}
+                            <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} className="ml-1.5 align-middle" />
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {resultStatusChip(candidate.status, candidate)}
@@ -3438,7 +3454,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           {portaled ? (
                             /* The AI Talent Match table's name over email, no avatar. */
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                                <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                              </div>
                               {candidate.email && <p className="tf-meta truncate max-w-[16rem]" title={candidate.email}>{candidate.email}</p>}
                             </div>
                           ) : (
@@ -3447,7 +3466,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                                 shape the invite tracker uses, which is what
                                 let the separate Email column go. */}
                             <div className="min-w-0">
-                              <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                                <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                              </div>
                               <div className="truncate tf-meta" title={candidate.email || ''}>{candidate.email || '-'}</div>
                             </div>
                           </div>

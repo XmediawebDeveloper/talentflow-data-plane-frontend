@@ -23,6 +23,7 @@ import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/component
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { AttemptTag } from '@/components/ai-interview/AttemptTag';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { type ListDisplayMode } from '@/components/ui/list-view-toggle';
@@ -320,7 +321,8 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 /** View History on the Job Details AI Interview Result tab: the session's
  *  whole audit trail (the "View full history" modal's source), oldest first. */
 export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow[]> => {
-  const logs = await aiInterviewService.getSessionTimeline(inv.id);
+  // An earlier attempt's row has no audit trail of its own: its history is built from the row's own dates.
+  const logs = inv.is_previous_attempt ? [] : await aiInterviewService.getSessionTimeline(inv.id);
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),
@@ -1150,8 +1152,9 @@ export default function AIInterviewInviteTable({
               )}
               <div className={`flex items-start gap-2.5 ${canSelect ? 'pl-7' : ''}`}>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-gray-900 dark:text-slate-50 truncate" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
-                    {capitalizedCase(inv.candidate_name) || 'Unknown'}
+                  <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
+                    <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                    <AttemptTag reshareCount={inv.reshare_count} />
                   </p>
                   <p className="tf-meta truncate" title={inv.candidate_email}>
                     {inv.candidate_email || '—'}
@@ -1287,6 +1290,7 @@ export default function AIInterviewInviteTable({
               title={
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                  <AttemptTag reshareCount={inv.reshare_count} />
                   <SystemIssueBadge inv={inv} />
                 </span>
               }
@@ -1497,8 +1501,9 @@ export default function AIInterviewInviteTable({
                       {/* Capped rather than free: with auto layout a single long
                           email would otherwise set the column width. */}
                       <div className="min-w-0 max-w-[220px]">
-                        <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
-                          {capitalizedCase(inv.candidate_name) || 'Unknown'}
+                        <p className="tf-row-name flex items-center gap-1.5 min-w-0" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
+                          <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={inv.reshare_count} />
                         </p>
                         <p className="tf-meta truncate" title={inv.candidate_email}>
                           {inv.candidate_email}

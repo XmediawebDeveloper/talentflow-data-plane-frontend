@@ -1027,7 +1027,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <span className="text-sm text-red-700 flex items-center gap-1 sm:gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  Validation Errors ({validationErrors.length})
+                  {validationErrors.length === 1 ? "This file couldn't be uploaded" : `${validationErrors.length} files couldn't be uploaded`}
                 </span>
               </div>
               <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto">

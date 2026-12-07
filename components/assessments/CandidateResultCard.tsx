@@ -6,6 +6,7 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import AttemptChip from '@/components/assessments/AttemptChip';
 
 /* ── Candidate result card ─────────────────────────────────────────────────
    The Candidate Results tab's card (Assessments page, Card View), lifted out so
@@ -23,6 +24,10 @@ export interface CandidateResultCardScore {
 
 export interface CandidateResultCardProps {
   name?: string | null;
+  /** Times the candidate was re-shared; shows the Attempt tag when above 0. */
+  reshareCount?: number | null;
+  /** The attempt this card shows (a re-shared candidate has one card per attempt). */
+  attemptNumber?: number | null;
   email?: string | null;
   cid?: string | null;
   jobShortId?: string | null;
@@ -58,6 +63,8 @@ export interface CandidateResultCardProps {
 
 export default function CandidateResultCard({
   name,
+  reshareCount,
+  attemptNumber,
   email,
   cid,
   jobShortId,
@@ -109,9 +116,12 @@ export default function CandidateResultCard({
       )}
       <div className={`flex items-center gap-3 ${selection ? 'pl-7' : ''}`}>
         <div className="min-w-0 flex-1">
-          <p className="tf-row-name truncate" title={capitalizedCase(name) || 'Unknown'}>
-            {capitalizedCase(name) || 'Unknown'}
-          </p>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="tf-row-name truncate" title={capitalizedCase(name) || 'Unknown'}>
+              {capitalizedCase(name) || 'Unknown'}
+            </p>
+            <AttemptChip reshareCount={reshareCount} attemptNumber={attemptNumber} />
+          </div>
           <p className="mt-0.5 tf-meta truncate" title={email || undefined}>
             {email || '—'}
           </p>
