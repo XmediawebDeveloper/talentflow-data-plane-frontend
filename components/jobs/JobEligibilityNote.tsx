@@ -37,6 +37,20 @@ export const ASSESSMENT_ELIGIBILITY_LEGEND: JobEligibilityLegendItem[] = [
   { label: 'Draft', tone: HIDDEN, Icon: EyeOff, hint: 'Not listed' },
 ];
 
+/** The invite popup's "+ Create new" job list: only Published / Republished
+ *  jobs are fetched, so Archived is not listed there either. */
+export const INVITE_CREATE_ELIGIBILITY_LEGEND: JobEligibilityLegendItem[] = [
+  { label: 'Published', tone: SELECTABLE, Icon: Check, hint: 'Can be selected' },
+  { label: 'Republished', tone: SELECTABLE, Icon: Check, hint: 'Can be selected' },
+  { label: 'Archived', tone: HIDDEN, Icon: EyeOff, hint: 'Not listed' },
+  { label: 'Disabled', tone: HIDDEN, Icon: EyeOff, hint: 'Not listed' },
+  { label: 'Draft', tone: HIDDEN, Icon: EyeOff, hint: 'Not listed' },
+];
+
+/** That list's rule, worded for an assessment or an AI interview. */
+export const inviteCreateEligibility = (what: 'an assessment' | 'an AI interview', limit: number, badge: string) =>
+  `Only Published (or Republished) jobs are listed, each at its latest published version with room for another version. Archived, Disabled and Draft jobs are not listed. A job that already has ${what} is listed too: Continue then creates its next version where the version rules allow it; otherwise that job's versions open with the reason. When a job's newest version is at its ${limit}-version limit, its next published version is offered instead; a job whose every published version is at the limit is shown greyed out with a ${badge} badge and can't be selected.`;
+
 export default function JobEligibilityNote({
   className = '',
   description = SCORING_ELIGIBILITY,

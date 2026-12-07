@@ -514,6 +514,21 @@ export default function ServerCandidatePicker({
   const loading = loaded?.key !== filterKey;
   const loadingMore = !loading && (loaded?.page ?? 0) < page;
   const nextPage = () => setPageState((p) => ({ key: filterKey, page: (p.key === filterKey ? p.page : 1) + 1 }));
+  /* My Resumes / Shared Database: how many matching rows are not invited yet —
+     the count "Select all matching" shows and selects (see selectableTotal). */
+  const [dbSelectable, setDbSelectable] = useState<{ key: string; count: number } | null>(null);
+  useEffect(() => {
+    if (!isDbTab(source) || !versionId || filters.exclude_invited) return;
+    const controller = new AbortController();
+    loadListPage(jdId, {
+      source, kind, version_id: versionId, ...filters, exclude_invited: true, page: 1, page_size: 1,
+    }, controller.signal)
+      .then((res) => { if (!controller.signal.aborted) setDbSelectable({ key: filterKey, count: res.total }); })
+      .catch(() => { /* unknown: the button stays hidden */ });
+    return () => controller.abort();
+    // filterKey stands for source / filters / version / reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
@@ -621,6 +636,19 @@ export default function ServerCandidatePicker({
     && (selection.mode === 'ids' || selection.source === source)
     && (isOn(r) || !addedDirectly(r));
   const canTick = (r: ServerInviteCandidate) => canTickBase(r) && (isOn(r) || canAdd);
+  /* Could this row be invited at all — what "Select all matching" may add.
+     Already invited, no email, archived or a team member's email: never. */
+  const invitable = (r: ServerInviteCandidate) =>
+    !!r.email && !r.already_invited && !r.archived && !r.is_tenant_user_email && !addedDirectly(r);
+  /* How many of the matching rows "Select all matching" would really add.
+     AI Talent Match / Scored Resumes hold their whole list, so it is counted
+     here; My Resumes / Shared Database are paged, so the server counts them
+     with already-invited left out (null until it answers). */
+  const selectableTotal: number | null = !isDbTab(source)
+    ? rows.filter(invitable).length
+    : filters.exclude_invited || !versionId
+      ? total
+      : dbSelectable?.key === filterKey ? dbSelectable.count : null;
   const toggle = (r: ServerInviteCandidate) => {
     if (!canTick(r)) return;
     const entry: PickedCandidate = { resumeId: r.resume_id, name: r.name, email: r.email, source: r.source };
@@ -637,12 +665,12 @@ export default function ServerCandidatePicker({
   };
   const [selectingAll, setSelectingAll] = useState(false);
   const selectAllMatching = async () => {
-    if (pickingDisabled || total === 0 || (listRoom !== null && total > listRoom) || selectingAll) return;
+    if (pickingDisabled || !selectableTotal || (listRoom !== null && selectableTotal > listRoom) || selectingAll) return;
     // "Select all matching" never includes rows the send would skip anyway.
     const f: InviteCandidateFilters = { ...filters, exclude_invited: true };
     const params: ListParams = { source, kind, version_id: versionId, ...f };
     if (source !== 'score-resume') {
-      onSelectionChange({ mode: 'filter', source, filters: f, total, excluded: {} });
+      onSelectionChange({ mode: 'filter', source, filters: f, total: selectableTotal, excluded: {} });
       if (!filters.exclude_invited) setFilters(f);
       return;
     }
@@ -1112,6 +1140,14 @@ export default function ServerCandidatePicker({
     // The folder belongs to My Resumes; the rating to AI Talent Match.
     if (s !== 'my-resumes' && filters.folder_id) setFilter('folder_id', undefined);
     if (s !== 'talent-match' && filters.min_rating) setFilter('min_rating', undefined);
+    // Scoring filters/sorts belong to Score Resume — not offered on AI Talent Match.
+    if (s === 'talent-match') {
+      setFilters((f) => ({
+        ...f,
+        match_status: undefined, scored: undefined, min_score: undefined,
+        sort: f.sort === 'score' || f.sort === 'recent' ? 'best' : f.sort,
+      }));
+    }
     if (isDbTab(s)) {
       setFilters((f) => ({
         ...f,
@@ -1234,17 +1270,22 @@ export default function ServerCandidatePicker({
           Select loaded ({fmt(rows.length)})
         </label>
       )}
+      {/* Only when there is someone left to add: matching rows that are all
+          already invited (or otherwise not invitable) get no button. */}
+      {(filterModeHere || (selectableTotal ?? 0) > 0) && (
       <button
         type="button"
         onClick={selectAllMatching}
-        disabled={pickingDisabled || total === 0 || filterModeHere || selectingAll || (listRoom !== null && total > listRoom)}
+        disabled={pickingDisabled || filterModeHere || selectingAll || (listRoom !== null && (selectableTotal ?? 0) > listRoom)}
         title={pickingDisabled ? 'Pick a version first'
-          : listRoom !== null && total > listRoom && !filterModeHere ? `${fmt(total)} matching — units: ${fmt(listRoom)} left` : undefined}
+          : listRoom !== null && (selectableTotal ?? 0) > listRoom && !filterModeHere ? `${fmt(selectableTotal ?? 0)} matching — units: ${fmt(listRoom)} left`
+          : !filterModeHere && selectableTotal !== total ? 'Already invited candidates are left out' : undefined}
         className="inline-flex items-center px-2.5 py-1 max-sm:basis-full max-sm:justify-center max-sm:py-1.5 rounded-md text-xs font-semibold border border-brand-blue/30 bg-brand-blue/10 text-brand-blue hover:bg-brand-blue/15 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {selectingAll && <Loader2 className="w-3 h-3 mr-1 animate-spin" aria-hidden="true" />}
-        {filterModeHere ? `All ${fmt(selection.total)} matching selected` : `Select all ${fmt(total)} matching`}
+        {filterModeHere ? `All ${fmt(selection.total)} matching selected` : `Select all ${fmt(selectableTotal ?? 0)} matching`}
       </button>
+      )}
       {onClearSelection && selectedTotal > 0 && (
         <button
           type="button"
@@ -1387,7 +1428,9 @@ export default function ServerCandidatePicker({
             className={`${CONTROL} w-full pl-8`}
           />
         </div>
-        {!isDbTab(source) && (<>
+        {/* Match status / Scored / Score are the Score Resume tab's (resume
+            scoring results); AI Talent Match filters by its own Rating. */}
+        {source === 'score-resume' && (<>
         <FilterSelect
           ariaLabel="Match status"
           value={filters.match_status ?? ''}
@@ -1411,6 +1454,7 @@ export default function ServerCandidatePicker({
           ]}
           className={SELECT_CONTROL}
         />
+        </>)}
         {source === 'talent-match' && (
           <FilterSelect
             ariaLabel="Minimum rating"
@@ -1423,6 +1467,7 @@ export default function ServerCandidatePicker({
             className={SELECT_CONTROL}
           />
         )}
+        {source === 'score-resume' && (
         <FilterSelect
           ariaLabel="Minimum score"
           value={filters.min_score != null ? String(filters.min_score) : ''}
@@ -1433,16 +1478,16 @@ export default function ServerCandidatePicker({
           ]}
           className={SELECT_CONTROL}
         />
-        </>)}
+        )}
         <FilterSelect
           ariaLabel="Sort"
           value={filters.sort ?? 'best'}
           onChange={(v) => setFilter('sort', v as InviteCandidateSort)}
           options={[
             { value: 'best', label: isDbTab(source) ? 'Newest first' : 'Best first' },
-            ...(!isDbTab(source) ? [{ value: 'score', label: 'Score' }] : []),
+            ...(source === 'score-resume' ? [{ value: 'score', label: 'Score' }] : []),
             ...(source === 'talent-match' ? [{ value: 'rating', label: 'Rating' }] : []),
-            ...(!isDbTab(source) ? [{ value: 'recent', label: 'Recently scored' }] : []),
+            ...(source === 'score-resume' ? [{ value: 'recent', label: 'Recently scored' }] : []),
             { value: 'name', label: 'Name' },
           ]}
           className={SELECT_CONTROL}

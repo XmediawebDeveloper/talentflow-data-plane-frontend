@@ -18,12 +18,13 @@ import ListPagination from '@/components/ListPagination';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import { lineageKey, isSelectableVersion, mapJDToJob, jobSearchMatcher, sortJobs, buildAssessmentJobList, needsVersionPicker, newerVersionsNote, groupByLineage } from '@/lib/utils/jobOpeningDisplay';
+import { lineageKey, isSelectableVersion, mapJDToJob, jobSearchMatcher, sortJobs, buildAssessmentJobList, maxedOutRepresentative, needsVersionPicker, newerVersionsNote, groupByLineage } from '@/lib/utils/jobOpeningDisplay';
 import type { Job } from '@/lib/types/types';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
 import { jdService } from '@/lib/services';
 import { seedJobCandidateCounts, useJobCandidateCountsFor, type JobCandidateCounts } from '@/lib/hooks/useJobCandidateCounts';
 import JobEligibilityNote from '@/components/jobs/JobEligibilityNote';
+import MaxVersionsBadge, { maxVersionsReason } from '@/components/jobs/MaxVersionsBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchAllRows } from '@/lib/utils/fetchAllRows';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
@@ -245,6 +246,7 @@ export default function AIInterviewJDSelection() {
      a job whose latest version has since been archived, or the reverse. */
   const buildableLineages = new Set(buildableJobs.map(lineageKey));
   const inactiveJobs = new Map<string, Job>();
+  const maxedLineages = new Set<string>();
   /* The full JD list, when loaded, carries every version — the interview
      endpoint may not return Disabled ones at all. */
   groupByLineage(fullJobsById.size > 0 ? [...fullJobsById.values()] : jds.map(toJob)).forEach((bucket, key) => {
@@ -256,7 +258,12 @@ export default function AIInterviewJDSelection() {
     const onlyVersionTaken = bucket.length === 1 && !!latestNonDraft && versionHasInterview(latestNonDraft.id);
     if (latestNonDraft && !onlyVersionTaken && (isJobDisabled(latestNonDraft) || isJobArchived(latestNonDraft))) {
       inactiveJobs.set(key, latestNonDraft);
+      return;
     }
+    /* Every published version already has an AI interview: the card stays,
+       greyed out and unselectable, badged "Max AI interview versions reached". */
+    const maxedRep = maxedOutRepresentative(bucket, version => versionHasInterview(version.id));
+    if (maxedRep) { inactiveJobs.set(key, maxedRep); maxedLineages.add(key); }
   });
   const availableJobs = sortJobs([...buildableJobs, ...inactiveJobs.values()], 'date', 'desc');
   // True when published versions exist but every one already has an AI
@@ -345,7 +352,7 @@ export default function AIInterviewJDSelection() {
                 <JobEligibilityNote
                   className="mb-4"
                   showLegend
-                  description="Published (or Republished) job versions without an AI interview can be selected. Disabled and Archived jobs are shown read-only; Draft and already-configured jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
+                  description="Published (or Republished) job versions without an AI interview can be selected. Disabled and Archived jobs are shown read-only, and a job whose every published version already has an AI interview is shown greyed out with a Max AI interview versions reached badge; Draft jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
                 />
               </div>
 
@@ -405,7 +412,7 @@ export default function AIInterviewJDSelection() {
                         <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                         {lineageJobs.length > 0 && (
                           <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
-                            {lineageJobs.filter(job => !isJobDisabled(job) && !isJobArchived(job)).length} available
+                            {lineageJobs.filter(job => !isJobDisabled(job) && !isJobArchived(job) && !maxedLineages.has(lineageKey(job))).length} available
                           </span>
                         )}
                         {jdPick && (
@@ -466,7 +473,8 @@ export default function AIInterviewJDSelection() {
                       const jobDisabled = isJobDisabled(job);
                       const jobArchived = isJobArchived(job);
                       const latestSelectableStatus = isSelectableVersion(job);
-                      const latestSelectable = !latestHasInterview && !blockedByOtherPick && latestSelectableStatus && !jobDisabled && !jobArchived;
+                      const isMaxed = maxedLineages.has(versionKey);
+                      const latestSelectable = !latestHasInterview && !blockedByOtherPick && latestSelectableStatus && !jobDisabled && !jobArchived && !isMaxed;
                       const latestUnpublishedReason = `v${job.versionNumber ?? 1} is ${String(job.status || 'not published').toLowerCase()} — open View Versions to build against a published version`;
                       /* Only when another version could be picked — a job whose
                          card version is its one available version is picked
@@ -506,6 +514,8 @@ export default function AIInterviewJDSelection() {
                           title={
                             blockedByOtherPick
                               ? otherPickReason
+                              : isMaxed
+                                ? maxVersionsReason('interview')
                               : jobDisabled
                                 ? `${JD_DISABLED_ACTION_MESSAGE}${showVersionPicker ? " View Versions still shows this job's version history." : ''}`
                               : jobArchived
@@ -516,9 +526,9 @@ export default function AIInterviewJDSelection() {
                                   ? 'View Versions opens this job’s version history — every version of this job, and the one to build the AI interview against.'
                                   : `v${job.versionNumber ?? 1} is this job’s only available version — select it to build the AI interview against it.`
                           }
-                          aria-disabled={blockedByOtherPick || jobArchived}
+                          aria-disabled={blockedByOtherPick || jobArchived || isMaxed}
                           className={`rounded-lg border-2 p-3 sm:p-4 transition-all ${
-                            blockedByOtherPick || jobArchived
+                            blockedByOtherPick || jobArchived || isMaxed
                               ? `bg-gray-50 dark:bg-slate-800/40 border-gray-200 dark:border-slate-700 ${blockedByOtherPick ? 'opacity-60' : ''}`
                               : lineageSelected
                                 ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
@@ -529,10 +539,12 @@ export default function AIInterviewJDSelection() {
                               the eye and expanded Version History stay normal. */}
                           <div className={`flex flex-wrap sm:flex-nowrap items-start gap-2 sm:gap-4`}>
                             <label
-                              className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${jobArchived && !blockedByOtherPick ? 'opacity-60' : ''}`}
+                              className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${(jobArchived || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}
                               title={
                                 blockedByOtherPick
                                   ? otherPickReason
+                                  : isMaxed
+                                    ? maxVersionsReason('interview')
                                   : jobDisabled
                                     ? JD_DISABLED_ACTION_MESSAGE
                                   : jobArchived
@@ -556,7 +568,7 @@ export default function AIInterviewJDSelection() {
                               <span className="sr-only">Select v{job.versionNumber ?? 1} of {job.title}</span>
                             </label>
 
-                            <div className={`flex-1 min-w-0 ${jobArchived && !blockedByOtherPick ? 'opacity-60' : ''}`}>
+                            <div className={`flex-1 min-w-0 ${(jobArchived || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}>
                               <div {...clickableProps}
                                 onClick={() => latestSelectable && pickJdVersion(job, versionKey)}
                                 className={latestSelectable ? 'cursor-pointer' : 'cursor-default'}
@@ -585,6 +597,8 @@ export default function AIInterviewJDSelection() {
                                     >
                                       Archived
                                     </span>
+                                  ) : isMaxed ? (
+                                    <MaxVersionsBadge kind="interview" title={maxVersionsReason('interview')} />
                                   ) : null}
                                 />
                               </div>

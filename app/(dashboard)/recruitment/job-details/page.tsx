@@ -1,9 +1,10 @@
 'use client';
 
-import { fetchRemainingPages } from '@/lib/utils/fetchPagesParallel';
+import { fetchJobsInListOrder, readJobListQuery, PUBLISHED_JOBS_QUERY } from '@/lib/utils/jobOpeningsOrder';
 import { useState, useEffect, useRef } from 'react';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Briefcase } from 'lucide-react';
 import JobDetailView from '@/components/JobDetailView';
 import JDEditBlockedModal, { type JobDetailsTab } from '@/components/JDEditBlockedModal';
 import ArchiveJobModal from '@/components/ArchiveJobModal';
@@ -12,9 +13,10 @@ import { Job } from '@/lib/types/types';
 import { jdService, JDResponse, JDUsageStatus, JDLocation } from '@/lib/services/jdService';
 import { formatJobExperienceText } from '@/lib/utils/jobExperience';
 import { getJDUsageModules, type JDUsageModule } from '@/lib/utils/jdUsageModules';
-import { formatJobVersionLabel, formatJobActionMessage, formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
+import { formatJobVersionLabel, formatJobActionMessage, formatJobSubject, lineageKey } from '@/lib/utils/jobOpeningDisplay';
 import { toast } from 'sonner';
-import { showErrorToast } from '@/lib/utils/errorToast';
+import { showErrorToast, statusOf, errorNextStep } from '@/lib/utils/errorToast';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import { useAuth } from '@/lib/hooks/useAuth';
 
@@ -274,6 +276,9 @@ function JobDetailsContent() {
      dropped instead of rendering — or redirecting — the wrong JD. */
   const fetchSeqRef = useRef(0);
   const [rawJdData, setRawJdData] = useState<JDResponse | null>(null);
+  /* Why the first load of this id failed — drawn on the page itself (one
+     message, not a toast on top of "Job not found"). */
+  const [loadError, setLoadError] = useState<unknown>(null);
   // One entry per Job (lineage), not per version — Prev/Next below steps
   // through this list, so it must never contain a job's older versions as
   // separate entries. `id` is the representative version to open (the
@@ -345,38 +350,29 @@ function JobDetailsContent() {
     };
   }, [jobId]);
 
+  /* Prev / Next walk the jobs the Jobs list showed — its tab, filters and
+     sort (saved by JobsListing), in its order, one entry per job. Drafts are
+     left out: they open in the editor, not here. When this job is not in that
+     list (opened from elsewhere, or the list moved on), the Published tab is
+     used instead. */
+  const [jobNavSource, setJobNavSource] = useState<'list' | 'published'>('list');
+  const [jobNavLoadedFor, setJobNavLoadedFor] = useState<'list' | 'published' | null>(null);
   useEffect(() => {
-    const fetchAllPublished = async () => {
-      const items: JDResponse[] = [];
-      // Page 1, then the rest in parallel (a few at a time) — was one by one.
-      const first = await jdService.list({ status: 'published', page_size: 100, page: 1 });
-      const rest = await fetchRemainingPages(Math.max(1, Math.ceil((first.total ?? 0) / 100)), (page) =>
-        jdService.list({ status: 'published', page_size: 100, page }),
-      );
-      for (const r of [first, ...rest]) items.push(...r.items ?? []);
-
-      // Collapse every version down to one entry per Job lineage — keyed on
-      // the human-readable job_id, same key JobsListing groups on, falling
-      // back to the version's own id for the rare row without one. Within a
-      // group, the representative is the highest version_number, so Next/Prev
-      // always lands on a job's latest version rather than any earlier one.
-      const groups = new Map<string, JDResponse[]>();
-      for (const item of items) {
-        const key = item.job_id || item.id;
-        const bucket = groups.get(key);
-        if (bucket) bucket.push(item);
-        else groups.set(key, [item]);
-      }
-      groups.forEach((bucket) =>
-        bucket.sort((a, b) => ((b as any).version_number ?? 1) - ((a as any).version_number ?? 1))
-      );
-
-      setJobNavList(
-        Array.from(groups.entries(), ([key, bucket]) => ({ key, id: bucket[0].id }))
-      );
-    };
-    fetchAllPublished().catch(() => {});
-  }, []);
+    let cancelled = false;
+    fetchJobsInListOrder(jobNavSource === 'list' ? readJobListQuery() : PUBLISHED_JOBS_QUERY)
+      .then((rows) => {
+        if (cancelled) return;
+        setJobNavList(rows.filter((row) => row.status !== 'Draft').map((row) => ({ key: lineageKey(row), id: row.id })));
+        setJobNavLoadedFor(jobNavSource);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [jobNavSource]);
+  useEffect(() => {
+    if (jobNavLoadedFor !== 'list' || !job) return;
+    const key = job.job_id || jobId || '';
+    if (!jobNavList.some((entry) => entry.key === key)) setJobNavSource('published');
+  }, [jobNavLoadedFor, jobNavList, job, jobId]);
 
   const fetchJobDetails = async (logView: boolean = false) => {
     if (!jobId) return;
@@ -386,7 +382,9 @@ function JobDetailsContent() {
        disable / enable / archive / unarchive / republish keeps JobDetailView
        mounted, so its tab badges and open tab don't reset to their initial
        values; the refreshed `job` prop simply flows in. */
-    if (!job || job.id !== jobId) setLoading(true);
+    const firstLoad = !job || job.id !== jobId;
+    if (firstLoad) setLoading(true);
+    setLoadError(null);
     try {
       const data = await jdService.getById(jobId, logView);
       if (isStale()) return;
@@ -488,7 +486,8 @@ function JobDetailsContent() {
     } catch (error) {
       if (isStale()) return;
       console.error('Failed to fetch job details:', error);
-      showErrorToast(error, "Couldn't load job details", { id: `job-${jobId}-load`, retry: () => fetchJobDetails() });
+      if (firstLoad) setLoadError(error);
+      else showErrorToast(error, "Couldn't load job details", { id: `job-${jobId}-load`, retry: () => fetchJobDetails() });
     } finally {
       // A stale run leaves the skeleton to the run that replaced it.
       if (!isStale()) setLoading(false);
@@ -738,17 +737,28 @@ function JobDetailsContent() {
   }
 
   if (!job) {
+    // No id, a 404, or a 422 (malformed id) all mean the same to the user.
+    const status = statusOf(loadError);
+    const notFound = !loadError || status === 404 || status === 422;
     return (
-      <div className="tf-page flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-600 dark:text-slate-400 mb-4">Job not found</p>
-          <button
-            onClick={handleBack}
-            className="px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white rounded-lg dark:bg-slate-700 dark:hover:bg-slate-600"
-          >
-            Back to Jobs
-          </button>
-        </div>
+      <div className="tf-page flex items-center justify-center px-3">
+        <IllustratedEmptyState
+          className="w-full max-w-lg"
+          illustration={<FolderIconIllustration icon={Briefcase} badge={notFound ? 'x' : undefined} />}
+          title={notFound ? 'Job not found' : "Couldn't load job details"}
+          description={notFound ? 'This job may have been deleted, or the link is incorrect.' : errorNextStep(loadError)}
+        >
+          <div className="mt-5 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
+            <button type="button" onClick={handleBack} className="tf-btn-secondary h-10 px-5 rounded-lg text-sm font-semibold">
+              Back to Jobs
+            </button>
+            {!notFound && (
+              <button type="button" onClick={() => fetchJobDetails()} className="tf-btn-primary h-10 px-5 rounded-lg text-sm font-semibold">
+                Retry
+              </button>
+            )}
+          </div>
+        </IllustratedEmptyState>
       </div>
     );
   }
