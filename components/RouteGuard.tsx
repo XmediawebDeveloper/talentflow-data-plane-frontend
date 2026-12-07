@@ -26,6 +26,7 @@ import { useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { isRouteAuthorized, UNAUTHORIZED_PATH } from '@/lib/navigation/routeAccess';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 /* Where a refused page sends you, when somewhere better than the Dashboard
    fits: Teams without View Teams → Chat (/chat), which everyone can use. */
@@ -36,7 +37,7 @@ const UNAUTHORIZED_FALLBACKS: { prefix: string; to: string }[] = [
 export default function RouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isTenantAdmin, hasPermission } = useAuth();
+  const { isTenantAdmin, hasPermission, permissionsVerified } = useAuth();
 
   const authorized = useMemo(
     () => isRouteAuthorized(pathname || '', { isTenantAdmin, hasPermission }),
@@ -44,16 +45,20 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
   );
 
   useEffect(() => {
-    if (!authorized) {
+    // Refuse only on server-confirmed permissions (RBAC F2, 2026-12-07): on a
+    // hard refresh the localStorage copy can be stale, and a user who was just
+    // granted access used to be sent to /unauthorized before /auth/me answered.
+    if (!authorized && permissionsVerified) {
       const fallback = UNAUTHORIZED_FALLBACKS.find((f) => (pathname || '').startsWith(f.prefix));
       router.replace(fallback?.to ?? UNAUTHORIZED_PATH);
     }
-  }, [authorized, router, pathname]);
+  }, [authorized, permissionsVerified, router, pathname]);
 
-  // Never mount the protected page component when the check fails — the
-  // effect above kicks off the redirect in the same tick.
+  // Never mount the protected page component when the check fails. While the
+  // cached permissions are still being checked, show a skeleton instead of
+  // redirecting; once verified the effect above redirects in the same tick.
   if (!authorized) {
-    return null;
+    return permissionsVerified ? null : <PageSkeleton />;
   }
 
   return <>{children}</>;

@@ -92,7 +92,9 @@ function ChangeSummaryInline({ summary, retentionRows = [] }: { summary: PlanCha
 
 export default function PlanChangeSuspendedBlock() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, isTenantAdmin, hasPermission } = useAuth();
+  // Only the owner or a role with Upgrade Plan can accept (API rule too).
+  const canDecide = isTenantAdmin || hasPermission('canUpgradePlan');
   const { currentChange, openReviewModal } = usePlanChange();
 
   const handleSignOut = async () => {
@@ -161,7 +163,9 @@ export default function PlanChangeSuspendedBlock() {
                 <div>
                   <h3 className="font-semibold text-gray-900 mb-1">How to restore access?</h3>
                   <p className="tf-body-secondary">
-                    Click &quot;Review & Accept Changes&quot; below to review the pending plan changes and accept them. Your account will be reactivated immediately.
+                    {canDecide
+                      ? <>Click &quot;Review & Accept Changes&quot; below to review the pending plan changes and accept them. Your account will be reactivated immediately.</>
+                      : 'Ask the account owner or a Billing Manager to review and accept the pending plan changes. Your account will be reactivated as soon as they do.'}
                   </p>
                 </div>
               </div>
@@ -173,7 +177,7 @@ export default function PlanChangeSuspendedBlock() {
                 className="flex-1 px-6 py-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-semibold hover:from-green-700 hover:to-emerald-700 transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
               >
                 <FileSearch className="w-5 h-5" />
-                Review & Accept Changes
+                {canDecide ? 'Review & Accept Changes' : 'Review Changes'}
               </button>
 
               <button

@@ -158,7 +158,13 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
           auto_enabled_areas: pruneAutoMap(codes, autoAreas),
         });
         const n = updated.affected_user_count ?? holders;
-        toast.success(n ? `Role saved. Access updated for ${plural(n, 'user')}.` : 'Role saved');
+        const failed = updated.sync_failed_user_count ?? 0;
+        if (failed > 0) {
+          // Their old access was cleared (fail-closed) so nothing removed keeps working.
+          toast.warning(`Role saved, but access could not be updated for ${plural(failed, 'user')}. Some of their access stays blocked until you save this role again.`);
+        } else {
+          toast.success(n ? `Role saved. Access updated for ${plural(n, 'user')}.` : 'Role saved');
+        }
         onSaved();
       } else {
         const created = await rbacService.createRole({

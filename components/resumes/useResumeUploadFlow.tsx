@@ -580,6 +580,21 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   };
 
   const pollingIntervalsRef = useRef<Set<NodeJS.Timeout>>(new Set());
+  // Upload requests (single or bulk) whose files are still being sent.
+  const inFlightUploadsRef = useRef(0);
+
+  // Warn before the tab/window closes while an upload is being sent or a bulk
+  // upload is still being polled, so the user doesn't silently lose it.
+  useEffect(() => {
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (pollingIntervalsRef.current.size > 0 || inFlightUploadsRef.current > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
 
   // Start (or restart) polling for a batch — used after retry so items progress in real-time
   const startBatchPolling = (batchId: string) => {
@@ -629,11 +644,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       }
     }, 3000);
     pollingIntervalsRef.current.add(pollInterval);
-    // Safety: stop polling after 10 minutes regardless
+    // Safety: stop polling after 60 minutes regardless (it stops by itself when done)
     setTimeout(() => {
       clearInterval(pollInterval);
       pollingIntervalsRef.current.delete(pollInterval);
-    }, 600000);
+    }, 3600000);
   };
 
   const openUploadToFolder = (folderId?: string, scoped = false) => {
@@ -762,7 +777,13 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
 
     if (files.length === 1) {
       try {
-        const r = await resumeService.upload(files[0], targetFolderId);
+        inFlightUploadsRef.current += 1;
+        let r: Awaited<ReturnType<typeof resumeService.upload>>;
+        try {
+          r = await resumeService.upload(files[0], targetFolderId);
+        } finally {
+          inFlightUploadsRef.current -= 1;
+        }
         optsRef.current.onResumeStored?.(r, 'upload');
         if (optsRef.current.successToast !== false) {
           toast.success(`Resume uploaded successfully${optsRef.current.successHint ? `. ${optsRef.current.successHint}` : ''}`);
@@ -818,18 +839,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           candidateName: r.candidate_name || files[0].name
         };
       } catch (error: any) {
-        console.log('[UPLOAD-ERROR] Caught error:', error);
-        console.log('[UPLOAD-ERROR] Response status:', error?.response?.status);
-        console.log('[UPLOAD-ERROR] Response data:', error?.response?.data);
-
+        // Note: do not console.log the error response body — on a 409 it carries
+        // the existing candidate's name/email (PII) and would leak to the
+        // browser console on shared machines.
         // Check for duplicate error (409 Conflict)
         if (error?.response?.status === 409) {
           const detail = error?.response?.data?.detail;
-          console.log('[UPLOAD-ERROR] 409 detail:', detail);
           const existingResume = detail?.existing_resume;
           const isExactDuplicate = detail?.is_exact_duplicate ?? true;
           const contentDifferences = detail?.content_differences || [];
-          console.log('[UPLOAD-ERROR] existingResume:', existingResume);
 
           if (existingResume) {
             // Return existing resume info - UploadModal will decide how to handle it
@@ -938,7 +956,13 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       // Completed tab in the Upload History modal serves as the history
       // view, so wiping on every new upload would defeat its purpose.
 
-      const batch = await resumeService.uploadBulk(files, targetFolderId);
+      inFlightUploadsRef.current += 1;
+      let batch: Awaited<ReturnType<typeof resumeService.uploadBulk>>;
+      try {
+        batch = await resumeService.uploadBulk(files, targetFolderId);
+      } finally {
+        inFlightUploadsRef.current -= 1;
+      }
 
       let initialStatuses: any[] = [];
       try {
@@ -1030,21 +1054,28 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
             if (stored.length > 0) optsRef.current.onBatchFinished?.(stored);
           }
         } catch (pollError) {
+          // A single failed status check (a brief network blip) must NOT kill
+          // the poll — that leaves the batch stuck at "⚡ Processing..." forever
+          // even though the upload keeps running. Only stop when the batch is
+          // genuinely gone (404/410); otherwise keep polling and let the
+          // 10-minute safety timeout below bound it.
           console.error('Error polling batch status:', pollError);
-          // On error, stop polling this batch to prevent infinite errors
-          clearInterval(pollInterval);
-          pollingIntervalsRef.current.delete(pollInterval);
+          const pollErrStatus = (pollError as { response?: { status?: number } })?.response?.status;
+          if (pollErrStatus === 404 || pollErrStatus === 410) {
+            clearInterval(pollInterval);
+            pollingIntervalsRef.current.delete(pollInterval);
+          }
         }
       }, 3000); // FIXED: Poll every 3 seconds (was 1 second) = 3x fewer requests
 
       pollingIntervalsRef.current.add(pollInterval);
 
-      // Set a timeout to stop polling after 10 minutes
+      // Safety timeout: stop polling after 60 minutes (it stops by itself when done)
       const stopTimeout = setTimeout(() => {
         clearInterval(pollInterval);
         pollingIntervalsRef.current.delete(pollInterval);
-        console.log('[Upload] Polling stopped after 10 minutes timeout');
-      }, 600000);
+        console.log('[Upload] Polling stopped after 60 minutes timeout');
+      }, 3600000);
 
       return { success: true };
     } catch (error: any) {
