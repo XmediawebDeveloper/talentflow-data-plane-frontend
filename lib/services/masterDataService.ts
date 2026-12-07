@@ -145,4 +145,10 @@ export const masterDataService = {
   async deleteIndustryType(id: number): Promise<void> {
     await api.delete(`/master-data/industry-types/${id}`);
   },
+
+  /** How many job descriptions (drafts included) use each code of one list. */
+  async getUsage(type: 'experience' | 'education' | 'industry'): Promise<Record<string, number>> {
+    const response = await api.get<{ counts: Record<string, number> }>(`/master-data/usage/${type}`);
+    return response.data.counts;
+  },
 };
