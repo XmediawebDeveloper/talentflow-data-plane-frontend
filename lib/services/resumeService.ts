@@ -513,7 +513,9 @@ export const resumeService = {
         // True only when usage actually moved: the layout refetches quota on
         // true, and a no-drift run (delta 0, the normal case) changed nothing.
         const res = await api.post<{ delta?: number }>('/resumes/usage/reconcile', undefined, { invalidatesLists: false });
-        return !!res.data?.delta;
+        const moved = !!res.data?.delta;
+        if (moved) dispatchUnitsConsumed();
+        return moved;
       } catch {
         // Reconciliation is best-effort; never block the page on it. Drop the
         // stamp so the next mount retries, as it did before the throttle.
