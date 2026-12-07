@@ -34,7 +34,7 @@ export interface ErrorToastOptions {
   description?: string;
 }
 
-const statusOf = (error: unknown): number | undefined => {
+export const statusOf = (error: unknown): number | undefined => {
   if (!error || typeof error !== 'object') return undefined;
   const e = error as { status?: unknown; response?: { status?: unknown } };
   const status = typeof e.status === 'number' ? e.status : e.response?.status;
