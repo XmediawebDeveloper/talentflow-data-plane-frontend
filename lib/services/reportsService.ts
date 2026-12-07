@@ -46,9 +46,40 @@ export interface PerformanceReport {
   recent_activity: { id: string; kind: string; action: string; time_ago: string; entity_id: string | null }[];
 }
 
+export interface TeamPerformanceRow {
+  user_id: string;
+  name: string;
+  email: string | null;
+  is_active: boolean;
+  /** Active teams the recruiter belongs to. */
+  teams: string[];
+  jobs_created: number;
+  jobs_published: number;
+  resumes_scored: number;
+  assessments_sent: number;
+  assessments_completed: number;
+  ai_interviews_sent: number;
+  ai_interviews_completed: number;
+}
+
+export type TeamPerformanceMetric = Exclude<keyof TeamPerformanceRow, 'user_id' | 'name' | 'email' | 'is_active' | 'teams'>;
+
+export interface TeamPerformanceReport {
+  range: PerformanceRange;
+  /** all = tenant admin (every user); team = team lead (their members). */
+  scope: 'all' | 'team';
+  rows: TeamPerformanceRow[];
+  totals: Record<TeamPerformanceMetric, number>;
+}
+
 export const reportsService = {
   async getPerformance(range: PerformanceRange): Promise<PerformanceReport> {
     return (await api.get<PerformanceReport>('/reports/performance', { params: { range } })).data;
+  },
+
+  /** Per-recruiter counts. 403 for anyone who is neither a tenant admin nor a team lead. */
+  async getTeamPerformance(range: PerformanceRange): Promise<TeamPerformanceReport> {
+    return (await api.get<TeamPerformanceReport>('/reports/team-performance', { params: { range } })).data;
   },
 };
 
