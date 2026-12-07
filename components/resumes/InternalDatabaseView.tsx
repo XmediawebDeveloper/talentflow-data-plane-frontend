@@ -209,7 +209,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Search + filters in the shared hook. `appliedQuery` is the settled value
   // (debounced ~300 ms) — it is what the API request and the row highlighting
   // are built from.
-  const search = useListSearch<Record<string, unknown>>({ initialFilters: {} });
+  // A filter change (apply, chip remove, Clear) goes back to page 1, as in My Resumes.
+  const search = useListSearch<Record<string, unknown>>({ initialFilters: {}, onChange: () => setCurrentPage(1) });
   const searchQuery = search.query;
   const appliedSearchQuery = search.appliedQuery;
   const filters = search.filters as SearchFilters;
@@ -1139,7 +1140,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             filters={filters}
             onFiltersChange={(next: SearchFilters) => search.setFilters(next as Record<string, unknown>)}
             sortBy={sortBy}
-            onSortChange={setSortBy}
+            onSortChange={(s: string) => { setSortBy(s); setCurrentPage(1); }}
             /* Select All — what to select (as on Job Openings). */
             beforeSearch={(() => {
               const pageIds = resumes.filter(r => !isTenantUserEmailResume(r)).map(r => r.id);

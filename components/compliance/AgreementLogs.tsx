@@ -53,10 +53,12 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
   const [page, setPage] = useState(0);
   const [limit] = useState(10);
+  // Bumped by Search / Clear so the email box (typed, not live) reloads too.
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     loadLogs();
-  }, [page, typeFilter, statusFilter, startDate, endDate]);
+  }, [page, typeFilter, statusFilter, startDate, endDate, reloadTick]);
 
   const loadLogs = async () => {
     setIsLoading(true);
@@ -96,7 +98,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
   const handleSearch = () => {
     setPage(0);
-    loadLogs();
+    setReloadTick((t) => t + 1);
   };
 
   const clearFilters = () => {
@@ -106,6 +108,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
     setStartDate('');
     setEndDate('');
     setPage(0);
+    setReloadTick((t) => t + 1);
   };
 
   const getStatusBadge = (status: string, action: string) => {
@@ -197,7 +200,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
             <FilterSelect
               value={typeFilter}
-              onChange={(v) => setTypeFilter(v)}
+              onChange={(v) => { setTypeFilter(v); setPage(0); }}
               ariaLabel="Agreement type"
               options={[
                 { value: '', label: 'All Types' },
@@ -215,7 +218,7 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
 
             <FilterSelect
               value={statusFilter}
-              onChange={(v) => setStatusFilter(v)}
+              onChange={(v) => { setStatusFilter(v); setPage(0); }}
               ariaLabel="Status"
               options={[
                 { value: '', label: 'All Status' },
@@ -237,14 +240,16 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
             <DateField
               aria-label="Start date"
               value={startDate}
-              onChange={setStartDate}
+              max={endDate || undefined}
+              onChange={(v) => { setStartDate(v); setPage(0); }}
               className="w-auto"
             />
             <span className="text-gray-500">to</span>
             <DateField
               aria-label="End date"
               value={endDate}
-              onChange={setEndDate}
+              min={startDate || undefined}
+              onChange={(v) => { setEndDate(v); setPage(0); }}
               className="w-auto"
             />
 

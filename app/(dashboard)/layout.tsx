@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { installStripWheelScroll } from '@/lib/scrollHandoff';
 import { getLoginUrl } from '@/lib/services/authService';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { useEffect, useState, useCallback, Suspense, useRef } from 'react';
+import { useEffect, useState, Suspense, useRef } from 'react';
 import Header from '@/components/Header';
 import FeatureTour from '@/components/FeatureTour';
 import { SessionTimeoutProvider } from '@/components/SessionTimeoutProvider';
@@ -94,16 +94,6 @@ function BackgroundTaskWidgets() {
     </>
   );
 }
-
-const SUBSCRIPTION_ALLOWED_PATHS = [
-  '/subscription/current-plan',
-  '/subscription/payment-methods',
-  '/subscription/usage-quotas',
-  '/audits/trail',
-  '/audits/activity',
-  '/support-tickets',
-  '/settings/general-settings',
-];
 
 const SCORING_BATCH_STORAGE_KEY = 'talentflow_scoring_batch';
 
@@ -250,14 +240,6 @@ export default function DashboardLayout({
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
 
-  const hasRoutePermission = useCallback((permission: string) => {
-    if (isTenantAdmin) return true;
-    // Permission is a structured camelCase object — cast through `unknown` to a
-    // generic record because we look up keys by runtime string.
-    const permissions = user?.permissions as unknown as Record<string, boolean | undefined> | undefined;
-    return !!permissions?.[permission];
-  }, [isTenantAdmin, user]);
-
   console.log('[DASHBOARD] Layout render - isLoading:', isLoading, 'isAuthenticated:', isAuthenticated);
 
   useEffect(() => {
@@ -338,20 +320,6 @@ export default function DashboardLayout({
     window.addEventListener(PAYMENT_PENDING_EVENT, handlePaymentPending as EventListener);
     return () => window.removeEventListener(PAYMENT_PENDING_EVENT, handlePaymentPending as EventListener);
   }, []);
-
-  // Redirect to current-plan when subscription is expired for users who can access it.
-  useEffect(() => {
-    const canAccessCurrentPlan = hasRoutePermission('canViewCurrentPlan');
-    if (subscriptionExpired === true && !accountSuspended && canAccessCurrentPlan && pathname) {
-      const isAllowed = SUBSCRIPTION_ALLOWED_PATHS.some(path =>
-        pathname === path || pathname.startsWith(path + '/')
-      );
-      if (!isAllowed) {
-        console.log('[DASHBOARD] Subscription expired, redirecting to current-plan from:', pathname);
-        router.push('/subscription/current-plan');
-      }
-    }
-  }, [subscriptionExpired, accountSuspended, hasRoutePermission, pathname, router]);
 
   // Redirect to login if not authenticated.
   // Skipped while the session-expired modal is showing — the modal will

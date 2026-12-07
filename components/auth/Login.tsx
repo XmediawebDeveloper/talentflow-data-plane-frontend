@@ -8,7 +8,6 @@ import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, ArrowLeft, Shield, Sh
 import { User } from '@/lib/types/tenant';
 import { authService, isTwoFactorRequired, LoginResponse, clearTokens } from '@/lib/services';
 import { takeSignedOutNotice } from '@/lib/services/api';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { mapApiUserToUser } from '@/components/providers/AuthProvider';
 import { encodeParam, encodePlanId } from '@/lib/utils/planEncoder';
@@ -69,7 +68,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
   // handed over by performSessionLogout, shown once.
   useEffect(() => {
     const notice = takeSignedOutNotice();
-    if (notice) toast.error(notice);
+    if (notice) setError(notice);
   }, []);
 
   useEffect(() => {

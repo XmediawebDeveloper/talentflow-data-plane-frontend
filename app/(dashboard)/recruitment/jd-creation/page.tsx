@@ -305,7 +305,7 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
         </div>
       </div>
     );
-  } else if (resolved === 'publish') {
+  } else if (resolved === 'publish' || resolved === 'published') {
     content = (
       <div className="space-y-4 sm:space-y-6">
         <div className="flex items-center gap-4 rounded-xl bg-brand-cyan/10 p-4 sm:p-6">
@@ -392,7 +392,10 @@ function JDCreationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const jdId = searchParams.get('id');
-  const stageFromUrl = searchParams.get('stage') as 'create' | 'extract' | 'review' | null;
+  const rawStage = searchParams.get('stage') as 'create' | 'extract' | 'review' | 'published' | null;
+  // Set after a successful publish so a refresh reopens the success screen, not the editor.
+  const openPublished = rawStage === 'published';
+  const stageFromUrl = openPublished ? 'review' : rawStage;
   // Per-click nonce from "Create JD" (?new=<ts>). Used only to force a fresh
   // remount of the create form so a new JD never resumes the last draft.
   const freshParam = searchParams.get('new');
@@ -438,7 +441,7 @@ function JDCreationContent() {
   if (jdId !== lastSeenJdId) {
     const isDraftWeJustCreated = lastSeenJdId === null && jdId !== null;
     setLastSeenJdId(jdId);
-    if (!isDraftWeJustCreated) {
+    if (!isDraftWeJustCreated && !openPublished) {
       // `blank-after-*` rather than a bare 'new': leaving a saved JD for a blank form
       // has to change the key even when the key was already 'new' (the draft this
       // session created never rekeyed), or the blank form inherits its state.
@@ -528,7 +531,7 @@ function JDCreationContent() {
 
             let jdInUse = false;
             // Check usage status for published JDs - prevent editing if in use
-            if (jd.status === 'published') {
+            if (jd.status === 'published' && !openPublished) {
               try {
                 const usageStatus = await jdService.getUsageStatus(jdId);
                 console.log('[TalentFlow] Usage status for JD:', usageStatus);
@@ -594,7 +597,7 @@ function JDCreationContent() {
                A copy reopened by a refresh is recognised by its origin. If the copy cannot
                be opened we do NOT fall back to the live row: the editor saves at every
                step, which is what put half-finished edits live before. */
-            if (jd.status === 'published' && !jdInUse && !jd.is_working_copy) {
+            if (jd.status === 'published' && !jdInUse && !jd.is_working_copy && !openPublished) {
               try {
                 const copy = await jdService.startWorkingCopy(jd.id);
                 if (copy.resumed_working_copy) {
@@ -716,7 +719,7 @@ function JDCreationContent() {
      Step 1 keeps the existing Create/Edit distinction — that is the one screen
      where which of the two you are doing is not otherwise obvious. */
   const [jdDisplayStep, setJdDisplayStep] = useState<1 | 2 | 3 | 4>(
-    stageFromUrl === 'review' ? 3 : stageFromUrl === 'extract' ? 2 : 1,
+    openPublished ? 4 : stageFromUrl === 'review' ? 3 : stageFromUrl === 'extract' ? 2 : 1,
   );
 
   /* One short word per step. The trail already says "Job Descriptions" one crumb
@@ -840,6 +843,7 @@ function JDCreationContent() {
       creation_stage: stageFromUrl || editingJD.creation_stage || 'create',
       creation_method: editingJD.creation_method,
       ai_prompt: editingJD.ai_prompt,
+      source_description: editingJD.source_description,
       must_have_skills: editingJD.must_have_skills,
       nice_to_have_skills: editingJD.nice_to_have_skills,
       education_requirements: editingJD.education_requirements,
@@ -911,7 +915,7 @@ function JDCreationContent() {
   }, [editingJD, stageFromUrl]);
 
   if (loading) {
-    return <JDCreationSkeleton stage={stageFromUrl || 'create'} />;
+    return <JDCreationSkeleton stage={openPublished ? 'publish' : stageFromUrl || 'create'} />;
   }
 
   if (beingEdited) {
@@ -1019,6 +1023,7 @@ function JDCreationContent() {
           onBack={handleViewAllJobs}
           onPublish={handleJDPublish}
           editingJD={memoizedEditingJD}
+          openPublished={openPublished}
           jdWorkflow={jdWorkflow}
           isJDInUse={isJDInUse}
           jdUsageMessage={jdUsageMessage}

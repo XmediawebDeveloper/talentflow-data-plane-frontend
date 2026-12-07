@@ -1412,6 +1412,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         'date': 'date-desc',
         'latest': 'date-desc',
         'oldest': 'date-asc',
+        'lastUpdated': 'updated-desc',
         'name-asc': 'name-asc',
         'name-desc': 'name-desc',
         'experience-high': 'experience-desc',

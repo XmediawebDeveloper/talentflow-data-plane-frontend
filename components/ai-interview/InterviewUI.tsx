@@ -10864,8 +10864,9 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
     }
 
     clearNoResponseTimer();
-    setIsProcessing(false);
-    isProcessingRef.current = false;
+    // Bina's loading bubble shows from the click until the next question streams in.
+    setIsProcessing(true);
+    isProcessingRef.current = true;
     audioEndReceivedRef.current = false;
     if (audioEndFallbackRef.current) { clearTimeout(audioEndFallbackRef.current); audioEndFallbackRef.current = null; }
     if (startRecordingTimerRef.current) { clearTimeout(startRecordingTimerRef.current); startRecordingTimerRef.current = null; }
@@ -12357,9 +12358,9 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                       //    when isRecording=false, e.g. candidate never spoke)
                       clearNoResponseTimer();
 
-                      // 3. Clear processing state in case it was set by a previous answer
-                      setIsProcessing(false);
-                      isProcessingRef.current = false;
+                      // 3. Bina's loading bubble shows from the click until the next question streams in
+                      setIsProcessing(true);
+                      isProcessingRef.current = true;
 
                       // 4. Reset audioEndReceivedRef so the stale Q1 audio_end can't
                       //    trigger handleAllAudioFinished → startRecording before Q2 is asked.

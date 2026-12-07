@@ -112,11 +112,13 @@ export function DateField({ id, value, onChange, min, max, placeholder = 'dd-mm-
           </button>
           <button
             type="button"
+            // Off when today is outside min / max, so it can't make From later than To.
+            disabled={(!!minDate && startOfToday() < minDate) || (!!maxDate && startOfToday() > maxDate)}
             onClick={() => {
               onChange(toISODate(startOfToday()));
               setOpen(false);
             }}
-            className="text-xs text-brand-blue hover:underline"
+            className="text-xs text-brand-blue hover:underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
           >
             Today
           </button>

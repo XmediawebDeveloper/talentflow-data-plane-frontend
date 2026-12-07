@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, X, Check, Power, PowerOff, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Download, Plus, Edit2, Trash2, X, Check, Power, PowerOff, Info, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical, ArrowUpDown } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +25,14 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import { Skeleton } from '@/components/ui/skeleton';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import ExportFormatModal from '@/components/ExportFormatModal';
+import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import { IconButton } from '@/components/ui/icon-button';
+import ListToolbar from '@/components/ui/list-toolbar';
+import SearchableSelect from '@/components/ui/searchable-select';
+import FilterSelect from '@/components/ui/filter-select';
+import { formatDateTimeIST } from '@/lib/utils/timezone';
 
 type MasterDataType = 'experience' | 'education' | 'industry';
 
@@ -57,26 +64,75 @@ interface BaseItem {
   // declare these optional), whose values are passed to the helpers typed against this.
   created_at?: string;
   updated_at?: string;
+  created_by_name?: string | null;
 }
+
+type MasterSortBy = 'sort_order' | 'label' | 'created_at' | 'created_by';
+
+const MASTER_SORT_OPTIONS: { value: MasterSortBy; label: string }[] = [
+  { value: 'sort_order', label: 'Sort Order' },
+  { value: 'label', label: 'Label' },
+  { value: 'created_at', label: 'Created On' },
+  { value: 'created_by', label: 'Created By' },
+];
+
+const SYSTEM_CREATOR = 'System';
+
+/* The backend writes this description on an industry a recruiter proposed while
+   creating a JD (JobDescriptionService.validate_industry_suggestion). Such a row
+   stays Inactive until that JD is published. */
+const addedFromJd = (item: BaseItem): boolean =>
+  ((item as IndustryType).description || '').startsWith('Proposed while creating JD');
+
+const AddedFromJdTag = () => (
+  <span
+    title="Added while creating a job description. It becomes Active when that JD is published."
+    className="inline-flex shrink-0 items-center rounded-full bg-brand-orange/10 px-2 py-0.5 text-2xs font-medium text-brand-orange-deep ring-1 ring-brand-orange/20"
+  >
+    Added from JD
+  </span>
+);
+
+const creatorOf = (item: BaseItem): string => item.created_by_name?.trim() || SYSTEM_CREATOR;
+
+/* The API sends naive UTC timestamps; without a zone the browser would read them as local time. */
+const toUtc = (value?: string): string | undefined =>
+  value && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? `${value}Z` : value;
 
 const typeConfig = {
   experience: {
     title: 'Experience Levels',
+    noun: 'experience level',
+    info: [
+      'These are the experience level options shown when you create or edit a job description.',
+      'Only Active levels can be picked. Existing JDs keep their saved years, but the level shown when one is opened for editing follows the Years Range set here.',
+    ],
     description: 'Manage experience level options for job descriptions',
     icon: Clock,
-    columns: ['Label', 'Code', 'Years Range', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Years Range', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
   education: {
     title: 'Education Levels',
+    noun: 'education level',
+    info: [
+      'These are the education level options shown when you create or edit a job description.',
+      'Only Active levels can be picked. Existing JDs keep their saved data, but a renamed level also shows with its new name on them.',
+    ],
     description: 'Manage education level options for job descriptions',
     icon: GraduationCap,
-    columns: ['Label', 'Code', 'Level', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Level', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
   industry: {
     title: 'Industry Types',
+    noun: 'industry type',
+    info: [
+      'These are the industry options shown when you create or edit a job description.',
+      'When you add a new industry while creating a JD, it appears here as Inactive and becomes Active once that JD is published.',
+      'Existing JDs keep their saved data, but a renamed industry also shows with its new name on them.',
+    ],
     description: 'Manage industry type options for job descriptions',
     icon: Factory,
-    columns: ['Label', 'Code', 'Description', 'Sort Order', 'Status', 'Actions'],
+    columns: ['Label', 'Code', 'Description', 'Sort Order', 'Created By', 'Status', 'Actions'],
   },
 };
 
@@ -98,10 +154,22 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<BaseItem | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  /* Every change here (save an edit, deactivate/activate, delete) asks first and
+     says what it does: job descriptions keep their own copy of the value they
+     were saved with, so these changes only reach JDs created or edited later. */
+  /* JDs using each code, for the confirm popup. Missing (not loaded / failed)
+     just leaves the count line out — it must never block the action. */
+  const [exportOpen, setExportOpen] = useState(false);
+  const [usageCounts, setUsageCounts] = useState<Record<string, number> | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'save' | 'toggle' | 'delete'; item: BaseItem } | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [creatorFilter, setCreatorFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<MasterSortBy>('sort_order');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const [formData, setFormData] = useState({
     code: '',
@@ -133,6 +201,9 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   useEffect(() => {
     fetchData();
     setCurrentPage(1);
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCreatorFilter('all');
   }, [type]);
 
   // Declared AFTER the type effect above so, on mount, restore's page value
@@ -146,11 +217,50 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
     },
   );
 
-  const paginatedItems = items.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const creatorOptions = useMemo(
+    () => Array.from(new Set(items.map(creatorOf))).sort((a, b) =>
+      a === SYSTEM_CREATOR ? -1 : b === SYSTEM_CREATOR ? 1 : a.localeCompare(b)),
+    [items],
+  );
+
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = items.filter((item) => {
+      if (statusFilter === 'active' && !item.is_active) return false;
+      if (statusFilter === 'inactive' && item.is_active) return false;
+      if (creatorFilter !== 'all' && creatorOf(item) !== creatorFilter) return false;
+      if (!q) return true;
+      const description = (item as IndustryType).description || '';
+      return [item.label, item.code, description, creatorOf(item)].some((v) => v.toLowerCase().includes(q));
+    });
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let diff = 0;
+      if (sortBy === 'label') diff = a.label.localeCompare(b.label);
+      else if (sortBy === 'created_by') diff = creatorOf(a).localeCompare(creatorOf(b));
+      else if (sortBy === 'created_at') diff = new Date(toUtc(a.created_at) || 0).getTime() - new Date(toUtc(b.created_at) || 0).getTime();
+      else diff = a.sort_order - b.sort_order;
+      return diff * dir || a.label.localeCompare(b.label);
+    });
+  }, [items, searchQuery, statusFilter, creatorFilter, sortBy, sortOrder]);
+
+  const filtersActive = searchQuery.trim() !== '' || statusFilter !== 'all' || creatorFilter !== 'all';
+
+  const paginatedItems = visibleItems.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  const renderCreatedBy = (item: BaseItem) => (
+    <div className="min-w-0">
+      <div className="tf-body truncate" title={creatorOf(item)}>{creatorOf(item)}</div>
+      {item.created_at && (
+        <div className="tf-meta whitespace-nowrap">{formatDateTimeIST(toUtc(item.created_at))}</div>
+      )}
+    </div>
+  );
   const itemLabel = type === 'industry' ? 'types' : 'levels';
 
   const fetchData = async () => {
     setLoading(true);
+    masterDataService.getUsage(type).then(setUsageCounts).catch(() => setUsageCounts(null));
     try {
       if (type === 'experience') {
         const response = await masterDataService.listExperienceLevels(true);
@@ -224,7 +334,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
       return;
     }
 
-    const code = formData.code.trim() || formData.label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    // Job descriptions point at these values by CODE, so an existing item keeps
+    // its code: changing it would cut every JD that uses it loose from this row.
+    const code = editingItem
+      ? editingItem.code
+      : formData.code.trim() || formData.label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 
     setIsSubmitting(true);
     try {
@@ -298,7 +412,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
       }
 
       toast.success({ title: 'Item permanently deleted' });
-      setShowDeleteConfirm(null);
       // Re-fetch rather than filter the deleted row out locally, so sort order
       // and the pagination total always reflect what the server actually has.
       fetchData();
@@ -433,9 +546,197 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
      component declared inside render is a new type on every render, so React
      would unmount and remount this whole subtree each time — losing the open
      modal, the half-typed form and the scroll position on every keystroke. */
+  /* Text for the confirm popup. Job descriptions store their own copy of these
+     values (industry_type text, education_requirements, experience years), so
+     nothing here rewrites a JD that already exists — the popup says so. */
+  const pendingCopy = (() => {
+    if (!pendingAction) return null;
+    const { kind, item } = pendingAction;
+    const noun = config.noun;
+    const name = `"${item.label}"`;
+    const used = usageCounts ? usageCounts[item.code.trim().toLowerCase()] ?? 0 : null;
+    const usageLine =
+      used === null ? [] : [used === 0
+        ? `No job descriptions use this ${noun} right now.`
+        : `Used by ${used} job description${used === 1 ? '' : 's'} (drafts included).`];
+    if (kind === 'save') {
+      return {
+        title: `Save changes to ${name}?`,
+        description: `The updated ${noun} will be used from now on.`,
+        confirmText: 'Save changes',
+        variant: 'info' as const,
+        points: [
+          ...usageLine,
+          `New job descriptions will use the updated ${noun}.`,
+          'Existing job descriptions keep their saved data — nothing in them is rewritten.',
+          type === 'experience'
+            ? 'A changed Years Range can change the level shown for an existing JD when it is opened for editing.'
+            : `A new name also shows on existing JDs that use this ${noun}.`,
+        ],
+      };
+    }
+    if (kind === 'toggle' && item.is_active) {
+      return {
+        title: `Deactivate ${name}?`,
+        description: `This ${noun} will be hidden from the options when creating or editing a job description.`,
+        confirmText: 'Deactivate',
+        variant: 'warning' as const,
+        points: [
+          ...usageLine,
+          `New job descriptions can't select this ${noun}.`,
+          'Existing job descriptions keep this value.',
+          'You can activate it again at any time.',
+        ],
+      };
+    }
+    if (kind === 'toggle') {
+      return {
+        title: `Activate ${name}?`,
+        description: `This ${noun} will be available again when creating or editing a job description.`,
+        confirmText: 'Activate',
+        variant: 'success' as const,
+        points: [
+          `New job descriptions can select this ${noun} again.`,
+          'Existing job descriptions are not affected.',
+        ],
+      };
+    }
+    return {
+      title: `Delete ${name} permanently?`,
+      description: `This ${noun} will be removed from the list for good. This can't be undone.`,
+      confirmText: 'Delete permanently',
+      variant: 'danger' as const,
+      points: [
+        ...usageLine,
+        `New job descriptions can't select this ${noun}.`,
+        'Existing job descriptions keep their saved data, but some screens may show this value in a plain form (from its code) instead of its name.',
+        'To hide it but keep it for later, use Deactivate instead.',
+      ],
+    };
+  })();
+
+  /* Export = what the list shows right now (search, filters and sort applied, all
+     pages), as plain text cells. */
+  const extraText = (item: BaseItem): string => {
+    if (type === 'experience') {
+      const e = item as ExperienceLevel;
+      return e.min_years != null || e.max_years != null ? `${e.min_years ?? 0} - ${e.max_years ?? '+'} years` : '';
+    }
+    if (type === 'education') return (item as EducationLevel).level?.toString() ?? '';
+    return (item as IndustryType).description ?? '';
+  };
+  const exportHeaders = ['Label', 'Code', config.columns[2], 'Sort Order', 'Status', 'Used by JDs', 'Created By', 'Created On'];
+  const exportList = async (format: ExportFileFormat) => {
+    const rows = visibleItems.map((item) => [
+      item.label,
+      item.code,
+      extraText(item),
+      item.sort_order,
+      item.is_active ? 'Active' : 'Inactive',
+      usageCounts ? usageCounts[item.code.trim().toLowerCase()] ?? 0 : '',
+      creatorOf(item),
+      item.created_at ? formatDateTimeIST(toUtc(item.created_at)) : '',
+    ]);
+    await exportRows(format, exportHeaders, rows, `${config.title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}`, { sheetName: config.title });
+    toast.success({ title: `${config.title} exported` });
+  };
+
+  const confirmPending = () => {
+    if (!pendingAction) return;
+    const { kind, item } = pendingAction;
+    if (kind === 'save') handleSubmit();
+    else if (kind === 'toggle') handleToggleActive(item);
+    else handleDelete(item.id);
+  };
+
   const body = (
     <>
       {header}
+      <div className="mb-4 flex gap-3 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] px-4 py-3">
+        <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />
+        <div className="space-y-1">
+          {config.info.map((line) => (
+            <p key={line} className="tf-body-secondary">{line}</p>
+          ))}
+        </div>
+      </div>
+      {!loading && items.length > 0 && (
+        <div className="tf-card p-3 sm:p-4 mb-4">
+          <ListToolbar
+            searchValue={searchQuery}
+            onSearchChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+            searchDebounceMs={0}
+            searchPlaceholder={`Search ${config.title.toLowerCase()}...`}
+            controlsFollowSearch
+            compactOnMobile
+            leadingActions={
+              <>
+                <SearchableSelect
+                  className="w-full sm:w-40"
+                  value={statusFilter === 'all' ? '' : statusFilter}
+                  onChange={(v) => { setStatusFilter((v || 'all') as 'all' | 'active' | 'inactive'); setCurrentPage(1); }}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  allLabel="All Statuses"
+                  placeholder="All Statuses"
+                  searchPlaceholder="Search status..."
+                  ariaLabel="Filter by status"
+                />
+                <SearchableSelect
+                  className="w-full sm:w-48"
+                  value={creatorFilter === 'all' ? '' : creatorFilter}
+                  onChange={(v) => { setCreatorFilter(v || 'all'); setCurrentPage(1); }}
+                  options={creatorOptions.map((name) => ({ value: name, label: name }))}
+                  allLabel="All Creators"
+                  placeholder="All Creators"
+                  searchPlaceholder="Search user..."
+                  ariaLabel="Filter by created by"
+                />
+              </>
+            }
+            filtersApplied={filtersActive}
+            onClearFilters={() => {
+              setSearchQuery('');
+              setStatusFilter('all');
+              setCreatorFilter('all');
+              setCurrentPage(1);
+            }}
+            afterFiltersActions={
+              <div className="flex items-center gap-2">
+                <span className="tf-body">Sort by</span>
+                <div className="inline-flex items-center bg-brand-blue/5 rounded-lg p-1 transition-all">
+                  <FilterSelect
+                    value={sortBy}
+                    onChange={(v) => setSortBy(v as MasterSortBy)}
+                    ariaLabel={`Sort ${config.title.toLowerCase()} by`}
+                    className="w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700"
+                    options={MASTER_SORT_OPTIONS}
+                  />
+                  <IconButton bare label={sortOrder === 'asc' ? 'Sort Descending' : 'Sort Ascending'}
+                    type="button"
+                    onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    className="ml-0.5 h-7 w-7 flex items-center justify-center rounded-md bg-white text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors cursor-pointer"
+                  >
+                    <ArrowUpDown className={`w-3.5 h-3.5 transition-transform ${sortOrder === 'asc' ? '' : 'rotate-180'}`} />
+                  </IconButton>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { if (visibleItems.length) setExportOpen(true); }}
+                  aria-disabled={!visibleItems.length}
+                  title={visibleItems.length ? `Export ${config.title.toLowerCase()}` : 'Nothing to export'}
+                  className={`tf-btn tf-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm ${visibleItems.length ? '' : 'cursor-not-allowed opacity-50'}`}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  Export
+                </button>
+              </div>
+            }
+          />
+        </div>
+      )}
       <div className={`tf-card overflow-hidden ${!loading && items.length > 0 ? DESKTOP_TABLE_ONLY : ''}`}>
         {loading ? (
           <div className="overflow-x-auto tf-table-shell">
@@ -461,6 +762,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : items.length > 0 && visibleItems.length === 0 ? (
+          <div className="p-12 text-center">
+            <h3 className="tf-section-title">No matching {config.title.toLowerCase()}</h3>
+            <p className="mt-1 tf-body-muted">Try a different search or clear the filters.</p>
           </div>
         ) : items.length === 0 ? (
           <div className="p-12 text-center">
@@ -504,6 +810,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         Actions column. */}
                     <td className="tf-td tf-wrap min-w-[12rem]">
                       <span className="tf-row-title">{item.label}</span>
+                      {addedFromJd(item) && <span className="ml-2 align-middle"><AddedFromJdTag /></span>}
                     </td>
                     <td className="tf-td">
                       <code className="rounded-md bg-brand-blue/[0.06] px-2 py-0.5 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10">{item.code}</code>
@@ -512,6 +819,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                       {renderExtraColumn(item)}
                     </td>
                     <td className="tf-td tf-body">{item.sort_order}</td>
+                    <td className="tf-td max-w-[14rem]">{renderCreatedBy(item)}</td>
                     <td className="tf-td">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium ${
@@ -527,23 +835,8 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                       {/* Desktop (lg+): the Edit / Activate-Deactivate / Delete
                           icon buttons. Phones and tablets: one ⋮ menu with the
                           same three, so the pinned column stays narrow. Delete
-                          asks first either way — it swaps in the ✓ / ✕ pair. */}
-                      {showDeleteConfirm === item.id ? (
-                        <div className="flex items-center justify-center lg:justify-start gap-1">
-                          <IconButton bare label="Confirm permanent delete"
-                            onClick={() => handleDelete(item.id)}
-                            className="tf-btn tf-btn-destructive h-8 w-8 bg-destructive shadow-sm shadow-red-600/25 hover:-translate-y-0.5 hover:bg-destructive whitespace-normal gap-0 font-normal"
-                          >
-                            <Check className="h-4 w-4" />
-                          </IconButton>
-                          <IconButton bare label="Cancel"
-                            onClick={() => setShowDeleteConfirm(null)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-500 dark:text-slate-500 transition-all hover:bg-gray-50 dark:hover:bg-slate-800"
-                          >
-                            <X className="h-4 w-4" />
-                          </IconButton>
-                        </div>
-                      ) : (
+                          asks first either way — in a popup that says what
+                          the change does to job descriptions. */}
                         <>
                         <div className="hidden lg:flex items-center gap-1.5">
                           <IconButton bare label="Edit" tooltip={lockTip}
@@ -554,7 +847,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                             <Edit2 className="h-4 w-4" />
                           </IconButton>
                           <IconButton bare label={item.is_active ? 'Deactivate' : 'Activate'} tooltip={lockTip}
-                            onClick={() => handleToggleActive(item)}
+                            onClick={() => { if (canEdit) setPendingAction({ kind: 'toggle', item }); }}
                             disabled={togglingId === item.id}
                             className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-[border-color,box-shadow,color,background-color] disabled:cursor-not-allowed disabled:opacity-60 ${
                               item.is_active
@@ -572,7 +865,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                             )}
                           </IconButton>
                           <IconButton bare label="Delete permanently" tooltip={lockTip}
-                            onClick={() => { if (canEdit) setShowDeleteConfirm(item.id); }}
+                            onClick={() => { if (canEdit) setPendingAction({ kind: 'delete', item }); }}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-brand-orange/15 bg-brand-orange/[0.05] text-brand-orange-deep transition-all hover:-translate-y-0.5 hover:bg-brand-orange/[0.1]"
                             {...lockIcon}
                           >
@@ -591,7 +884,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                               <Edit2 className="h-4 w-4 text-menu-icon-edit" />
                               <span>Edit</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => handleToggleActive(item)}>
+                            <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => setPendingAction({ kind: 'toggle', item })}>
                               {item.is_active ? (
                                 <PowerOff className="h-4 w-4 text-menu-icon-archive" />
                               ) : (
@@ -599,7 +892,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                               )}
                               <span>{item.is_active ? 'Deactivate' : 'Activate'}</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-red-600" onSelect={() => setShowDeleteConfirm(item.id)}>
+                            <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-red-600" onSelect={() => setPendingAction({ kind: 'delete', item })}>
                               <Trash2 className="h-4 w-4 text-red-600" />
                               <span>Delete</span>
                             </DropdownMenuItem>
@@ -607,7 +900,6 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         </DropdownMenu>
                         </div>
                         </>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -616,7 +908,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
           </div>
         )}
       </div>
-      {!loading && items.length > 0 && (
+      {!loading && visibleItems.length > 0 && (
         <MobileRecordList>
           {paginatedItems.map((item) => (
             <MobileRecordCard
@@ -633,25 +925,10 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                   >
                     {item.is_active ? 'Active' : 'Inactive'}
                   </span>
+                  {addedFromJd(item) && <AddedFromJdTag />}
                   {/* ⋮ at the end of this line, not alone on a footer row (the plain
                       card always gives the actions a row of its own). */}
                   <span className="ml-auto inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
-                {showDeleteConfirm === item.id ? (
-                  <div className="flex items-center gap-1">
-                    <IconButton bare label="Confirm permanent delete"
-                      onClick={() => handleDelete(item.id)}
-                      className="tf-btn tf-btn-destructive h-8 w-8 bg-destructive shadow-sm shadow-red-600/25 hover:-translate-y-0.5 hover:bg-destructive whitespace-normal gap-0 font-normal"
-                    >
-                      <Check className="h-4 w-4" />
-                    </IconButton>
-                    <IconButton bare label="Cancel"
-                      onClick={() => setShowDeleteConfirm(null)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-500 dark:text-slate-500 transition-all hover:bg-gray-50 dark:hover:bg-slate-800"
-                    >
-                      <X className="h-4 w-4" />
-                    </IconButton>
-                  </div>
-                ) : (
                   <DropdownMenu mobileSheet>
                     <DropdownMenuTrigger asChild disabled={togglingId === item.id}>
                       <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
@@ -663,7 +940,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         <Edit2 className="h-4 w-4 text-menu-icon-edit" />
                         <span>Edit</span>
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => handleToggleActive(item)}>
+                      <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer" onSelect={() => setPendingAction({ kind: 'toggle', item })}>
                         {item.is_active ? (
                           <PowerOff className="h-4 w-4 text-menu-icon-archive" />
                         ) : (
@@ -671,13 +948,12 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
                         )}
                         <span>{item.is_active ? 'Deactivate' : 'Activate'}</span>
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-red-600" onSelect={() => setShowDeleteConfirm(item.id)}>
+                      <DropdownMenuItem disabled={!canEdit} className="flex items-center gap-2.5 px-4 py-2.5 text-sm cursor-pointer text-red-600" onSelect={() => setPendingAction({ kind: 'delete', item })}>
                         <Trash2 className="h-4 w-4 text-red-600" />
                         <span>Delete</span>
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )}
                   </span>
                 </>
               }
@@ -686,6 +962,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
               fields={[
                 { label: config.columns[2], value: renderExtraColumn(item) },
                 { label: config.columns[3], value: item.sort_order },
+                { label: 'Created By', value: `${creatorOf(item)}${item.created_at ? ` · ${formatDateTimeIST(toUtc(item.created_at))}` : ''}` },
               ]}
             />
           ))}
@@ -695,7 +972,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
       <ListPagination
         currentPage={currentPage}
         itemsPerPage={itemsPerPage}
-        totalItems={items.length}
+        totalItems={visibleItems.length}
         onPageChange={setCurrentPage}
         onItemsPerPageChange={setItemsPerPage}
         itemLabel={itemLabel}
@@ -746,15 +1023,23 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
 
               <label className="block">
                 <span className="mb-2 block tf-label">
-                  Code <span className="text-gray-500 dark:text-slate-500">(optional, auto-generated)</span>
+                  Code{' '}
+                  {!editingItem && <span className="text-gray-500 dark:text-slate-500">(optional, auto-generated)</span>}
                 </span>
                 <input
                   type="text"
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                   placeholder="Auto-generated from label"
-                  className="tf-input rounded-xl"
+                  readOnly={!!editingItem}
+                  aria-describedby={editingItem ? 'master-code-locked-hint' : undefined}
+                  className={`tf-input rounded-xl ${editingItem ? 'cursor-not-allowed bg-gray-50 dark:bg-slate-800/60 text-gray-600' : ''}`}
                 />
+                {editingItem && (
+                  <p id="master-code-locked-hint" className="mt-1 tf-meta">
+                    Can&apos;t be changed — job descriptions are linked to this {config.noun} by its code.
+                  </p>
+                )}
               </label>
 
               {type === 'experience' && (
@@ -825,7 +1110,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
 
             <div className="flex justify-end gap-2 border-t border-gray-100 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-800/50 px-5 py-4 sm:gap-3 shrink-0 rounded-b-3xl">
               <button
-                onClick={handleSubmit}
+                onClick={() => (editingItem ? setPendingAction({ kind: 'save', item: editingItem }) : handleSubmit())}
                 disabled={isSubmitting || !formData.label.trim()}
                 className="tf-btn tf-btn-primary rounded-xl bg-brand-blue px-5 py-2.5 text-sm shadow-md shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:opacity-70 whitespace-normal hover:bg-brand-blue"
               >
@@ -844,6 +1129,35 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
             </div>
           </div>
         </div></ModalA11y>
+      )}
+
+      <ExportFormatModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title={`Export ${config.title}`}
+        columns={exportHeaders}
+        onExport={exportList}
+      />
+
+      {pendingCopy && (
+        <ConfirmationDialog
+          isOpen
+          onClose={() => setPendingAction(null)}
+          onConfirm={confirmPending}
+          title={pendingCopy.title}
+          description={pendingCopy.description}
+          confirmText={pendingCopy.confirmText}
+          variant={pendingCopy.variant}
+        >
+          <ul className="space-y-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 p-3 text-left">
+            {pendingCopy.points.map((point) => (
+              <li key={point} className="flex gap-2 tf-body-secondary">
+                <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-blue" />
+                <span>{point}</span>
+              </li>
+            ))}
+          </ul>
+        </ConfirmationDialog>
       )}
     </>
   );

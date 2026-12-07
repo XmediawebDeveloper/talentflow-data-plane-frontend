@@ -378,30 +378,6 @@ export const unitPoolService = {
   },
 
   /**
-   * Refund units back to the pool (for failed operations)
-   */
-  async refundUnits(
-    unitType: UnitType,
-    units: number,
-    reason: string,
-    entityType?: string,
-    entityId?: string
-  ): Promise<{ success: boolean; units_refunded: number; new_balance: number }> {
-    try {
-      const response = await api.post('/unit-pool/refund', {
-        unit_type: unitType,
-        units,
-        reason,
-        entity_type: entityType,
-        entity_id: entityId,
-      });
-      return response.data;
-    } catch (error) {
-      throw handleApiError(error);
-    }
-  },
-
-  /**
    * Failed & Abandoned Action Logging: Log an abandoned action
    * Called when user abandons action mid-process (closes browser, navigates away, cancels)
    * No units are deducted.
