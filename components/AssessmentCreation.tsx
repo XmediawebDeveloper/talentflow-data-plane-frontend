@@ -34,6 +34,7 @@ import DraftAssessmentExistsModal, { type ExistingDraftAssessment } from '@/comp
 import { loadJobAssessmentHierarchy } from '@/lib/utils/jobAssessmentHierarchy';
 import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import JobOpeningSummary from '@/components/jobs/JobOpeningSummary';
+import MaxVersionsBadge, { maxVersionsReason } from '@/components/jobs/MaxVersionsBadge';
 import { seedJobCandidateCounts, useJobCandidateCountsFor } from '@/lib/hooks/useJobCandidateCounts';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
 import JobEligibilityNote, { ASSESSMENT_ELIGIBILITY_LEGEND } from '@/components/jobs/JobEligibilityNote';
@@ -43,6 +44,7 @@ import ListPagination from '@/components/ListPagination';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import {
   inactiveAssessmentRepresentative,
+  maxedOutRepresentative,
   buildAssessmentJobList,
   formatEmploymentType,
   formatIndustryType,
@@ -3420,12 +3422,16 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
      already assessed) still has no row. */
   const buildableLineages = new Set(buildableJobs.map(lineageKey));
   const inactiveJobs: Job[] = [];
+  /* A job whose every published version already has an assessment keeps its
+     row too — greyed out, unselectable, badged "Max assessment versions reached". */
+  const maxedLineages = new Set<string>();
   groupByLineage(allJdVersions).forEach((bucket, key) => {
     if (buildableLineages.has(key)) return;
-    const inactiveRep = inactiveAssessmentRepresentative(bucket, version =>
-      versionHasAssessment(key, version.id),
-    );
-    if (inactiveRep) inactiveJobs.push(inactiveRep);
+    const taken = (version: Job) => versionHasAssessment(key, version.id);
+    const inactiveRep = inactiveAssessmentRepresentative(bucket, taken);
+    if (inactiveRep) { inactiveJobs.push(inactiveRep); return; }
+    const maxedRep = maxedOutRepresentative(bucket, taken);
+    if (maxedRep) { inactiveJobs.push(maxedRep); maxedLineages.add(key); }
   });
   const availableJobs = [...buildableJobs, ...inactiveJobs];
   /* Does this recruiter have ANY published version at all? Only the empty
@@ -3676,7 +3682,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 className="mb-4"
                 showLegend
                 legend={ASSESSMENT_ELIGIBILITY_LEGEND}
-                description="Only Published (or Republished) job versions without an assessment are listed. Archived jobs are shown greyed out for reference; Disabled, Draft and already-assessed jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
+                description="Published (or Republished) job versions without an assessment can be selected. Archived jobs are shown greyed out for reference, and a job whose every published version already has an assessment is shown greyed out with a Max assessment versions reached badge; Disabled and Draft jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
               />
             </div>
 
@@ -3738,7 +3744,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                   <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                   {filteredAvailableJobs.length > 0 && !isLoadingMoreJobs && (
                     <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
-                      {filteredAvailableJobs.length} available
+                      {filteredAvailableJobs.filter(job => !maxedLineages.has(lineageKey(job))).length} available
                     </span>
                   )}
                   {isLoadingMoreJobs && (
@@ -3841,6 +3847,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                      refuses. The job's published version is one click away in
                      View Versions. */
                   const latestSelectableStatus = isSelectableVersion(job);
+                  /* Every published version already has an assessment: the
+                     card stays, greyed out and unselectable, with its badge. */
+                  const isMaxed = maxedLineages.has(versionKey);
                   const latestSelectable = !latestHasAssessment && !blockedByOtherPick && latestSelectableStatus;
                   /* Names the version's ACTUAL status — Draft, Disabled,
                      Archived, Closed — rather than assuming a draft, since any
@@ -3905,10 +3914,15 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               version is still free — and it names the version
                               whenever that is not the latest, so the badge can
                               never be read as a statement about the job. */}
-                          <AssessmentStatusBadge
-                            created={latestHasAssessment}
-                            createdAt={latestAssessment?.createdAt}
-                          />
+                          {/* Left off beside "Max assessment versions reached",
+                              which already says it — two badges squeezed
+                              the card's details row. */}
+                          {!isMaxed && (
+                            <AssessmentStatusBadge
+                              created={latestHasAssessment}
+                              createdAt={latestAssessment?.createdAt}
+                            />
+                          )}
 
                     </>
                   );
@@ -3933,6 +3947,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       title={
                         blockedByOtherPick
                           ? otherPickReason
+                          : isMaxed
+                            ? maxVersionsReason('assessment')
                           : !latestSelectableStatus
                             ? (showVersionPicker
                               ? `${latestUnpublishedReason}. View Versions opens this job's full version history.`
@@ -3943,9 +3959,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               ? 'View Versions opens this job’s version history — every version of this job, and the one to build the assessment against.'
                               : `v${job.versionNumber ?? 1} is this job’s only available version — select it to build the assessment against it.`
                       }
-                      aria-disabled={blockedByOtherPick || !latestSelectableStatus}
+                      aria-disabled={blockedByOtherPick || !latestSelectableStatus || isMaxed}
                       className={`rounded-lg border-2 p-3 sm:p-4 transition-all ${
-                        blockedByOtherPick || !latestSelectableStatus
+                        blockedByOtherPick || !latestSelectableStatus || isMaxed
                           ? `bg-gray-50 border-gray-200 ${blockedByOtherPick ? 'opacity-60' : ''}`
                           : lineageSelected
                             ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
@@ -3967,10 +3983,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                             sibling version that does not — and off while
                             another job holds the pick. */}
                         <label
-                          className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${!latestSelectableStatus && !blockedByOtherPick ? 'opacity-60' : ''}`}
+                          className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${(!latestSelectableStatus || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}
                           title={
                             blockedByOtherPick
                               ? otherPickReason
+                              : isMaxed
+                                ? maxVersionsReason('assessment')
                               : latestHasAssessment
                                 ? `v${job.versionNumber ?? 1} already has an assessment — open View Versions to build against another version`
                                 : !latestSelectableStatus
@@ -3990,7 +4008,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                           <span className="sr-only">Select v{job.versionNumber ?? 1} of {job.title}</span>
                         </label>
 
-                        <div className={`flex-1 min-w-0 ${!latestSelectableStatus && !blockedByOtherPick ? 'opacity-60' : ''}`}>
+                        <div className={`flex-1 min-w-0 ${(!latestSelectableStatus || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}>
                           {/* Clicking the headline ticks the job, so the whole
                               block is a target without a <label> wrapping the
                               controls beside it. */}
@@ -4006,9 +4024,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               /* Coloured like the Job Openings badges; applicants read "scored". */
                               coloredCountBadges
                               applicantsLabel="scored"
-                              /* The picker's tick: some version of this job is the pick. */
+                              /* The picker's tick: some version of this job is the pick.
+                                 At the cap: the badge by the title, as on the AI
+                                 Interview picker, so the details row keeps its width. */
                               trailingBadges={lineageSelected ? (
                                 <CheckCircle2 className="w-5 h-5 text-brand-blue flex-shrink-0" />
+                              ) : isMaxed ? (
+                                <MaxVersionsBadge kind="assessment" title={maxVersionsReason('assessment')} />
                               ) : null}
                             />
                           </div>

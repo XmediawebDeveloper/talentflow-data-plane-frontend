@@ -592,6 +592,8 @@ export default function ResumeViewPage() {
         : viewSource === 'resume-database' ? 'internal-db'
         : undefined,
       openOn: viewSource === 'ai-talent-match' ? 'talent-match' : undefined,
+      // No job here: "+ Create new" over the existing list (pick a job, create).
+      offerCreate: !inviteJobId,
     });
   };
 

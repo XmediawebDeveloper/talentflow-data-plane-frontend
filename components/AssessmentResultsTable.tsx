@@ -1297,7 +1297,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         </div>
       )}
 
-      <div className="lg:hidden tf-record-list p-3">
+      <div className={`${displayMode === 'grid' ? 'md:hidden' : 'lg:hidden'} tf-record-list p-3`}>
         {filteredResults.length === 0 ? (
           <div className="py-12 text-center">
             <div className="text-gray-500">

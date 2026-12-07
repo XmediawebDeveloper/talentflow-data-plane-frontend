@@ -260,6 +260,24 @@ export async function loadJobAssessmentVersions(jdId: string): Promise<InviteVer
 export const loadVersions = (kind: InviteKind, jdId: string) =>
   kind === 'assessment' ? loadAssessmentVersions(jdId) : loadInterviewVersions(jdId);
 
+/** How many versions each JD row (job version) has, any status, archived
+ *  included — the count `createBlockedReason` holds against MAX_VERSIONS.
+ *  One tenant-wide read, so a job list can badge every card at the cap
+ *  ("Max assessment / AI interview versions reached") without a request per card. */
+export async function loadVersionCounts(kind: InviteKind): Promise<Map<string, number>> {
+  const rows: { id: string; jd_id?: string | null }[] = kind === 'assessment'
+    ? await listAllAssessments()
+    : await loadAllInterviewConfigs();
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  rows.forEach((r) => {
+    if (!r.jd_id || seen.has(r.id)) return;
+    seen.add(r.id);
+    counts.set(r.jd_id, (counts.get(r.jd_id) ?? 0) + 1);
+  });
+  return counts;
+}
+
 
 export interface VersionPermissions {
   canCreate: boolean;

@@ -26,6 +26,7 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { UnitsCost, UnitsNotice } from '@/components/ui/units';
+import { pollBackoffDelay, shouldStopPolling } from '@/lib/utils/pollBackoff';
 
 // Utility function to format date to IST (Asia/Kolkata timezone)
 function formatDateTimeIST(date: Date | string | undefined): { date: string; time: string } {
@@ -63,6 +64,8 @@ function loadJobCodes(ids: string[]) {
 export interface ScoringProgressItem {
   id: string;
   resumeId: string;  // Added: Resume ID for retry
+  /** The real ResumeScore id (from the batch status); what the retry endpoints take. */
+  scoreId?: string;
   candidateName: string;
   jobTitle: string;  // Added: Which job this scoring belongs to
   jobId: string;     // Added: Job identifier
@@ -227,15 +230,19 @@ export default function BulkScoringProgressModal({
     if (!batchId) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const tick = async () => {
       try {
         const s = await scoringService.getBatchStatus(batchId);
         if (stopped) return;
+        failures = 0;
         setBatchStatus(s);
         onBatchStatusRef.current?.(s);
         if (s.queued > 0 || s.processing > 0) timer = setTimeout(tick, activePollMs);
-      } catch {
-        if (!stopped) timer = setTimeout(tick, 5000);
+      } catch (error) {
+        if (stopped) return;
+        failures += 1;
+        if (!shouldStopPolling(error, failures)) timer = setTimeout(tick, pollBackoffDelay(5000, failures - 1));
       }
     };
     void tick();
@@ -306,8 +313,9 @@ export default function BulkScoringProgressModal({
      scored, skipped) keep the host's state. */
   const batchItemByResume = new Map((batchStatus?.items || []).map(i => [i.resume_id, i]));
   const progressData: ScoringProgressItem[] = batchStatus
-    ? codedProgressData.map(item => {
-        const b = batchItemByResume.get(item.resumeId);
+    ? codedProgressData.map(base => {
+        const b = batchItemByResume.get(base.resumeId);
+        const item = b?.score_id && base.scoreId !== b.score_id ? { ...base, scoreId: b.score_id } : base;
         if (!b || item.status === 'Already Scored - Skipped') return item;
         const status = BATCH_ROW_STATUS[(b.status || '').toLowerCase()] ?? item.status;
         if (status === item.status && status !== 'Scored successfully') return item;
@@ -494,8 +502,13 @@ export default function BulkScoringProgressModal({
 
     setBulkRetrying(true);
     try {
-      const scoreIds = failedItems.map(item => item.id);
-      const response = await api.post('/api/v1/scoring/retry/bulk', {
+      const retryable = failedItems.filter(item => item.scoreId);
+      if (retryable.length === 0) {
+        toast.error('These resumes cannot be retried from here yet. Please refresh and try again.');
+        return;
+      }
+      const scoreIds = retryable.map(item => item.scoreId as string);
+      const response = await api.post('/scoring/retry/bulk', {
         score_ids: scoreIds,
         force: false
       });
@@ -506,7 +519,7 @@ export default function BulkScoringProgressModal({
       // Refresh the data by triggering individual retry callbacks if provided
       if (onRetryFailed) {
         for (const failedItem of failedItems) {
-          const resultItem = result.results.find((r: any) => r.score_id === failedItem.id);
+          const resultItem = result.results.find((r: any) => r.score_id === failedItem.scoreId);
           if (resultItem && resultItem.status === 'SUCCESS') {
             await onRetryFailed(failedItem);
           }
