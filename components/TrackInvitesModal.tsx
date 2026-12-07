@@ -57,6 +57,7 @@ import { StatusLegend, UpdatedAgo } from '@/components/ui/guided-tracker';
 import ListPagination from '@/components/ListPagination';
 import { TrackerCheckbox, TrackerSelectAll, TrackerStatusTabs, TrackerTabHint, TrackerTimeline, TrackerScorePill, trackerSelection, TRACKER_LOOK_PANEL_CLASS, TRACKER_LOOK_BODY_CLASS, TrackerBulkBar, type TrackerTab, type TrackerSelectGroup } from '@/components/ui/tracker-look';
 import { VersionChip } from '@/components/assessments/AssessmentVersionHistoryPanel';
+import AttemptChip from '@/components/assessments/AttemptChip';
 import { loadJobAssessmentVersions } from '@/components/talent-match-invite/inviteVersions';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -1085,6 +1086,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       title={
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate max-sm:whitespace-normal max-sm:break-words">{capitalizedCase(invitation.candidate_name)}</span>
+                          <AttemptChip reshareCount={invitation.reshare_count} />
                           <SystemIssueBadge inv={invitation} />
                         </span>
                       }
@@ -1316,7 +1318,10 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                               {/* Capped rather than free: with auto layout a single
                                   long email would otherwise set the column width. */}
                               <div className="min-w-0 max-w-[220px]">
-                                <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
+                                  <AttemptChip reshareCount={invitation.reshare_count} />
+                                </div>
                                 <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
                                 <SystemIssueBadge inv={invitation} />
                               </div>

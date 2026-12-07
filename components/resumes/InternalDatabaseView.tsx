@@ -376,10 +376,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     return () => { cancelled = true; };
   }, [isUploadModalOpen]);
 
-  // Self-heal admin-API resume usage on page mount. Fire-and-forget — never
-  // blocks rendering. The backend caps deltas at ±200 to keep this safe.
+  // Check usage drift on every open (no throttle); the backend writes nothing
+  // when there is none, and the quota widget refreshes when it corrects one.
   useEffect(() => {
-    resumeService.reconcileUsage();
+    resumeService.reconcileUsage({ force: true });
   }, []);
 
   // Reset to page 1 when filters or search change

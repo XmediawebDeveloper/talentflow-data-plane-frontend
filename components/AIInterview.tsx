@@ -17,6 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AIInterviewFlowLoader from '@/components/ai-interview/AIInterviewFlowLoader';
+import { AttemptTag } from '@/components/ai-interview/AttemptTag';
 import { Skeleton, CardGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
@@ -4501,7 +4502,10 @@ export default function AIInterview() {
                           <Play className="w-4 h-4 sm:w-5 sm:h-5 text-brand-orange-deep" />
                         </div>
                         <div className="min-w-0">
-                          <div className="tf-row-name sm:text-base truncate">{session.candidate_name || 'Unknown'}</div>
+                          <div className="tf-row-name sm:text-base flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{session.candidate_name || 'Unknown'}</span>
+                            <AttemptTag reshareCount={session.reshare_count} />
+                          </div>
                           <div className="tf-body-muted truncate">{session.jd_title || session.position}</div>
                         </div>
                       </div>

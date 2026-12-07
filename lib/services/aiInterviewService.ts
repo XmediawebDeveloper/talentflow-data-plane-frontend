@@ -326,6 +326,38 @@ export interface AIInterviewInviteRequest {
   resume_id?: string;
 }
 
+export interface PreviousAttempt {
+  /** Position in the snapshot list (0 = oldest) — what the sub-endpoints take. */
+  index: number;
+  attempt_number: number;
+  reshared_at: string | null;
+  reason: string | null;
+  status: string | null;
+  score: number | null;
+  started_at: string | null;
+  ended_at: string | null;
+  capability_score: number | null;
+  hiring_recommendation: string | null;
+  summary: string | null;
+  key_strengths: string[];
+  key_concerns: string[];
+  skill_scores: Array<{ skill: string; priority: string | null; final_score: number | null; final_pct: number | null }>;
+  proctoring: { risk_level: string | null; proctoring_score: number | null; violation_count: number; tab_switch_count: number; copy_paste_count: number };
+  has_transcript: boolean;
+  has_recording: boolean;
+  has_screen_recording: boolean;
+  recording_duration_seconds: number | null;
+  free_reshare: boolean;
+  dispute_filed: boolean;
+  dispute_id: string | null;
+}
+
+export interface PreviousAttemptsResponse {
+  reshare_count: number;
+  current_attempt_number: number;
+  attempts: PreviousAttempt[];
+}
+
 export interface AIInterviewResponse {
   id: string;
   tenant_id: string;
@@ -386,6 +418,19 @@ export interface AIInterviewResponse {
   proctoring_score?: number;
   risk_level?: string;  // "none" | "low" | "medium" | "high"
   unit_consumed?: boolean;
+  /** Fresh attempts given by Re-share; the row always holds the latest one. */
+  reshare_count?: number;
+  /** Set only by GET /session/{id}/previous-attempts/{index}: an earlier attempt, read-only. */
+  is_previous_attempt?: boolean;
+  attempt_index?: number;
+  attempt_number?: number;
+  /** On an earlier-attempt list row: the real session id (`id` is the row's own id there). */
+  session_id?: string;
+  total_attempts?: number;
+  reshared_at?: string | null;
+  reshare_reason?: string | null;
+  reshare_free?: boolean;
+  reshare_dispute_filed?: boolean;
   recording_url?: string;
   introduction_video_url?: string;
   identity_name?: string;
@@ -489,6 +534,8 @@ export interface AIInterviewInvitationListResponse extends AIInterviewListRespon
   /* Echoed only when `also` was sent: every config the rows were read across.
      Missing on an older backend that ignored `also` (its rows cover ONE config). */
   scoped_config_ids?: string[];
+  /** Re-shared sessions in the configs read; sent only when `attempts` was asked for. */
+  reshared_total?: number;
 }
 
 export interface AIInterviewStatsResponse {
@@ -1241,9 +1288,9 @@ export const aiInterviewService = {
   /** Every result row matching the filters, as {id, config_id}, in list order. */
   async getCandidateResultIds(
     filters: AICandidateResultsFilters & { sort_by?: 'newest' | 'oldest' } = {},
-  ): Promise<{ id: string; config_id: string }[]> {
+  ): Promise<{ id: string; config_id: string; session_id?: string; attempt_index?: number | null }[]> {
     try {
-      const response = await api.get<{ items: { id: string; config_id: string }[] }>(
+      const response = await api.get<{ items: { id: string; config_id: string; session_id?: string; attempt_index?: number | null }[] }>(
         '/ai-interview/candidate-results/ids',
         { params: cleanAIConfigParams(filters) },
       );
@@ -1357,9 +1404,11 @@ export const aiInterviewService = {
     sessionId: string,
     reportType: 'coverage' | 'evaluation',
     format: 'pdf' | 'excel' | 'json' = 'pdf',
+    /** Earlier attempt number (1 = first) to build the report from. */
+    attempt?: number,
   ): Promise<Blob> {
     const response = await api.get(
-      `/ai-interview/${sessionId}/reports/${reportType}?format=${format}`,
+      `/ai-interview/${sessionId}/reports/${reportType}?format=${format}${attempt ? `&attempt=${attempt}` : ''}`,
       { responseType: 'blob' },
     );
     return response.data;
@@ -1372,9 +1421,9 @@ export const aiInterviewService = {
    * so it calls this immediately after `doc.save()` triggers the download.
    * Best-effort: a logging failure should never surface as a download error.
    */
-  async logReportDownload(sessionId: string, reportType: 'coverage' | 'evaluation' = 'evaluation'): Promise<void> {
+  async logReportDownload(sessionId: string, reportType: 'coverage' | 'evaluation' = 'evaluation', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${sessionId}/reports/log-download?report_type=${reportType}`);
+      await api.post(`/ai-interview/${sessionId}/reports/log-download?report_type=${reportType}${attempt ? `&attempt=${attempt}` : ''}`);
     } catch (error) {
       console.error('Failed to log AI interview report download activity:', error);
     }
@@ -1385,9 +1434,9 @@ export const aiInterviewService = {
    * transcript). Throws on a 403 (no download_report) or when the audit write
    * fails, so the caller aborts before generating the file.
    */
-  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf'): Promise<void> {
+  async logClientDownload(sessionId: string, kind: 'evaluation_pdf' | 'transcript_pdf', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind });
+      await api.post(`/ai-interview/${sessionId}/log-client-download`, { kind, ...(attempt ? { attempt } : {}) });
     } catch (error) {
       const { response, status } = error as { response?: unknown; status?: number };
       throw Object.assign(new Error(handleApiError(error)), { response, status });
@@ -1418,9 +1467,9 @@ export const aiInterviewService = {
    * fetch resolves. Best-effort: a logging failure should never block or
    * surface as a download error.
    */
-  async logRecordingDownload(interviewId: string, recordingType: 'candidate' | 'screen'): Promise<void> {
+  async logRecordingDownload(interviewId: string, recordingType: 'candidate' | 'screen', attempt?: number): Promise<void> {
     try {
-      await api.post(`/ai-interview/${interviewId}/recording/log-download?recording_type=${recordingType}`);
+      await api.post(`/ai-interview/${interviewId}/recording/log-download?recording_type=${recordingType}${attempt ? `&attempt=${attempt}` : ''}`);
     } catch (error) {
       console.error('Failed to log AI interview recording download activity:', error);
     }
@@ -1461,6 +1510,8 @@ export const aiInterviewService = {
     also?: string;
     /** 'invited' = newest invited first (default: newest created first). */
     order?: 'invited';
+    /** count = also report reshared_total; rows = also add one row per earlier attempt (page 1). */
+    attempts?: 'count' | 'rows';
   }): Promise<AIInterviewInvitationListResponse> {
     try {
       const response = await api.get<AIInterviewInvitationListResponse>(
@@ -2102,6 +2153,32 @@ export const aiInterviewService = {
     return response.data;
   },
 
+  /** Earlier attempts of a re-shared session, newest first (reference only). */
+  async getPreviousAttempts(sessionId: string): Promise<PreviousAttemptsResponse> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts`);
+    return response.data;
+  },
+
+  /** One earlier attempt shaped like the normal result (read-only). 404 = no such attempt. */
+  async getPreviousAttemptDetail(sessionId: string, index: number): Promise<AIInterviewResponse> {
+    const response = await api.get<AIInterviewResponse>(`/ai-interview/session/${sessionId}/previous-attempts/${index}`);
+    return response.data;
+  },
+
+  async getPreviousAttemptTranscript(sessionId: string, index: number): Promise<Array<Record<string, unknown>>> {
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts/${index}/transcript`);
+    return response.data?.transcript || [];
+  },
+
+  /** Signed URL for an earlier attempt's recording; 404 = no file, 410 = retention expired. */
+  async getPreviousAttemptRecordingUrl(
+    sessionId: string, index: number, kind: 'camera' | 'screen' = 'camera',
+  ): Promise<{ url: string | null; download_url?: string; size?: number }> {
+    const tail = kind === 'screen' ? 'screen-recording-url' : 'recording-url';
+    const response = await api.get(`/ai-interview/session/${sessionId}/previous-attempts/${index}/${tail}`);
+    return response.data;
+  },
+
   /** What the Re-share confirmation shows: last status, problem on our side, cost. */
   async getReshareSessionPreview(sessionId: string): Promise<any> {
     const response = await api.get(`/ai-interview/session/${sessionId}/reshare-preview`);
@@ -2218,6 +2295,12 @@ export const aiInterviewService = {
     const response = await api.post(`/ai-interview/${sessionId}/re-evaluate`, {});
     return response.data;
   },
+
+  /** Same re-evaluation for ONE earlier attempt; the result is saved on that attempt only. Returns the attempt's refreshed result. */
+  async reEvaluatePreviousAttempt(sessionId: string, index: number): Promise<AIInterviewResponse> {
+    const response = await api.post<AIInterviewResponse>(`/ai-interview/session/${sessionId}/previous-attempts/${index}/re-evaluate`, {});
+    return response.data;
+  },
 };
 
 /* Every function that writes (or can change a config, its counts, its
@@ -2249,4 +2332,5 @@ withListCacheInvalidation(aiInterviewService, [
   'updateInvitation',
   'triggerEvaluation',
   'reEvaluatePartial',
+  'reEvaluatePreviousAttempt',
 ]);

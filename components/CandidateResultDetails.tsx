@@ -18,6 +18,9 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
+import PreviousAttemptsSection from '@/components/assessments/PreviousAttemptsSection';
+import AttemptChip from '@/components/assessments/AttemptChip';
+import { hasReshares } from '@/lib/utils/attempts';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
 import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
@@ -828,6 +831,16 @@ export default function CandidateResultDetails({
   const [pollHealth, setPollHealth] = useState<'ok' | 'failing' | 'timeout'>('ok');
   const [isRetryingScoring, setIsRetryingScoring] = useState(false);
   const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  /* A re-shared candidate has several attempts; every one is a full result
+     (scoring, insights and re-scoring work on any of them). */
+  const isReshared = hasReshares(detailedResult?.reshare_count);
+  const openAttempt = (attemptId: string | null) => {
+    if (!attemptId) { onBack(); return; }
+    const onRoute = window.location.pathname.endsWith('/results/details');
+    const params = new URLSearchParams(onRoute ? window.location.search : '');
+    params.set('candidate_id', attemptId);
+    router.push(`/recruitment/assessments/${assessmentId}/results/details?${params.toString()}`);
+  };
   useEffect(() => {
     if (!detailedResult || detailedResult.scoring_status !== 'processing') return;
     let cancelled = false;
@@ -1299,6 +1312,7 @@ export default function CandidateResultDetails({
       assessmentMeta?.jd_short_id || propJdId,
       assessmentMeta?.jd_title || jdTitle || jdData?.title,
       detailedResult?.candidate_name || candidateData?.name || candidateDisplayId,
+      hasReshares(detailedResult?.reshare_count) && detailedResult?.attempt_number ? `Attempt ${detailedResult.attempt_number}` : '',
       date,
     ].map(clean).filter(Boolean);
     return `${parts.join(' - ').slice(0, 200)}.pdf`;
@@ -1306,6 +1320,52 @@ export default function CandidateResultDetails({
 
   return (
     <div className="tf-page">
+      {isReshared && detailedResult?.attempt_number && (
+        <div role="status" aria-label="Attempt shown" className="mx-3 sm:mx-4 mt-3 rounded-xl border border-brand-blue/20 bg-brand-blue/5 p-3 sm:p-4 text-gray-700">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Info className="h-5 w-5 shrink-0 mt-0.5 text-brand-blue" aria-hidden />
+            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <p className="text-sm font-semibold text-gray-900">
+                Showing the result of Attempt {detailedResult.attempt_number} of {detailedResult.total_attempts}
+                {(detailedResult.completed_at || detailedResult.started_at) ? ` · ${detailedResult.completed_at ? 'completed' : 'started'} ${formatISTDate((detailedResult.completed_at || detailedResult.started_at) as string)}` : ''}
+              </p>
+              {detailedResult.created_by_reshare && (
+                <p className="mt-0.5 text-sm text-gray-600">
+                  A new attempt was given{detailedResult.created_by_reshare.reshared_at ? ` on ${formatISTDate(detailedResult.created_by_reshare.reshared_at)}` : ''}
+                  {detailedResult.created_by_reshare.reason ? ` · Reason: ${detailedResult.created_by_reshare.reason}` : ''}
+                  {' · '}{detailedResult.created_by_reshare.free ? 'No unit was charged' : 'A unit is charged when it starts'}
+                </p>
+              )}
+              {detailedResult.attempts && detailedResult.attempts.length > 1 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Switch attempt">
+                  {detailedResult.attempts.map((a) => {
+                    const current = a.attempt_number === detailedResult.attempt_number;
+                    const notStarted = a.is_latest && !a.attempt_id;
+                    const chip = (
+                      <button
+                        key={a.attempt_number}
+                        type="button"
+                        aria-current={current ? 'true' : undefined}
+                        onClick={() => { if (!current) openAttempt(a.attempt_id); }}
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap ring-1 transition-colors ${
+                          current
+                            ? 'bg-brand-blue text-white ring-brand-blue'
+                            : 'bg-white text-brand-blue ring-brand-blue/30 hover:bg-brand-blue/5'
+                        }`}
+                      >
+                        Attempt {a.attempt_number}{a.is_latest ? ' · Latest' : ''}
+                      </button>
+                    );
+                    return notStarted ? (
+                      <HoverTooltip key={a.attempt_number} content="Retake not started yet">{chip}</HoverTooltip>
+                    ) : chip;
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       {breadcrumbItems && breadcrumbItems.length > 0 && (
         <div className="px-3 sm:px-4 pt-3">
           {/* Previous / Next rides inside the breadcrumb bar, as on
@@ -1361,6 +1421,7 @@ export default function CandidateResultDetails({
                       </Badge>
                     );
                   })()}
+                  <AttemptChip reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
@@ -1482,7 +1543,7 @@ export default function CandidateResultDetails({
                           result: detailedResult,
                           fileName: buildResultPdfFilename(),
                           passMark: Number(assessmentMeta?.passing_threshold) || 70,
-                          assessmentTitle: assessmentTitle || detailedResult.assessment_title,
+                          assessmentTitle: `${assessmentTitle || detailedResult.assessment_title}${isReshared && detailedResult.attempt_number ? ` (Attempt ${detailedResult.attempt_number})` : ''}`,
                           roleTitle: jdTitle || assessmentMeta?.jd_title || detailedResult.ai_generation_audit?.generation_params?.jd_title || null,
                           candidateCid: candidateDisplayId || detailedResult.candidate_display_id || null,
                           resultUrl: typeof window !== 'undefined' ? window.location.href : null,
@@ -1587,6 +1648,15 @@ export default function CandidateResultDetails({
             );
           })()}
         </div>
+
+        {detailedResult?.invitation_id && isReshared && (
+          <PreviousAttemptsSection
+            assessmentId={assessmentId}
+            invitationId={detailedResult.invitation_id}
+            reshareCount={detailedResult.reshare_count ?? 0}
+            currentAttemptId={detailedResult.id}
+          />
+        )}
 
         {/* Violations — prominent red banner under the header, as on the AI
             Interview candidate result page (CandidateResultsView). Built from
@@ -1950,7 +2020,7 @@ export default function CandidateResultDetails({
                   <p className="tf-body-secondary sm:text-base mb-4">
                     Click &quot;Generate Insights&quot; to analyze this candidate&apos;s Technical and Coding performance
                   </p>
-                  <Button
+                  {(<Button
                     variant="primary"
                     onClick={handleGenerateInsights}
                     disabled={isGeneratingInsights}
@@ -1967,7 +2037,7 @@ export default function CandidateResultDetails({
                         Generate AI Insights
                       </>
                     )}
-                  </Button>
+                  </Button>)}
                 </div>
               )}
             </div>
