@@ -68,6 +68,8 @@ export function DateField({ id, value, onChange, min, max, placeholder = 'dd-mm-
           type="button"
           id={id}
           aria-label={ariaLabel}
+          // Full date on hover when a narrow field cuts it short ("15-…").
+          title={selected ? formatDMY(selected) : ariaLabel}
           className={cn(
             'w-full h-9 px-3 text-sm rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 transition-colors',
             'flex items-center justify-between gap-2',

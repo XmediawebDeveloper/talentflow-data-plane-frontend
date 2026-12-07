@@ -496,6 +496,23 @@ export const inactiveAssessmentRepresentative = (
 };
 
 /**
+ * The newest Published / Republished version of a lineage whose EVERY
+ * published version is already taken (`hasAssessment`) — the "Max versions
+ * reached" card. The Create Assessment / Create AI Interview pickers used to
+ * drop such a job; it now stays listed, greyed out and unselectable, so a
+ * recruiter sees it was used up rather than wondering where it went. `null`
+ * when the lineage has no published version or still has a free one.
+ */
+export const maxedOutRepresentative = (
+  bucket: Job[],
+  hasAssessment: (version: Job) => boolean,
+): Job | null => {
+  const published = bucket.filter(isSelectableVersion);
+  if (published.length === 0 || !published.every(hasAssessment)) return null;
+  return published[0];
+};
+
+/**
  * The Create Assessment / Create AI Interview job list: one row per job, each
  * on its newest Published / Republished version that does NOT already have an
  * assessment (or AI interview) — so the main card is always a version the

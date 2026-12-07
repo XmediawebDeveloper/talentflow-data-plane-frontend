@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, User, Trash2, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
+import InviteJobChooser from './InviteJobChooser';
+import type { Job } from '@/lib/types/types';
 import { usePathname, useRouter } from 'next/navigation';
 import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -158,6 +160,7 @@ export default function VersionInviteDialog({
   pickInto,
   openOn,
   restore,
+  offerCreate = false,
 }: {
   kind: InviteKind;
   onClose: () => void;
@@ -200,6 +203,9 @@ export default function VersionInviteDialog({
   preselect?: boolean;
   /** Accepted for older hosts; every send is the background job now. */
   bulk?: boolean;
+  /** No job given: offer "+ Create new" over the list — pick a job, then its
+   *  Create starts (the resume view page). */
+  offerCreate?: boolean;
 }) {
   const { user, isTenantAdmin, hasPermissionCode } = useAuth();
   const p = (user?.permissions || {}) as Record<string, boolean | undefined>;
@@ -229,6 +235,8 @@ export default function VersionInviteDialog({
   // In a sentence: "assessment", "AI interview" (not "ai interview").
   const singularInText = label.singular.toLowerCase().replace(/ai/, 'AI');
   const article = label.singular === 'Assessment' ? 'an assessment' : 'an AI interview';
+  // Spelled out for the "+ Create new" texts, as `article` is.
+  const kindInText = kind === 'assessment' ? 'assessment' : 'AI interview';
   const off = disabledReason || null;
   const deniedTitle = !perms.canInvite
     ? (!inviteAllowed && inviteDeniedReason ? inviteDeniedReason : `You do not have permission to invite to ${label.plural.toLowerCase()}`)
@@ -238,6 +246,10 @@ export default function VersionInviteDialog({
   const [job, setJob] = useState<InviteJob | null>(jdId ? { jdId, jdCode, jdTitle: jdTitle || '', jobVersionNumber } : null);
   const [pickedVersionId, setPickedVersionId] = useState<string | undefined>(fixedVersionId);
   const [jobPickList, setJobPickList] = useState<AssessmentResponse[] | AIInterviewResponse[] | null>(null);
+  /* "+ Create new" (offerCreate): a job is picked first, then its Create runs
+     once its versions are in. */
+  const [choosingJob, setChoosingJob] = useState(false);
+  const [jobToCreate, setJobToCreate] = useState<Job | null>(null);
   const [aiPick, setAiPick] = useState<AIInterviewPickerSelection | null>(null);
   const [asPick, setAsPick] = useState<AssessmentResponse | null>(null);
   /* The job's Disabled / Archived / Draft badge beside its name — the
@@ -697,6 +709,7 @@ export default function VersionInviteDialog({
     bodyRef.current?.scrollTo({ top: 0 });
   };
   const backToList = () => {
+    setJobToCreate(null);
     setJob(null);
     setPickedVersionId(undefined);
     setVersions([]);
@@ -719,9 +732,11 @@ export default function VersionInviteDialog({
     goTo('version');
   };
 
-  const handleCreate = () => {
-    if (!job) return;
-    if (versions.length === 0 && kind === 'assessment') {
+  /* `list` / `forJob`: passed by "+ Create new", whose job was only just
+     picked — `job` and `versions` have not re-rendered yet. */
+  const handleCreate = (list: InviteVersion[] = versions, forJob: InviteJob | null = job) => {
+    if (!forJob) return;
+    if (list.length === 0 && kind === 'assessment') {
       setCreating(true);
       void api.get('/assessments/settings/topics')
         .then((res) => res?.data ?? null, () => null)
@@ -729,20 +744,20 @@ export default function VersionInviteDialog({
         .finally(() => setCreating(false));
       return;
     }
-    if (versions.length === 0) {
-      setWizardJobVersion(ownJobVer);
-      setWizardHref(createPageHref(kind, job.jdId, job.jdTitle, returnUrl));
+    if (list.length === 0) {
+      setWizardJobVersion(forJob.jobVersionNumber ?? ownJobVer);
+      setWizardHref(createPageHref(kind, forJob.jdId, forJob.jdTitle, returnUrl));
       return;
     }
-    const latest = versions[0];
+    const latest = list[0];
     setConfirm({
-      title: `Create v${nextVersionNumber(versions)}?`,
+      title: `Create v${nextVersionNumber(list)}?`,
       message: `A draft copy of v${latest.version} (${latest.name}). v${latest.version} is not changed. Edit and publish the draft before sending it.`,
       confirmText: 'Create Version',
       run: async () => {
         setCreating(true);
         try {
-          const fresh = (await reload()) ?? versions;
+          const fresh = (await reload()) ?? list;
           const why = createBlockedReason(fresh, perms, kind);
           if (why) { toast.error(why); return; }
           const draftId = await duplicateVersion(fresh[0]);
@@ -758,8 +773,8 @@ export default function VersionInviteDialog({
               });
             }
           } else if (draft) {
-            setWizardJobVersion(draft.jobVersion ?? ownJobVer);
-            setWizardHref(await versionHref(draft, 'edit', job.jdTitle, returnUrl));
+            setWizardJobVersion(draft.jobVersion ?? forJob.jobVersionNumber ?? ownJobVer);
+            setWizardHref(await versionHref(draft, 'edit', forJob.jdTitle, returnUrl));
           }
         } finally {
           setCreating(false);
@@ -768,6 +783,26 @@ export default function VersionInviteDialog({
     });
   };
 
+  /* "+ Create new": open the picked job's versions and start its Create. */
+  const chooseJobToCreate = () => {
+    if (!jobToCreate) return;
+    const picked: InviteJob = { jdId: jobToCreate.id, jdCode: jobToCreate.job_id, jdTitle: jobToCreate.title, jobVersionNumber: jobToCreate.versionNumber };
+    setJob(picked);
+    setChoosingJob(false);
+    preselected.current = false;
+    fromListPick.current = true;
+    setStep(null);
+    setLoading(true);
+    bodyRef.current?.scrollTo({ top: 0 });
+    setCreating(true);
+    loadVersions(kind, picked.jdId)
+      .then((list) => {
+        const why = createBlockedReason(list, perms, kind);
+        if (why) toast.info(why);
+        else handleCreate(list, picked);
+      }, (err) => showErrorToast(err, `Couldn't start a new ${kindInText}`))
+      .finally(() => setCreating(false));
+  };
   const handleAction = (v: InviteVersion, item: VersionActionItem) => {
     if (item.disabledReason || !job) return;
     if ((item.action === 'view' || item.action === 'edit') && v.kind === 'assessment') {
@@ -1172,6 +1207,8 @@ export default function VersionInviteDialog({
   /* The footer's one line: what holds the next step, else where things stand. */
   const footerText = off
     ? ''
+    : !job && choosingJob
+      ? (jobToCreate ? 'Job picked — press Continue' : 'Select a job to continue')
     : !job
       // The list's pick named, once there is one: Continue is the next move.
       ? ((kind === 'assessment' ? asPick : aiPick) ? `${label.singular} picked — press Continue` : `Select ${article} to continue`)
@@ -1421,10 +1458,32 @@ export default function VersionInviteDialog({
             )}
             {off ? (
               <div className="rounded-xl border border-dashed border-gray-200 dark:border-slate-700 py-10 px-4 text-center tf-body-secondary">{off}</div>
+            ) : !job && choosingJob ? (
+              <div className="space-y-3">
+                <button type="button" onClick={() => setChoosingJob(false)} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
+                  <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                  Choose an existing {kindInText} instead
+                </button>
+                <div>
+                  <h3 className={INTRO_H}>Choose the job to create {article} for</h3>
+                  <p className={INTRO_P}>Every {kindInText} belongs to a job. Pick one, then create the {kindInText} and send it.</p>
+                </div>
+                <InviteJobChooser kind={kind} selectedId={jobToCreate?.id ?? null} onSelect={setJobToCreate} scrollContainerRef={bodyRef} />
+              </div>
             ) : !job ? (
               /* No job given: every published one, any job — the pick names
                  the job and the version. */
-              jobPickList === null ? (
+              <>
+              {offerCreate && perms.canCreate && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-dashed border-brand-blue/30 bg-brand-blue/[0.03] px-3 sm:px-4 py-3">
+                  <p className="tf-body-secondary min-w-0 flex-1 basis-60">Need a new one? Create {article} for a job, or choose an existing one below.</p>
+                  <button type="button" onClick={() => setChoosingJob(true)} className="tf-btn tf-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm max-sm:w-full max-sm:justify-center">
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    Create new {kindInText}
+                  </button>
+                </div>
+              )}
+              {jobPickList === null ? (
                 <div className="space-y-3" aria-busy="true" aria-label={`Loading ${kind === 'assessment' ? 'assessments' : 'AI interviews'}`}>
                   <Skeleton className="h-10 w-full rounded-lg" />
                   {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
@@ -1447,7 +1506,8 @@ export default function VersionInviteDialog({
                     scrollContainerRef={bodyRef}
                   />
                 </div>
-              )
+              )}
+              </>
             ) : bulkJob ? (
               /* The send's live counts and per-candidate rows; the floating
                  widget keeps following it after this popup closes. */
@@ -1543,7 +1603,7 @@ export default function VersionInviteDialog({
                                   onSelect={pickVersion}
                                   createBlocked={blocked}
                                   creating={creating}
-                                  onCreate={handleCreate}
+                                  onCreate={() => handleCreate()}
                                   perms={perms}
                                   busyId={busyId}
                                   onAction={handleAction}
@@ -1569,7 +1629,7 @@ export default function VersionInviteDialog({
                     onSelect={pickVersion}
                     createBlocked={blocked}
                     creating={creating}
-                    onCreate={handleCreate}
+                    onCreate={() => handleCreate()}
                     perms={perms}
                     busyId={busyId}
                     onAction={handleAction}
@@ -1750,8 +1810,8 @@ export default function VersionInviteDialog({
                   )}
                   {!job && !off ? (
                     <button
-                      onClick={chooseFromList}
-                      disabled={!listPicked}
+                      onClick={choosingJob ? chooseJobToCreate : chooseFromList}
+                      disabled={choosingJob ? !jobToCreate : !listPicked}
                       className="tf-btn tf-btn-primary flex-1 sm:flex-none min-w-0 max-sm:basis-full flex px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 transition-colors shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal font-normal"
                     >
                       Continue

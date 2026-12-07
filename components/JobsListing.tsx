@@ -24,14 +24,13 @@ import {
   lineageKey,
   mapJDToJob,
   mapJDStatus,
-  sortJobs,
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
 import { masterDataService } from '@/lib/services/masterDataService';
 import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
-import { fetchRemainingPages } from '@/lib/utils/fetchPagesParallel';
+import { fetchJobsInListOrder, fetchLocallyFiltered, filtersLocally, localDay, saveJobListQuery, type JobRow } from '@/lib/utils/jobOpeningsOrder';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import FilterSelect from '@/components/ui/filter-select';
@@ -120,15 +119,6 @@ const RANGE_FILTER_KEYS = [
   'assessedMin', 'assessedMax', 'interviewedMin', 'interviewedMax',
 ] as const;
 
-/** The user's own calendar day (YYYY-MM-DD) of an ISO timestamp. */
-const localDay = (iso?: string): string => {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-/** n within [min, max]; an empty end is open. */
-const inCountRange = (n: number, min?: string, max?: string) =>
-  (!min || n >= Number(min)) && (!max || n <= Number(max));
 /** A range typed back to front (From after To, Min above Max) is swapped, not matched to nothing. */
 const orderedRange = (lo: string, hi: string, numeric: boolean): [string, string] =>
   lo !== '' && hi !== '' && (numeric ? Number(lo) > Number(hi) : lo > hi) ? [hi, lo] : [lo, hi];
@@ -258,7 +248,6 @@ const StatVersionsPlaceholder = () => (
 );
 
 /** A list row plus the server's per-row version counts (GET /jd?view=jobs). */
-type JobRow = Job & { versionCount?: number; tabVersionCount?: number };
 
 /* The rows' placeholder while the first page loads — card-shaped pulses, so
    the cards above (which have their own placeholders) and the list arrive
@@ -627,49 +616,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     page_size: itemsPerPage,
   }), [serverFilters, statusTab, sortBy, sortOrder, currentPage, itemsPerPage]);
 
-  /* Last Updated / Assessed / Interviewed ranges and the Last Updated sort are
-     applied here, not by GET /jd: every job matching the other filters is read
-     (pages of 100, cached until the next write), then kept when inside the
-     ranges — dates by the user's own calendar day, either end optional —
-     sorted and paged locally. */
-  type JobListBase = Omit<typeof listQuery, 'page' | 'page_size'>;
-  const filtersLocally = (q: JobListBase) =>
-    q.sort_by === 'updated' ||
-    !!(q.updated_from || q.updated_to || q.assessed_min || q.assessed_max || q.interviewed_min || q.interviewed_max);
-  const fetchLocallyFiltered = async (q: JobListBase): Promise<JobRow[]> => {
-    const server = {
-      ...q,
-      updated_from: undefined, updated_to: undefined,
-      assessed_min: undefined, assessed_max: undefined,
-      interviewed_min: undefined, interviewed_max: undefined,
-      sort_by: 'date', sort_order: 'desc' as const,
-    };
-    const all = await cachedList(listCacheKey(`job-openings:local:${JSON.stringify(server)}`), async () => {
-      const PAGE = 100;
-      const first = await jdService.listJobs({ ...server, page: 1, page_size: PAGE });
-      const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
-      const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...server, page, page_size: PAGE }));
-      const responses = [first, ...rest];
-      const counts: Record<string, { assessed: number; interviewed: number }> = Object.assign({}, ...responses.map((res) => res.candidate_counts ?? {}));
-      const rows: JobRow[] = responses.flatMap((res) => (res.items ?? []).map((jd) => ({
-        ...mapJDToJob(jd),
-        versionCount: res.versions_meta?.[jd.id]?.version_count,
-        tabVersionCount: res.versions_meta?.[jd.id]?.tab_version_count,
-      })));
-      const missing = rows.map((row) => row.id).filter((id) => !counts[id]);
-      if (missing.length) Object.assign(counts, await jdService.getCandidateCounts(missing));
-      seedJobCandidateCounts(counts);
-      return rows.map((row) => ({ ...row, assessed: counts[row.id]?.assessed ?? 0, interviewed: counts[row.id]?.interviewed ?? 0 }));
-    }, { ttlMs: LIST_CACHE_TTL_MS });
-    const kept = all.filter((row) => {
-      const day = localDay(row.updated_at || row.created_at);
-      return (!q.updated_from || day >= q.updated_from)
-        && (!q.updated_to || day <= q.updated_to)
-        && inCountRange(row.assessed ?? 0, q.assessed_min, q.assessed_max)
-        && inCountRange(row.interviewed ?? 0, q.interviewed_min, q.interviewed_max);
-    });
-    return sortJobs(kept, q.sort_by, q.sort_order) as JobRow[];
-  };
+  /* Prev / Next on the job details page walk this same query. */
+  useEffect(() => {
+    if (listStateRestored) saveJobListQuery({ ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder });
+  }, [listStateRestored, serverFilters, statusTab, sortBy, sortOrder]);
 
   const paged = usePagedList<JobRow, JobOpeningsStats, typeof listQuery>({
     name: 'job-openings',
@@ -810,15 +760,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const [allVersionIds, setAllVersionIds] = useState<string[] | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
   /** Every job the list matches, all pages, in list order (pages of 100). */
-  const fetchAllMatching = async (): Promise<Job[]> => {
-    const PAGE = 100;
-    const base = { ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder };
-    if (filtersLocally(base)) return fetchLocallyFiltered(base);
-    const first = await jdService.listJobs({ ...base, page: 1, page_size: PAGE });
-    const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
-    const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...base, page, page_size: PAGE }));
-    return [first, ...rest].flatMap((res) => (res.items ?? []).map(mapJDToJob));
-  };
+  const fetchAllMatching = (): Promise<Job[]> =>
+    fetchJobsInListOrder({ ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder });
   const selectAllPages = async () => {
     if (selectingAll) return;
     setSelectingAll(true);
@@ -1738,39 +1681,44 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-label="Posted To"
                     />
                   </div>
-                  <FilterDateRange
-                    idPrefix="jobs-updated"
-                    label="Last Updated"
-                    from={draft.updatedFrom}
-                    to={draft.updatedTo}
-                    onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
-                    onToChange={(v) => search.setDraftFilter('updatedTo', v)}
-                    latest={todayDay}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-salary"
-                    label="Salary"
-                    min={draft.salaryMin}
-                    max={draft.salaryMax}
-                    onMinChange={(v) => search.setDraftFilter('salaryMin', v.slice(0, 10))}
-                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v.slice(0, 10))}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-assessed"
-                    label="Assessed"
-                    min={draft.assessedMin}
-                    max={draft.assessedMax}
-                    onMinChange={(v) => search.setDraftFilter('assessedMin', v.slice(0, 6))}
-                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v.slice(0, 6))}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-interviewed"
-                    label="Interviewed"
-                    min={draft.interviewedMin}
-                    max={draft.interviewedMax}
-                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v.slice(0, 6))}
-                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
-                  />
+                  {/* The shared range fields, sized to this panel: tf-label's text-sm
+                      labels, and Last Updated across both columns so its two
+                      date boxes don't clip to "dd…". */}
+                  <div className="contents [&_label]:text-sm [&>div]:min-w-0 sm:[&>div:first-child]:col-span-2">
+                    <FilterDateRange
+                      idPrefix="jobs-updated"
+                      label="Last Updated"
+                      from={draft.updatedFrom}
+                      to={draft.updatedTo}
+                      onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
+                      onToChange={(v) => search.setDraftFilter('updatedTo', v)}
+                      latest={todayDay}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-salary"
+                      label="Salary"
+                      min={draft.salaryMin}
+                      max={draft.salaryMax}
+                      onMinChange={(v) => search.setDraftFilter('salaryMin', v.slice(0, 10))}
+                      onMaxChange={(v) => search.setDraftFilter('salaryMax', v.slice(0, 10))}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-assessed"
+                      label="Assessed"
+                      min={draft.assessedMin}
+                      max={draft.assessedMax}
+                      onMinChange={(v) => search.setDraftFilter('assessedMin', v.slice(0, 6))}
+                      onMaxChange={(v) => search.setDraftFilter('assessedMax', v.slice(0, 6))}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-interviewed"
+                      label="Interviewed"
+                      min={draft.interviewedMin}
+                      max={draft.interviewedMax}
+                      onMinChange={(v) => search.setDraftFilter('interviewedMin', v.slice(0, 6))}
+                      onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
+                    />
+                  </div>
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
                 <FilterChipsPanelLine chips={activeFilterChips} />

@@ -305,7 +305,7 @@ const SEARCHABLE_TRIGGER_CLASS =
   'h-auto py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl text-sm text-gray-900 dark:text-slate-50 bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700';
 // Menu grows to fit long labels ("Assessment: candidate consent accepted") instead
 // of truncating them at the trigger's width; capped so it never leaves the screen.
-const SEARCHABLE_MENU_CLASS = 'w-max min-w-full max-w-[min(28rem,calc(100vw-1.5rem))]';
+const SEARCHABLE_MENU_CLASS = 'w-max min-w-[var(--radix-popover-trigger-width)] max-w-[min(28rem,calc(100vw-1.5rem))]';
 
 /** Readable text for an error code: known label, else "invalid_password" → "Invalid password". */
 const errorCodeLabel = (code: string) => {

@@ -145,6 +145,7 @@ export function FilterNumberRange({
           aria-label={`${label} minimum`}
           placeholder={minPlaceholder}
           value={min}
+          title={min || undefined}
           onChange={(e) => onMinChange(clean(e.target.value))}
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
@@ -155,6 +156,7 @@ export function FilterNumberRange({
           aria-label={`${label} maximum`}
           placeholder={maxPlaceholder}
           value={max}
+          title={max || undefined}
           onChange={(e) => onMaxChange(clean(e.target.value))}
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
@@ -203,6 +205,7 @@ export function FilterDecimalRange({
           aria-label={`${label} minimum`}
           placeholder={minPlaceholder}
           value={min}
+          title={min || undefined}
           onChange={(e) => onMinChange(clean(e.target.value))}
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
@@ -213,6 +216,7 @@ export function FilterDecimalRange({
           aria-label={`${label} maximum`}
           placeholder={maxPlaceholder}
           value={max}
+          title={max || undefined}
           onChange={(e) => onMaxChange(clean(e.target.value))}
           className={`${FILTER_FIELD_CLASS} min-w-0 flex-1`}
         />
@@ -242,6 +246,7 @@ export function FilterTextInput({
         id={id}
         type="text"
         value={value}
+        title={value || undefined}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         className={FILTER_FIELD_CLASS}
