@@ -41,7 +41,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { formatIST, formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Button } from '@/components/ui/button';
-import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
+import { MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FilterSelect from '@/components/ui/filter-select';
 import { DateField } from '@/components/ui/date-field';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
@@ -130,6 +130,17 @@ const WORK_MODE_LABELS: Record<string, string> = {
 const formatWorkMode = (mode: string | undefined): string => {
   if (!mode) return '-';
   return WORK_MODE_LABELS[mode.toLowerCase()] ?? formatEmploymentType(mode);
+};
+
+/* A `?jd_id=` landing on a job with no scored resumes: say so, and take the
+   job (and the params that belong to it) off the URL, so it matches the
+   overview that is shown instead. */
+const dropUnscoredJdFromUrl = (router: ReturnType<typeof useRouter>, message = 'No scored resumes for this job yet') => {
+  toast.info(message);
+  const params = new URLSearchParams(window.location.search);
+  ['jd_id', 'score_id', 'show_progress'].forEach(key => params.delete(key));
+  const query = params.toString();
+  router.replace(`/recruitment/resume-scoring${query ? `?${query}` : ''}`, { scroll: false });
 };
 
 // Helper function to convert backend match_status to frontend format
@@ -590,6 +601,12 @@ export default function ResumeScoringPage({
     : rsQuota.availableUnits === null ? null
       : unitState(rsQuota.availableUnits, rsQuota.totalUnits);
   const rsOut = rsState === 'out';
+  /* Why scoring can't start right now (no permission, or no units left), or
+     '' when it can — the one check every Score entry point uses, so each is
+     blocked the same way and says the same thing. */
+  const scoringBlockedReason = !canRunScoring
+    ? 'You do not have permission to score resumes'
+    : rsOut ? noUnitsReason('Resume Scoring') : '';
   const syncRunFromBatch = (status: BatchScoringStatus) => {
     const run = activeScoringJobs.find(j => j.batchId === status.batch_id);
     if (run) applyBatchStatusToRun({ updateItemStatus }, run, status);
@@ -1002,9 +1019,12 @@ export default function ResumeScoringPage({
   /* True only for a reopen after a result opened from inside the popup
      (PROGRESS_REOPEN_KEY): the popup then puts its saved view back. */
   const [restoreProgressView, setRestoreProgressView] = useState(false);
-  /* The scoring batch behind the progress popup (Cancel / Retry act on it). */
-  const [progressBatchId, setProgressBatchId] = useState<string | undefined>(undefined);
   const [filterByJobId, setFilterByJobId] = useState<string | undefined>(undefined);
+  /* The scoring batch behind the progress popup (Cancel / Retry act on it) —
+     only while the popup shows that batch's own job. A history-only popup
+     (View by Job's whole-job View Progress, another job's progress) gets
+     none, so it never takes on the controls of an unrelated `?batch_id` run. */
+  const progressBatchId = batchProgress && batchProgress.jobId === filterByJobId ? batchProgress.batchId : undefined;
   const [showJobTitleColumn, setShowJobTitleColumn] = useState(false);
   /* The "View Progress" popup on a job row in View by Job spans the job's
      WHOLE lineage, so its rows need Job ID / Job Title / Score columns of
@@ -1027,6 +1047,7 @@ export default function ResumeScoringPage({
     const progressItems: ScoringProgressItem[] = items.map((item: any) => ({
       id: item.resumeId || '',
       resumeId: item.resumeId || '',
+      scoreId: item.scoreId,
       candidateName: item.candidateName || 'Unknown',
       jobTitle: jobTitle,
       jobId: jobId,
@@ -1063,8 +1084,24 @@ export default function ResumeScoringPage({
     setProgressData(progressItems);
     setFilterByJobId(jobId);
     setShowJobTitleColumn(false);
+    setProgressSpansJob(false);
     setRestoreProgressView(false);
     setShowProgressModal(true);
+  };
+
+  /* The popup's X. The corner widget is a second face of the run(s) this
+     popup shows, so those go too — but only those (its own job, or the jobs
+     its rows belong to), and never one still queued or processing: other
+     runs keep their place in the corner widget. */
+  const closeProgressPopup = () => {
+    setShowProgressModal(false);
+    const shownJobIds = new Set(filterByJobId ? [filterByJobId] : progressData.map(p => p.jobId));
+    activeScoringJobs.forEach(job => {
+      if (!shownJobIds.has(job.jobId)) return;
+      const inFlight = job.queued > 0 || job.processing > 0
+        || job.items.some(i => i.status === 'Queued' || i.status === 'Scoring in progress');
+      if (!inFlight) clearJob(job.jobId);
+    });
   };
 
   /* Keep the global widget's restore callback pointing at this page's job
@@ -1088,8 +1125,7 @@ export default function ResumeScoringPage({
       setOnRestorePanel(undefined);
       return;
     }
-    const job = activeScoringJobs[0];
-    if (!job) {
+    if (!activeScoringJobs.length) {
       setOnRestorePanel(undefined);
       return;
     }
@@ -1099,36 +1135,35 @@ export default function ResumeScoringPage({
        stored "callback" a function that RETURNS this restore function
        instead of one that RUNS it, so calling it from the global widget
        silently did nothing. */
-    setOnRestorePanel(() => {
-      if (showProgressModal) {
+    /* The run the user clicked, not simply the first one: with two runs the
+       second used to reopen the first. Its own live rows from the shared
+       context (the history index only carries counts, so its rows came out
+       empty). */
+    setOnRestorePanel((clickedJobId) => {
+      const job = activeScoringJobs.find(j => j.jobId === clickedJobId);
+      if (!job) return false;
+      if (showProgressModal && filterByJobId === job.jobId) {
         // Already built for this job — just bring it back on screen.
         setIsBulkProgressMinimized(false);
         setContextMinimized(false);
-        return;
+        return true;
       }
-      const historyItem = scoredHistory.find(h => h.jobId === job.jobId);
-      const items = historyItem
-        ? (historyItem.scoredResumes || []).map((r: any) => ({
-            resumeId: r.resumeId || r.id,
-            candidateName: r.candidateName || r.name || 'Unknown',
-            status: 'completed' as const,
-            score: r.overallScore ?? r.overall_score ?? 0,
-          }))
-        : job.items.map(i => ({
-            resumeId: i.resumeId,
-            candidateName: i.candidateName,
-            status: i.status === 'Scored successfully' ? ('completed' as const)
-              : i.status === 'Failed' ? ('failed' as const)
-              : i.status === 'Scoring in progress' ? ('processing' as const)
-              : ('queued' as const),
-            score: i.score,
-          }));
+      const items = job.items.map(i => ({
+        resumeId: i.resumeId,
+        candidateName: i.candidateName,
+        status: i.status === 'Scored successfully' ? ('completed' as const)
+          : i.status === 'Failed' ? ('failed' as const)
+          : i.status === 'Scoring in progress' ? ('processing' as const)
+          : ('queued' as const),
+        score: i.score,
+      }));
       const source = job.items[0]?.source === 'My Resumes' ? 'My Resumes' : 'Internal DB';
       showBulkProgressFromJob(job.jobId, job.jobTitle, items, source);
       setContextMinimized(false);
+      return true;
     });
     return () => setOnRestorePanel(undefined);
-  }, [showProgressModal, isBulkProgressMinimized, activeScoringJobs, scoredHistory, setOnRestorePanel, setContextMinimized]);
+  }, [showProgressModal, isBulkProgressMinimized, activeScoringJobs, filterByJobId, setOnRestorePanel, setContextMinimized]);
 
   const [showHistoryFilters, setShowHistoryFilters] = useState(false);
   // The fields inside the More Filters popup (Location / Industry sit inline).
@@ -1473,7 +1508,7 @@ export default function ResumeScoringPage({
         overallRating10: item.overall_rating_10,
         resumeDeleted: item.resume_deleted,
         scoredDate: item.created_at || new Date().toISOString(),
-        scoredBy: item.scored_by_name || item.scored_by || 'AI Engine',
+        scoredBy: item.scored_by_name || item.scored_by || 'AI Resume Scorer',
         source: item.source || 'database',
         status: item.status || 'completed',
         errorReason: item.error_message || item.error_reason || '',
@@ -1744,7 +1779,7 @@ export default function ResumeScoringPage({
       return tally.exact + tally.partial + tally.none;
     }
     if (globalFailed) return versionTotal;
-    return <span className="inline-block h-4 w-6 rounded bg-gray-100 dark:bg-slate-800 animate-pulse align-middle" aria-label="Loading" />;
+    return <span className="inline-block h-4 w-6 rounded bg-gray-100 dark:bg-slate-800 animate-pulse motion-reduce:animate-none align-middle" aria-label="Loading" />;
   };
 
   /**
@@ -1804,7 +1839,7 @@ export default function ResumeScoringPage({
     if (listScrollRequest === 0 || pageView !== 'list') return;
 
     const frame = window.requestAnimationFrame(() => {
-      listSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      listSectionRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -1823,7 +1858,7 @@ export default function ResumeScoringPage({
     if (jobPickerScrollRequest === 0) return;
 
     const frame = window.requestAnimationFrame(() => {
-      jobPickerListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      jobPickerListRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -1849,6 +1884,15 @@ export default function ResumeScoringPage({
         setSelectedCandidateForView(row);
         setViewMode('candidateView');
       }
+      setIsWaitingForInitialJd(false);
+      setInitialJdHandled(true);
+      return;
+    }
+
+    // mode=new (with or without a JD) is blocked like the Score Resumes
+    // button — same reason, and the page stays on the overview.
+    if (initialNewScoring && scoringBlockedReason) {
+      toast.error(scoringBlockedReason);
       setIsWaitingForInitialJd(false);
       setInitialJdHandled(true);
       return;
@@ -1961,11 +2005,14 @@ export default function ResumeScoringPage({
           // If show_progress is requested, open the job progress modal
           if (initialShowProgress) {
             console.log('[ResumeScoringPage] Show progress requested, opening progress modal');
+            // `id` is the score's id, `resumeId` the resume's.
             const progressItems = (historyItem.scoredResumes || []).map((r: any) => ({
-              resumeId: r.id || r.resumeId || '',
+              resumeId: r.resumeId || r.resume_id || '',
+              scoreId: r.id,
               candidateName: r.candidateName || r.candidate_name || 'Unknown',
               status: 'completed' as const,
               score: r.overallScore ?? r.overall_score ?? 0,
+              matchStatus: r.matchStatus,
             }));
             shownJobsRef.current.add(historyItem.jobId);
             showBulkProgressFromJob(historyItem.jobId, historyItem.jobTitle, progressItems);
@@ -1975,10 +2022,11 @@ export default function ResumeScoringPage({
           // History is loaded but JD not found - stop waiting and show history view
           setIsWaitingForInitialJd(false);
           setInitialJdHandled(true);
+          dropUnscoredJdFromUrl(router);
         }
       }
     }
-  }, [initialJdId, initialScoreId, scoredHistory, initialShowProgress, initialJdHandled, isWaitingForInitialJd, initialNewScoring, jobs, jobsLoaded, initialOpenedFrom, globalSettled, globalScoredResumes, ensuredHistoryJds]);
+  }, [initialJdId, initialScoreId, scoredHistory, initialShowProgress, initialJdHandled, isWaitingForInitialJd, initialNewScoring, jobs, jobsLoaded, initialOpenedFrom, globalSettled, globalScoredResumes, ensuredHistoryJds, scoringBlockedReason]);
 
   // After scoring completes: auto-navigate to details view once scoredHistory is refreshed.
   // A layout effect, not useEffect: the popup that hid the "Choose JD" view has
@@ -2042,10 +2090,17 @@ export default function ResumeScoringPage({
         console.log('[ResumeScoringPage] Timeout waiting for initial JD, showing history view');
         setIsWaitingForInitialJd(false);
         setInitialJdHandled(true);
+        /* A plain `?jd_id=` landing whose job never turned up (once it does,
+           its scores are requested — initialJdScoresRequestedRef). Not the
+           opened-from-a-list landing, which waits on the cross-job scores. */
+        if (initialJdId && !initialNewScoring && !(initialScoreId && initialOpenedFrom) && !initialJdScoresRequestedRef.current) {
+          // It may only be slow, not unscored: say what we know.
+          dropUnscoredJdFromUrl(router, "Couldn't open this job's scores. Pick it from the list below.");
+        }
       }, 5000); // 5 second timeout
       return () => clearTimeout(timeout);
     }
-  }, [isWaitingForInitialJd]);
+  }, [isWaitingForInitialJd, initialJdId, initialNewScoring, initialScoreId, initialOpenedFrom, router]);
 
   // Track completed job IDs to prevent flickering from stale polling data
   const completedJobsRef = useRef<Set<string>>(new Set());
@@ -2123,6 +2178,7 @@ export default function ResumeScoringPage({
     setProgressData(progressItems);
     setFilterByJobId(batchProgress.jobId);
     setShowJobTitleColumn(false);
+    setProgressSpansJob(false);
 
     /* Register the run with the global context on every tick.
        Runs that ARRIVE here already in flight — the `?batch_id=` handoff from
@@ -3058,7 +3114,10 @@ export default function ResumeScoringPage({
                 <Button
                   variant="primary"
                   onClick={() => {
-                    if (!canRunScoring || detailsJobLocked) {
+                    if (detailsJobLocked || scoringBlockedReason) {
+                      toast.error(detailsJobLocked
+                        ? `${detailsJobLockReason} — new resumes can't be scored against it`
+                        : scoringBlockedReason);
                       return;
                     }
                     /* Already on this job's own page — skip the job
@@ -3091,14 +3150,14 @@ export default function ResumeScoringPage({
                     handleJobPicked({ job: jobForPicker, lineage: lineageKey(jobForPicker) });
                     openResumeSelection();
                   }}
-                  aria-disabled={!canRunScoring || detailsJobLocked}
+                  aria-disabled={!!scoringBlockedReason || detailsJobLocked}
                   title={
                     detailsJobLocked
                       ? `${detailsJobLockReason} — new resumes can't be scored against it`
-                      : !canRunScoring ? 'You do not have permission to score resumes' : ''
+                      : scoringBlockedReason
                   }
                   size="sm"
-                  className={`w-full sm:w-auto whitespace-nowrap ${!canRunScoring || detailsJobLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`w-full sm:w-auto whitespace-nowrap ${scoringBlockedReason || detailsJobLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
                   Score New Resumes
@@ -3221,7 +3280,7 @@ export default function ResumeScoringPage({
              button) so this doesn't also add a redundant button once
              resumes exist — the header above already has one. */
           onScoreResumesFromEmptyState={() => {
-            if (!canRunScoring || detailsJobLocked) {
+            if (scoringBlockedReason || detailsJobLocked) {
               return;
             }
             const jobForPicker: LineageJob = {
@@ -3268,20 +3327,13 @@ export default function ResumeScoringPage({
         {showProgressModal && (
           <BulkScoringProgressModal
             progressData={progressData}
-            batchId={batchProgress?.batchId ?? progressBatchId}
+            batchId={progressBatchId}
             onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             viewStateKey="resume-scoring-progress"
             restoreViewState={restoreProgressView}
-            onClose={() => {
-              setShowProgressModal(false);
-              /* Every job, not just the settled ones. Clearing only finished
-                 work kept anything still queued or processing, which left
-                 the global widget in the corner after an X meant to
-                 dismiss it. Closing says "done with this", so it goes too. */
-              activeScoringJobs.forEach(job => clearJob(job.jobId));
-            }}
+            onClose={closeProgressPopup}
             filterByJobId={filterByJobId}
             headerJobVersion={activeScoringJobs.find(job => job.jobId === filterByJobId)?.jobVersion}
             showJobTitleColumn={showJobTitleColumn}
@@ -3715,7 +3767,8 @@ export default function ResumeScoringPage({
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (!canRunScoring || rsOut) {
+                  if (scoringBlockedReason) {
+                    toast.error(scoringBlockedReason);
                     return;
                   }
                   setViewMode('new');
@@ -3724,9 +3777,9 @@ export default function ResumeScoringPage({
                   setSelectedResumes([]);
                   requestJobPickerScroll();
                 }}
-                aria-disabled={!canRunScoring || rsOut}
-                className={`flex-1 min-w-0 sm:flex-none ${!canRunScoring || rsOut ? 'opacity-50 cursor-not-allowed' : ''}`}
-                title={!canRunScoring ? 'You do not have permission to score resumes' : rsOut ? noUnitsReason('Resume Scoring') : ''}
+                aria-disabled={!!scoringBlockedReason}
+                className={`flex-1 min-w-0 sm:flex-none ${scoringBlockedReason ? 'opacity-50 cursor-not-allowed' : ''}`}
+                title={scoringBlockedReason}
                 icon={<ClipboardList className="w-4 h-4" />}
               >
                 Score Resumes
@@ -3884,7 +3937,7 @@ export default function ResumeScoringPage({
             >
               <span
                 aria-hidden
-                className={`absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out ${
+                className={`absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out motion-reduce:transition-none ${
                   viewTileRight ? 'translate-x-full' : 'translate-x-0'
                 }`}
               />
@@ -4018,7 +4071,7 @@ export default function ResumeScoringPage({
               onSearchChange={historySearch.setQuery}
               // The hook debounces into `appliedQuery`, so keystrokes pass through.
               searchDebounceMs={0}
-              searchPlaceholder="Search by job title..."
+              searchPlaceholder="Search by job title or JD ID..."
               // Row 1: Search (fills the row), Location and Industry inline,
               // More Filters, Reset, Sort by, List / Grid.
               controlsFollowSearch
@@ -4261,7 +4314,7 @@ export default function ResumeScoringPage({
         {/* Row 3 — only while jobs are ticked: Actions and Clear, on a line
             of their own under Select All. */}
         {selectedJobCount > 0 && (
-          <StickyBulkBar className="-mt-1 mb-4 max-lg:mt-3 max-lg:mb-0 max-sm:mt-0 basis-full order-last flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200">
+          <StickyBulkBar className="-mt-1 mb-4 max-lg:mt-3 max-lg:mb-0 max-sm:mt-0 basis-full order-last flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
           {/* Actions — the same menu as View by Candidates', on the ticked
                 jobs' candidates. Fades in with a blinking dot. */}
             {(
@@ -4269,14 +4322,14 @@ export default function ResumeScoringPage({
                 <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300"
+                className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300 motion-reduce:animate-none"
                 aria-label={`Actions for ${selectedJobCount} selected ${selectedJobCount === 1 ? 'job' : 'jobs'}`}
               >
                 <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4] motion-reduce:animate-none" />
                   <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                 </span>
-                {jobBulkDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {jobBulkDownloading ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : null}
                 Actions ({selectedJobCount})
                 <ChevronDown className="w-4 h-4" />
               </button>
@@ -4303,7 +4356,7 @@ export default function ResumeScoringPage({
                     {/* Export — every score of the ticked jobs (verdict
                         pill applied), all versions. */}
                     <DropdownMenuItem
-                      className={`${itemCls} ${!canExportScores ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                      className={`${itemCls} ${!canExportScores ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
                       aria-disabled={!canExportScores || undefined}
                       title={!canExportScores ? 'You do not have permission to export' : undefined}
                       onSelect={(e) => {
@@ -4318,7 +4371,7 @@ export default function ResumeScoringPage({
                       <span className={MENU_ITEM_SCALE_CLASS}>Export</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className={`${itemCls} ${!jobActionPerms.canDownloadScorecard ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                      className={`${itemCls} ${!jobActionPerms.canDownloadScorecard ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
                       disabled={jobBulkDownloading}
                       aria-disabled={!jobActionPerms.canDownloadScorecard || undefined}
                       title={!jobActionPerms.canDownloadScorecard ? 'You do not have permission to download the scorecard' : undefined}
@@ -4483,6 +4536,8 @@ export default function ResumeScoringPage({
                          are separate rows here. */
                       id: version.id + '-' + (resume.resume_id || ''),
                       resumeId: resume.resume_id || '',
+                      // The score's own id — what Retry sends.
+                      scoreId: resume.id,
                       candidateName: resume.candidate_name || 'Unknown',
                       email: resume.candidate_email || resume.email,
                       resumeVersion: resume.resume_version,
@@ -4540,7 +4595,7 @@ export default function ResumeScoringPage({
                       onClick={(e) => e.stopPropagation()}
                       className="tf-kebab-btn"
                     >
-                      {isLoadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
+                      {isLoadingProgress ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <MoreVertical className="w-4 h-4" />}
                     </IconButton>
                   </DropdownMenuTrigger>
                   {/* Grid: the ⋮ is the card's bottom-left button, so the menu
@@ -4921,7 +4976,7 @@ export default function ResumeScoringPage({
                             ])
                               /* Under a verdict filter all three stay, so every
                                  card keeps the same shape; the ones outside the
-                                 filter are muted (grey, faded) and the filtered
+                                 filter are muted (grey) and the filtered
                                  verdict keeps its colour. */
                               .map(({ id, count, Icon, cls }) => {
                                 const muted = !!matchFilter && id !== matchFilter;
@@ -4929,7 +4984,7 @@ export default function ResumeScoringPage({
                                   <span
                                     key={id}
                                     className={`flex items-center gap-1.5 px-1.5 sm:px-2 py-0.5 rounded-md text-xs whitespace-nowrap transition-opacity ${
-                                      muted ? 'bg-gray-50 text-gray-400 opacity-60 dark:bg-slate-800/50 dark:text-slate-500' : cls
+                                      muted ? 'bg-gray-50 text-gray-500 dark:bg-slate-800/50 dark:text-slate-500' : cls
                                     }`}
                                   >
                                     <Icon className="w-4 h-4 max-2xs:hidden" />
@@ -4968,7 +5023,7 @@ export default function ResumeScoringPage({
                           }`}
                         >
                           {isJobExpanded ? 'Hide Candidates' : 'View Candidates'}
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${isJobExpanded ? 'rotate-180' : ''}`} />
                         </button>
                         </div>
                       </div>
@@ -4982,9 +5037,9 @@ export default function ResumeScoringPage({
                   )}
                   </Fragment>
                 ), mobileCard: (
-                  /* Below xl: the same job as the card above, in the shared
+                  /* Below lg: the same job as the card above, in the shared
                      MobileRecordCard layout (the job-openings card) — same
-                     handlers, same values. The card above stays for xl Grid. */
+                     handlers, same values. The card above stays for lg Grid. */
                   <MobileRecordCard
                     key={item.id}
                     // The row opens its candidates in place; the job title (and
@@ -5041,7 +5096,7 @@ export default function ResumeScoringPage({
                         )}
                         {(() => {
                           const record = jobRecordsById.get(item.jobId);
-                          const raw = record?.status || (item.jdStatus === 'active' ? 'published' : item.jdStatus) || 'published';
+                          const raw = jdStatusOf(item.jobId); // lineage → JD record → score record (see jdStatusOf)
                           const label = getDisplayStatus(
                             raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase(),
                             record?.currentVersion ?? item.jdCurrentVersion,
@@ -5094,7 +5149,7 @@ export default function ResumeScoringPage({
                           variant="secondary"
                           size="sm"
                           onClick={(e) => { e.stopPropagation(); setHistoryModalItem(item); }}
-                          className="w-7 flex-shrink-0"
+                          className="w-7 max-sm:h-[36px] max-sm:w-[36px] flex-shrink-0"
                         >
                           <History className="w-3.5 h-3.5" />
                         </IconButton>
@@ -5112,7 +5167,7 @@ export default function ResumeScoringPage({
                             } catch (e) {}
                             router.push(`/recruitment/resume-scoring?jd_id=${item.jobId}`);
                           }}
-                          className="w-7 flex-shrink-0"
+                          className="w-7 max-sm:h-[36px] max-sm:w-[36px] flex-shrink-0"
                         >
                           <FileText className="w-3.5 h-3.5" />
                         </IconButton>
@@ -5121,10 +5176,10 @@ export default function ResumeScoringPage({
                           size="sm"
                           onClick={(e) => { e.stopPropagation(); openWholeJobProgress(); }}
                           disabled={loadingProgressJobId === item.jobId}
-                          className="w-7 flex-shrink-0"
+                          className="w-7 max-sm:h-[36px] max-sm:w-[36px] flex-shrink-0"
                         >
                           {loadingProgressJobId === item.jobId
-                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
                             : <WorkInProgressIcon className="w-3.5 h-3.5" />}
                         </IconButton>
                         <button
@@ -5134,14 +5189,14 @@ export default function ResumeScoringPage({
                           // opens them ready (a no-op once loaded).
                           onPointerEnter={ensureGlobalScoredResumes}
                           title={isJobExpanded ? 'Hide candidates' : "Show this job's candidates"}
-                          className={`h-7 px-3 rounded-lg transition-all text-xs font-medium flex items-center gap-1.5 justify-center whitespace-nowrap border ${
+                          className={`h-7 max-sm:h-[36px] px-3 rounded-lg transition-all text-xs font-medium flex items-center gap-1.5 justify-center whitespace-nowrap border ${
                             isJobExpanded
                               ? 'bg-gray-200 text-gray-900 border-gray-300 dark:bg-slate-700 dark:text-slate-50 dark:border-slate-600'
                               : 'bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200 hover:text-gray-900 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
                           }`}
                         >
                           {isJobExpanded ? 'Hide Candidates' : 'View Candidates'}
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${isJobExpanded ? 'rotate-180' : ''}`} />
                         </button>
                       </>
                     }
@@ -5183,7 +5238,7 @@ export default function ResumeScoringPage({
                               try { localStorage.setItem('lastViewedScoringJdId', item.jobId); } catch (e) {}
                               router.push(`/recruitment/resume-scoring?jd_id=${item.jobId}`);
                             }}
-                            className="text-sm font-semibold text-gray-900 dark:text-slate-50 hover:text-brand-blue transition-colors truncate max-w-[14rem] text-left"
+                            className="text-sm font-semibold text-gray-900 dark:text-slate-50 hover:text-brand-blue transition-colors truncate max-w-[10rem] xl:max-w-[14rem] text-left"
                             title={item.jobTitle}
                           >
                             {item.jobTitle}
@@ -5211,9 +5266,9 @@ export default function ResumeScoringPage({
                         </div>
                       </td>
                       <td className="tf-td hidden lg:table-cell">
-                        <span className="tf-body-secondary">{item.scoredResumes?.[0]?.scoredBy || item.latestScoredBy || '—'}</span>
+                        <span className="tf-body-secondary wrap-anywhere">{item.scoredResumes?.[0]?.scoredBy || item.latestScoredBy || '—'}</span>
                       </td>
-                      <td className="tf-td hidden lg:table-cell whitespace-nowrap">
+                      <td className="tf-td hidden lg:table-cell xl:whitespace-nowrap">
                         <div className="flex items-center gap-2 tf-body-muted">
                           <Calendar className="w-4 h-4 text-brand-cyan" />
                           {formatIST(item.scoredAt)}
@@ -5227,7 +5282,7 @@ export default function ResumeScoringPage({
                       </td>
                       {/* Result: one column per match type (Exact / Partial / No Match). */}
                       {!tallyReady ? (
-                        <td colSpan={3} className="px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 lg:py-4 text-center">
+                        <td colSpan={3} className="px-3 xl:px-6 py-2.5 sm:py-3 lg:py-4 text-center">
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs bg-info-subtle text-info-strong whitespace-nowrap">
                             <FileText className="w-3.5 h-3.5" />
                             {scoredCountValue(item.totalScored, verdictTally)}
@@ -5241,8 +5296,8 @@ export default function ResumeScoringPage({
                         ]).map(({ id, count, Icon, cls }) => {
                           const muted = !!matchFilter && id !== matchFilter;
                           return (
-                            <td key={id} className="px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 lg:py-4 text-center">
-                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs whitespace-nowrap transition-opacity ${muted ? 'bg-gray-50 text-gray-400 opacity-60 dark:bg-slate-800/50 dark:text-slate-500' : cls}`} title={id}>
+                            <td key={id} className="px-3 xl:px-6 py-2.5 sm:py-3 lg:py-4 text-center">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs whitespace-nowrap transition-opacity ${muted ? 'bg-gray-50 text-gray-500 dark:bg-slate-800/50 dark:text-slate-500' : cls}`} title={id}>
                                 <Icon className="w-3.5 h-3.5" />
                                 <span className="tabular-nums">{count}</span>
                               </span>
@@ -5258,7 +5313,7 @@ export default function ResumeScoringPage({
                             onClick={(e) => { e.stopPropagation(); toggleJobExpanded(jobKey); }}
                             className="h-8 w-8"
                           >
-                            <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isJobExpanded ? 'rotate-180' : ''}`} />
+                            <ChevronDown className={`w-4 h-4 transition-transform duration-200 motion-reduce:transition-none ${isJobExpanded ? 'rotate-180' : ''}`} />
                           </IconButton>
                           {renderJobActionsMenu()}
                         </div>
@@ -5276,16 +5331,17 @@ export default function ResumeScoringPage({
             });
           return (
             <>
-            {/* Below xl: the 8-column table can't fit without horizontal
-                scrolling (which clipped data), so stack rich cards instead —
-                every field stays visible. Same responsive approach the
-                candidates table uses. */}
-            <div className="xl:hidden space-y-3">
+            {/* Below lg: the table can't fit without horizontal scrolling
+                (which clipped data), so stack rich cards instead — every
+                field stays visible. Same responsive approach the candidates
+                table uses. */}
+            <div className="lg:hidden space-y-3">
               {rowNodes.map(n => n.mobileCard)}
             </div>
-            {/* xl and up: honor the List / Grid toggle — the uniform table for
-                List (fits cleanly at this width), cards for Grid. */}
-            <div className="hidden xl:block">
+            {/* lg and up: honor the List / Grid toggle — the uniform table for
+                List, cards for Grid. Below xl the table tightens (narrower
+                padding and title, headers and dates wrap) to fit 1024px. */}
+            <div className={DESKTOP_TABLE_ONLY}>
               {jobListDisplayMode === 'grid' ? (
                 <div className="grid grid-flow-row-dense grid-cols-2 2xl:grid-cols-3 gap-3 items-stretch">
                   {rowNodes.map(n => n.card)}
@@ -5296,15 +5352,15 @@ export default function ResumeScoringPage({
                     <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
                       <tr>
                         <th className="tf-th-cell w-10" aria-hidden="true" />
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th whitespace-nowrap">Job ID</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th">Job Title</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th">Scored By</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th whitespace-nowrap">Date &amp; Time</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th">Scored</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th whitespace-nowrap">Exact Match</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th whitespace-nowrap">Partial Match</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th whitespace-nowrap">No Match</th>
-                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th tf-sticky-col">Actions</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th whitespace-nowrap">Job ID</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th">Job Title</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th">Scored By</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-left tf-th xl:whitespace-nowrap">Date &amp; Time</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th">Scored</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th xl:whitespace-nowrap">Exact Match</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th xl:whitespace-nowrap">Partial Match</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th xl:whitespace-nowrap">No Match</th>
+                        <th className="px-3 xl:px-6 py-3 sm:py-3.5 lg:py-4 text-center tf-th tf-sticky-col">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
@@ -5369,9 +5425,9 @@ export default function ResumeScoringPage({
               description="Start scoring resumes against job descriptions to see your results here."
               action={{
                 label: 'Score Resumes Now',
-                disabledReason: !canRunScoring ? 'You do not have permission to score resumes' : undefined,
+                disabledReason: scoringBlockedReason || undefined,
                 onClick: () => {
-                  if (!canRunScoring) return;
+                  if (scoringBlockedReason) return;
                   setViewMode('new');
                   setSelectedJob('');
                   setResumeSource(null);
@@ -5386,7 +5442,7 @@ export default function ResumeScoringPage({
               icon={Search}
               title="No Results Found"
               description="No scored jobs match your current filters. Try adjusting your search criteria or clearing filters."
-              action={{ label: 'Clear All Filters', onClick: clearHistoryFilters }}
+              action={{ label: 'Clear All Filters', onClick: () => { clearHistoryFilters(); setMatchFilter(null); } }}
             />
           </div>
         )}
@@ -5428,20 +5484,13 @@ export default function ResumeScoringPage({
         {showProgressModal && (
           <BulkScoringProgressModal
             progressData={progressData}
-            batchId={batchProgress?.batchId ?? progressBatchId}
+            batchId={progressBatchId}
             onBatchStatus={syncRunFromBatch}
             // View / a settled row: the scoring result in place, not a new tab.
             onViewResult={openProgressResult}
             viewStateKey="resume-scoring-progress"
             restoreViewState={restoreProgressView}
-            onClose={() => {
-              setShowProgressModal(false);
-              /* Every job, not just the settled ones. Clearing only finished
-                 work kept anything still queued or processing, which left
-                 the global widget in the corner after an X meant to
-                 dismiss it. Closing says "done with this", so it goes too. */
-              activeScoringJobs.forEach(job => clearJob(job.jobId));
-            }}
+            onClose={closeProgressPopup}
             filterByJobId={filterByJobId}
             headerJobVersion={activeScoringJobs.find(job => job.jobId === filterByJobId)?.jobVersion}
             showJobTitleColumn={showJobTitleColumn}
@@ -5588,7 +5637,7 @@ export default function ResumeScoringPage({
 
         // Filter dropdown options — built from the FULL (unfiltered) resume
         // set so picking one filter never hides another filter's own options.
-        const distinctHistoryScorers = Array.from(new Set(allResumes.map((r: any) => r.scoredBy || 'System'))).sort();
+        const distinctHistoryScorers = Array.from(new Set(allResumes.map((r: any) => r.scoredBy || 'AI Resume Scorer'))).sort();
         const distinctHistoryVersions = Array.from(new Set(allResumes.map((r: any) => r.__versionNumber as number))).filter(isAllowedVersion).sort((a, b) => b - a);
 
         // Filters narrow the table below live, as each one changes — no
@@ -5598,13 +5647,13 @@ export default function ResumeScoringPage({
         // history" regardless of what the table itself is currently showing.
         const filteredHistoryResumes = allResumes.filter((r: any) => {
           if (historyModalFilter.version !== 'all' && String(r.__versionNumber) !== historyModalFilter.version) return false;
-          if (historyModalFilter.scoredBy !== 'all' && (r.scoredBy || 'System') !== historyModalFilter.scoredBy) return false;
+          if (historyModalFilter.scoredBy !== 'all' && (r.scoredBy || 'AI Resume Scorer') !== historyModalFilter.scoredBy) return false;
           if (historyModalFilter.status === 'exact' && !isExactMatch(r)) return false;
           if (historyModalFilter.status === 'partial' && !isPartialMatch(r)) return false;
           if (historyModalFilter.status === 'nomatch' && !isNoMatch(r)) return false;
           if (historyModalFilter.search.trim()) {
             const q = historyModalFilter.search.trim().toLowerCase();
-            const scorer = (r.scoredBy || 'System').toLowerCase();
+            const scorer = (r.scoredBy || 'AI Resume Scorer').toLowerCase();
             const email = (r.scoredByEmail || '').toLowerCase();
             if (!scorer.includes(q) && !email.includes(q)) return false;
           }
@@ -5631,7 +5680,7 @@ export default function ResumeScoringPage({
         }[] = [];
         const seen = new Map<string, number>();
         filteredHistoryResumes.forEach((r: any) => {
-          const scorer = r.scoredBy || 'System';
+          const scorer = r.scoredBy || 'AI Resume Scorer';
           const rawDate = r.scoredDate || r.created_at || historyModalItem.scoredAt;
           const day = formatISTDate(rawDate);
           // Version is part of the key — the same scorer scoring the same day
@@ -5749,7 +5798,7 @@ export default function ResumeScoringPage({
                     title="Fetch the latest scoring history"
                     aria-label="Refresh"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0 ${isRefreshingHistoryModal ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0 ${isRefreshingHistoryModal ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                     <span className="hidden sm:inline">
                       {isRefreshingHistoryModal ? 'Refreshing...' : 'Refresh'}
                     </span>
@@ -5795,7 +5844,7 @@ export default function ResumeScoringPage({
                     </div>
                     <div className="min-w-0">
                       <div className="tf-meta leading-tight">Partial Match</div>
-                      <div className="text-xl font-bold text-orange-500">{summary.partial}</div>
+                      <div className="text-xl font-bold text-orange-700">{summary.partial}</div>
                     </div>
                   </div>
                   <div className="tf-panel flex items-center gap-2.5 px-3.5 py-3.5 sm:px-4 sm:py-4">
@@ -5823,14 +5872,15 @@ export default function ResumeScoringPage({
                       row (py-1 -my-1 keeps focus rings from clipping). */}
                   <div className="tf-grid-2 lg:flex lg:items-end py-1 -my-1 [&>div]:min-w-0">
                     <div className="min-w-0 lg:flex-1 lg:min-w-[11rem]">
-                      <label className={historyLabelClass}>Search</label>
+                      <label htmlFor="scoring-history-search" className={historyLabelClass}>Search</label>
                       <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500 pointer-events-none" />
                         <input
+                          id="scoring-history-search"
                           type="text"
                           value={historyModalFilter.search}
                           onChange={(e) => setHistoryModalFilter(prev => ({ ...prev, search: e.target.value }))}
-                          placeholder="Search by scorer, email, etc..."
+                          placeholder="Search by scorer name or email..."
                           className={`${historySelectClass} pl-9 w-full`}
                         />
                       </div>
@@ -5963,7 +6013,7 @@ export default function ResumeScoringPage({
                               <MobileStatChip tone="success">Exact {g.exactCount}</MobileStatChip>
                               <MobileStatChip tone="warning">Partial {g.partialCount}</MobileStatChip>
                               <MobileStatChip tone="danger">No Match {g.noMatchCount}</MobileStatChip>
-                              <MobileStatChip tone="neutral">Avg Score {Math.round(g.totalScore / g.count)}</MobileStatChip>
+                              <MobileStatChip tone="neutral">Avg Score {Math.round(g.totalScore / g.count)}%</MobileStatChip>
                             </>
                           }
                           actions={
@@ -6029,7 +6079,7 @@ export default function ResumeScoringPage({
                                 <td className="tf-td text-center font-semibold text-success bg-success-subtle/60">{g.exactCount}</td>
                                 <td className="tf-td text-center font-semibold text-brand-orange-deep bg-orange-50/60 dark:bg-orange-500/10 dark:text-orange-400">{g.partialCount}</td>
                                 <td className="tf-td text-center font-semibold text-destructive bg-destructive-subtle/60">{g.noMatchCount}</td>
-                                <td className={`py-2.5 px-3 ${SCORE_CELL_TEXT} text-brand-blue`}>{Math.round(g.totalScore / g.count)}</td>
+                                <td className={`py-2.5 px-3 ${SCORE_CELL_TEXT} text-brand-blue`}>{Math.round(g.totalScore / g.count)}%</td>
                                 <td className="tf-td text-right">
                                   {/* Always a direct link to this session's JD scoring page
                                       (filtered to this day) — never an inline expand/collapse,
@@ -6217,7 +6267,10 @@ export default function ResumeScoringPage({
           <Button
             variant="primary"
             onClick={() => {
-              if (!canCreateJD) return;
+              if (!canCreateJD) {
+                toast.error('You do not have permission to create job descriptions');
+                return;
+              }
               router.push('/recruitment/jd-creation?from=resume-scoring');
             }}
             aria-disabled={!canCreateJD}
@@ -6252,12 +6305,14 @@ export default function ResumeScoringPage({
           selection={pickerSelection}
           onSelectionChange={handleJobPicked}
           onProceed={() => {
-            if (!canRunScoring) {
+            if (scoringBlockedReason) {
+              toast.error(scoringBlockedReason);
               return;
             }
             openResumeSelection();
           }}
-          proceedDisabled={!canRunScoring}
+          proceedDisabled={!!scoringBlockedReason}
+          proceedDisabledReason={scoringBlockedReason || undefined}
           proceedLabel="Select Resumes"
           excludeDraftsOnly
           /* The "N assessed" / "N interviewed" tags the Job Descriptions
@@ -6280,20 +6335,13 @@ export default function ResumeScoringPage({
       {showProgressModal && (
         <BulkScoringProgressModal
           progressData={progressData}
-          batchId={batchProgress?.batchId ?? progressBatchId}
+          batchId={progressBatchId}
           onBatchStatus={syncRunFromBatch}
           // View / a settled row: the scoring result in place, not a new tab.
           onViewResult={openProgressResult}
           viewStateKey="resume-scoring-progress"
           restoreViewState={restoreProgressView}
-          onClose={() => {
-            setShowProgressModal(false);
-            /* The corner widget is a second face of this same run — leaving it
-               behind would make the X look like it had not worked. Only settled
-               jobs are dropped, and the modal only offers a close once every row
-               has settled, so nothing in flight is discarded. */
-            activeScoringJobs.forEach(job => clearJob(job.jobId));
-          }}
+          onClose={closeProgressPopup}
           filterByJobId={filterByJobId}
           headerJobVersion={activeScoringJobs.find(job => job.jobId === filterByJobId)?.jobVersion}
           showJobTitleColumn={showJobTitleColumn}

@@ -1,12 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, User, Trash2, Video, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, RefreshCw, User, Trash2, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
 import InviteJobChooser from './InviteJobChooser';
 import type { Job } from '@/lib/types/types';
 import { usePathname, useRouter } from 'next/navigation';
-import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
+import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRequest, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
+import { clearInviteDialogSession, saveInviteDialogSession } from '@/lib/utils/inviteDialogSession';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -294,9 +295,21 @@ export default function VersionInviteDialog({
     : EMPTY_SELECTION));
   const noEmailCount = candidates.filter((c) => !c.email).length;
   const [leftOut, setLeftOut] = useState<LeftOut>(() => (
-    preselect ? {} : Object.fromEntries(recipients.map((c) => [reviewKey({ resume_id: c.resumeId, email: c.email }), 'extra' as const]))
+    restore?.leftOut ? restore.leftOut
+    : preselect ? {} : Object.fromEntries(recipients.map((c) => [reviewKey({ resume_id: c.resumeId, email: c.email }), 'extra' as const]))
   ));
-  const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(null);
+  const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(restore?.reviewCounts ?? null);
+  /* Has the recruiter done anything a refresh would lose? (A popup put back
+     after a refresh already holds their work.) Picks, typed rows and the
+     message are read from state; moving between steps, picking a version or a
+     job, and unticking on Review are marked here. */
+  const userActed = useRef(!!restore);
+  const initialLeftOut = useRef(leftOut);
+  /* F5 / Ctrl+R / Cmd+R with work in the popup: the refresh question. */
+  const [refreshAsk, setRefreshAsk] = useState(false);
+  /* Set once the recruiter has answered it: the browser's own leave warning
+     is not shown on top. */
+  const refreshing = useRef(false);
   const [message, setMessage] = useState(restore?.message ?? '');
   const messageTouched = useRef(restore?.message !== undefined);
   const [expiryDays, setExpiryDays] = useState(restore?.expiryDays ?? DEFAULT_EXPIRY_DAYS);
@@ -490,6 +503,7 @@ export default function VersionInviteDialog({
   const current: Step = step && steps.includes(step) ? step : steps[0];
   const stepIndex = steps.indexOf(current);
   const goTo = (s: Step) => {
+    userActed.current = true;
     setStep(s);
     bodyRef.current?.scrollTo({ top: 0 });
     dialogRef.current?.scrollTo({ top: 0 });
@@ -500,6 +514,7 @@ export default function VersionInviteDialog({
 
   /* Picking another version once candidates are in: say the review re-checks them. */
   const pickVersion = (id: string | null) => {
+    userActed.current = true;
     if (id && versionId && id !== versionId && recipientCount > 0) {
       const v = (jobWideVersions ?? versions).find((x) => x.id === id);
       if (v) setVerNote(`${label.singular} version changed to v${v.version}. Invited status is re-checked for everyone selected; anyone already invited to v${v.version} will be skipped.`);
@@ -611,12 +626,21 @@ export default function VersionInviteDialog({
   const guard = useRef<{ active: boolean; href: string }>({ active: false, href: '' });
   const pushGuard = () => {
     if (guard.current.active && onGuardEntry()) return;
+    // Reopened after a refresh: the popup's entry from before is still on
+    // top, so it is taken over instead of a second one added.
+    if ((window.history.state as { tfInvite?: string } | null)?.tfInvite) {
+      window.history.replaceState({ ...window.history.state, tfInvite: guardId.current }, '', window.location.href);
+      guard.current = { active: true, href: window.location.href };
+      return;
+    }
     window.history.pushState({ ...(window.history.state ?? {}), tfInvite: guardId.current }, '', window.location.href);
     guard.current = { active: true, href: window.location.href };
   };
   const onBrowserBack = useEffectEvent(() => {
     if (onGuardEntry()) return; // Forward onto the popup's own entry: nothing to undo.
+    if (refreshing.current) return; // Discard and refresh: stepping off the popup's entry.
     guard.current.active = false;
+    if (refreshAsk) { setRefreshAsk(false); pushGuard(); return; }
     if (childOverlay.current) { childOverlay.current(); pushGuard(); return; }
     if (viewing) { setViewing(null); pushGuard(); return; }
     if (viewingInterviewId) { setViewingInterviewId(null); pushGuard(); return; }
@@ -671,6 +695,7 @@ export default function VersionInviteDialog({
   const closeOnEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     if (document.querySelector('[role="menu"]')) return;
+    if (refreshAsk) { setRefreshAsk(false); return; }
     if (childOverlay.current) { childOverlay.current(); return; }
     if (viewing) { setViewing(null); return; }
     if (viewingInterviewId) return;
@@ -693,6 +718,7 @@ export default function VersionInviteDialog({
 
   /* Picking from the full list (no job given): the job and the version. */
   const chooseFromList = () => {
+    userActed.current = true;
     if (kind === 'assessment' && asPick) {
       setJob({ jdId: asPick.jd_id, jdCode: asPick.jd_short_id, jdTitle: asPick.jd_title || '', jobVersionNumber: asPick.jd_version });
       setPickedVersionId(asPick.id);
@@ -786,6 +812,7 @@ export default function VersionInviteDialog({
   /* "+ Create new": open the picked job's versions and start its Create. */
   const chooseJobToCreate = () => {
     if (!jobToCreate) return;
+    userActed.current = true;
     const picked: InviteJob = { jdId: jobToCreate.id, jdCode: jobToCreate.job_id, jdTitle: jobToCreate.title, jobVersionNumber: jobToCreate.versionNumber };
     setJob(picked);
     setChoosingJob(false);
@@ -914,19 +941,23 @@ export default function VersionInviteDialog({
   const router = useRouter();
   // Buying units is a billing action (2026-11-10): Upgrade Plan, same as the add-on API.
   const canAddUnits = can('canUpgradePlan');
+  /* What this popup was opened with, as the provider reopens it (Add units,
+     a page refresh) — with the job as it is now (picked from the list). */
+  const reopenRequest = (): InviteUnitsRequest => ({
+    kind,
+    job: job ? { jdId: job.jdId, jdCode: job.jdCode, jdTitle: job.jdTitle, versionNumber: job.jobVersionNumber } : undefined,
+    versionId: fixedVersionId,
+    candidates,
+    preselect,
+    pickInto,
+    openOn,
+    hideDuplicate,
+    offerCreate: job ? undefined : offerCreate,
+    inviteGate: { allowed: inviteAllowed, reason: inviteDeniedReason },
+  });
   const addUnits = () => {
     saveInviteUnitsHandoff({
-      request: {
-        kind,
-        job: job ? { jdId: job.jdId, jdCode: job.jdCode, jdTitle: job.jdTitle, versionNumber: job.jobVersionNumber } : undefined,
-        versionId: fixedVersionId,
-        candidates,
-        preselect,
-        pickInto,
-        openOn,
-        hideDuplicate,
-        inviteGate: { allowed: inviteAllowed, reason: inviteDeniedReason },
-      },
+      request: reopenRequest(),
       restore: {
         step: current === 'version' ? 'version' : 'candidates',
         versionId,
@@ -952,6 +983,96 @@ export default function VersionInviteDialog({
   ) : (
     <span className="block text-xs font-medium">Ask the account owner or a Billing Manager to add units.</span>
   );
+
+  /* A page refresh keeps the recruiter's work: once they have done something
+     in the steps, every change is saved (inviteDialogSession). After the
+     refresh the provider asks Continue (the popup back on the same step with
+     the same version, picks, rows and message) or Discard (the popup opens
+     fresh). Nothing done yet, a send started, or the popup closed: nothing
+     is kept, and a refresh simply closes it. */
+  const hasUnsavedWork = () => !bulkJob && !sending && !!job && !!step
+    && (userActed.current || addedCount > 0 || messageTouched.current || leftOut !== initialLeftOut.current);
+  const persistSession = (autoResume = false) => {
+    if (!job || !hasUnsavedWork()) { clearInviteDialogSession(); return; }
+    const stepName = current === 'version' ? `Choose ${singularInText} version` : STEP_LABEL[current];
+    saveInviteDialogSession({
+      request: reopenRequest(),
+      summary: {
+        jobTitle: job.jdTitle,
+        version: selected ? `${label.singular} v${selected.version}` : label.singular,
+        step: `Step ${stepIndex + 1} of ${steps.length} · ${stepName}`,
+        candidates: reviewCounts && (current === 'review' || current === 'send') ? reviewCounts.all - reviewCounts.left_out : recipientCount,
+      },
+      restore: {
+        step: current,
+        versionId,
+        selection: serverSelection,
+        extras,
+        addTab,
+        ...(pickerList.current ? { list: pickerList.current } : {}),
+        ...(messageTouched.current ? { message, expiryDays } : {}),
+        leftOut,
+        ...(reviewCounts && current === 'send' ? { reviewCounts } : {}),
+      },
+      ...(autoResume ? { autoResume } : {}),
+    });
+  };
+  const saveSession = useEffectEvent(() => persistSession());
+  useEffect(() => { saveSession(); },
+    [job, step, versionId, serverSelection, extras, addTab, message, expiryDays, leftOut, reviewCounts, bulkJob, sending]);
+  useEffect(() => () => clearInviteDialogSession(), []);
+
+  /* Refreshing with work in the popup asks first. A keyboard refresh (F5,
+     Ctrl+R, Cmd+R) opens this popup's own question — Keep changes and
+     refresh (the popup comes back as it was, nothing asked again), Discard and
+     refresh, or Cancel. The browser's reload button and closing the tab can
+     only get the browser's own "Leave site?" warning (no page can draw its own
+     there); after such a refresh the page asks Continue or Discard
+     (InviteDialogProvider). */
+  const onRefreshKey = useEffectEvent((e: KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    if (!(key === 'f5' || ((e.ctrlKey || e.metaKey) && key === 'r'))) return;
+    if (!hasUnsavedWork()) return;
+    // An editor / preview over the popup would hide the question: the
+    // browser's own warning (beforeunload, below) still guards that refresh.
+    if (editing || creatingFirst || wizardHref || viewing || viewingInterviewId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setRefreshAsk(true);
+  });
+  const onLeavePage = useEffectEvent((e: BeforeUnloadEvent) => {
+    if (refreshing.current || !hasUnsavedWork()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onRefreshKey(e);
+    const onUnload = (e: BeforeUnloadEvent) => onLeavePage(e);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, []);
+  const keepAndRefresh = () => {
+    persistSession(true);
+    refreshing.current = true;
+    window.location.reload();
+  };
+  const discardAndRefresh = () => {
+    clearInviteDialogSession();
+    refreshing.current = true;
+    // Off the popup's own history entry first, so Back after the refresh
+    // goes back a page rather than onto the closed popup's entry.
+    if (guard.current.active && onGuardEntry()) {
+      guard.current.active = false;
+      window.addEventListener('popstate', () => window.location.reload(), { once: true });
+      window.history.back();
+      return;
+    }
+    window.location.reload();
+  };
 
   /* An email typed in that is already picked elsewhere — said at once. */
   const takenEmail = (email: string): string | null => {
@@ -1834,6 +1955,29 @@ export default function VersionInviteDialog({
               )}
             </div>
           </div>
+
+          {refreshAsk && (
+            /* The refresh question, drawn as this popup's other confirms are. */
+            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
+              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-refresh" aria-describedby="version-invite-refresh-desc" className="w-full max-w-lg rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/20">
+                    <RefreshCw className="h-4 w-4 text-brand-blue" />
+                  </span>
+                  <h3 id="version-invite-refresh" className="tf-section-title">Refresh the page?</h3>
+                </div>
+                <p id="version-invite-refresh-desc" className="mt-2 tf-body-secondary">
+                  {current === 'version' ? `You are choosing the ${singularInText} version` : `You are on ${STEP_LABEL[current]}`}
+                  {recipientCount > 0 ? `, with ${plural(recipientCount, 'candidate')} selected` : ''}. Keep your changes to come back to this step after the refresh, or discard them.
+                </p>
+                <div className="mt-4 flex justify-end gap-2 max-sm:flex-col-reverse">
+                  <Button variant="secondary" size="sm" onClick={() => setRefreshAsk(false)} className="max-sm:w-full sm:mr-auto">Cancel</Button>
+                  <Button variant="secondary" size="sm" onClick={discardAndRefresh} className="max-sm:w-full">Discard and refresh</Button>
+                  <Button variant="primary" size="sm" onClick={keepAndRefresh} className="max-sm:w-full" autoFocus>Keep changes and refresh</Button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {confirm && (
             /* Phones: the dialog panel is the scroll container there, so an

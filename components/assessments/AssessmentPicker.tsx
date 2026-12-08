@@ -93,7 +93,9 @@ export const GROUPED_TABLE_TONE = [
   '[&_th]:px-4 [&_th]:py-3 [&_th]:bg-white dark:[&_th]:bg-slate-900 dark:[&_th]:text-slate-500',
   '[&_td:not(.p-0)]:px-4 [&_td:not(.p-0)]:py-3',
   '[&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:h-auto',
-  '[&_tr[data-tf-assessment-selected=true]]:bg-blue-50 dark:[&_tr[data-tf-assessment-selected=true]]:bg-slate-800/50 [&_tr[data-tf-assessment-selected=true]]:ring-0',
+  '[&_tr[data-tf-assessment-selected=true]]:bg-brand-blue/[0.08] dark:[&_tr[data-tf-assessment-selected=true]]:bg-brand-blue/15 [&_tr[data-tf-assessment-selected=true]]:ring-0',
+  /* The picked row's blue bar, as the Ungrouped rows draw it. */
+  '[&_tr[data-tf-assessment-selected=true]>td:first-child]:!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]',
 ].join(' ');
 
 export default function AssessmentPicker({
@@ -470,9 +472,12 @@ export default function AssessmentPicker({
                           lockReason
                             ? 'cursor-not-allowed [&>td:not(.tf-sticky-col)]:opacity-50'
                             : 'hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer'
-                        } ${isSelected ? 'bg-blue-50 dark:bg-slate-800/50' : ''}`}
+                        } ${isSelected ? 'bg-brand-blue/[0.08] dark:bg-brand-blue/15' : ''}`}
                       >
-                        <td className="tf-td tf-sticky-col-left">
+                        {/* Selected: a blue bar down the row's leading edge, a
+                            blue tint and the job name in blue, so the pick is
+                            plain at a glance. */}
+                        <td className={`tf-td tf-sticky-col-left ${isSelected ? '!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]' : ''}`}>
                           <input
                             type={multiple ? 'checkbox' : 'radio'}
                             name="assessment-invite-picker-selection"
@@ -491,7 +496,7 @@ export default function AssessmentPicker({
                           {/* The job's name; the assessment's own title (version
                               suffix stripped) on hover. */}
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="block truncate min-w-0 font-medium text-gray-900 dark:text-slate-50" title={cleanTitleOf(a) || jobNameOf(a)}>
+                            <span className={`block truncate min-w-0 ${isSelected ? 'font-semibold text-brand-blue' : 'font-medium text-gray-900 dark:text-slate-50'}`} title={cleanTitleOf(a) || jobNameOf(a)}>
                               {jobNameOf(a)}
                             </span>
                             {jobBadge(a)}

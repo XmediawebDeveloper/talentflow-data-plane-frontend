@@ -121,10 +121,13 @@ export const matchBadgeClass = (value?: string | null): string => {
  * printed as plain text (table cells, share messages, PDF/attachment
  * subtitles). Every such surface goes through this one function so the format
  * never has to be re-decided per file. `scorePercentage` is only a fallback
- * for a record fetched before `overallRating10` existed.
+ * for a record fetched before `overallRating10` existed, printed on the same
+ * out-of-10 scale (72 → "7.2/10") since that is what filter and sort read.
  */
 export const formatOverallScore = (overallRating10?: number | null, scorePercentage?: number | null): string =>
-  overallRating10 != null ? `${overallRating10.toFixed(1)}/10` : `${scorePercentage ?? 0}%`;
+  overallRating10 != null
+    ? `${overallRating10.toFixed(1)}/10`
+    : `${((scorePercentage ?? 0) / 10).toFixed(1)}/10`;
 
 /**
  * Same value, without the "/10" — for a table's own Score column, whose
@@ -136,4 +139,4 @@ export const formatOverallScore = (overallRating10?: number | null, scorePercent
  * `overallRating10` existed.
  */
 export const formatOverallScoreValue = (overallRating10?: number | null, scorePercentage?: number | null): string =>
-  overallRating10 != null ? overallRating10.toFixed(1) : `${scorePercentage ?? 0}%`;
+  overallRating10 != null ? overallRating10.toFixed(1) : ((scorePercentage ?? 0) / 10).toFixed(1);

@@ -27,6 +27,8 @@ export interface EmbeddedWizardNav {
   /** A step's own answer to the footer's Cancel (e.g. ask to save its
    *  changes first); null restores the default, which just closes. */
   setCancelHandler: (handler: (() => void) | null) => void;
+  /** Configure switched the job version in place — the header follows. */
+  setJobVersion: (versionNumber: number) => void;
 }
 
 const EmbeddedWizardContext = createContext<EmbeddedWizardNav | null>(null);

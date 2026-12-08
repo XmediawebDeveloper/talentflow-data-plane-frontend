@@ -629,7 +629,8 @@ export interface AssessmentListFilterParams {
   created_from?: string;
   created_to?: string;
   invited_only?: boolean;
-  /** The Total Jobs Type filter: 'Technical' | 'Behavioral' | 'Aptitude'. */
+  /** The Type filter: 'Technical' (technical round on) | 'Coding' (coding
+   *  round on). 'Coding' needs backend support (requested). */
   type?: string;
   /** Count-column ranges, inclusive. On Total Jobs they apply to the job's
    *  totals (invitations / completed summed over its assessments). */

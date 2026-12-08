@@ -1,7 +1,7 @@
 'use client';
 
 import { Eye, Shield, Sliders, X } from 'lucide-react';
-import { useRef, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import AssessmentCreation, { type AssessmentCreationHandle } from './AssessmentCreation';
 import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -78,6 +78,13 @@ export default function AssessmentConfigureModal({
      Callers fall back to the plain edit dialog in that case, the same way the
      details page's Draft gate does for its Activate. */
   const assessmentCreationRef = useRef<AssessmentCreationHandle>(null);
+  /* The version the form is on now — the Configure step's version switch can
+     move a new assessment to another version of the job. */
+  /* Keyed by the record the popup opened for, so a later open never shows
+     the previous one's version. */
+  const [live, setLive] = useState<{ key: string; version: number } | null>(null);
+  const liveKey = assessment ? String(assessment.id || assessment.jd_id || '') : '';
+  const liveVersion = live && live.key === liveKey ? live.version : undefined;
 
   if (!isOpen || (!create && !assessment?.id) || !assessment?.jd_id) return null;
 
@@ -143,7 +150,7 @@ export default function AssessmentConfigureModal({
                   <AssessmentJobBinding
                     jobId={assessment.jd_short_id}
                     role={assessment.jd_title || assessment.job?.title}
-                    version={assessment.jd_version}
+                    version={liveVersion ?? assessment.jd_version}
                   />
                 ) : (
                   <span className="text-brand-blue font-medium">this job</span>
@@ -170,6 +177,7 @@ export default function AssessmentConfigureModal({
             ref={assessmentCreationRef}
             embedded
             readOnly={readOnly}
+            onVersionChange={(version) => setLive({ key: liveKey, version })}
             editAssessmentId={create ? undefined : assessment.id}
             preSelectedJobId={assessment.jd_id}
             topicSettings={create ? topicSettings : undefined}
