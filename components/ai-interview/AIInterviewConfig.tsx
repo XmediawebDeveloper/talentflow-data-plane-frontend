@@ -19,6 +19,7 @@ import { useEmbeddedWizard, useWizardRouter, useWizardSearchParams, WizardLayer 
 import {
   aiInterviewService,
   isJdDisabled,
+  isJdArchived,
   JD_DISABLED_ACTION_MESSAGE,
   isLiveConfigForJd,
   AINotConfiguredError,
@@ -62,6 +63,8 @@ import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
 import { useJdLocations } from '@/hooks/useJdLocations';
 import { formatEmploymentType, formatIndustryType } from '@/lib/utils/jobOpeningDisplay';
+import JobVersionSwitcher, { type JobVersionOption } from '@/components/jobs/JobVersionSwitcher';
+import { useJobCandidateCountsFor } from '@/lib/hooks/useJobCandidateCounts';
 import {
   closestDuplicate,
   findInvalidSkillPunctuation,
@@ -1418,13 +1421,24 @@ function HRSection({
 }
 
 
+/* Keyed by the job version: switching it in place (the JD card's Version
+   switch) loads that version fresh — rounds, skills and topics from its JD —
+   exactly as picking it in Select Job does. */
 export default function AIInterviewConfig() {
+  const jdId = useWizardSearchParams().get('jd_id');
+  return <AIInterviewConfigStep key={jdId ?? ''} />;
+}
+
+function AIInterviewConfigStep() {
   const router = useWizardRouter();
   const searchParams = useWizardSearchParams();
   /* Run inside the Create / Send AI Interview popup (AIInterviewWizardDialog). */
   const wizardNav = useEmbeddedWizard();
   const embedded = !!wizardNav;
   const jdId = searchParams.get('jd_id');
+  /* The JD card's assessed / interviewed badges — the counts Select Job's
+     card for this job shows. */
+  const jdCandidateCounts = useJobCandidateCountsFor(jdId ? [jdId] : []);
   const configId = searchParams.get('config_id'); // set when editing an existing config (any status)
   // Set when the flow was entered from a JD's Job Details page. Keeps the
   // breadcrumb anchored to that job instead of resetting to the AI Interviews
@@ -1444,6 +1458,8 @@ export default function AIInterviewConfig() {
   const inviteOriginQuery = inviteOrigin?.query ?? '';
 
   const [selectedJd, setSelectedJd] = useState<PublishedJD | null>(null);
+  /* The other versions of this job, for the JD card's Version switch. */
+  const [jobVersions, setJobVersions] = useState<JobVersionOption[]>([]);
   /* By the URL's id, not selectedJd's: the JD record's read starts with the
      page's first wave instead of after the JD list lands (selectedJd is only
      ever this same id). */
@@ -1809,6 +1825,36 @@ export default function AIInterviewConfig() {
         }
 
         setSelectedJd(jd);
+
+        /* This job's versions from the JD list in hand, on Select Job's
+           version-row rules: published only (the list holds no drafts;
+           Disabled / Archived are refused), and one AI interview per job
+           version — a version with one (draft included) is listed, disabled,
+           with the reason. An archived interview counts too: the guard above
+           would turn that version away. */
+        const withInterview = new Set(
+          [...(allConfigs?.live ?? []), ...(allConfigs?.archived ?? [])].map((c) => c.jd_id),
+        );
+        setJobVersions(
+          jdResult.items
+            .filter((v) => (v.job_id || v.id) === (jd.job_id || jd.id))
+            .map((v) => {
+              const versionNumber = v.version_number ?? v.current_version ?? 1;
+              const status = v.status ?? 'published';
+              return {
+                id: v.id,
+                versionNumber,
+                status,
+                /* Short, as the Assessment switch words them: the status is
+                   already beside the number ("v4 · Disabled"). */
+                disabledReason: isJdDisabled(status) || isJdArchived(status)
+                  ? 'not published'
+                  : v.has_config || v.has_published_config || withInterview.has(v.id)
+                    ? 'already has an AI interview'
+                    : null,
+              };
+            }),
+        );
 
         // Look for an existing config: specific config_id takes priority, then search drafts by jd_id
         let existingDraft: AIInterviewResponse | null = specificConfig;
@@ -3300,6 +3346,34 @@ export default function AIInterviewConfig() {
     return () => wizardNav.setCancelHandler(null);
   }, [wizardNav]);
 
+  /* ── Switching the job version in place (the JD card's Version switch) ──
+     Create only: once this step has a stored config (reopened, duplicated or
+     saved this visit) it stays on its version. The new version loads fresh
+     (the step is keyed by jd_id), so the form's edits go — the switch asks
+     first when there are any. */
+  const versionLockedReason = configId || loadedConfig || editingDuplicatedDraft
+    ? 'An existing AI interview stays on its version — create a new one for another version'
+    : undefined;
+  const formChanged = editBaselineRef.current !== null && editBaselineRef.current !== editSnapshot;
+  const switchJobVersion = (versionId: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('jd_id', versionId);
+    const href = `/recruitment/ai-interviews/jd-selection/ai-interview-config?${params.toString()}`;
+    /* In the popup: its own address, and its header's version. */
+    if (wizardNav) {
+      const next = jobVersions.find((v) => v.id === versionId);
+      if (next) wizardNav.setJobVersion(next.versionNumber);
+      router.replace(href);
+      return;
+    }
+    /* On the page: the Back trap above sits on top of this page's own entry.
+       Step off it first, then replace that entry — so the new version is what
+       a refresh loads and Back still leads where it did, not to the old one. */
+    isNavigatingRef.current = true;
+    window.addEventListener('popstate', () => router.replace(href), { once: true });
+    window.history.back();
+  };
+
   /* ── Loading / null guards ── */
   // `redirecting` keeps the loader up while the router navigates away (JD not
   // found, or the JD already has a live interview). Without it `finally` clears
@@ -3367,14 +3441,36 @@ export default function AIInterviewConfig() {
             width above the columns, where it reads as the page's subject
             rather than as the first setting. */}
         <div className="mb-5 tf-card-soft px-4 py-3.5">
-          {/* Stacks on phones: the summary takes the full card width and the
-              two actions sit in a row beneath it, instead of a column that
-              squeezed the summary beside it. */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          {/* Stacks below lg: the summary takes the full card width and the
+              actions (Version, View JD, Change JD) wrap in a row beneath it,
+              instead of a column that squeezed the summary beside it. */}
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <JobOpeningSummary job={{ ...publishedJdToJob(selectedJd), locations: selectedJdLocations ?? undefined }} mergeInfoRows />
+              {/* Drawn as Select Job draws this job's card (details, then
+                  By / Posted / Updated with the coloured count badges), and
+                  never scrolling: a long name ends in "…", full on hover. */}
+              <JobOpeningSummary
+                job={{
+                  ...publishedJdToJob(selectedJd),
+                  locations: selectedJdLocations ?? undefined,
+                  ...(jdId && jdCandidateCounts ? { assessed: jdCandidateCounts[jdId]?.assessed ?? 0, interviewed: jdCandidateCounts[jdId]?.interviewed ?? 0 } : {}),
+                }}
+                metaTruncate
+                coloredCountBadges
+                applicantsLabel="scored"
+              />
             </div>
-            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 lg:flex-shrink-0">
+              {jdId && (
+                <JobVersionSwitcher
+                  versions={jobVersions}
+                  value={jdId}
+                  onChange={switchJobVersion}
+                  confirmReset={formChanged}
+                  lockedReason={versionLockedReason}
+                  className="max-w-full"
+                />
+              )}
               {jdId && (
                 <button
                   type="button"

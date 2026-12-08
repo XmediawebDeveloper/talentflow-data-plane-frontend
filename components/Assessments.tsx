@@ -1571,7 +1571,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // applied in the browser (see the full-set fetch in loadAssessmentsPage).
   const assessmentListSearch = useListSearch({
     initialFilters: {
-      type: 'all' as 'all' | 'Technical' | 'Behavioral' | 'Aptitude',
+      /* Type = a round the assessment has: Technical round on / Coding round
+         on (both on → both match). */
+      type: 'all' as 'all' | 'Technical' | 'Coding',
       status: 'all',
       createdBy: 'all',
       createdFrom: '',
@@ -2001,7 +2003,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         if (typeof s.assessmentSearch === 'string') assessmentListSearch.setQuery(s.assessmentSearch);
         assessmentListSearch.setFilters({
           type:
-            s.filterType === 'Technical' || s.filterType === 'Behavioral' || s.filterType === 'Aptitude'
+            s.filterType === 'Technical' || s.filterType === 'Coding'
               ? s.filterType
               : 'all',
           status: TOTAL_JOBS_STATUS_OPTIONS.some((o) => o.value === s.filterStatus) ? String(s.filterStatus) : 'all',
@@ -5169,7 +5171,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     if (activeTab === 'completed' && assessment.status !== 'Completed') return false;
     if (activeTab === 'archived' && assessment.status !== 'Archived') return false;
 
-    if (filterType !== 'all' && assessment.type !== filterType) return false;
+    if (filterType === 'Technical' && !assessment.technical_enabled) return false;
+    if (filterType === 'Coding' && !assessment.coding_enabled) return false;
     if (filterCreatedBy !== 'all' && assessment.created_by_name !== filterCreatedBy) return false;
     // `created` is the YYYY-MM-DD date, so the range compares as plain strings.
     if (filterCreatedFrom && assessment.created < filterCreatedFrom) return false;
@@ -7584,8 +7587,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           options={[
                             { value: 'all', label: 'All types' },
                             { value: 'Technical', label: 'Technical' },
-                            { value: 'Behavioral', label: 'Behavioral' },
-                            { value: 'Aptitude', label: 'Aptitude' },
+                            { value: 'Coding', label: 'Coding' },
                           ]}
                           className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
                         />
