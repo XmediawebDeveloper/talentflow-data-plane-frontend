@@ -2,6 +2,7 @@
 
 import { Search, CheckCircle, Briefcase, Eye, ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { toast } from 'sonner';
 import { Job } from '@/lib/types/types';
 import { jdService, type JDListResponse } from '@/lib/services/jdService';
 import {
@@ -100,6 +101,9 @@ export interface JobOpeningPickerListProps {
    *  `onProceed` is still supplied (guarded internally) so the button is
    *  never removed from the DOM. */
   proceedDisabled?: boolean;
+  /** Why the proceed button is disabled (hover title, and a toast on tap).
+   *  Defaults to the permission message. */
+  proceedDisabledReason?: string;
   /**
    * List a lineage by its latest PUBLISHED version, not strictly its latest
    * version overall. A job being re-drafted (a draft v3 sitting over a
@@ -182,6 +186,7 @@ export default function JobOpeningPickerList({
   onProceed,
   proceedLabel = 'Select Resumes',
   proceedDisabled = false,
+  proceedDisabledReason = 'You do not have permission to proceed',
   showAllStatuses = false,
   excludeDraftsOnly = false,
   listAnchorRef,
@@ -818,13 +823,13 @@ export default function JobOpeningPickerList({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (proceedDisabled) return;
+                            if (proceedDisabled) { toast.error(proceedDisabledReason); return; }
                             onProceed();
                           }}
                           /* aria-disabled (not native `disabled`) so the
                              permission tooltip still shows on hover. */
                           aria-disabled={proceedDisabled || undefined}
-                          title={proceedDisabled ? 'You do not have permission to proceed' : undefined}
+                          title={proceedDisabled ? proceedDisabledReason : undefined}
                           className={`h-7 px-2.5 max-sm:flex-1 max-lg:h-9 max-lg:px-3 rounded-md transition-all text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap ${
                             proceedDisabled
                               ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700 dark:text-slate-500'

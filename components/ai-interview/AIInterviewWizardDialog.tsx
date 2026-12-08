@@ -60,6 +60,9 @@ export default function AIInterviewWizardDialog({
   const [footerEndEl, setFooterEndEl] = useState<HTMLElement | null>(null);
   /* A step's own Cancel (e.g. Configure asks to save its changes first). */
   const cancelHandlerRef = useRef<(() => void) | null>(null);
+  /* The version Configure's Version switch moved to, over the one it opened on. */
+  const [switchedJobVersion, setSwitchedJobVersion] = useState<number | null>(null);
+  const shownJobVersion = switchedJobVersion ?? jobVersion;
 
   const nav = useMemo<EmbeddedWizardNav>(() => {
     const exit = () => onCloseRef.current();
@@ -72,6 +75,7 @@ export default function AIInterviewWizardDialog({
       footerStartEl,
       footerEndEl,
       setCancelHandler: (handler) => { cancelHandlerRef.current = handler; },
+      setJobVersion: setSwitchedJobVersion,
     };
   }, [href, stack.length, footerStartEl, footerEndEl]);
 
@@ -93,8 +97,8 @@ export default function AIInterviewWizardDialog({
               {/* The job as JD ID · role · job version — the Assessment
                   Configure popup's line. Wraps, so the version is never cut. */}
               <p className="tf-body-secondary min-w-0 break-words">
-                {jdCode || jdTitle || jobVersion != null ? (
-                  <AssessmentJobBinding jobId={jdCode} role={jdTitle} version={jobVersion} />
+                {jdCode || jdTitle || shownJobVersion != null ? (
+                  <AssessmentJobBinding jobId={jdCode} role={jdTitle} version={shownJobVersion} />
                 ) : (
                   'this job'
                 )}
