@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, Upload, Loader2, Search, History, X, AlertCircle, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2 } from 'lucide-react';
+import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2 } from 'lucide-react';
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import SkillsList from '@/components/ui/SkillsList';
 import { Button } from '@/components/ui/button';
@@ -34,7 +35,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import { useListSearch } from '@/lib/hooks/useListSearch';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { Resume, Folder as FolderType, Job } from '@/lib/types/types';
-import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder } from '@/lib/services/resumeService';
+import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder, type FolderDeleteResult } from '@/lib/services/resumeService';
 import { Resume as ApiResume, Folder as ApiFolder, FolderDeletionInfo } from '@/lib/services/resumeService';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
@@ -45,16 +46,6 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
@@ -1040,21 +1031,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     names: string[];
   }>({ isOpen: false, ids: [], names: [] });
 
-  const [deleteFolderConfirm, setDeleteFolderConfirm] = useState<{
-    isOpen: boolean;
-    folderId: string | null;
-    folderName: string;
-    resumeCount: number;
-    parentFolderId: string | null;
-    parentFolderName: string;
-    contentAction: 'move-parent' | 'move-root' | 'delete-all' | null;
-    hasSubfolders: boolean;
-    subfolderCount: number;
-    subfolderDetails: { id: string; name: string; resume_count: number }[];
-    totalResumeCount: number;
-    subfolderResumeCount: number;
-    loading: boolean;
-  }>({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
+  // The folder the Delete Folder dialog is open for (null: closed).
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<DeleteFolderTarget | null>(null);
 
   // Refs to prevent infinite loop and duplicate API calls
   const hasMountedRef = useRef(false);
@@ -2403,6 +2381,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     openInvite({
       kind: 'assessment',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › My Resumes, which opens first.
       pickInto: 'my-resumes',
       onSent: () => setSelectedResumes([]),
@@ -2431,6 +2411,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     openInvite({
       kind: 'interview',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › My Resumes, which opens first.
       pickInto: 'my-resumes',
       onSent: () => setSelectedResumes([]),
@@ -2627,7 +2609,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   };
 
 
-  const handleCreateFolder = async (name: string, rawParentId?: string) => {
+  /** Resolves to the new folder's id once made, else undefined (a toast says why). */
+  const handleCreateFolder = async (name: string, rawParentId?: string): Promise<string | undefined> => {
     /* Trim before anything else. The tree passes its input straight through,
        so "Mani " reached the duplicate check as a different string from
        "Mani" and slipped past it — that is how two same-named folders ended
@@ -2722,10 +2705,22 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       setFolders([allResumesFolder, ...apiFolders]);
 
       toast.success('Folder created');
+      return newFolder?.id;
     } catch (error: any) {
       console.error('[DEBUG] Failed to create folder:', error);
       showErrorToast(error, "Couldn't create the folder");
     }
+  };
+
+  /* Actions → Move to Folder → New folder / a folder's "+": the folder is
+     made (same checks as everywhere: name, duplicates, depth), then the
+     ticked resumes are moved into it. */
+  const handleCreateFolderAndMove = async (name: string, parentId?: string): Promise<boolean> => {
+    const ids = [...selectedResumes];
+    const folderId = await handleCreateFolder(name, parentId);
+    if (!folderId) return false;
+    await handleMoveToFolder(ids, folderId);
+    return true;
   };
 
   const openCardFolderInput = (parentId: string | null) => {
@@ -2860,147 +2855,74 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       return;
     }
 
-    // Count resumes in this folder (local fallback)
-    const resumesInFolder = resumes.filter(r => r.folderId === id);
-
     const parentFolder = folderToDelete?.parentId
       ? getFolderById(folderToDelete.parentId)
       : null;
 
-    const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-
-    setDeleteFolderConfirm({
-      isOpen: true,
-      folderId: id,
-      folderName: folderToDelete?.name || 'this folder',
-      resumeCount: resumesInFolder.length,
-      parentFolderId: parentFolder?.id || rootFolder?.id || null,
-      parentFolderName: parentFolder?.name || 'My Resumes (root)',
-      contentAction: null,
-      hasSubfolders: false,
-      subfolderCount: 0,
-      subfolderDetails: [],
-      totalResumeCount: resumesInFolder.length,
-      subfolderResumeCount: 0,
-      loading: true,
+    // The dialog loads the counts and asks what to do with the resumes.
+    setDeleteFolderTarget({
+      id,
+      name: folderToDelete?.name || 'this folder',
+      parentId: parentFolder?.id ?? null,
+      parentName: parentFolder?.name ?? null,
     });
-
-    try {
-      const info = await folderService.getDeletionInfo(id);
-      setDeleteFolderConfirm(prev => ({
-        ...prev,
-        resumeCount: info.direct_resume_count,
-        hasSubfolders: info.subfolder_count > 0,
-        subfolderCount: info.subfolder_count,
-        subfolderDetails: info.subfolder_details,
-        totalResumeCount: info.total_resume_count,
-        subfolderResumeCount: info.subfolder_resume_count,
-        loading: false,
-      }));
-    } catch {
-      // Fallback to client-side data on API error
-      setDeleteFolderConfirm(prev => ({
-        ...prev,
-        loading: false,
-      }));
-    }
   };
 
-  const confirmDeleteFolder = async () => {
-    const { folderId, totalResumeCount, contentAction, parentFolderId, hasSubfolders } = deleteFolderConfirm;
-    if (!folderId) return;
-
-    // If folder has content and no action selected, don't proceed
-    if (totalResumeCount > 0 && !contentAction) {
-      toast.error('Please select what to do with the resumes in this folder');
-      return;
-    }
-
-    // Find root folder for 'move-root' action
-    const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-
-    let moveResumesTo: string | undefined;
-    let deleteSubfolders = hasSubfolders;
-    let deleteResumes = false;
-
-    if (totalResumeCount > 0 && contentAction) {
-      if (contentAction === 'move-parent') {
-        moveResumesTo = parentFolderId || rootFolder?.id;
-      } else if (contentAction === 'move-root') {
-        moveResumesTo = rootFolder?.id;
-      } else if (contentAction === 'delete-all') {
-        deleteResumes = true;
-      }
-    }
-
+  /* After the dialog deleted the folder (it toasts the summary itself). */
+  const handleFolderDeleted = async (result: FolderDeleteResult, folderId: string) => {
     try {
-      const result = await folderService.delete(folderId, moveResumesTo, deleteSubfolders, deleteResumes);
+      const folderResponse = await folderService.list();
+      type ApiFolder = { id: string; name: string; parent_id?: string; resume_count: number; children?: ApiFolder[]; created_at: string };
+      const convertApiFolder = (f: ApiFolder): FolderType => ({
+        id: f.id,
+        name: f.name,
+        count: f.resume_count || 0,
+        parentId: f.parent_id,
+        children: f.children?.map(convertApiFolder),
+      });
+      let apiFolders: FolderType[] = (Array.isArray(folderResponse) ? folderResponse : []).map(convertApiFolder);
 
-      try {
-        const folderResponse = await folderService.list();
-        type ApiFolder = { id: string; name: string; parent_id?: string; resume_count: number; children?: ApiFolder[]; created_at: string };
-        const convertApiFolder = (f: ApiFolder): FolderType => ({
-          id: f.id,
-          name: f.name,
-          count: f.resume_count || 0,
-          parentId: f.parent_id,
-          children: f.children?.map(convertApiFolder),
-        });
-        let apiFolders: FolderType[] = (Array.isArray(folderResponse) ? folderResponse : []).map(convertApiFolder);
-
-        // Ensure "root" folder always exists
-        const hasRootFolder = apiFolders.some(f => f.name.toLowerCase() === 'root' && !f.parentId);
-        if (!hasRootFolder) {
-          try {
-            const rootFolder = await folderService.create('root');
-            apiFolders.push(convertApiFolder(rootFolder as unknown as ApiFolder));
-          } catch { /* ignore */ }
-        }
-
-        // Ensure "All Resumes" virtual folder uses the pinned global total
-        const allResumesFolder: FolderType = {
-          id: 'all',
-          name: 'All Resumes',
-          count: allResumesTotalRef.current,
-          children: [],
-        };
-        setFolders([allResumesFolder, ...apiFolders]);
-      } catch {
-        // Fallback: remove deleted folder from local state
-        setFolders(prev => prev.filter(f => f.id !== folderId));
+      // Ensure "root" folder always exists
+      const hasRootFolder = apiFolders.some(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      if (!hasRootFolder) {
+        try {
+          const rootFolder = await folderService.create('root');
+          apiFolders.push(convertApiFolder(rootFolder as unknown as ApiFolder));
+        } catch { /* ignore */ }
       }
 
-      // If we deleted resumes, remove them from local state
-      if (deleteResumes && result.deleted_resumes > 0) {
-        setResumes(prev => prev.filter(r => r.folderId !== folderId));
-      }
-
-      /* Deleting a folder can take active resumes with it, and moving its
-         contents changes which folders own them — so re-read the aggregate
-         rather than trying to guess the delta from the server's summary. */
-      refreshAllResumesTotal();
-      if (deleteResumes && result.deleted_resumes > 0) {
-        // Through fetchData's queue, not around it — forcing the guard open
-        // let this run alongside an in-flight fetch and land in either order.
-        fetchData(appliedSearchQuery, filters, selectedFolder, true);
-      }
-
-      if (selectedFolder === folderId) {
-        const root = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-        setSelectedFolder(root?.id || 'all');
-      }
-
-      const parts: string[] = [];
-      if (result.deleted_folders > 1) parts.push(`${result.deleted_folders} folders deleted`);
-      else parts.push('Folder deleted');
-      if (result.moved_resumes > 0) parts.push(`${result.moved_resumes} resume${result.moved_resumes !== 1 ? 's' : ''} moved`);
-      if (result.deleted_resumes > 0) parts.push(`${result.deleted_resumes} resume${result.deleted_resumes !== 1 ? 's' : ''} deleted`);
-      toast.success(parts.join(', '));
-    } catch (error) {
-      showErrorToast(error, "Couldn't delete the folder");
+      // Ensure "All Resumes" virtual folder uses the pinned global total
+      const allResumesFolder: FolderType = {
+        id: 'all',
+        name: 'All Resumes',
+        count: allResumesTotalRef.current,
+        children: [],
+      };
+      setFolders([allResumesFolder, ...apiFolders]);
+    } catch {
+      // Fallback: remove deleted folder from local state
+      setFolders(prev => prev.filter(f => f.id !== folderId));
     }
 
-    setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
+    // If we deleted resumes, remove them from local state
+    if (result.deleted_resumes > 0) {
+      setResumes(prev => prev.filter(r => r.folderId !== folderId));
+    }
+
+    /* Deleting a folder can take active resumes with it, and moving its
+       contents changes which folders own them — so re-read the aggregate
+       rather than trying to guess the delta from the server's summary. */
+    refreshAllResumesTotal();
+    if (result.deleted_resumes > 0) {
+      // Through fetchData's queue, not around it — forcing the guard open
+      // let this run alongside an in-flight fetch and land in either order.
+      fetchData(appliedSearchQuery, filters, selectedFolder, true);
+    }
+
+    if (selectedFolder === folderId) {
+      const root = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      setSelectedFolder(root?.id || 'all');
+    }
   };
 
   // Helper function to convert API resume to component type
@@ -3422,6 +3344,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                           selectedCount={selectedResumes.length}
                           onCancel={() => setSelectedResumes([])}
                           onMoveToFolder={(folderId) => handleMoveToFolder(selectedResumes, folderId)}
+                          onCreateFolderAndMove={canUploadMyResumes ? handleCreateFolderAndMove : undefined}
+                          canCreateSubfolderIn={canCreateNestedFolder}
                           onMoveToFolderDisabled={!canMoveMyResumes}
                           onMoveToFolderDisabledReason="You do not have permission to move resumes to a folder"
                           onApplyToJob={!isArchivedContext ? handleApplyToJob : undefined}
@@ -4471,219 +4395,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         onConfirm={confirmDeleteResumes}
       />
 
-      <AlertDialog
-        open={deleteFolderConfirm.isOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
-          }
-        }}
-      >
-        <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader className="text-left">
-            <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
-                <Trash2 className="h-6 w-6 text-red-600" />
-              </div>
-              <AlertDialogTitle className="pt-1 text-2xl font-bold text-gray-900">
-                Delete Folder
-              </AlertDialogTitle>
-            </div>
-            <AlertDialogDescription asChild>
-              <div className="mt-2 space-y-4 text-left">
-                {deleteFolderConfirm.loading ? (
-                  <div className="space-y-3 py-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-16 w-full rounded-lg" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </div>
-                ) : (
-                  <>
-                    <p>
-                      Are you sure you want to delete &quot;{deleteFolderConfirm.folderName}&quot;?
-                    </p>
-
-                    {/* Subfolder warning banner */}
-                    {deleteFolderConfirm.hasSubfolders && (
-                      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                        <div className="flex items-start gap-3">
-                          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-red-800">
-                              This folder contains {deleteFolderConfirm.subfolderCount} subfolder{deleteFolderConfirm.subfolderCount !== 1 ? 's' : ''}
-                            </p>
-                            <p className="text-sm text-red-700 mt-1">
-                              All subfolders will be permanently deleted:
-                            </p>
-                            <ul className="mt-2 space-y-1">
-                              {deleteFolderConfirm.subfolderDetails.map((sf) => (
-                                <li key={sf.id} className="flex items-center gap-2 text-sm text-red-700 min-w-0">
-                                  <Folder className="w-3.5 h-3.5 flex-shrink-0" />
-                                  <span className="font-medium truncate">{sf.name}</span>
-                                  {sf.resume_count > 0 && (
-                                    <span className="text-red-500 text-xs flex-shrink-0">({sf.resume_count} resume{sf.resume_count !== 1 ? 's' : ''})</span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {deleteFolderConfirm.totalResumeCount > 0 && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                        <div className="flex items-start gap-3">
-                          <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-amber-800">
-                              {deleteFolderConfirm.totalResumeCount} resume{deleteFolderConfirm.totalResumeCount !== 1 ? 's' : ''} will be affected
-                              {deleteFolderConfirm.hasSubfolders && deleteFolderConfirm.subfolderResumeCount > 0 && (
-                                <span className="font-normal text-amber-700"> ({deleteFolderConfirm.resumeCount} in this folder, {deleteFolderConfirm.subfolderResumeCount} in subfolders)</span>
-                              )}
-                            </p>
-                            <p className="text-sm text-amber-700 mt-1">
-                              Please choose what to do with the resumes:
-                            </p>
-
-                            <div className="mt-3 space-y-2">
-                              {(() => {
-                                const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-                                const parentIsRoot = deleteFolderConfirm.parentFolderId === rootFolder?.id;
-
-                                return (
-                                  <>
-                                    <label
-                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                                        deleteFolderConfirm.contentAction === 'move-parent'
-                                          ? 'border-brand-blue/50 bg-brand-blue/5 shadow-sm shadow-brand-blue/10'
-                                          : 'border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/5 bg-white'
-                                      }`}
-                                    >
-                                      <input
-                                        type="radio"
-                                        name="contentAction"
-                                        value="move-parent"
-                                        checked={deleteFolderConfirm.contentAction === 'move-parent'}
-                                        onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'move-parent' }))}
-                                        className="tf-radio"
-                                      />
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <FolderOpen className="w-4 h-4 text-gray-600 flex-shrink-0" />
-                                          <span className="tf-row-name truncate">
-                                            Move to {parentIsRoot ? 'My Resumes (root)' : deleteFolderConfirm.parentFolderName}
-                                          </span>
-                                        </div>
-                                        <p className="tf-meta mt-0.5">
-                                          All resumes will be moved to {parentIsRoot ? 'the root folder' : 'the parent folder'}
-                                        </p>
-                                      </div>
-                                    </label>
-
-                                    {/* Option: Move to root (only when parent is NOT root) */}
-                                    {!parentIsRoot && (
-                                      <label
-                                        className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                                          deleteFolderConfirm.contentAction === 'move-root'
-                                            ? 'border-brand-blue/50 bg-brand-blue/5 shadow-sm shadow-brand-blue/10'
-                                            : 'border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/5 bg-white'
-                                        }`}
-                                      >
-                                        <input
-                                          type="radio"
-                                          name="contentAction"
-                                          value="move-root"
-                                          checked={deleteFolderConfirm.contentAction === 'move-root'}
-                                          onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'move-root' }))}
-                                          className="tf-radio"
-                                        />
-                                        <div className="flex-1">
-                                          <div className="flex items-center gap-2">
-                                            <Folder className="w-4 h-4 text-gray-600" />
-                                            <span className="tf-row-name">
-                                              Move to My Resumes (root)
-                                            </span>
-                                          </div>
-                                          <p className="tf-meta mt-0.5">
-                                            All resumes will be moved to the root folder
-                                          </p>
-                                        </div>
-                                      </label>
-                                    )}
-
-                                    {/* Option: Delete all resumes — account owner only, like
-                                        every resume delete (greyed with the reason otherwise). */}
-                                    <label
-                                      title={canDeleteMyResumes ? undefined : RESUME_DELETE_OWNER_ONLY_REASON}
-                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all ${
-                                        !canDeleteMyResumes
-                                          ? 'border-gray-200 bg-white opacity-60 cursor-not-allowed'
-                                          : deleteFolderConfirm.contentAction === 'delete-all'
-                                          ? 'border-red-500 bg-red-50 cursor-pointer'
-                                          : 'border-gray-200 hover:border-gray-300 bg-white cursor-pointer'
-                                      }`}
-                                    >
-                                      <input
-                                        type="radio"
-                                        name="contentAction"
-                                        value="delete-all"
-                                        disabled={!canDeleteMyResumes}
-                                        checked={deleteFolderConfirm.contentAction === 'delete-all'}
-                                        onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'delete-all' }))}
-                                        className="tf-radio"
-                                      />
-                                      <div className="flex-1">
-                                        <div className="flex items-center gap-2">
-                                          <Trash2 className="w-4 h-4 text-red-600" />
-                                          <span className="text-sm font-medium text-red-700">
-                                            Delete all resumes permanently
-                                          </span>
-                                        </div>
-                                        <p className="text-xs text-red-500 mt-0.5">
-                                          All {deleteFolderConfirm.totalResumeCount} resume{deleteFolderConfirm.totalResumeCount !== 1 ? 's' : ''} will be permanently deleted
-                                        </p>
-                                      </div>
-                                    </label>
-                                  </>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false })}
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDeleteFolder}
-              disabled={deleteFolderConfirm.loading || (deleteFolderConfirm.totalResumeCount > 0 && !deleteFolderConfirm.contentAction)}
-              className={`text-white disabled:opacity-50 disabled:cursor-not-allowed ${
-                deleteFolderConfirm.contentAction === 'delete-all'
-                  ? 'bg-red-700 hover:bg-red-800 focus:ring-red-600'
-                  : 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-              }`}
-            >
-              {deleteFolderConfirm.loading
-                ? 'Loading...'
-                : deleteFolderConfirm.contentAction === 'delete-all'
-                  ? 'Delete Everything'
-                  : deleteFolderConfirm.totalResumeCount > 0
-                    ? 'Move & Delete'
-                    : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteFolderDialog
+        target={deleteFolderTarget}
+        rootFolderId={folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId)?.id ?? null}
+        canDeleteResumes={canDeleteMyResumes}
+        onClose={() => setDeleteFolderTarget(null)}
+        onDeleted={handleFolderDeleted}
+      />
       </div>
       </div>
     </main>

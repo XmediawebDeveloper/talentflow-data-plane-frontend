@@ -6,18 +6,10 @@ import { AlertTriangle, Archive, ArchiveRestore, Briefcase, Download, Eye, Info,
 import { toast } from 'sonner';
 import { SourceIcon } from './inviteSources';
 import InviteFolderTree, { flattenTree, isArchivedFolder, isRootFolder } from './InviteFolderTree';
+import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import ResumeRowMenu, { type ResumeRowAction } from './ResumeRowMenu';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import ArchiveResumeDialog from '@/components/resumes/ArchiveResumeDialog';
 import type { ExtraMode } from './ExtraCandidatesInput';
 import { useAuth } from '@/lib/hooks/useAuth';
 import FilterSelect from '@/components/ui/filter-select';
@@ -966,6 +958,24 @@ export default function ServerCandidatePicker({
     onOverlayChange?.(() => { set(null); onOverlayChange?.(null); });
   };
   const doneAsking = <T,>(set: (v: T | null) => void) => { set(null); onOverlayChange?.(null); };
+  /* A folder's ⋮ → Delete Folder — the Resume Database page's dialog. After
+     it, the tree and the list are read again; a deleted folder that was open
+     or ticked is let go. */
+  const [deleteFolderAsk, setDeleteFolderAsk] = useState<DeleteFolderTarget | null>(null);
+  const askDeleteFolder = (id: string) => {
+    const target = flatFolders.find((f) => f.id === id);
+    if (!target) return;
+    const parent = target.parent_id ? flatFolders.find((f) => f.id === target.parent_id) : undefined;
+    askFor(setDeleteFolderAsk)({ id, name: target.name, parentId: parent?.id ?? null, parentName: parent?.name ?? null });
+  };
+  const folderDeleted = (_result: unknown, folderId: string) => {
+    const deleted = flatFolders.find((f) => f.id === folderId);
+    const gone = new Set(deleted ? flattenTree([deleted]).map((f) => f.id) : [folderId]);
+    if (filters.folder_id && gone.has(filters.folder_id)) openFolder('');
+    if (selection.mode === 'filter' && selection.filters.folder_id && gone.has(selection.filters.folder_id)) onSelectionChange(EMPTY_SELECTION);
+    setReloadTick((n) => n + 1);
+    void reloadFolders();
+  };
   /* A resume gone from the list (archived / deleted) leaves the picks too. */
   const unpick = (id: string) => {
     if (selection.mode !== 'ids') return;
@@ -1526,9 +1536,11 @@ export default function ServerCandidatePicker({
             canCreate: canUploadMyResumes,
             canRename: canUpdateMyResumes,
             canUpload: canUploadMyResumes,
+            canDelete: canDeleteMyResumes,
             onCreate: createFolder,
             onRename: renameFolder,
             onUploadTo: (id) => { openFolder(id); openUpload(id); },
+            onDelete: askDeleteFolder,
           }}
           onOverlayChange={onOverlayChange}
         />
@@ -1764,28 +1776,28 @@ export default function ServerCandidatePicker({
       </div>
       {footer}
       {typeof document !== 'undefined' && createPortal(uploadFlowElements, document.body)}
-      <AlertDialog open={!!archiveAsk} onOpenChange={(open) => { if (!open) doneAsking(setArchiveAsk); }}>
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader className="text-left">
-            <AlertDialogTitle className="flex items-center gap-2"><Archive className="w-5 h-5 text-amber-600" />Archive Resume</AlertDialogTitle>
-            <AlertDialogDescription>
-              Archive {archiveAsk?.name ? <b className="font-semibold">{archiveAsk.name}</b> : 'this resume'}? It moves to Archived Resumes and cannot be invited until it is unarchived.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { const a = archiveAsk; doneAsking(setArchiveAsk); if (a) void archiveResume(a.id); }}>
-              Archive
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Archive: the Resume Database page's own popup, over this one. */}
+      {archiveAsk && typeof document !== 'undefined' && createPortal(
+        <ArchiveResumeDialog
+          name={archiveAsk.name || 'this candidate'}
+          onCancel={() => doneAsking(setArchiveAsk)}
+          onConfirm={() => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id); }}
+        />,
+        document.body,
+      )}
       <DeleteResumeDialog
         open={!!deleteAsk}
         names={deleteAsk ? [deleteAsk.name] : []}
         resumeId={deleteAsk?.id}
         onCancel={() => doneAsking(setDeleteAsk)}
         onConfirm={(version) => { const d = deleteAsk; doneAsking(setDeleteAsk); if (d) void deleteResume(d.id, d.archived, version); }}
+      />
+      <DeleteFolderDialog
+        target={deleteFolderAsk}
+        rootFolderId={flatFolders.find(isRootFolder)?.id ?? null}
+        canDeleteResumes={canDeleteMyResumes}
+        onClose={() => doneAsking(setDeleteFolderAsk)}
+        onDeleted={folderDeleted}
       />
       {previewing && (
         <ResumeTextPreviewModal
