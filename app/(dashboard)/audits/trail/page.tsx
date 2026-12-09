@@ -2,13 +2,9 @@
 
 import {
   ScrollText,
-  Filter,
   Download,
   Calendar,
   Clock,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
   RefreshCw,
   Eye,
   X,
@@ -21,13 +17,21 @@ import {
   CreditCard,
   Zap,
   ShoppingCart,
-  TrendingUp,
   Shield,
   RotateCcw,
   Cpu,
-  Loader2 as Loader2Icon,
+  Globe,
+  Monitor,
+  Smartphone,
+  Layers,
+  CircleCheck,
+  ExternalLink,
+  GitCommitVertical,
+  Link2,
+  Columns3,
+  BarChart3,
 } from 'lucide-react';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import {
   ERROR_ORIGIN_LABELS,
@@ -44,7 +48,6 @@ import {
 import { formatIST } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
@@ -55,18 +58,161 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tooltip } from '@/components/ui/tooltip';
+import ListPagination from '@/components/ListPagination';
+import { MiniPagination } from '@/components/ui/mini-pagination';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { exportRows } from '@/lib/utils/exportUtils';
+import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
+import { ISSUE_PILL_HINTS } from '@/components/audit/issueHints';
 import { toast } from '@/components/ui/enhanced-toast';
-import { showErrorToast } from '@/lib/utils/errorToast';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
-import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { AuditLogSidePanel, PanelGrid, PanelSection, PanelRow, PanelRows } from '@/components/audit/AuditLogSidePanel';
+import { parseUserAgent } from '@/lib/utils/userAgent';
+import Link from 'next/link';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+
+// Row emphasis: only a system-side error (our failure, needs action) tints the
+// row red; everything else is shown with badges so the list stays calm.
+const isSystemError = (log: { error_origin?: string | null }) => log.error_origin === 'SYSTEM';
+const SYSTEM_ERROR_ROW = 'bg-red-50/70 hover:bg-red-50 dark:bg-red-950/25 dark:hover:bg-red-950/40 shadow-[inset_3px_0_0_0_rgb(239_68_68)]';
+
+// Proctoring violations and terminations get a purple badge (not a row tint:
+// they are frequent and would drown out real errors).
+const eventFlag = (action: string): { label: string; className: string } | null => {
+  const a = (action || '').toLowerCase();
+  const cls = 'bg-purple-100 text-purple-800 ring-1 ring-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:ring-purple-800';
+  if (a.includes('terminated')) return { label: 'Terminated', className: cls };
+  if (a.includes('proctoring_violation') || a.includes('violation')) return { label: 'Violation', className: cls };
+  return null;
+};
+
+// Status filter (the table's Status column; same values the API accepts).
+const STATUS_FILTER_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'success', label: 'Success' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'system_failure', label: 'System failure' },
+  { value: 'tenant_interrupted', label: 'Tenant interrupted' },
+  { value: 'blocked', label: 'Blocked' },
+  { value: 'denied', label: 'Denied' },
+  { value: 'invalid_email', label: 'Invalid email' },
+];
+
+// Search term marked inside a cell (first match, case-insensitive).
+function Highlight({ text, q }: { text: string; q: string }) {
+  const term = q.trim();
+  if (!term || !text) return <>{text}</>;
+  const i = text.toLowerCase().indexOf(term.toLowerCase());
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-sm bg-yellow-200/80 px-0.5 text-inherit dark:bg-yellow-500/30">{text.slice(i, i + term.length)}</mark>
+      {text.slice(i + term.length)}
+    </>
+  );
+}
+
+// Table columns a user may hide (the rest are always shown). Literal class
+// strings so Tailwind generates them.
+const OPTIONAL_COLUMNS = [
+  { key: 'origin', label: 'Error Origin', hideClass: '[&_[data-col=origin]]:hidden' },
+  { key: 'code', label: 'Error Code', hideClass: '[&_[data-col=code]]:hidden' },
+  { key: 'refund', label: 'Refund Flag', hideClass: '[&_[data-col=refund]]:hidden' },
+  { key: 'units', label: 'Units', hideClass: '[&_[data-col=units]]:hidden' },
+] as const;
+const HIDDEN_COLS_KEY = 'audit-trail-hidden-cols';
+const REL_PAGE_SIZE = 5;
+
+// Events per day above the list. Red = errors (system / tenant), blue = the rest.
+// Click a day to narrow the list to it.
+function DailyChart({ data, from, to, activeDay, onPick }: {
+  data: { date: string; total: number; issues: number }[];
+  from: string;
+  to: string;
+  activeDay: string | null;
+  onPick: (day: string) => void;
+}) {
+  const byDay = new Map(data.map((d) => [d.date, d]));
+  const days: string[] = [];
+  const cur = new Date(`${from}T00:00:00`);
+  const end = new Date(`${to}T00:00:00`);
+  while (cur <= end && days.length < 400) {
+    days.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
+    cur.setDate(cur.getDate() + 1);
+  }
+  if (days.length < 2) return null;
+  const max = Math.max(1, ...days.map((d) => byDay.get(d)?.total ?? 0));
+  const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const mid = days[Math.floor(days.length / 2)];
+  return (
+    <div className="mb-4 rounded-xl border border-gray-100 bg-white px-4 pt-3 pb-2 dark:border-slate-700/60 dark:bg-slate-900">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="tf-eyebrow">Events per day</p>
+        <div className="flex items-center gap-3 tf-meta">
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm bg-brand-blue/70" />Events</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm bg-red-500" />Errors</span>
+        </div>
+      </div>
+      <div className="flex h-16 items-end gap-[3px]" role="group" aria-label="Events per day — click a day to filter">
+        {days.map((d) => {
+          const row = byDay.get(d);
+          const total = row?.total ?? 0;
+          const issues = row?.issues ?? 0;
+          const active = activeDay === d;
+          return (
+            <Tooltip key={d} content={`${fmt(d)} · ${total} event${total === 1 ? '' : 's'}${issues ? ` · ${issues} error${issues === 1 ? '' : 's'}` : ''}`}>
+              <button
+                type="button"
+                disabled={total === 0}
+                onClick={() => onPick(d)}
+                aria-label={`${fmt(d)}: ${total} events`}
+                aria-pressed={active}
+                className={`group flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:cursor-default ${active ? 'bg-brand-blue/10' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
+              >
+                {total > 0 ? (
+                  <span className="flex w-full flex-col justify-end overflow-hidden rounded-t-sm" style={{ height: `${Math.max(6, (total / max) * 100)}%` }}>
+                    <span className={`w-full flex-1 ${active ? 'bg-brand-blue' : 'bg-brand-blue/60 group-hover:bg-brand-blue/80'}`} />
+                    {issues > 0 && <span className="w-full bg-red-500" style={{ height: `${(issues / total) * 100}%` }} />}
+                  </span>
+                ) : (
+                  <span className="h-px w-full bg-gray-200 dark:bg-slate-700" />
+                )}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex justify-between tf-micro-hint tabular-nums">
+        <span>{fmt(days[0])}</span>
+        {days.length > 4 && <span>{fmt(mid)}</span>}
+        <span>{fmt(days[days.length - 1])}</span>
+      </div>
+    </div>
+  );
+}
+
+// Phones get the wrapping toolbar; tablets and up keep one line.
+const subscribeSmUp = (cb: () => void) => {
+  const m = window.matchMedia('(min-width: 640px)');
+  m.addEventListener('change', cb);
+  return () => m.removeEventListener('change', cb);
+};
+
+// Time ranges for the toolbar dropdown beside search (and the Filters menu).
+const AUDIT_RANGE_OPTIONS = [
+  { value: 'today', label: 'Today' },
+  { value: '1', label: 'Last 24 hours' },
+  { value: '7', label: 'Last 7 days' },
+  { value: '15', label: 'Last 15 days' },
+  { value: '30', label: 'Last 30 days' },
+];
 
 interface AuditLog {
   id: string;
@@ -127,6 +273,9 @@ interface AuditStats {
   active_users_count?: number;
   // Error codes present in the period -> count (Error Code filter options).
   actions_by_error_code?: Record<string, number>;
+  // Quick-filter chip counts: system_errors, tenant_errors, violations, candidate
+  issue_counts?: Record<string, number>;
+  daily_counts?: { date: string; total: number; issues: number }[];
 }
 
 const actionColors: Record<string, string> = {
@@ -168,6 +317,7 @@ const EXPORT_COLUMNS = [
   { key: 'duration',       label: 'Duration (s)' },
   { key: 'refund',         label: 'Refund Flag' },
   { key: 'ip_address',     label: 'IP Address' },
+  { key: 'device',         label: 'Device' },
   // Raw identifiers, kept at the end for support/investigations
   { key: 'entity_type',    label: 'Entity Type (technical)' },
   { key: 'entity_id',      label: 'Entity ID (technical)' },
@@ -259,6 +409,41 @@ const isCandidateActor = (log: Pick<AuditLog, 'actor_role' | 'user_display_id' |
 
 const formatRole = (role: string | null) => (role ? role.replace(/_/g, ' ').toLowerCase() : '');
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const asUuid = (v: unknown): string | null => (typeof v === 'string' && UUID_RE.test(v) ? v : null);
+
+/** The id that ties this log to its other events: the candidate's attempt / interview
+ *  session first, then the record itself. Searched in other rows' details. */
+const relatedKey = (log: Pick<AuditLog, 'details' | 'entity_id'>): string | null => {
+  const d = (log.details || {}) as Record<string, unknown>;
+  for (const k of ['attempt_id', 'interview_id', 'session_id', 'invitation_id', 'entity_uuid', 'resume_id', 'score_id', 'jd_id', 'assessment_id', 'assessment_uuid']) {
+    const id = asUuid(d[k]);
+    if (id) return id;
+  }
+  return asUuid(log.entity_id);
+};
+
+/** Link to the record's own page, where one exists. */
+const recordLink = (log: Pick<AuditLog, 'details' | 'entity_type'>): { href: string; label: string } | null => {
+  const d = (log.details || {}) as Record<string, unknown>;
+  const type = (log.entity_type || '').toLowerCase();
+  const assessmentId = asUuid(d.assessment_id) || asUuid(d.assessment_uuid) || (type === 'assessment' ? asUuid(d.entity_uuid) : null);
+  if (assessmentId) return { href: `/recruitment/assessments/${assessmentId}`, label: 'Open assessment' };
+  if (type === 'ai_interview' && asUuid(d.entity_uuid)) return { href: `/recruitment/ai-interviews/${d.entity_uuid}`, label: 'Open AI interview' };
+  const resumeId = asUuid(d.resume_id);
+  if (resumeId) return { href: `/recruitment/resume-detail/${resumeId}`, label: 'Open resume' };
+  return null;
+};
+
+/** IP cell text. An empty IP says why instead of a bare dash. */
+const ipDisplay = (log: Pick<AuditLog, 'ip_address' | 'user_id' | 'actor_role' | 'user_display_id' | 'user_name'>): { text: string; muted: boolean; hint?: string } => {
+  if (log.ip_address && log.ip_address !== 'unknown') return { text: log.ip_address, muted: false };
+  if (!log.user_id && !isCandidateActor(log)) {
+    return { text: 'System action', muted: true, hint: 'Done automatically by the system, not by a person, so there is no IP address.' };
+  }
+  return { text: 'Not recorded', muted: true, hint: 'The IP address was not captured for this event (older entries were saved before IP capture was added).' };
+};
+
 const UNIT_TYPE_LABELS: Record<string, string> = {
   RU: 'Resume Upload',
   RS: 'Resume Scoring',
@@ -345,8 +530,9 @@ export default function AuditTrailPage() {
   // Drill-in: cards-first overview; the list is hidden until a stat card is
   // clicked. All 4 cards open the same list (the audits page uses cards as a
   // gate, not as categorical filters, because the cards are summary metrics).
-  const [pageView, setPageView] = useState<'cards' | 'list'>('cards');
-  const openListView = () => setPageView('list');
+  // The list is the page now (the old stats cards were filter shortcuts; those
+  // filters live in the Filters menu). 'cards' stays in the type for old saved state.
+  const [pageView, setPageView] = useState<'cards' | 'list'>('list');
 
   const [searchQuery, setSearchQuery] = useState('');
   // More Filters popup (the dropdowns and dates) — closed by default.
@@ -358,18 +544,33 @@ export default function AuditTrailPage() {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const isCustomRange = dateRange === 'custom';
+  // 'today' = since local midnight; numbers = last N days (N=1 is the last 24 hours).
+  const rangeStart = (range: string): Date => {
+    const d = new Date();
+    if (range === 'today') { d.setHours(0, 0, 0, 0); return d; }
+    d.setDate(d.getDate() - parseInt(range));
+    return d;
+  };
   // Either end may be left open (From only = since that day, To only = up to it).
   const customRangeReady = (!!customFrom || !!customTo) && (!customFrom || !customTo || customFrom <= customTo);
   const [errorOriginFilter, setErrorOriginFilter] = useState<'' | ErrorOrigin>('');
+  // Quick filter from the issue chips (server-side: violations | candidate)
+  const [issueFilter, setIssueFilter] = useState<'' | 'violations' | 'candidate'>('');
   const [errorCodeFilter, setErrorCodeFilter] = useState('');
   const [refundFilter, setRefundFilter] = useState<'' | RefundFlag>('');
+  // Status column value (success / failed / blocked / denied / system_failure / ...)
+  const [statusFilter, setStatusFilter] = useState('');
+  // Candidate email (partial match on the event's candidate)
+  const [candidateFilter, setCandidateFilter] = useState('');
+  // Exact IP (from the side panel's "Same IP").
+  const [ipFilter, setIpFilter] = useState('');
   // user_id selected from the Active Users popup; sent to the API as user_id.
   const [userFilter, setUserFilter] = useState('');
   /* What the More Filters popup edits: copied from the filters when it opens,
      written back on Apply, dropped when it closes without Apply. */
   const [filtersDraft, setFiltersDraft] = useState({
     action: '', entity: '', user: '', dateRange: '30', customFrom: '', customTo: '',
-    origin: '' as '' | ErrorOrigin, errorCode: '', refund: '' as '' | RefundFlag,
+    origin: '' as '' | ErrorOrigin, errorCode: '', refund: '' as '' | RefundFlag, status: '', candidate: '',
   });
   const setDraft = (patch: Partial<typeof filtersDraft>) => setFiltersDraft((d) => ({ ...d, ...patch }));
   // Which stats card popup is open (Active Users / Action Types / Entity Types).
@@ -388,22 +589,13 @@ export default function AuditTrailPage() {
   }, []);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
-  // Text typed into the "jump to page" box; kept separate from `page` so the
-  // input can hold invalid/in-progress text without touching the fetched data.
-  // Synced back to `page` whenever it changes elsewhere (Previous/Next, filters).
-  const [pageJumpInput, setPageJumpInput] = useState('1');
-  useEffect(() => {
-    setPageJumpInput(String(page));
-  }, [page]);
-
-  const jumpToPage = () => {
-    const target = parseInt(pageJumpInput, 10);
-    if (Number.isInteger(target) && target >= 1 && target <= totalPages) {
-      setPage(target);
-    } else {
-      setPageJumpInput(String(page));
-    }
-  };
+  // Click a user (table or side panel) → only that user's events.
+  const [pivotNames, setPivotNames] = useState<Record<string, string>>({});
+  const pivotToUser = useCallback((id: string, name: string) => {
+    setPivotNames((prev) => (prev[id] === name ? prev : { ...prev, [id]: name }));
+    setUserFilter(id);
+    setPage(1);
+  }, []);
 
   // Reset every active filter back to "show everything". The date range is kept
   // because the Total Actions count is computed over that window — clearing the
@@ -413,12 +605,15 @@ export default function AuditTrailPage() {
     setEntityFilter('');
     setUserFilter('');
     setErrorOriginFilter('');
+    setIssueFilter('');
     setErrorCodeFilter('');
     setRefundFilter('');
+    setStatusFilter('');
+    setCandidateFilter('');
+    setIpFilter('');
     setSearchQuery('');
     setPage(1);
   };
-  const anyFilterActive = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || errorCodeFilter || refundFilter || searchQuery);
 
   /** Adds the list's date window to a request: a preset ("last N days") or the custom range. */
   const appendListDateRange = (params: URLSearchParams) => {
@@ -431,8 +626,7 @@ export default function AuditTrailPage() {
     }
     if (dateRange) {
       const endDate = new Date();
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - parseInt(dateRange));
+      const startDate = rangeStart(dateRange);
       params.append('start_date', startDate.toISOString());
       params.append('end_date', endDate.toISOString());
     }
@@ -440,6 +634,83 @@ export default function AuditTrailPage() {
 
 
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const isSmUp = useSyncExternalStore(subscribeSmUp, () => window.matchMedia('(min-width: 640px)').matches, () => true);
+  // Keyboard: "/" jumps to search (unless already typing); Esc in the search
+  // box clears it. Esc also closes the side panel (built into the panel).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      // Esc in the search box clears the search.
+      if (e.key === 'Escape' && el instanceof HTMLInputElement && el.closest('.tf-audit-search .tf-tb-search') && el.value) {
+        e.preventDefault();
+        setSearchQuery('');
+        setPage(1);
+        return;
+      }
+      if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const input = document.querySelector<HTMLInputElement>('.tf-audit-search .tf-tb-search input');
+      if (!input) return;
+      e.preventDefault();
+      input.focus();
+      input.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const [hiddenCols, setHiddenCols] = useState<string[]>([]);
+  // Events-per-day chart: hidden until asked for.
+  const [showChart, setShowChart] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '[]');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of a saved preference
+      if (Array.isArray(saved)) setHiddenCols(saved.filter((k) => typeof k === 'string'));
+    } catch { /* ignore a bad saved value */ }
+  }, []);
+  const toggleCol = (key: string) => {
+    setHiddenCols((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try { localStorage.setItem(HIDDEN_COLS_KEY, JSON.stringify(next)); } catch { /* storage off */ }
+      return next;
+    });
+  };
+  // Shareable link: ?log=<id> opens that record's panel.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('log');
+    if (!id) return;
+    fetch(`${API_URL}/audits/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.id) setSelectedLog(d); })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (selectedLog) url.searchParams.set('log', selectedLog.id);
+    else url.searchParams.delete('log');
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  }, [selectedLog]);
+  // Keep the last log on screen while the side panel slides closed
+  // (state adjusted during render, not in an effect).
+  const [panelLog, setPanelLog] = useState<AuditLog | null>(null);
+  if (selectedLog && selectedLog !== panelLog) setPanelLog(selectedLog);
+
+  // Other events of the same attempt / session / record, for the panel's timeline.
+  const relKey = selectedLog ? relatedKey(selectedLog) : null;
+  const [related, setRelated] = useState<{ key: string; logs: AuditLog[]; error?: boolean } | null>(null);
+  // Related Events page in the side panel (5 a page); null = the page holding the open event.
+  const [relPage, setRelPage] = useState<{ id: string; page: number } | null>(null);
+  useEffect(() => {
+    if (!relKey) return;
+    let cancelled = false;
+    const params = new URLSearchParams({ page: '1', page_size: '25', search: relKey });
+    fetch(`${API_URL}/audits?${params}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((data) => { if (!cancelled) setRelated({ key: relKey, logs: data.items || [] }); })
+      .catch(() => { if (!cancelled) setRelated({ key: relKey, logs: [], error: true }); });
+    return () => { cancelled = true; };
+  }, [relKey]);
 
   // AI Generation audit data (fetched when modal opens for assessment logs)
   const [aiAuditData, setAiAuditData] = useState<{
@@ -457,22 +728,11 @@ export default function AuditTrailPage() {
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [totalUsersFailed, setTotalUsersFailed] = useState(false);
 
-  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [exportFormat, setExportFormat] = useState<'csv' | 'excel'>('csv');
-  const [exportDateMode, setExportDateMode] = useState<'preset' | 'custom'>('preset');
-  const [exportPresetDays, setExportPresetDays] = useState('30');
-  const [exportStartDate, setExportStartDate] = useState('');
-  const [exportEndDate, setExportEndDate] = useState('');
-  const [exportSelectedCols, setExportSelectedCols] = useState<Record<string, boolean>>(
-    Object.fromEntries(EXPORT_COLUMNS.map(c => [c.key, true]))
-  );
-  const [exportLoading, setExportLoading] = useState(false);
-  const exportDropdownRef = useRef<HTMLDivElement>(null);
 
   // Prevent duplicate fetches in development mode
   const hasFetched = useRef(false);
-  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter });
+  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter });
   /* Bumped by every fetchAuditLogs / fetchStats run, so only the latest
      request applies. The mount fetch runs with default filters before the
      saved ones are restored, then again with them; whichever landed last
@@ -487,9 +747,9 @@ export default function AuditTrailPage() {
   const rootRef = useScrollRestoration<HTMLElement>('audits-trail', !loading, [pageView]);
   useListStatePersistence(
     'audits-trail',
-    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter, page, pageSize },
+    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, page, pageSize },
     (s) => {
-      if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
+      if (s.pageView === 'cards' || s.pageView === 'list') setPageView('list');
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (typeof s.actionFilter === 'string') setActionFilter(s.actionFilter);
       if (typeof s.entityFilter === 'string') setEntityFilter(s.entityFilter);
@@ -542,6 +802,13 @@ export default function AuditTrailPage() {
       if (refundFilter) {
         params.append('refund_flag', refundFilter);
       }
+      if (statusFilter) params.append('status', statusFilter);
+      if (candidateFilter) params.append('candidate_email', candidateFilter);
+      if (searchQuery.trim()) params.append('search', searchQuery.trim());
+      if (ipFilter) params.append('ip_address', ipFilter);
+      if (issueFilter) {
+        params.append('issue', issueFilter);
+      }
 
       appendListDateRange(params);
 
@@ -587,7 +854,7 @@ export default function AuditTrailPage() {
       if (!isStale()) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- appendListDateRange reads only the range values listed here
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter]);
 
   const fetchStats = useCallback(async () => {
     if (isCustomRange && !customRangeReady) return;
@@ -598,24 +865,33 @@ export default function AuditTrailPage() {
       ? '3650'
       : isCustomRange
       ? String(Math.max(1, Math.ceil((Date.now() - new Date(`${customFrom}T00:00:00`).getTime()) / 86_400_000)))
-      : dateRange;
+      : dateRange === 'today' ? '1' : dateRange;
     try {
       const token = getAccessToken();
       // Pass the active filters so each popup's counts are faceted by the
       // OTHER filters (e.g. users counted for the selected action only) and
       // match the record count you get after clicking an entry.
       const statsParams = new URLSearchParams({ days: statsDays });
+      if (dateRange === 'today') {
+        statsParams.append('start_date', rangeStart('today').toISOString());
+        statsParams.append('end_date', new Date().toISOString());
+      }
       if (actionFilter) statsParams.append('action', actionFilter);
       if (entityFilter) statsParams.append('entity_type', entityFilter);
       if (userFilter) statsParams.append('user_id', userFilter);
       if (errorOriginFilter) statsParams.append('error_origin', errorOriginFilter);
       if (errorCodeFilter) statsParams.append('error_code', errorCodeFilter);
       if (refundFilter) statsParams.append('refund_flag', refundFilter);
+      if (statusFilter) statsParams.append('status', statusFilter);
+      if (candidateFilter) statsParams.append('candidate_email', candidateFilter);
+      if (searchQuery.trim()) statsParams.append('search', searchQuery.trim());
+      if (ipFilter) statsParams.append('ip_address', ipFilter);
+      if (issueFilter) statsParams.append('issue', issueFilter);
       const headers = {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       };
-      const faceted = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || errorCodeFilter || refundFilter);
+      const faceted = !!(actionFilter || entityFilter || userFilter || errorOriginFilter || issueFilter || errorCodeFilter || refundFilter || statusFilter || candidateFilter);
       // The cards' unfiltered totals: a second read only while a filter is on
       // (with none, the response below already is the unfiltered one).
       const [response, cardResponse] = await Promise.all([
@@ -643,7 +919,7 @@ export default function AuditTrailPage() {
     } finally {
       if (!isStale()) setStatsSettled(true);
     }
-  }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter, errorCodeFilter, refundFilter]);
+  }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, searchQuery, ipFilter]);
 
   const fetchFilters = useCallback(async () => {
     try {
@@ -726,16 +1002,21 @@ export default function AuditTrailPage() {
       prev.customFrom !== customFrom ||
       prev.customTo !== customTo ||
       prev.errorOriginFilter !== errorOriginFilter ||
+      prev.issueFilter !== issueFilter ||
       prev.errorCodeFilter !== errorCodeFilter ||
       prev.refundFilter !== refundFilter ||
-      prev.userFilter !== userFilter;
+      prev.statusFilter !== statusFilter ||
+      prev.candidateFilter !== candidateFilter ||
+      prev.userFilter !== userFilter ||
+      prev.searchQuery !== searchQuery ||
+      prev.ipFilter !== ipFilter;
 
     if (filtersChanged && hasFetched.current) {
-      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter };
+      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter };
       fetchAuditLogs();
       fetchStats();
     }
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, errorCodeFilter, refundFilter, userFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter]);
 
   // Fetch AI generation audit data when an assessment-related log is selected
   useEffect(() => {
@@ -780,16 +1061,6 @@ export default function AuditTrailPage() {
   }, [selectedLog]);
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
-        setExportDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  useEffect(() => {
     if (!statsPopup) return;
     const handler = (e: MouseEvent) => {
       if (statsPopupRef.current && !statsPopupRef.current.contains(e.target as Node)) {
@@ -799,24 +1070,6 @@ export default function AuditTrailPage() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [statsPopup]);
-
-  const openExportModal = (format: 'csv' | 'excel') => {
-    setExportFormat(format);
-    setExportDropdownOpen(false);
-    if (isCustomRange && customFrom && customTo) {
-      setExportDateMode('custom');
-      setExportStartDate(customFrom);
-      setExportEndDate(customTo);
-      setExportPresetDays('30');
-    } else {
-      setExportPresetDays(isCustomRange ? '30' : dateRange);
-      setExportDateMode('preset');
-      setExportStartDate('');
-      setExportEndDate('');
-    }
-    setExportSelectedCols(Object.fromEntries(EXPORT_COLUMNS.map(c => [c.key, true])));
-    setExportModalOpen(true);
-  };
 
   const getActionColor = (action: string): string => {
     if (action.includes('addon') || action.includes('purchase')) return actionColors.addon;
@@ -871,86 +1124,70 @@ export default function AuditTrailPage() {
       case 'session_end':    return log.session_end_time || '';
       case 'duration':       return String(log.total_session_duration ?? '');
       case 'refund':         return log.refund_flag;
-      case 'ip_address':     return log.ip_address || '';
+      case 'ip_address':     return log.ip_address || ipDisplay(log).text;
+      case 'device':         return parseUserAgent(log.user_agent)?.label || '';
       default:               return '';
     }
   };
 
-  const handleExport = async () => {
-    setExportLoading(true);
-    try {
-      const token = getAccessToken();
-      if (!token) {
+  // Exports exactly what the list shows: its date range, filters and search
+  // (latest EXPORT_LIMIT rows). Errors are thrown so the modal toasts them.
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const token = getAccessToken();
+    if (!token) {
+      handleUnauthorized();
+      return;
+    }
+    const params = new URLSearchParams();
+    if (actionFilter) params.append('action', actionFilter);
+    if (entityFilter) params.append('entity_type', entityFilter);
+    if (userFilter) params.append('user_id', userFilter);
+    if (errorOriginFilter) params.append('error_origin', errorOriginFilter);
+    if (errorCodeFilter) params.append('error_code', errorCodeFilter);
+    if (refundFilter) params.append('refund_flag', refundFilter);
+    if (statusFilter) params.append('status', statusFilter);
+    if (candidateFilter) params.append('candidate_email', candidateFilter);
+    if (searchQuery.trim()) params.append('search', searchQuery.trim());
+    if (ipFilter) params.append('ip_address', ipFilter);
+    if (issueFilter) params.append('issue', issueFilter);
+    appendListDateRange(params);
+
+    // Pages of EXPORT_PAGE_SIZE: the API caps page_size.
+    const logs: AuditLog[] = [];
+    for (let p = 1; logs.length < EXPORT_LIMIT; p++) {
+      params.set('page', String(p));
+      params.set('page_size', String(EXPORT_PAGE_SIZE));
+      const response = await fetch(`${API_URL}/audits?${params}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (response.status === 401) {
         handleUnauthorized();
         return;
       }
-      const params = new URLSearchParams();
-
-      if (actionFilter) params.append('action', actionFilter);
-      if (entityFilter) params.append('entity_type', entityFilter);
-      if (userFilter) params.append('user_id', userFilter);
-      if (errorOriginFilter) params.append('error_origin', errorOriginFilter);
-      if (errorCodeFilter) params.append('error_code', errorCodeFilter);
-      if (refundFilter) params.append('refund_flag', refundFilter);
-
-      if (exportDateMode === 'preset' && exportPresetDays) {
-        const endDate = new Date();
-        const startDate = new Date();
-        startDate.setDate(startDate.getDate() - parseInt(exportPresetDays));
-        params.append('start_date', startDate.toISOString());
-        params.append('end_date', endDate.toISOString());
-      } else if (exportDateMode === 'custom' && exportStartDate && exportEndDate) {
-        // Whole days, end day included (midnight-UTC of the end day used to drop it).
-        params.append('start_date', dayStartISO(exportStartDate));
-        params.append('end_date', dayEndISO(exportEndDate));
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        const detail = Array.isArray(body.detail)
+          ? body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join(', ')
+          : body.detail;
+        throw new Error(detail || `Server returned ${response.status}`);
       }
-
-      // Pages of EXPORT_PAGE_SIZE: one big page_size=1000 request can be refused by
-      // the API's page-size cap, and that failure used to be swallowed silently.
-      const logs: AuditLog[] = [];
-      for (let p = 1; logs.length < EXPORT_LIMIT; p++) {
-        params.set('page', String(p));
-        params.set('page_size', String(EXPORT_PAGE_SIZE));
-        const response = await fetch(`${API_URL}/audits?${params}`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
-        if (response.status === 401) {
-          handleUnauthorized();
-          return;
-        }
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          const detail = Array.isArray(body.detail)
-            ? body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join(', ')
-            : body.detail;
-          throw new Error(detail || `Server returned ${response.status}`);
-        }
-        const data = await response.json();
-        const items = (data.items || []) as AuditLog[];
-        logs.push(...items);
-        if (items.length < EXPORT_PAGE_SIZE || p >= (data.total_pages || 1)) break;
-      }
-
-      // Same rule as the list: the error-origin filter is also applied here.
-      const exported = (errorOriginFilter ? logs.filter(l => l.error_origin === errorOriginFilter) : logs).slice(0, EXPORT_LIMIT);
-      if (exported.length === 0) {
-        toast.error({ title: 'Nothing to export', description: 'No audit records match this date range and filters.' });
-        return;
-      }
-
-      const selectedKeys = EXPORT_COLUMNS.map(c => c.key).filter(k => exportSelectedCols[k]) as ExportColumnKey[];
-      const headers = selectedKeys.map(k => EXPORT_COLUMNS.find(c => c.key === k)!.label);
-      const rows = exported.map(log => selectedKeys.map(k => getColumnValue(log, k)));
-      // Real .xlsx (was HTML saved as .xls, which Excel warns about) / UTF-8 CSV.
-      await exportRows(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, rows, 'audit-trail', { sheetName: 'Audit Trail' });
-      toast.success({ title: 'Export ready', description: `${exported.length.toLocaleString()} audit records downloaded.` });
-      setExportModalOpen(false);
-    } catch (err) {
-      console.error('Export failed:', err);
-      showErrorToast(err, "Couldn't export audit records", { retry: handleExport });
-    } finally {
-      setExportLoading(false);
+      const data = await response.json();
+      const items = (data.items || []) as AuditLog[];
+      logs.push(...items);
+      if (items.length < EXPORT_PAGE_SIZE || p >= (data.total_pages || 1)) break;
     }
+
+    const exported = logs.slice(0, EXPORT_LIMIT);
+    if (exported.length === 0) throw new Error('No audit records match these filters.');
+    const cols = EXPORT_COLUMNS.filter((c) => !picked || picked.includes(c.label));
+    await exportRows(
+      format,
+      cols.map((c) => c.label),
+      exported.map((log) => cols.map((c) => getColumnValue(log, c.key as ExportColumnKey))),
+      `audit-trail-${new Date().toISOString().slice(0, 10)}`,
+      { sheetName: 'Audit Trail' },
+    );
+    toast.success({ title: 'Export ready', description: `${exported.length.toLocaleString()} audit records downloaded.` });
   };
 
   const getActionStatus = (action: string, errorOrigin?: string | null, details?: Record<string, unknown> | null): { label: string; color: string } => {
@@ -1048,16 +1285,8 @@ export default function AuditTrailPage() {
 
     // Action / entity / user filters are applied server-side via fetchAuditLogs.
 
-    if (!searchQuery) return true;
-    const search = searchQuery.toLowerCase();
-    return (
-      (log.user_name && log.user_name.toLowerCase().includes(search)) ||
-      (log.action_label && log.action_label.toLowerCase().includes(search)) ||
-      (log.entity_type && log.entity_type.toLowerCase().includes(search)) ||
-      (log.ip_address && log.ip_address.includes(search)) ||
-      (log.actor_role && log.actor_role.toLowerCase().includes(search)) ||
-      (log.error_code && errorCodeLabel(log.error_code).toLowerCase().includes(search))
-    );
+    // Search runs on the server (list, counts and export all match).
+    return true;
   });
 
   // Remember every user name we've seen: the faceted stats can drop the
@@ -1073,11 +1302,15 @@ export default function AuditTrailPage() {
     entityFilter && { key: 'entity', name: 'Entity', value: optionLabel(availableEntities, entityFilter), clear: () => { setEntityFilter(''); setPage(1); } },
     userFilter && {
       key: 'user', name: 'User',
-      value: stats?.top_active_users.find(u => u.user_id === userFilter)?.user_name || knownUserNamesRef.current[userFilter] || 'Selected user',
+      value: stats?.top_active_users.find(u => u.user_id === userFilter)?.user_name || pivotNames[userFilter] || knownUserNamesRef.current[userFilter] || 'Selected user',
       clear: () => { setUserFilter(''); setPage(1); },
     },
     errorOriginFilter && { key: 'origin', name: 'Origin', value: ORIGIN_FILTER_LABELS[errorOriginFilter] ?? errorOriginFilter, clear: () => { setErrorOriginFilter(''); setPage(1); } },
+    issueFilter && { key: 'issue', name: 'Issue', value: issueFilter === 'violations' ? 'Violations' : 'Candidate issues', clear: () => { setIssueFilter(''); setPage(1); } },
     errorCodeFilter && { key: 'error_code', name: 'Error code', value: errorCodeLabel(errorCodeFilter), clear: () => { setErrorCodeFilter(''); setPage(1); } },
+    statusFilter && { key: 'status', name: 'Status', value: STATUS_FILTER_OPTIONS.find((o) => o.value === statusFilter)?.label ?? statusFilter, clear: () => { setStatusFilter(''); setPage(1); } },
+    candidateFilter && { key: 'candidate', name: 'Candidate', value: candidateFilter, clear: () => { setCandidateFilter(''); setPage(1); } },
+    ipFilter && { key: 'ip', name: 'IP', value: ipFilter, clear: () => { setIpFilter(''); setPage(1); } },
     refundFilter && { key: 'refund', name: 'Refund', value: REFUND_FILTER_LABELS[refundFilter] ?? refundFilter, clear: () => { setRefundFilter(''); setPage(1); } },
   ].filter(Boolean) as Array<{ key: string; name: string; value: string; clear: () => void }>;
   // The More Filters badge counts filters only — the search box shows itself.
@@ -1089,312 +1322,140 @@ export default function AuditTrailPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Audit Trail' }]} />
         <PageHeader
+          className="tf-audit-trail-header"
           icon={<ScrollText className="h-5 w-5" />}
           title="Audit Trail"
           description="Track every system activity and change across your organization."
-          actions={
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* The list loads on demand (Refresh), so say how fresh it is. */}
-              {lastUpdated !== null && (
-                <span className="hidden md:inline tf-meta whitespace-nowrap" title={formatIST(new Date(lastUpdated).toISOString())}>
-                  Updated {formatAgo(now - lastUpdated)}
-                </span>
-              )}
-              <Button
-                variant="secondary"
-                onClick={() => { fetchAuditLogs(); fetchStats(); }}
-                icon={<RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-                className="rounded-xl hover:-translate-y-0.5"
-              >
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-              <div className="relative" ref={exportDropdownRef}>
-                <Button
-                  variant="primary"
-                  onClick={() => setExportDropdownOpen(v => !v)}
-                  icon={<Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-                  className="rounded-xl hover:-translate-y-0.5"
-                >
-                  <span className="font-medium hidden sm:inline">Export</span>
-                  <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                </Button>
-                {exportDropdownOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700/60 rounded-xl shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.02] dark:ring-white/[0.02] z-50 overflow-hidden min-w-[120px] max-w-[calc(100vw-1.5rem)]">
-                    <button
-                      onClick={() => openExportModal('csv')}
-                      className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-gray-700 dark:text-slate-300 hover:bg-brand-cyan/[0.06] hover:text-brand-blue transition-colors"
-                    >
-                      <FileText className="w-4 h-4 text-brand-blue/70" />
-                      CSV
-                    </button>
-                    <button
-                      onClick={() => openExportModal('excel')}
-                      className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-gray-700 dark:text-slate-300 hover:bg-brand-cyan/[0.06] hover:text-brand-blue transition-colors border-t border-gray-100 dark:border-slate-700/60"
-                    >
-                      <Activity className="w-4 h-4 text-brand-teal/70" />
-                      Excel
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          }
         />
-
-        {/* First stats read still in flight: card-shaped placeholders so the cards don't pop in. */}
-        {!(stats && cardStats) && !statsSettled && (
-          <div className="tf-grid-stats mb-4 sm:mb-6 lg:mb-8" aria-busy="true">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-900 max-sm:p-3 sm:p-6">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-3.5 w-24" />
-                    <Skeleton className="h-7 w-16" />
-                    <Skeleton className="h-3 w-28" />
-                  </div>
-                  <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Stats Cards — Total Actions opens the list; the other three open a
-            filter popup that lets the user drill into a specific user/action/entity. */}
-        {stats && cardStats && (
-          <div ref={statsPopupRef} className="relative mb-4 sm:mb-6 lg:mb-8">
-            <div className="tf-grid-stats">
-              <button
-                type="button"
-                onClick={() => { setStatsPopup(null); clearAllFilters(); openListView(); }}
-                title="Show all records (clears filters)"
-                className={`text-left w-full bg-white dark:bg-slate-900 rounded-xl shadow-sm border p-4 max-sm:p-3 sm:p-6 hover:shadow-md transition-all ${pageView === 'list' && !statsPopup && !anyFilterActive ? 'border-brand-blue ring-2 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60'}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate tf-label max-sm:text-xs">Total Actions</p>
-                    <p className="tf-section-title sm:text-2xl md:text-3xl mt-1 sm:mt-2">{cardStats.total_actions.toLocaleString()}</p>
-                    <p
-                      className="tf-meta mt-1 sm:mt-2 flex items-center gap-1"
-                      title={isCustomRange && customFrom ? `Summary counts cover ${customFrom} to today` : undefined}
-                    >
-                      <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                      <span>
-                        {isCustomRange ? (customFrom ? `Since ${customFrom}` : 'All time') : `Last ${cardStats.period_days} days`}
-                        {/* Hidden lg–2xl (the card's tooltip says the same): at
-                            1280 it wrapped "all" onto a 2nd line and lifted this
-                            card's number out of line with the other three. */}
-                        <span className="text-gray-500 dark:text-slate-500 lg:max-2xl:hidden"> · {anyFilterActive ? 'Click to clear filters' : 'Click to view all'}</span>
-                      </span>
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-brand-blue rounded-lg sm:rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10 flex-shrink-0">
-                    <Activity className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-white" />
-                  </div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatsPopup(p => p === 'users' ? null : 'users')}
-                className={`text-left w-full bg-white dark:bg-slate-900 rounded-xl shadow-sm border p-4 max-sm:p-3 sm:p-6 hover:shadow-md transition-all ${statsPopup === 'users' ? 'border-brand-blue ring-2 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60'}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate tf-label max-sm:text-xs">Active Users</p>
-                    <p className="tf-section-title sm:text-2xl md:text-3xl mt-1 sm:mt-2">{cardStats.active_users_count ?? (totalUsers !== null ? totalUsers : totalUsersFailed ? '—' : <StatValuePlaceholder />)}</p>
-                    <p className="tf-meta mt-1 sm:mt-2 flex items-center gap-1">
-                      <TrendingUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                      {userFilter ? 'Filtering by 1 user' : 'Click to filter'}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-brand-teal rounded-lg sm:rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10 flex-shrink-0">
-                    <Users className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-white" />
-                  </div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatsPopup(p => p === 'actions' ? null : 'actions')}
-                className={`text-left w-full bg-white dark:bg-slate-900 rounded-xl shadow-sm border p-4 max-sm:p-3 sm:p-6 hover:shadow-md transition-all ${statsPopup === 'actions' ? 'border-brand-blue ring-2 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60'}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate tf-label max-sm:text-xs">Action Types</p>
-                    <p className="tf-section-title sm:text-2xl md:text-3xl mt-1 sm:mt-2">{Object.keys(cardStats.actions_by_type).length}</p>
-                    <p className="tf-meta mt-1 sm:mt-2 flex items-center gap-1">
-                      <Filter className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                      {actionFilter ? 'Filtering by 1 action' : 'Click to filter'}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-brand-orange rounded-lg sm:rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10 flex-shrink-0">
-                    <Zap className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-white" />
-                  </div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatsPopup(p => p === 'entities' ? null : 'entities')}
-                className={`text-left w-full bg-white dark:bg-slate-900 rounded-xl shadow-sm border p-4 max-sm:p-3 sm:p-6 hover:shadow-md transition-all ${statsPopup === 'entities' ? 'border-brand-blue ring-2 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60'}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate tf-label max-sm:text-xs">Entity Types</p>
-                    <p className="tf-section-title sm:text-2xl md:text-3xl mt-1 sm:mt-2">{Object.keys(cardStats.actions_by_entity).length}</p>
-                    <p className="tf-meta mt-1 sm:mt-2 flex items-center gap-1">
-                      <ScrollText className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
-                      {entityFilter ? 'Filtering by 1 entity' : 'Click to filter'}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 bg-brand-teal rounded-lg sm:rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10 flex-shrink-0">
-                    <FolderOpen className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-white" />
-                  </div>
-                </div>
-              </button>
-            </div>
-
-            {statsPopup && (
-              <div className="absolute left-0 right-0 top-full mt-2 z-20 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.02] dark:ring-white/[0.02] overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/60 dark:bg-slate-800/50">
-                  <p className="tf-row-title">
-                    {statsPopup === 'users' ? 'Top Active Users' : statsPopup === 'actions' ? 'Action Types' : 'Entity Types'}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {((statsPopup === 'users' && userFilter) || (statsPopup === 'actions' && actionFilter) || (statsPopup === 'entities' && entityFilter)) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (statsPopup === 'users') { setUserFilter(''); setPage(1); }
-                          if (statsPopup === 'actions') { setActionFilter(''); setPage(1); }
-                          if (statsPopup === 'entities') { setEntityFilter(''); setPage(1); }
-                        }}
-                        className="text-xs font-medium text-brand-blue hover:text-brand-blue-2"
-                      >
-                        Clear
-                      </button>
-                    )}
-                    <IconButton bare label="Close"
-                      type="button"
-                      onClick={() => setStatsPopup(null)}
-                      className="p-1 rounded-md text-gray-500 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-slate-800"
-                    >
-                      <X className="w-4 h-4" />
-                    </IconButton>
-                  </div>
-                </div>
-                <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-700/60">
-                  {statsPopup === 'users' && (
-                    stats.top_active_users.length === 0 ? (
-                      <p className="px-4 py-6 tf-body-muted text-center">No users found.</p>
-                    ) : (
-                      stats.top_active_users.map((u) => {
-                        const isActive = userFilter === u.user_id;
-                        return (
-                          <button
-                            key={u.user_id}
-                            type="button"
-                            onClick={() => {
-                              setUserFilter(isActive ? '' : u.user_id);
-                              setPage(1);
-                              setStatsPopup(null);
-                              openListView();
-                            }}
-                            className={`w-full text-left px-4 max-sm:px-3 py-2.5 flex items-center justify-between gap-3 transition-colors ${isActive ? 'bg-brand-blue/[0.06]' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <NameAvatar name={u.user_name} fallback={u.user_email} userId={u.user_id} size="sm" />
-                              <div className="min-w-0">
-                                <p className="tf-row-name truncate">{u.user_name || 'Unknown'}</p>
-                                {u.user_email && <p className="tf-meta truncate">{u.user_email}</p>}
-                              </div>
-                            </div>
-                            <span className="tf-caption bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full flex-shrink-0">{u.action_count}</span>
-                          </button>
-                        );
-                      })
-                    )
-                  )}
-                  {statsPopup === 'actions' && (
-                    Object.entries(stats.actions_by_type).length === 0 ? (
-                      <p className="px-4 py-6 tf-body-muted text-center">No actions found.</p>
-                    ) : (
-                      Object.entries(stats.actions_by_type)
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([action, count]) => {
-                          const isActive = actionFilter === action;
-                          const label = action.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                          return (
-                            <button
-                              key={action}
-                              type="button"
-                              onClick={() => {
-                                setActionFilter(isActive ? '' : action);
-                                setPage(1);
-                                setStatsPopup(null);
-                                openListView();
-                              }}
-                              className={`w-full text-left px-4 max-sm:px-3 py-2.5 flex items-center justify-between gap-3 transition-colors ${isActive ? 'bg-brand-blue/[0.06]' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
-                            >
-                              <span className="tf-body truncate">{label}</span>
-                              <span className="tf-caption bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full flex-shrink-0">{count}</span>
-                            </button>
-                          );
-                        })
-                    )
-                  )}
-                  {statsPopup === 'entities' && (
-                    Object.entries(stats.actions_by_entity).length === 0 ? (
-                      <p className="px-4 py-6 tf-body-muted text-center">No entities found.</p>
-                    ) : (
-                      Object.entries(stats.actions_by_entity)
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([entity, count]) => {
-                          const isActive = entityFilter === entity;
-                          const label = entity.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                          return (
-                            <button
-                              key={entity}
-                              type="button"
-                              onClick={() => {
-                                setEntityFilter(isActive ? '' : entity);
-                                setPage(1);
-                                setStatsPopup(null);
-                                openListView();
-                              }}
-                              className={`w-full text-left px-4 max-sm:px-3 py-2.5 flex items-center justify-between gap-3 transition-colors ${isActive ? 'bg-brand-blue/[0.06]' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
-                            >
-                              <span className="tf-body truncate">{label}</span>
-                              <span className="tf-caption bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded-full flex-shrink-0">{count}</span>
-                            </button>
-                          );
-                        })
-                    )
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
 
         {pageView === 'list' && (
         <>
 
+        {showChart && stats?.daily_counts && (
+          <DailyChart
+            data={stats.daily_counts}
+            from={isCustomRange ? (customFrom || daysAgoLocal(30)) : dateRange === 'today' ? localDay(new Date()) : daysAgoLocal(Math.max(0, Number(dateRange) - 1))}
+            to={isCustomRange ? (customTo || localDay(new Date())) : localDay(new Date())}
+            activeDay={isCustomRange && customFrom && customFrom === customTo ? customFrom : null}
+            onPick={(day) => {
+              setDateRange('custom');
+              setCustomFrom(day);
+              setCustomTo(day);
+              setPage(1);
+            }}
+          />
+        )}
+
         <div className="tf-card-soft overflow-hidden">
-          <div className="px-3 sm:px-4 md:px-5 pt-3 sm:pt-4 md:pt-5 pb-3 sm:pb-4 border-b border-gray-100 dark:border-slate-700/60">
-            <div className="flex items-center justify-between">
-              <span className="tf-label">Audit Records</span>
-              <span className="tf-label bg-gray-100 dark:bg-slate-800 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full">{total} records</span>
-            </div>
-          </div>
 
           {/* Filters — search + More Filters (the dropdowns and dates sit in the
               popup, so the row stays short); active filters show as tags below. */}
           <div className="px-3 sm:px-4 md:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50">
             <ListToolbar
-              className="mb-0"
+              className="mb-0 tf-audit-search"
               searchValue={searchQuery}
-              onSearchChange={setSearchQuery}
-              searchDebounceMs={0}
-              searchPlaceholder="Search this page by user, action, or IP..."
+              onSearchChange={(v) => { setSearchQuery(v); setPage(1); }}
+              searchDebounceMs={400}
+              searchPlaceholder="Search by user, email, candidate, action, record type, IP or error ( / )"
+              singleLine={isSmUp}
+              afterFiltersActions={
+                <>
+                  <Tooltip content={showChart ? 'Hide the events-per-day chart' : 'Show events per day. Click a bar to see only that day.'}>
+                    <button
+                      type="button"
+                      aria-label="Events per day chart"
+                      aria-pressed={showChart}
+                      onClick={() => setShowChart((v) => !v)}
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${showChart
+                        ? 'border-brand-blue bg-brand-blue/10 text-brand-blue'
+                        : 'border-brand-blue/10 bg-brand-blue/5 text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue dark:text-slate-300'}`}
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                    </button>
+                  </Tooltip>
+                  <DropdownMenu>
+                    <Tooltip content="Show or hide table columns. Saved in this browser.">
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Show or hide columns"
+                          className="relative hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-blue/10 bg-brand-blue/5 text-gray-700 transition-colors hover:bg-brand-blue/10 hover:text-brand-blue dark:text-slate-300"
+                        >
+                          <Columns3 className="h-4 w-4" />
+                          {hiddenCols.length > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-brand-blue" />}
+                        </button>
+                      </DropdownMenuTrigger>
+                    </Tooltip>
+                    <DropdownMenuContent align="end" className="min-w-[170px]">
+                      <DropdownMenuLabel className="text-xs">Show columns</DropdownMenuLabel>
+                      {OPTIONAL_COLUMNS.map((c) => (
+                        <DropdownMenuCheckboxItem
+                          key={c.key}
+                          checked={!hiddenCols.includes(c.key)}
+                          onCheckedChange={() => toggleCol(c.key)}
+                          onSelect={(e) => e.preventDefault()}
+                        >
+                          {c.label}
+                        </DropdownMenuCheckboxItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Tooltip content={lastUpdated !== null ? `Reload the list and counts · updated ${formatAgo(now - lastUpdated)}` : 'Reload the list and counts'}>
+                    <button
+                      type="button"
+                      aria-label="Refresh audit records"
+                      onClick={() => { fetchAuditLogs(); fetchStats(); }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-blue/10 bg-brand-blue/5 text-gray-700 transition-colors hover:bg-brand-blue/10 hover:text-brand-blue dark:text-slate-300"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+                  </Tooltip>
+                  <Tooltip content={`Download what the list shows (date range, filters and search) as CSV or Excel, up to ${EXPORT_LIMIT.toLocaleString()} rows.`}>
+                    <button
+                      type="button"
+                      aria-label="Export audit records"
+                      onClick={() => setExportModalOpen(true)}
+                      disabled={total === 0}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-blue/10 bg-brand-blue/5 text-gray-700 transition-colors hover:bg-brand-blue/10 hover:text-brand-blue disabled:opacity-40 disabled:pointer-events-none dark:text-slate-300"
+                    >
+                      <Download className="h-4 w-4" />
+                    </button>
+                  </Tooltip>
+                </>
+              }
+              countBadge={
+                <span className="whitespace-nowrap rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 tabular-nums dark:bg-slate-800 dark:text-slate-300">
+                  {total.toLocaleString()} records
+                </span>
+              }
+              leadingActions={
+                <FilterSelect
+                  ariaLabel="Time range"
+                  icon={Calendar}
+                  className="w-auto sm:w-auto data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 rounded-lg sm:rounded-lg"
+                  value={isCustomRange || AUDIT_RANGE_OPTIONS.some((o) => o.value === dateRange) ? dateRange : '__other'}
+                  onChange={(v) => {
+                    if (v === 'custom') {
+                      // A custom range needs dates: open the Filters menu on it.
+                      setFiltersDraft({
+                        action: actionFilter, entity: entityFilter, user: userFilter, dateRange: 'custom',
+                        customFrom: customFrom || daysAgoLocal(30), customTo: customTo || localDay(new Date()),
+                        origin: errorOriginFilter, errorCode: errorCodeFilter, refund: refundFilter, status: statusFilter, candidate: candidateFilter,
+                      });
+                      setShowFilters(true);
+                      return;
+                    }
+                    setDateRange(v);
+                    setPage(1);
+                  }}
+                  options={[
+                    ...AUDIT_RANGE_OPTIONS,
+                    // A saved older range (90 days / 1 year) still shows as itself.
+                    ...(!isCustomRange && !AUDIT_RANGE_OPTIONS.some((o) => o.value === dateRange) ? [{ value: '__other', label: `Last ${dateRange} days` }] : []),
+                    { value: 'custom', label: isCustomRange ? `${customFrom || '…'} → ${customTo || 'today'}` : 'Custom range…' },
+                  ]}
+                />
+              }
               // More Filters opens a popup beside the button (a bottom sheet on
               // phones). Its controls edit a draft: Apply commits it, closing
               // without Apply drops it.
@@ -1402,7 +1463,7 @@ export default function AuditTrailPage() {
                 if (open) {
                   setFiltersDraft({
                     action: actionFilter, entity: entityFilter, user: userFilter, dateRange, customFrom, customTo,
-                    origin: errorOriginFilter, errorCode: errorCodeFilter, refund: refundFilter,
+                    origin: errorOriginFilter, errorCode: errorCodeFilter, refund: refundFilter, status: statusFilter, candidate: candidateFilter,
                   });
                 }
                 setShowFilters(open);
@@ -1474,13 +1535,7 @@ export default function AuditTrailPage() {
                         setDraft({ dateRange: v });
                       }
                     }}
-                    options={[
-                      { value: '7', label: '7 days' },
-                      { value: '30', label: '30 days' },
-                      { value: '90', label: '90 days' },
-                      { value: '365', label: '1 year' },
-                      { value: 'custom', label: 'Custom range' },
-                    ]}
+                    options={[...AUDIT_RANGE_OPTIONS, { value: 'custom', label: 'Custom range' }]}
                   />
                   <FilterSelect
                     ariaLabel="Filter by error origin"
@@ -1526,6 +1581,21 @@ export default function AuditTrailPage() {
                       { value: 'NO', label: 'Not refunded' },
                     ]}
                   />
+                  <FilterSelect
+                    ariaLabel="Filter by status"
+                    icon={CircleCheck}
+                    value={filtersDraft.status}
+                    onChange={(v) => setDraft({ status: v })}
+                    options={STATUS_FILTER_OPTIONS}
+                  />
+                  <input
+                    type="search"
+                    aria-label="Filter by candidate email"
+                    placeholder="Candidate email"
+                    value={filtersDraft.candidate}
+                    onChange={(e) => setDraft({ candidate: e.target.value })}
+                    className="h-10 w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 focus-visible:border-brand-blue"
+                  />
                   {filtersDraft.dateRange === 'custom' && (
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:col-span-2">
                     <DateField
@@ -1555,8 +1625,8 @@ export default function AuditTrailPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    disabled={!(filtersDraft.action || filtersDraft.entity || filtersDraft.user || filtersDraft.origin || filtersDraft.errorCode || filtersDraft.refund)}
-                    onClick={() => setDraft({ action: '', entity: '', user: '', origin: '', errorCode: '', refund: '' })}
+                    disabled={!(filtersDraft.action || filtersDraft.entity || filtersDraft.user || filtersDraft.origin || filtersDraft.errorCode || filtersDraft.refund || filtersDraft.status || filtersDraft.candidate)}
+                    onClick={() => setDraft({ action: '', entity: '', user: '', origin: '', errorCode: '', refund: '', status: '', candidate: '' })}
                   >
                     Clear all
                   </Button>
@@ -1575,6 +1645,8 @@ export default function AuditTrailPage() {
                       setErrorOriginFilter(filtersDraft.origin);
                       setErrorCodeFilter(filtersDraft.errorCode);
                       setRefundFilter(filtersDraft.refund);
+                      setStatusFilter(filtersDraft.status);
+                      setCandidateFilter(filtersDraft.candidate.trim());
                       setPage(1);
                       setShowFilters(false);
                     }}
@@ -1584,6 +1656,47 @@ export default function AuditTrailPage() {
                 </div>
               }
             />
+            {/* Issue quick filters: one click narrows the list to what needs a look. */}
+            {(() => {
+              const c = stats?.issue_counts || {};
+              const chips: Array<{ key: string; label: string; count: number; dot: string; active: boolean; toggle: () => void }> = [
+                // Default view: no issue / origin narrowing.
+                { key: 'all', label: 'All events', count: c.all ?? total, dot: 'bg-slate-400', active: !errorOriginFilter && !issueFilter,
+                  toggle: () => { setIssueFilter(''); setErrorOriginFilter(''); } },
+                { key: 'system', label: 'System errors', count: c.system_errors ?? 0, dot: 'bg-red-500', active: errorOriginFilter === 'SYSTEM',
+                  toggle: () => { setIssueFilter(''); setErrorOriginFilter(errorOriginFilter === 'SYSTEM' ? '' : 'SYSTEM'); } },
+                { key: 'violations', label: 'Violations', count: c.violations ?? 0, dot: 'bg-purple-500', active: issueFilter === 'violations',
+                  toggle: () => { setErrorOriginFilter(''); setIssueFilter(issueFilter === 'violations' ? '' : 'violations'); } },
+                { key: 'tenant', label: 'Tenant errors', count: c.tenant_errors ?? 0, dot: 'bg-amber-500', active: errorOriginFilter === 'TENANT',
+                  toggle: () => { setIssueFilter(''); setErrorOriginFilter(errorOriginFilter === 'TENANT' ? '' : 'TENANT'); } },
+                { key: 'candidate', label: 'Candidate issues', count: c.candidate ?? 0, dot: 'bg-sky-500', active: issueFilter === 'candidate',
+                  toggle: () => { setErrorOriginFilter(''); setIssueFilter(issueFilter === 'candidate' ? '' : 'candidate'); } },
+              ];
+              if (!stats) return null;
+              return (
+                <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Quick filters">
+                  {chips.map((ch) => (
+                    <Tooltip key={ch.key} content={ISSUE_PILL_HINTS[ch.key]}>
+                    <button
+                      type="button"
+                      aria-pressed={ch.active}
+                      disabled={ch.count === 0 && !ch.active}
+                      onClick={() => { ch.toggle(); setPage(1); }}
+                      className={`inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:opacity-50 disabled:cursor-not-allowed ${
+                        ch.active
+                          ? 'border-brand-blue bg-brand-blue/10 text-brand-blue dark:text-sky-300'
+                          : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span aria-hidden className={`h-2 w-2 rounded-full ${ch.dot}`} />
+                      {ch.label}
+                      <span className="tabular-nums font-semibold">{ch.count}</span>
+                    </button>
+                    </Tooltip>
+                  ))}
+                </div>
+              );
+            })()}
             {/* Shared filter tags. Clear all kept: it is this toolbar's reset too. */}
             {filterChips.length > 0 && (
               <div className="mt-2 sm:mt-3">
@@ -1613,7 +1726,8 @@ export default function AuditTrailPage() {
             <EmptyState
               icon={ScrollText}
               title="No audit logs found"
-              description="Try adjusting your filters"
+              description={filterChips.length > 0 ? 'Nothing matches this search and these filters.' : 'No audit activity in this date range.'}
+              action={filterChips.length > 0 ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); clearAllFilters(); }, variant: 'secondary' } : undefined}
             />
           ) : (
             <>
@@ -1639,6 +1753,11 @@ export default function AuditTrailPage() {
                         <span className={`inline-flex px-1.5 py-0.5 rounded text-2xs font-semibold ${getActionColor(log.action)}`}>
                           {log.action_label}
                         </span>
+                        {eventFlag(log.action) && (
+                          <span className={`inline-flex px-1.5 py-0.5 rounded text-2xs font-semibold ${eventFlag(log.action)!.className}`}>
+                            {eventFlag(log.action)!.label}
+                          </span>
+                        )}
                         <span className={`inline-flex px-1.5 py-0.5 rounded text-2xs font-semibold ${actionStatus.color}`}>
                           {actionStatus.label}
                         </span>
@@ -1661,7 +1780,7 @@ export default function AuditTrailPage() {
                     /* Phones / tablets: the 👁 View sits at the right end of the name line
                        (as on the Support Tickets cards) instead of a "View" button alone on
                        its own bottom row. Same handler; "View" stays as tooltip + label. */
-                    className="tf-jdv-actions-inline"
+                    className={`tf-jdv-actions-inline${isSystemError(log) ? ` ${SYSTEM_ERROR_ROW}` : ''}`}
                     actions={
                       <IconButton bare label="View"
                         type="button"
@@ -1682,7 +1801,7 @@ export default function AuditTrailPage() {
                 globals.css: giving a table its own vertical scroll cap here is
                 exactly the nested-scroller problem that class documents. */}
             <div className="hidden lg:block table-responsive">
-              <table className="w-full">
+              <table className={`w-full ${OPTIONAL_COLUMNS.filter((c) => hiddenCols.includes(c.key)).map((c) => c.hideClass).join(' ')}`}>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-white dark:bg-slate-900 backdrop-blur-sm shadow-[inset_0_-1px_0_0_rgb(229_231_235)] dark:shadow-[inset_0_-1px_0_0_rgb(51_65_85_/_0.6)]">
                     {/* User = name + role + user ID; Status = status + impact (error origin is
@@ -1691,10 +1810,10 @@ export default function AuditTrailPage() {
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Action</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Details</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Status</th>
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Origin</th>
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Code</th>
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Refund Flag</th>
-                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Units</th>
+                    <th data-col="origin" className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Origin</th>
+                    <th data-col="code" className="px-4 py-4 text-left tf-th whitespace-nowrap">Error Code</th>
+                    <th data-col="refund" className="px-4 py-4 text-left tf-th whitespace-nowrap">Refund Flag</th>
+                    <th data-col="units" className="px-4 py-4 text-left tf-th whitespace-nowrap">Units</th>
                     <th className="px-4 py-4 text-center tf-th whitespace-nowrap tf-sticky-col">Actions</th>
                   </tr>
                 </thead>
@@ -1705,18 +1824,26 @@ export default function AuditTrailPage() {
                     return (
                       <tr key={log.id} {...clickableRowProps}
                         onClick={() => setSelectedLog(log)}
-                        className="hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        className={`${isSystemError(log) ? SYSTEM_ERROR_ROW : 'hover:bg-gray-50 dark:hover:bg-slate-800'} transition-colors cursor-pointer`}
                       >
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex items-center gap-3">
                             <NameAvatar name={log.user_name} fallback={log.user_email} userId={log.user_id} size="md" />
                             <div className="min-w-0">
-                              <p
-                                className="tf-row-name"
-                                title={log.user_email || undefined}
-                              >
-                                {log.user_name || 'Unknown'}
-                              </p>
+                              {log.user_id && !isCandidateActor(log) && userFilter !== log.user_id ? (
+                                <button
+                                  type="button"
+                                  className="tf-row-name block max-w-full truncate text-left hover:text-brand-blue hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40 rounded"
+                                  title={`Show all events by ${log.user_name || log.user_email || 'this user'}`}
+                                  onClick={() => pivotToUser(log.user_id!, log.user_name)}
+                                >
+                                  <Highlight text={log.user_name || 'Unknown'} q={searchQuery} />
+                                </button>
+                              ) : (
+                                <p className="tf-row-name" title={log.user_email || undefined}>
+                                  <Highlight text={log.user_name || 'Unknown'} q={searchQuery} />
+                                </p>
+                              )}
                               <p className="mt-0.5 flex items-center gap-1.5 tf-meta">
                                 {isCandidateActor(log) ? (
                                   <span
@@ -1740,12 +1867,16 @@ export default function AuditTrailPage() {
                         </td>
                         <td className="tf-td whitespace-nowrap">
                           <span className={`inline-flex px-3 py-1.5 rounded-lg text-xs font-semibold ${getActionColor(log.action)}`}>
-                            {log.action_label}
+                            <Highlight text={log.action_label} q={searchQuery} />
                           </span>
+                          {(() => {
+                            const flag = eventFlag(log.action);
+                            return flag ? <span className={`ml-1.5 inline-flex px-2 py-1 rounded-lg text-2xs font-semibold ${flag.className}`}>{flag.label}</span> : null;
+                          })()}
                         </td>
                         <td className="tf-td">
                           <span className="tf-body max-w-[220px] truncate block" title={getDetailsSummary(log)}>
-                            {getDetailsSummary(log)}
+                            <Highlight text={getDetailsSummary(log)} q={searchQuery} />
                           </span>
                           <span className="mt-0.5 flex items-center gap-1 tf-meta whitespace-nowrap">
                             <Clock aria-hidden className="w-3 h-3 text-gray-500 dark:text-slate-500" />
@@ -1756,25 +1887,32 @@ export default function AuditTrailPage() {
                           {(() => {
                             const impactLevel = getImpactLevel(log);
                             return (
-                              // One line, so every row keeps the same height.
-                              <div className="flex items-center gap-2">
+                              // Status badge on top, impact badge under it (Medium / High only —
+                              // Low is the normal case).
+                              <div className="flex flex-col items-start gap-1">
                                 <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${actionStatus.color}`}>
                                   {actionStatus.label}
                                 </span>
-                                {/* Low impact is the normal case — only call out Medium / High. */}
                                 {impactLevel.label !== 'Low' && (
-                                  <span className={`text-xs font-semibold ${impactLevel.color}`} title={`${impactLevel.label} impact`}>{impactLevel.label}</span>
+                                  <span
+                                    className={`inline-flex px-1.5 py-0.5 rounded-md text-2xs font-semibold leading-none ${impactLevel.label === 'High'
+                                      ? 'bg-destructive-subtle text-destructive-strong border border-destructive-line'
+                                      : 'bg-warning-subtle text-warning-strong border border-warning-line'}`}
+                                    title={impactLevel.label === 'High' ? 'High impact: a failure or a blocked action. Worth a look.' : 'Medium impact: an interruption, a denied action or a deletion.'}
+                                  >
+                                    {impactLevel.label}
+                                  </span>
                                 )}
                               </div>
                             );
                           })()}
                         </td>
-                        <td className="tf-td whitespace-nowrap">
+                        <td data-col="origin" className="tf-td whitespace-nowrap">
                           <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${ERROR_ORIGIN_COLORS[log.error_origin] || ERROR_ORIGIN_COLORS.NONE}`}>
                             {ERROR_ORIGIN_LABELS[log.error_origin] || log.error_origin}
                           </span>
                         </td>
-                        <td className="tf-td whitespace-nowrap">
+                        <td data-col="code" className="tf-td whitespace-nowrap">
                           {log.error_code ? (
                             <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${ERROR_CODE_COLORS[log.error_code] || 'bg-gray-50 text-gray-600'}`}>
                               {errorCodeLabel(log.error_code)}
@@ -1783,12 +1921,12 @@ export default function AuditTrailPage() {
                             <span className="tf-body-muted">—</span>
                           )}
                         </td>
-                        <td className="tf-td whitespace-nowrap">
+                        <td data-col="refund" className="tf-td whitespace-nowrap">
                           <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${REFUND_FLAG_COLORS[log.refund_flag]}`}>
                             {log.refund_flag}
                           </span>
                         </td>
-                        <td className="tf-td whitespace-nowrap">
+                        <td data-col="units" className="tf-td whitespace-nowrap">
                           {impact.text !== '—' ? (
                             <span className={`inline-flex items-center gap-1 text-sm font-semibold ${impact.negative ? 'text-destructive' : impact.positive ? 'text-success' : 'text-gray-500 dark:text-slate-500'}`}>
                               {impact.text}
@@ -1815,64 +1953,16 @@ export default function AuditTrailPage() {
           )}
 
           {filteredLogs.length > 0 && (
-            <div className="px-3 sm:px-4 md:px-6 py-3 sm:py-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 bg-gray-50/50 dark:bg-slate-800/50">
-              <div className="flex flex-col sm:flex-row sm:items-center max-sm:items-center max-sm:text-center gap-1 sm:gap-4">
-                <p className="tf-body-secondary">
-                  Showing <span className="font-semibold text-gray-900 dark:text-slate-50">{Math.min((page - 1) * pageSize + 1, total)}</span>–<span className="font-semibold text-gray-900 dark:text-slate-50">{Math.min(page * pageSize, total)}</span> of <span className="font-semibold text-gray-900 dark:text-slate-50">{total}</span>
-                </p>
-                <div className="flex items-center gap-2">
-                  <span className="tf-body-muted whitespace-nowrap">Rows per page</span>
-                  <FilterSelect
-                    ariaLabel="Rows per page"
-                    value={String(pageSize)}
-                    onChange={(v) => { setPageSize(Number(v)); setPage(1); }}
-                    options={PAGE_SIZE_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
-                    className="w-auto sm:w-auto"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 self-end max-sm:self-center sm:self-auto">
-                <div className="flex items-center gap-1.5">
-                  <span className="hidden sm:inline tf-body-muted whitespace-nowrap">Go to</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={totalPages}
-                    value={pageJumpInput}
-                    onChange={(e) => setPageJumpInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                        jumpToPage();
-                      }
-                    }}
-                    onBlur={jumpToPage}
-                    aria-label="Go to page"
-                    className="tf-input w-12 sm:w-14 h-7 sm:h-8 px-1.5 sm:px-2 text-center"
-                  />
-                </div>
-
-                <IconButton bare label="Previous page"
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                  className="tf-btn tf-btn-secondary w-7 h-7 sm:w-8 sm:h-8 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </IconButton>
-
-                <span className="tf-label px-1 whitespace-nowrap">
-                  <span className="text-brand-blue font-semibold">{page}</span> / {totalPages}
-                </span>
-
-                <IconButton bare label="Next page"
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                  className="tf-btn tf-btn-secondary w-7 h-7 sm:w-8 sm:h-8 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-700 transition-colors whitespace-normal gap-0 font-normal"
-                >
-                  <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </IconButton>
-              </div>
-            </div>
+            <ListPagination
+              attached
+              currentPage={page}
+              itemsPerPage={pageSize}
+              totalItems={total}
+              onPageChange={setPage}
+              onItemsPerPageChange={(n) => { setPageSize(n); setPage(1); }}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              itemLabel="records"
+            />
           )}
         </div>
         </>
@@ -1880,246 +1970,223 @@ export default function AuditTrailPage() {
       </div>
       </div>
 
-      {selectedLog && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4 max-sm:items-end max-sm:p-0">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-[95vw] sm:max-w-lg md:max-w-2xl w-full flex flex-col max-h-[90dvh] sm:max-h-[85dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-            <div className="flex-shrink-0 px-3 sm:px-4 md:px-6 py-3 sm:py-4 md:py-5 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/50 dark:to-slate-900">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 bg-brand-blue rounded-lg sm:rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10 flex-shrink-0">
-                  <ScrollText className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base md:text-lg font-bold text-gray-900 dark:text-slate-50">Audit Log Details</h3>
-                  <p className="tf-meta">Complete event information</p>
-                </div>
-              </div>
-              <IconButton bare label="Close"
-                onClick={() => setSelectedLog(null)}
-                className="p-1.5 sm:p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg sm:rounded-xl transition-colors flex-shrink-0">
-                <X className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500 dark:text-slate-500" />
-              </IconButton>
-            </div>
+      {panelLog && (() => {
+        const log = panelLog;
+        const status = getActionStatus(log.action, log.error_origin, log.details);
+        const ip = ipDisplay(log);
+        const device = parseUserAgent(log.user_agent);
+        const failed = (!!log.error_origin && log.error_origin !== 'NONE') || /_(failed|error|blocked|denied|exhausted)$/.test(log.action);
+        const modalImpact = getImpactText(log);
+        const balanceBefore = log.balance_before ?? log.details?.balance_before;
+        const balanceAfter = log.balance_after ?? log.details?.balance_after;
+        const hasUnits = !!(log.units_consumed && log.units_consumed > 0);
+        const hasBalance = balanceBefore != null;
+        const hasRecord = !!log.record || (!!log.entity_id && log.display_details === undefined);
+        const hasSession = !!(log.session_start_time || log.error_origin || log.module_type);
+        const fallbackDetails = log.display_details === undefined && log.details
+          ? Object.entries(log.details).filter(([k, v]) => {
+              const HIDDEN_KEYS = ['units_consumed_actual', 'balance_before', 'balance_after', 'units_deducted', 'pii_compliant'];
+              if (HIDDEN_KEYS.includes(k)) return false;
+              if (v === null || v === undefined) return false;
+              if (Array.isArray(v) && v.length === 0) return false;
+              return true;
+            })
+          : [];
+        const eventCount = (log.display_details?.length ?? 0) || fallbackDetails.length;
+        const hasTechnical = (log.technical_details?.length ?? 0) > 0 || !!log.user_agent;
+        const hasAi = isLoadingAiAudit || !!aiAuditData;
+        const logKey = relatedKey(log);
+        const relatedLoading = !!logKey && related?.key !== logKey;
+        const relatedLogs = related?.key === logKey
+          ? [...related.logs].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+          : [];
+        const hasRelated = !!logKey && (relatedLoading || relatedLogs.some((r) => r.id !== log.id));
+        const relTotalPages = Math.max(1, Math.ceil(relatedLogs.length / REL_PAGE_SIZE));
+        const relCurPage = Math.min(relTotalPages, relPage?.id === log.id
+          ? relPage.page
+          : Math.floor(Math.max(0, relatedLogs.findIndex((r) => r.id === log.id)) / REL_PAGE_SIZE) + 1);
+        const link = recordLink(log);
+        const idx = auditLogs.findIndex((l) => l.id === log.id);
+        const sectionIds = [
+          'outcome',
+          hasRecord && 'record',
+          eventCount > 0 && 'event',
+          hasSession && 'session',
+          hasAi && 'ai',
+          hasTechnical && 'technical',
+          hasRelated && 'related',
+        ].filter(Boolean) as string[];
 
-            <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto space-y-3 sm:space-y-4 md:space-y-5">
-              <div className="flex items-start gap-2.5 sm:gap-3 md:gap-4 pb-3 sm:pb-4 md:pb-5 border-b border-gray-100 dark:border-slate-700/60">
-                <NameAvatar name={selectedLog.user_name} fallback={selectedLog.user_email} userId={selectedLog.user_id} size="lg" />
-                <div className="flex-1 min-w-0">
-                  <p className="tf-section-title">{selectedLog.user_name || 'Unknown User'}</p>
-                  {isCandidateActor(selectedLog) ? (
-                    <p className="tf-body-muted truncate">Candidate{selectedLog.user_email ? ` · ${selectedLog.user_email}` : ''}</p>
-                  ) : selectedLog.actor_role && (
-                    <p className="tf-body-muted truncate capitalize">
-                      {formatRole(selectedLog.actor_role)}{selectedLog.user_display_id ? ` · ${selectedLog.user_display_id}` : ''}
+        return (
+          <AuditLogSidePanel
+            open={!!selectedLog}
+            onOpenChange={(o) => { if (!o) setSelectedLog(null); }}
+            title={log.action_label}
+            time={log.created_at}
+            timeLabel={formatDate(log.created_at)}
+            icon={ScrollText}
+            tone={failed ? 'danger' : 'neutral'}
+            sectionIds={sectionIds}
+            defaultClosed={['related']}
+            onPrev={idx > 0 ? () => setSelectedLog(auditLogs[idx - 1]) : undefined}
+            onNext={idx >= 0 && idx < auditLogs.length - 1 ? () => setSelectedLog(auditLogs[idx + 1]) : undefined}
+            position={idx >= 0 ? `${idx + 1} of ${auditLogs.length}` : undefined}
+            action={<div className="flex flex-wrap items-center gap-2">
+              {log.user_id && !isCandidateActor(log) && (
+                <button
+                  type="button"
+                  onClick={() => { pivotToUser(log.user_id!, log.user_name); setSelectedLog(null); }}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:text-brand-blue focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+                >
+                  <Users className="h-3 w-3" aria-hidden />
+                  <span title="Close this panel and list every event by this user">User&apos;s events</span>
+                </button>
+              )}
+              {!ip.muted && ip.text && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIpFilter(ip.text);
+                    setPage(1);
+                    setSelectedLog(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:text-brand-blue focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+                >
+                  <Globe className="h-3 w-3" aria-hidden />
+                  <span title={`Close this panel and list every event from ${ip.text}`}>Same IP</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(window.location.href)
+                    .then(() => toast.success({ title: 'Link copied', description: 'Anyone with access can open this record.' }))
+                    .catch(() => toast.error({ title: "Couldn't copy the link" }));
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:text-brand-blue focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+              >
+                <Link2 className="h-3 w-3" aria-hidden />
+                <span title="Copy a link that opens this exact record, for a teammate with audit access">Copy link</span>
+              </button>
+              {link ? (
+              <Link
+                href={link.href}
+                className="inline-flex items-center gap-1 rounded-md border border-brand-blue/30 px-2.5 py-1 text-xs font-medium text-brand-blue transition-colors hover:bg-brand-blue/5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+              >
+                {link.label}
+                <ExternalLink className="h-3 w-3" aria-hidden />
+              </Link>
+              ) : null}
+            </div>}
+            chips={
+              <>
+                <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${status.color}`}>{status.label}</span>
+                {log.module_type && (
+                  <span className="inline-flex px-2.5 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300">
+                    {MODULE_TYPE_LABELS[log.module_type] || log.module_type}
+                  </span>
+                )}
+                {log.entity_type && (
+                  <span className="inline-flex px-2.5 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300 capitalize">
+                    {log.entity_type.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </>
+            }
+            actor={
+              <div className="flex items-center gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-white/80 dark:bg-slate-900/80 px-3 py-2.5">
+                {!log.user_id && !isCandidateActor(log) ? (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 ring-1 ring-gray-200 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700" aria-hidden>
+                    <Settings className="h-5 w-5" />
+                  </span>
+                ) : (
+                  <NameAvatar name={log.user_name} fallback={log.user_email} userId={log.user_id} size="lg" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="tf-row-title truncate">{log.user_name || (log.user_id ? 'Unknown User' : 'System')}</p>
+                  {!log.user_id && !isCandidateActor(log) && <p className="tf-meta truncate">Automatic action</p>}
+                  {isCandidateActor(log) ? (
+                    <p className="tf-meta truncate">Candidate{log.user_email ? ` · ${log.user_email}` : ''}</p>
+                  ) : log.actor_role ? (
+                    <p className="tf-meta truncate capitalize">
+                      {formatRole(log.actor_role)}{log.user_display_id ? ` · ${log.user_display_id}` : ''}
                     </p>
+                  ) : null}
+                </div>
+              </div>
+            }
+            facts={[
+              { label: 'IP Address', icon: Globe, value: ip.text, muted: ip.muted, title: ip.hint, copy: ip.muted ? null : ip.text },
+              {
+                label: 'Device',
+                icon: device?.mobile ? Smartphone : Monitor,
+                value: device ? device.label : ip.muted ? ip.text : 'Not recorded',
+                muted: !device,
+                title: device ? (log.user_agent || undefined) : ip.muted ? ip.hint : 'Browser details were not recorded for this event.',
+              },
+              {
+                label: 'Module',
+                icon: Layers,
+                value: log.module_type ? (MODULE_TYPE_LABELS[log.module_type] || log.module_type) : '—',
+                muted: !log.module_type,
+              },
+              { label: 'Status', icon: CircleCheck, value: status.label },
+            ]}
+          >
+            {/* Outcome: units impact, balance, status, time */}
+            <PanelSection id="outcome" title="Outcome" icon={Activity} tone={failed ? 'danger' : 'default'}>
+              <PanelGrid>
+                {hasUnits && (
+                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3">
+                    <p className="tf-micro-hint uppercase tracking-wider mb-1">Impact</p>
+                    <span className={`text-lg font-bold ${modalImpact.negative ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`}>{modalImpact.text}</span>
+                  </div>
+                )}
+                {hasBalance && (
+                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3">
+                    <p className="tf-micro-hint uppercase tracking-wider mb-1">Available</p>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="tf-body-muted">{balanceBefore}</span>
+                      <span className="text-muted-foreground dark:text-slate-500">→</span>
+                      <span className="tf-section-title">{balanceAfter ?? 0}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3">
+                  <p className="tf-micro-hint uppercase tracking-wider mb-1">Status</p>
+                  <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${status.color}`}>{status.label}</span>
+                </div>
+                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3">
+                  <p className="tf-micro-hint uppercase tracking-wider mb-1">When</p>
+                  <p className="tf-row-name">{formatDate(log.created_at)}</p>
+                </div>
+              </PanelGrid>
+            </PanelSection>
+
+            {/* Record acted on: name + the ID users see elsewhere (e.g. "Python Developer (JD-378)").
+                Older backends without `record` fall back to the raw entity ID. */}
+            {hasRecord && (
+              <PanelSection id="record" title="Record" icon={FileText}>
+                <PanelRows>
+                  {log.record ? (
+                    <PanelRow label={log.record.label}>{log.record.value}</PanelRow>
+                  ) : (
+                    <PanelRow label="Entity ID" mono copy={log.entity_id}>{log.entity_id}</PanelRow>
                   )}
-                </div>
-                <span className={`inline-flex px-2 sm:px-3 py-1 sm:py-1.5 rounded-md sm:rounded-lg text-xs font-semibold flex-shrink-0 ${getActionColor(selectedLog.action)}`}>
-                  {selectedLog.action_label}
-                </span>
-              </div>
+                </PanelRows>
+              </PanelSection>
+            )}
 
-              <div className="tf-grid-3">
-                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">When</p>
-                  <p className="tf-row-name">{formatDate(selectedLog.created_at)}</p>
-                </div>
-                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Entity</p>
-                  <p className="tf-row-name capitalize">{selectedLog.entity_type?.replace(/_/g, ' ') || '—'}</p>
-                </div>
-                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">IP Address</p>
-                  <p className="tf-row-name font-mono break-all">{selectedLog.ip_address || '—'}</p>
-                </div>
-              </div>
-
-              {(() => {
-                const modalImpact = getImpactText(selectedLog);
-                const modalBalanceBefore = selectedLog.balance_before ?? selectedLog.details?.balance_before;
-                const modalBalanceAfter = selectedLog.balance_after ?? selectedLog.details?.balance_after;
-                const hasUnits = selectedLog.units_consumed && selectedLog.units_consumed > 0;
-                const hasBalance = modalBalanceBefore != null;
-                if (!hasUnits && !hasBalance) {
-                  return (
-                    <div className="tf-grid-3">
-                      <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                        <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Status</p>
-                        {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin, selectedLog.details); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
-                      </div>
-                      <div className="hidden sm:block" /><div className="hidden sm:block" />
-                    </div>
-                  );
-                }
-                return (
-                  <div className="tf-grid-3">
-                    {hasUnits ? (
-                      <div className="bg-gray-100 dark:bg-slate-800 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                        <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Impact</p>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className={`text-lg font-bold ${modalImpact.negative ? 'text-destructive' : 'text-gray-900 dark:text-slate-50'}`}>
-                            {modalImpact.text}
-                          </span>
-                        </div>
-                      </div>
-                    ) : <div className="hidden sm:block" />}
-                    {hasBalance ? (
-                      <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                        <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Available</p>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="tf-body-muted">{modalBalanceBefore}</span>
-                          <span className="text-muted-foreground dark:text-slate-500">→</span>
-                          <span className="tf-section-title">{modalBalanceAfter ?? 0}</span>
-                        </div>
-                      </div>
-                    ) : <div className="hidden sm:block" />}
-                    <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                      <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Status</p>
-                      {(() => { const s = getActionStatus(selectedLog.action, selectedLog.error_origin, selectedLog.details); return <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-xs font-semibold ${s.color}`}>{s.label}</span>; })()}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Record acted on: name + the ID users see elsewhere (e.g. "Python Developer (JD-378)").
-                  Older backends without `record` fall back to the raw entity ID. */}
-              {selectedLog.record ? (
-                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">{selectedLog.record.label}</p>
-                  <p className="tf-body truncate" title={selectedLog.record.value}>{selectedLog.record.value}</p>
-                </div>
-              ) : selectedLog.entity_id && selectedLog.display_details === undefined && (
-                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5">
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Entity ID</p>
-                  <p className="tf-body font-mono truncate" title={selectedLog.entity_id}>{selectedLog.entity_id}</p>
-                </div>
-              )}
-
-              {(selectedLog.session_start_time || selectedLog.error_origin || selectedLog.module_type) && (
-                <div>
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-1.5 sm:mb-2.5">Session Details</p>
-                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
-                    {selectedLog.module_type && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Module</span>
-                        <span className="tf-row-name">{MODULE_TYPE_LABELS[selectedLog.module_type] || selectedLog.module_type}</span>
-                      </div>
-                    )}
-                    {selectedLog.session_start_time && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Session Start</span>
-                        <span className="tf-body">{formatDate(selectedLog.session_start_time)}</span>
-                      </div>
-                    )}
-                    {selectedLog.interruption_time && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Interruption</span>
-                        <span className="text-sm text-destructive">{formatDate(selectedLog.interruption_time)}</span>
-                      </div>
-                    )}
-                    {selectedLog.session_end_time && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Session End</span>
-                        <span className="tf-body">{formatDate(selectedLog.session_end_time)}</span>
-                      </div>
-                    )}
-                    {selectedLog.total_session_duration != null && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Duration</span>
-                        <span className="tf-row-title">{formatSessionDuration(selectedLog.total_session_duration)}</span>
-                      </div>
-                    )}
-                    <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                      <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Error Origin</span>
-                      <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-semibold ${ERROR_ORIGIN_COLORS[selectedLog.error_origin]}`}>
-                        {ERROR_ORIGIN_LABELS[selectedLog.error_origin]}
-                      </span>
-                    </div>
-                    {selectedLog.error_code && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Error Code</span>
-                        <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-semibold ${ERROR_CODE_COLORS[selectedLog.error_code] || 'bg-gray-50 text-gray-600'}`}>
-                          {errorCodeLabel(selectedLog.error_code)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                      <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Refund Flag</span>
-                      <span className={`inline-flex px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-semibold ${REFUND_FLAG_COLORS[selectedLog.refund_flag]}`}>
-                        {selectedLog.refund_flag}
-                      </span>
-                    </div>
-                    {selectedLog.error_origin !== 'NONE' && (selectedLog.units_consumed ?? 0) > 0 && (
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Billing Impact</span>
-                        <span className="tf-body break-words">{getBillingImpact(selectedLog.error_origin).description}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {selectedLog.display_details && selectedLog.display_details.length > 0 && (
-                <div>
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-1.5 sm:mb-2.5">Event Details</p>
-                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
-                    {selectedLog.display_details.map((row, i) => (
-                      <div key={`${row.label}-${i}`} className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">{row.label}</span>
-                        <span className="tf-body break-words whitespace-pre-line min-w-0">{row.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Technical details - raw IDs for support, collapsed by default */}
-              {selectedLog.technical_details && selectedLog.technical_details.length > 0 && (
-                <details className="group">
-                  <summary className="tf-micro-hint sm:text-2xs uppercase tracking-wider cursor-pointer select-none inline-flex items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-brand-blue">
-                    <ChevronDown aria-hidden className="w-3 h-3 -rotate-90 group-open:rotate-0 transition-transform motion-reduce:transition-none" />
-                    Technical details
-                  </summary>
-                  <div className="mt-1.5 sm:mt-2.5 bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
-                    {selectedLog.technical_details.map((row, i) => (
-                      <div key={`${row.label}-${i}`} className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0">{row.label}</span>
-                        <span className="tf-meta font-mono break-all select-all min-w-0">{row.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-
-              {/* Event Details - fallback for an older backend without display_details */}
-              {selectedLog.display_details === undefined && selectedLog.details && Object.entries(selectedLog.details).filter(([k, v]) => {
-                const HIDDEN_KEYS = ['units_consumed_actual', 'balance_before', 'balance_after', 'units_deducted', 'pii_compliant'];
-                if (HIDDEN_KEYS.includes(k)) return false;
-                if (v === null || v === undefined) return false;
-                if (Array.isArray(v) && v.length === 0) return false;
-                return true;
-              }).length > 0 && (
-                <div>
-                  <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-1.5 sm:mb-2.5">Event Details</p>
-                  <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700/60 overflow-hidden">
-                    {Object.entries(selectedLog.details)
-                      .filter(([key, value]) => {
-                        const HIDDEN_KEYS = ['units_consumed_actual', 'balance_before', 'balance_after', 'units_deducted', 'pii_compliant'];
-                        if (HIDDEN_KEYS.includes(key)) return false;
-                        if (value === null || value === undefined) return false;
-                        if (Array.isArray(value) && value.length === 0) return false;
-                        return true;
-                      })
-                      .map(([key, value]) => (
-                      /* Phones: label over value. Side by side, the 140px label
-                         left the value ~100px and an email broke mid-word. */
-                      <div key={key} className="flex flex-col sm:flex-row items-start px-4 py-3 gap-1 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 pt-0.5 capitalize">
-                          {(DETAIL_KEY_LABELS as Record<string, string>)[key] || key.replace(/_/g, ' ')}
-                        </span>
-                        <span className="tf-body min-w-0 [overflow-wrap:anywhere]">
-                          {value === null || value === undefined
-                            ? '—'
-                            : typeof value === 'boolean'
+            {eventCount > 0 && (
+              <PanelSection id="event" title="Event Details" icon={ScrollText} meta={`${eventCount} field${eventCount === 1 ? '' : 's'}`}>
+                <PanelRows>
+                  {log.display_details && log.display_details.length > 0
+                    ? log.display_details.map((row, i) => (
+                        <PanelRow key={`${row.label}-${i}`} label={row.label}>{row.value}</PanelRow>
+                      ))
+                    : fallbackDetails.map(([key, value]) => (
+                        <PanelRow key={key} label={(DETAIL_KEY_LABELS as Record<string, string>)[key] || key.replace(/_/g, ' ')}>
+                          {typeof value === 'boolean'
                             ? value ? 'Yes' : 'No'
                             : Array.isArray(value)
                             ? value.join(', ')
@@ -2129,245 +2196,183 @@ export default function AuditTrailPage() {
                                 .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}`)
                                 .join(' · ')
                             : formatDetailValue(key, value)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                        </PanelRow>
+                      ))}
+                </PanelRows>
+              </PanelSection>
+            )}
 
-              {isLoadingAiAudit && (
-                <div className="space-y-2 sm:space-y-3" aria-busy="true" aria-label="Loading AI generation data">
-                  <Skeleton className="h-3.5 w-40" />
-                  <div className="tf-grid-2">
-                    {[0, 1].map((i) => (
-                      <div key={i} className="rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5 ring-1 ring-gray-100 dark:ring-slate-700">
-                        <Skeleton className="h-2.5 w-24 mb-1.5" />
-                        <Skeleton className="h-4 w-32" />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="rounded-lg sm:rounded-xl divide-y divide-gray-100 dark:divide-slate-700 ring-1 ring-gray-100 dark:ring-slate-700 overflow-hidden">
+            {hasSession && (
+              <PanelSection id="session" title="Session Details" icon={Clock} tone={log.error_origin && log.error_origin !== 'NONE' ? 'danger' : 'default'}>
+                <PanelRows>
+                  {log.module_type && (
+                    <PanelRow label="Module">{MODULE_TYPE_LABELS[log.module_type] || log.module_type}</PanelRow>
+                  )}
+                  {log.session_start_time && <PanelRow label="Session Start">{formatDate(log.session_start_time)}</PanelRow>}
+                  {log.interruption_time && (
+                    <PanelRow label="Interruption"><span className="text-destructive">{formatDate(log.interruption_time)}</span></PanelRow>
+                  )}
+                  {log.session_end_time && <PanelRow label="Session End">{formatDate(log.session_end_time)}</PanelRow>}
+                  {log.total_session_duration != null && (
+                    <PanelRow label="Duration">{formatSessionDuration(log.total_session_duration)}</PanelRow>
+                  )}
+                  <PanelRow label="Error Origin">
+                    <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${ERROR_ORIGIN_COLORS[log.error_origin]}`}>
+                      {ERROR_ORIGIN_LABELS[log.error_origin]}
+                    </span>
+                  </PanelRow>
+                  {log.error_code && (
+                    <PanelRow label="Error Code">
+                      <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${ERROR_CODE_COLORS[log.error_code] || 'bg-gray-50 text-gray-600'}`}>
+                        {errorCodeLabel(log.error_code)}
+                      </span>
+                    </PanelRow>
+                  )}
+                  <PanelRow label="Refund Flag">
+                    <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${REFUND_FLAG_COLORS[log.refund_flag]}`}>
+                      {log.refund_flag}
+                    </span>
+                  </PanelRow>
+                  {log.error_origin !== 'NONE' && (log.units_consumed ?? 0) > 0 && (
+                    <PanelRow label="Billing Impact">{getBillingImpact(log.error_origin).description}</PanelRow>
+                  )}
+                </PanelRows>
+              </PanelSection>
+            )}
+
+            {hasAi && (
+              <PanelSection id="ai" title="AI Generation Audit" icon={Cpu}>
+                {isLoadingAiAudit ? (
+                  <div className="space-y-2" aria-busy="true" aria-label="Loading AI generation data">
                     {[0, 1, 2, 3].map((i) => (
-                      <div key={i} className="flex flex-col sm:flex-row sm:items-center px-3 sm:px-4 py-2 sm:py-3 gap-1 sm:gap-4">
-                        <Skeleton className="h-3 w-20 sm:min-w-[140px] sm:w-[140px] shrink-0" />
+                      <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+                        <Skeleton className="h-3 w-20 sm:w-[140px] shrink-0" />
                         <Skeleton className={`h-3.5 ${i % 2 ? 'w-24' : 'w-48 max-w-full'}`} />
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-              {aiAuditData && (
-                <div className="space-y-2 sm:space-y-3">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <Cpu className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-blue flex-shrink-0" />
-                  <p className="text-2xs sm:text-2xs font-medium text-brand-blue uppercase tracking-wider">AI Generation Audit</p>
-                </div>
-
-                <div className="tf-grid-2">
-                  <div className="bg-brand-blue/5 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5 ring-1 ring-brand-blue/15">
-                    <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">AI Model Version</p>
-                    <p className="tf-row-title">{aiAuditData.ai_model_version || 'N/A'}</p>
-                  </div>
-                  <div className="bg-brand-blue/5 rounded-lg sm:rounded-xl p-2.5 sm:p-3 md:p-3.5 ring-1 ring-brand-blue/15">
-                    <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider mb-0.5 sm:mb-1">Generation Timestamp</p>
-                    <p className="tf-row-name">
-                      {formatIST(aiAuditData.questions_generated_at)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-gray-50 rounded-lg sm:rounded-xl divide-y divide-gray-100 overflow-hidden">
-                  <div className="px-3 sm:px-4 py-2 sm:py-2.5 bg-gray-100/50 dark:bg-slate-800">
-                    <p className="tf-micro-hint sm:text-2xs uppercase tracking-wider">Input Parameters</p>
-                  </div>
-                  {aiAuditData.generation_params ? (
-                    <>
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">JD Title</span>
-                        <span className="tf-body break-words">{aiAuditData.generation_params.jd_title || 'N/A'}</span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Experience</span>
-                        <span className="tf-body capitalize">{aiAuditData.generation_params.experience_level?.replace(/_/g, ' ') || 'N/A'}</span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Duration</span>
-                        <span className="tf-body">{aiAuditData.generation_params.duration_minutes ? `${aiAuditData.generation_params.duration_minutes} min` : 'N/A'}</span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                        <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Questions</span>
-                        <span className="tf-body">{aiAuditData.generation_params.total_questions_generated ?? 'N/A'}</span>
-                      </div>
-                      {aiAuditData.generation_params.rounds_config && aiAuditData.generation_params.rounds_config.length > 0 && (
-                        <div className="flex flex-col sm:flex-row sm:items-start px-3 sm:px-4 py-2 sm:py-3 gap-0.5 sm:gap-4">
-                          <span className="tf-caption sm:min-w-[140px] flex-shrink-0 sm:pt-0.5">Rounds</span>
-                          <div className="flex flex-wrap gap-1 sm:gap-1.5">
-                            {aiAuditData.generation_params.rounds_config.map((round: any, idx: number) => (
-                              <span key={idx} className="px-1.5 sm:px-2 py-0.5 bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 rounded text-xs font-medium capitalize">
-                                {round.type} ({round.weightage}%)
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="px-3 sm:px-4 py-2 sm:py-3">
-                      <span className="tf-body-muted">No input parameters recorded</span>
-                    </div>
-                  )}
-                </div>
-              </div>
+                ) : aiAuditData && (
+                  <PanelRows>
+                    <PanelRow label="AI Model Version">{aiAuditData.ai_model_version || 'N/A'}</PanelRow>
+                    <PanelRow label="Generated At">{formatIST(aiAuditData.questions_generated_at)}</PanelRow>
+                    {aiAuditData.generation_params ? (
+                      <>
+                        <PanelRow label="JD Title">{aiAuditData.generation_params.jd_title || 'N/A'}</PanelRow>
+                        <PanelRow label="Experience">
+                          <span className="capitalize">{aiAuditData.generation_params.experience_level?.replace(/_/g, ' ') || 'N/A'}</span>
+                        </PanelRow>
+                        <PanelRow label="Duration">
+                          {aiAuditData.generation_params.duration_minutes ? `${aiAuditData.generation_params.duration_minutes} min` : 'N/A'}
+                        </PanelRow>
+                        <PanelRow label="Questions">{aiAuditData.generation_params.total_questions_generated ?? 'N/A'}</PanelRow>
+                        {aiAuditData.generation_params.rounds_config && aiAuditData.generation_params.rounds_config.length > 0 && (
+                          <PanelRow label="Rounds">
+                            <span className="flex flex-wrap gap-1.5">
+                              {aiAuditData.generation_params.rounds_config.map((round: any, idx: number) => (
+                                <span key={idx} className="px-2 py-0.5 bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 rounded text-xs font-medium capitalize">
+                                  {round.type} ({round.weightage}%)
+                                </span>
+                              ))}
+                            </span>
+                          </PanelRow>
+                        )}
+                      </>
+                    ) : (
+                      <PanelRow label="Input Parameters">No input parameters recorded</PanelRow>
+                    )}
+                  </PanelRows>
+                )}
+              </PanelSection>
             )}
-            </div>
 
-          </div>
-        </div></ModalA11y>
-      )}
-
-      {exportModalOpen && (
-        <ModalA11y><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4 max-sm:items-end max-sm:p-0">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90dvh] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            <div className="px-5 max-sm:px-4 py-4 max-sm:py-3 border-b border-gray-100 dark:border-slate-700/60 flex items-center justify-between gap-3 bg-gradient-to-r from-gray-50 to-white dark:from-slate-800/50 dark:to-slate-900">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 bg-brand-blue rounded-xl flex items-center justify-center shadow-lg shadow-brand-blue/20 ring-1 ring-white/10">
-                  <Download className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <h3 className="tf-section-title">
-                    Export {exportFormat === 'csv' ? 'CSV' : 'Excel'}
-                  </h3>
-                  <p className="tf-meta">Configure date range and columns</p>
-                </div>
-              </div>
-              <IconButton bare label="Close" onClick={() => setExportModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-xl transition-colors">
-                <X className="w-4 h-4 text-gray-500 dark:text-slate-500" />
-              </IconButton>
-            </div>
-
-            <div className="overflow-y-auto flex-1 p-5 max-sm:p-4 space-y-5 max-sm:space-y-4">
-              {/* The list endpoint returns at most EXPORT_LIMIT rows per request — say so instead of cutting silently. */}
-              {total > EXPORT_LIMIT && (
-                <div className="flex items-start gap-2 rounded-lg bg-warning-subtle px-3 py-2.5 text-xs text-warning-strong ring-1 ring-warning-line">
-                  <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    Exports are limited to the latest <strong>{EXPORT_LIMIT.toLocaleString()}</strong> records. The current view has{' '}
-                    <strong>{total.toLocaleString()}</strong> — narrow the date range or filters to export the rest.
-                  </span>
-                </div>
-              )}
-              <div>
-                <p className="tf-eyebrow mb-3">Date Range</p>
-                <div className={`flex gap-2 ${exportDateMode === 'custom' ? 'mb-3' : ''}`}>
-                  <button
-                    onClick={() => setExportDateMode('preset')}
-                    className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-all ${exportDateMode === 'preset' ? 'bg-brand-blue text-white border-brand-blue shadow-md shadow-brand-blue/25 ring-1 ring-white/10' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700 hover:bg-brand-blue/5 hover:text-brand-blue hover:border-brand-blue/30'}`}
-                  >
-                    Preset
-                  </button>
-                  <button
-                    onClick={() => setExportDateMode('custom')}
-                    className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-all ${exportDateMode === 'custom' ? 'bg-brand-blue text-white border-brand-blue shadow-md shadow-brand-blue/25 ring-1 ring-white/10' : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-400 border-gray-200 dark:border-slate-700 hover:bg-brand-blue/5 hover:text-brand-blue hover:border-brand-blue/30'}`}
-                  >
-                    Custom
-                  </button>
-                </div>
-                {exportDateMode === 'custom' && (
-                  <div className="grid grid-cols-2 max-xs:grid-cols-1 gap-3">
-                    <div>
-                      <label className="block tf-caption mb-1.5">Start Date</label>
-                      <DateField
-                        aria-label="Start Date"
-                        value={exportStartDate}
-                        max={exportEndDate || localDay(new Date())}
-                        onChange={setExportStartDate}
-                      />
-                    </div>
-                    <div>
-                      <label className="block tf-caption mb-1.5">End Date</label>
-                      <DateField
-                        aria-label="End Date"
-                        value={exportEndDate}
-                        min={exportStartDate || undefined}
-                        max={localDay(new Date())}
-                        onChange={setExportEndDate}
-                      />
-                    </div>
+            {/* Raw IDs and the browser string, for support */}
+            {hasTechnical && (
+              <PanelSection id="technical" title="Technical Details" icon={Cpu}>
+                <PanelRows>
+                  {(log.technical_details || []).map((row, i) => (
+                    <PanelRow key={`${row.label}-${i}`} label={row.label} mono copy={String(row.value ?? '')}>{row.value}</PanelRow>
+                  ))}
+                  {log.user_agent && <PanelRow label="User Agent" mono copy={log.user_agent}>{log.user_agent}</PanelRow>}
+                </PanelRows>
+              </PanelSection>
+            )}
+            {/* Same attempt / session / record: the story around this event */}
+            {hasRelated && (
+              <PanelSection
+                id="related"
+                title="Related Events"
+                icon={GitCommitVertical}
+                meta={relatedLoading ? 'Loading…' : `${relatedLogs.length} event${relatedLogs.length === 1 ? '' : 's'}`}
+              >
+                {relatedLoading ? (
+                  <div className="space-y-3" aria-busy="true" aria-label="Loading related events">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="flex items-center gap-3">
+                        <Skeleton className="h-2.5 w-2.5 rounded-full" />
+                        <Skeleton className={`h-3.5 ${i % 2 ? 'w-32' : 'w-48'}`} />
+                      </div>
+                    ))}
+                  </div>
+                ) : related?.error ? (
+                  <p className="tf-body-muted">Could not load related events.</p>
+                ) : (
+                  <ol className="relative ml-1 border-l border-gray-200 dark:border-slate-700">
+                    {relatedLogs.slice((relCurPage - 1) * REL_PAGE_SIZE, relCurPage * REL_PAGE_SIZE).map((r) => {
+                      const current = r.id === log.id;
+                      const rs = getActionStatus(r.action, r.error_origin, r.details);
+                      const rFailed = (!!r.error_origin && r.error_origin !== 'NONE') || /_(failed|error|blocked|denied|exhausted)$/.test(r.action);
+                      return (
+                        <li key={r.id} className="relative pl-4 pb-3 last:pb-0">
+                          <span
+                            aria-hidden
+                            className={`absolute -left-[5px] top-2 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${current ? 'bg-brand-blue' : rFailed ? 'bg-red-500' : 'bg-gray-300 dark:bg-slate-600'}`}
+                          />
+                          <button
+                            type="button"
+                            disabled={current}
+                            onClick={() => setSelectedLog(r)}
+                            aria-current={current ? 'true' : undefined}
+                            className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40 ${current ? 'bg-brand-blue/5 cursor-default' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
+                          >
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className={`tf-row-title ${current ? 'text-brand-blue' : ''}`}>{r.action_label}</span>
+                              {current && <span className="tf-meta">· this event</span>}
+                              {rFailed && <span className={`inline-flex px-1.5 py-0.5 rounded text-2xs font-semibold ${rs.color}`}>{rs.label}</span>}
+                            </span>
+                            <span className="tf-meta block">
+                              {formatDate(r.created_at)}{r.user_name ? ` · ${r.user_name}` : ''}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {!relatedLoading && !related?.error && relTotalPages > 1 && (
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60">
+                    <span className="tf-meta tabular-nums">
+                      {(relCurPage - 1) * REL_PAGE_SIZE + 1}–{Math.min(relCurPage * REL_PAGE_SIZE, relatedLogs.length)} of {relatedLogs.length}
+                    </span>
+                    <MiniPagination page={relCurPage} totalPages={relTotalPages} onPageChange={(p) => setRelPage({ id: log.id, page: p })} />
                   </div>
                 )}
-              </div>
+              </PanelSection>
+            )}
+          </AuditLogSidePanel>
+        );
+      })()}
 
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3">
-                  <p className="tf-eyebrow">Columns</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setExportSelectedCols(Object.fromEntries(EXPORT_COLUMNS.map(c => [c.key, true])))}
-                      className="text-xs text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-50 font-medium underline underline-offset-2"
-                    >
-                      Select All
-                    </button>
-                    <span className="text-gray-300 dark:text-slate-500">|</span>
-                    <button
-                      onClick={() => setExportSelectedCols(Object.fromEntries(EXPORT_COLUMNS.map(c => [c.key, false])))}
-                      className="text-xs text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-50 font-medium underline underline-offset-2"
-                    >
-                      Deselect All
-                    </button>
-                    {exportDateMode === 'preset' && (
-                      <FilterSelect
-                        value={exportPresetDays}
-                        onChange={(v) => setExportPresetDays(v)}
-                        ariaLabel="Date range"
-                        options={[
-                          { value: '7', label: 'Last 7 days' },
-                          { value: '30', label: 'Last 30 days' },
-                          { value: '90', label: 'Last 90 days' },
-                          { value: '365', label: 'Last 1 year' },
-                        ]}
-                        className="w-auto sm:w-auto h-6 data-[size=default]:h-6 sm:data-[size=default]:h-6 gap-1 py-0 sm:py-0 pl-1.5 sm:pl-1.5 pr-1 sm:pr-1 rounded-md sm:rounded-md text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-50 [&_svg]:size-3"
-                      />
-                    )}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 max-sm:gap-1">
-                  {EXPORT_COLUMNS.map(col => (
-                    <label key={col.key} className="flex items-center gap-2.5 max-sm:gap-2 px-3 max-sm:px-2 py-2 max-sm:py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer group">
-                      <input
-                        type="checkbox"
-                        checked={!!exportSelectedCols[col.key]}
-                        onChange={e => setExportSelectedCols(prev => ({ ...prev, [col.key]: e.target.checked }))}
-                        className="tf-checkbox accent-brand-blue focus:ring-brand-blue/40"
-                      />
-                      <span className="tf-body max-sm:text-xs group-hover:text-gray-900 dark:group-hover:text-slate-50">{col.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <p className="tf-hint mt-2">
-                  {Object.values(exportSelectedCols).filter(Boolean).length} of {EXPORT_COLUMNS.length} columns selected
-                </p>
-              </div>
-            </div>
-
-            <div className="px-5 max-sm:px-4 py-4 max-sm:py-3 border-t border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50 flex items-center justify-between gap-3">
-              <p className="tf-meta">
-                Up to {Math.min(total, EXPORT_LIMIT).toLocaleString()} records
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="primary"
-                  onClick={handleExport}
-                  disabled={exportLoading || Object.values(exportSelectedCols).every(v => !v) || (exportDateMode === 'custom' && (!exportStartDate || !exportEndDate))}
-                  icon={exportLoading ? <Loader2Icon className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                >
-                  {exportLoading ? 'Exporting...' : `Export ${exportFormat === 'csv' ? 'CSV' : 'Excel'}`}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div></ModalA11y>
-      )}
+      <ExportFormatModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        title="Export Audit Log"
+        recordCount={Math.min(total, EXPORT_LIMIT)}
+        columns={EXPORT_COLUMNS.map((c) => c.label)}
+        columnPrefsKey="auditTrailExportColumns"
+        defaultFormat="xlsx"
+        formats={['csv', 'xlsx']}
+        onExport={handleExport}
+      />
     </main>
   );
 }

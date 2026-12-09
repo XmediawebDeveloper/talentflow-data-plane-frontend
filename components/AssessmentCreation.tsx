@@ -58,6 +58,7 @@ import {
   mapJDToJob,
   sortJobs,
 } from '@/lib/utils/jobOpeningDisplay';
+import JobVersionSwitcher, { type JobVersionOption } from '@/components/jobs/JobVersionSwitcher';
 import { Skeleton, PageSkeleton } from '@/components/ui/skeleton';
 import { isForcedNavigation } from '@/lib/utils/forcedNavigation';
 import { ASSESSMENT_JOB_LOCK_MESSAGE, isJobVersionLocked } from '@/lib/utils/assessmentJobLock';
@@ -643,6 +644,9 @@ interface AssessmentCreationProps {
    * Configure popup and the create flow are untouched.
    */
   readOnly?: boolean;
+  /** Popup: the version now being configured, after the Configure step's
+   *  version switch — so the dialog header names the right version. */
+  onVersionChange?: (versionNumber: number) => void;
 }
 
 /**
@@ -728,7 +732,7 @@ function getExperienceRange(job: Pick<Job, 'experience' | 'experience_min' | 'ex
   return { min: 0, max: null };
 }
 
-const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreationProps>(function AssessmentCreation({ onBack, jobs, onCreateAssessment, onCreateNewJD, onJobsRefresh, topicSettings, preSelectedJobId, proctoringSettings: initialProctoringSettings, embedded = false, editAssessmentId: embeddedEditAssessmentId, readOnly = false }, ref) {
+const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreationProps>(function AssessmentCreation({ onBack, jobs, onCreateAssessment, onCreateNewJD, onJobsRefresh, topicSettings, preSelectedJobId, proctoringSettings: initialProctoringSettings, embedded = false, editAssessmentId: embeddedEditAssessmentId, readOnly = false, onVersionChange }, ref) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -3475,6 +3479,48 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     pagedAvailableJobs.map(job => job.id),
     step === 'select-jd',
   );
+  /* The same counts for the Configure step's job card, so it reads exactly
+     like that job's card in Select Job (scored / assessed / interviewed). */
+  const configureJobCounts = useJobCandidateCountsFor(
+    selectedJob ? [selectedJob.id] : [],
+    step === 'configure' && !embedded,
+  );
+  /* Configure's version switch: the selected job's other versions, so the
+     recruiter can move v3 → v2 here instead of going back to Select Job.
+     Same rules as the picker's version rows — published only, one assessment
+     per version. Creating only: an existing assessment stays on its version
+     (`versionLockedReason`). Switching runs the picker's own path
+     (handleCreateForVersion), so the form resets to that version's JD and the
+     draft-conflict check still applies. */
+  const configureVersionOptions: JobVersionOption[] = selectedJob
+    ? (groupByLineage(allJdVersions).get(lineageKey(selectedJob)) ?? [selectedJob]).map(version => ({
+        id: version.id,
+        versionNumber: version.versionNumber ?? 1,
+        status: version.status,
+        disabledReason: !isSelectableVersion(version)
+          ? 'not published'
+          : versionHasAssessment(lineageKey(version), version.id)
+            ? 'already has an assessment'
+            : null,
+      }))
+    : [];
+  const versionLockedReason = readOnly
+    ? 'Preview — the version cannot be changed here'
+    : isEditMode
+      ? 'An existing assessment stays on its version — create a new one for another version'
+      : undefined;
+  const selectedVersionNumber = selectedJob?.versionNumber;
+  useEffect(() => {
+    if (embedded && selectedVersionNumber != null) onVersionChange?.(selectedVersionNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, selectedVersionNumber]);
+  const switchConfigureVersion = (versionId: string) => {
+    const version = allJdVersions.find(job => job.id === versionId);
+    if (!version) return;
+    // The picker's press guard is only released on the way back to it.
+    startingAssessmentRef.current = null;
+    void handleCreateForVersion(version);
+  };
   /* The pick is held outside the list, so it survives paging and searching —
      and every card on screen can be inert because of a job that is not. Where
      that happens the picker says so, and offers the way out. */
@@ -4992,10 +5038,28 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             <div className="mb-5 tf-card-soft px-4 py-3.5">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <JobOpeningSummary job={selectedJob} mergeInfoRows />
+                  {/* Drawn as Select Job draws this job's card: details on
+                      one row, then By / Posted / Updated with the coloured
+                      scored / assessed / interviewed badges on the next. */}
+                  <JobOpeningSummary
+                    job={configureJobCounts
+                      ? { ...selectedJob, assessed: configureJobCounts[selectedJob.id]?.assessed ?? 0, interviewed: configureJobCounts[selectedJob.id]?.interviewed ?? 0 }
+                      : selectedJob}
+                    metaTruncate
+                    coloredCountBadges
+                    applicantsLabel="scored"
+                  />
                 </div>
-                {jdSummaryId && (
+                {(jdSummaryId || configureVersionOptions.length > 0) && (
                   <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                    <JobVersionSwitcher
+                      versions={configureVersionOptions}
+                      value={selectedJob.id}
+                      onChange={switchConfigureVersion}
+                      confirmReset={isDirty}
+                      lockedReason={versionLockedReason}
+                    />
+                    {jdSummaryId && (
                     <button
                       type="button"
                       onClick={() => setJdFullViewFor({ id: jdSummaryId, title: selectedJob.title })}
@@ -5005,9 +5069,24 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       <Eye className="w-4 h-4" />
                       View JD
                     </button>
+                    )}
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Popup: the dialog header names the job, so only the version
+              switch is drawn here (read-only when editing an assessment). */}
+          {embedded && selectedJob && configureVersionOptions.length > 0 && (
+            <div className="mb-4 flex justify-end">
+              <JobVersionSwitcher
+                versions={configureVersionOptions}
+                value={selectedJob.id}
+                onChange={switchConfigureVersion}
+                confirmReset={isDirty}
+                lockedReason={versionLockedReason}
+              />
             </div>
           )}
 
