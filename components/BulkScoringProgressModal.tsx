@@ -1180,8 +1180,9 @@ export default function BulkScoringProgressModal({
             )}
           </div>
 
-          {/* Bulk Retry Button (hosts without a batch) */}
-          {!batchId && filterByJobId && onRetryFailed && failedCount > 0 && (
+          {/* Bulk Retry Button (hosts without a batch). Retries by score id,
+              so it works for a popup spanning several job versions too. */}
+          {!batchId && onRetryFailed && failedCount > 0 && (
             <div className="mt-3 flex justify-end">
               <Button
                 variant="primary"
@@ -1692,7 +1693,7 @@ export default function BulkScoringProgressModal({
                         <td className="tf-td whitespace-nowrap">
                           <span className={`${TABLE_BADGE} bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700`}>
                             {item.source === 'Internal DB' ? <Database className="w-3 h-3" /> : <FolderOpen className="w-3 h-3" />}
-                            {item.source}
+                            {item.source === 'Internal DB' ? 'Shared Database' : item.source}
                           </span>
                         </td>
                         <td className="tf-td whitespace-nowrap">
@@ -1831,7 +1832,7 @@ export default function BulkScoringProgressModal({
                       <dt className="text-gray-500 dark:text-slate-500">Source</dt>
                       <dd className="inline-flex items-center gap-1 min-w-0 text-gray-900 dark:text-slate-100">
                         {item.source === 'Internal DB' ? <Database className="w-3 h-3 flex-shrink-0" /> : <FolderOpen className="w-3 h-3 flex-shrink-0" />}
-                        <span className="[overflow-wrap:anywhere]">{item.source}</span>
+                        <span className="[overflow-wrap:anywhere]">{item.source === 'Internal DB' ? 'Shared Database' : item.source}</span>
                       </dd>
                       <dt className="text-gray-500 dark:text-slate-500">Version</dt>
                       <dd className="text-gray-900 dark:text-slate-100">Resume v{item.resumeVersion ?? 1}</dd>

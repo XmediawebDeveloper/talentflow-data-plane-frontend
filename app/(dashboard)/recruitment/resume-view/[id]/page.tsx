@@ -216,10 +216,11 @@ import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogPr
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog from '@/components/resumes/ArchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
@@ -244,7 +245,6 @@ const PERMISSION_LOCKED_BUTTON_CLASS =
 export default function ResumeViewPage() {
   const params = useParams();
   const router = useRouter();
-  const dialog = useGlobalDialog();
   const { isTenantAdmin, hasPermission, hasPermissionCode, user } = useAuth();
   const { isPlanLocked } = usePlanLock();
   const resumeId = params.id as string;
@@ -398,6 +398,9 @@ export default function ResumeViewPage() {
   const [selectedVersionForApply, setSelectedVersionForApply] = useState<string | null>(null);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  /* Archive / Delete: the Resume Database's own popups (row ⋮ menu). */
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
   const [shareMessage, setShareMessage] = useState('');
@@ -923,34 +926,34 @@ Best regards`);
     }
   };
 
-  const handleDelete = async () => {
-    if (await dialog.confirm({
-      title: 'Delete Resume',
-      message: 'Are you sure you want to delete this resume?\nThis action cannot be undone.',
-      variant: 'delete',
-      confirmText: 'Delete Resume',
-      item: { label: 'RESUME', name: getCandidateName() },
-      warningNote: "Deleting this resume will permanently remove it and cannot be restored. Its Resume Scoring and AI Talent Match results are deleted too (only the candidate's name and email stay there). Assessments and AI Interviews are kept.",
-    })) {
-      try {
-        await resumeService.delete(resumeId);
-        toast.success('Resume deleted');
-        router.push('/recruitment/resume-database?tab=my-resumes');
-      } catch (err) {
-        showErrorToast(err, "Couldn't delete the resume");
+  const handleDelete = () => setDeleteOpen(true);
+  /* No version: the resume (every version) goes, and the page with it. One
+     version: if it is the one on screen the page goes back to the list; else
+     the page re-reads, with that version gone from its history. */
+  const confirmDelete = async (version?: DeleteResumeVersionTarget) => {
+    setDeleteOpen(false);
+    try {
+      if (version) {
+        await resumeService.delete(version.id, { onlyThisVersion: true });
+        toast.success(`Version ${version.version} deleted`);
+        if (version.id === resumeId) router.push('/recruitment/resume-database?tab=my-resumes');
+        else void fetchResume();
+        return;
       }
+      await resumeService.delete(resumeId);
+      toast.success('Resume deleted');
+      router.push('/recruitment/resume-database?tab=my-resumes');
+    } catch (err) {
+      showErrorToast(err, version ? `Couldn't delete version ${version.version}` : "Couldn't delete the resume");
     }
   };
 
   // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
   // put back in the folder it came from (else Root) on unarchive.
-  const handleArchive = async () => {
-    if (!resume || !await dialog.confirm({
-      title: 'Archive Resume',
-      message: 'Are you sure you want to archive this resume?\nIt moves to Archived Resumes and can be unarchived later.',
-      confirmText: 'Archive',
-      item: { label: 'RESUME', name: getCandidateName() },
-    })) return;
+  const handleArchive = () => { if (resume) setArchiveOpen(true); };
+  const confirmArchive = async () => {
+    setArchiveOpen(false);
+    if (!resume) return;
     try {
       const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
       setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
@@ -2893,6 +2896,17 @@ Best regards`);
           }}
         />
       )}
+
+      {archiveOpen && (
+        <ArchiveResumeDialog name={getCandidateName()} onCancel={() => setArchiveOpen(false)} onConfirm={() => void confirmArchive()} />
+      )}
+      <DeleteResumeDialog
+        open={deleteOpen}
+        names={[getCandidateName()]}
+        resumeId={resumeId}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={(version) => void confirmDelete(version)}
+      />
 
       {isShareModalOpen && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">

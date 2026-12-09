@@ -447,8 +447,16 @@ export default function ResumeScoringRoute() {
             } catch (e) {
               console.error('[ResumeScoringRoute] Error clearing pendingScoringBatch:', e);
             }
-            // Update URL without full page reload to preserve state
-            router.push(`/recruitment/resume-scoring?jd_id=${status.jd_id}${fromQuery}`);
+            /* The run is done, but the page stays on what it shows (the
+               overview, or a result opened from the popup meanwhile) — so
+               only the finished batch leaves the URL. Pushing `?jd_id=`
+               here changed the URL without changing the view. */
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('batch_id')) {
+              params.delete('batch_id');
+              const query = params.toString();
+              router.replace(`/recruitment/resume-scoring${query ? `?${query}` : ''}`, { scroll: false });
+            }
           }, 2000);
         }
       } catch (e) {
@@ -755,7 +763,7 @@ export default function ResumeScoringRoute() {
           overallRating10: item.overall_rating_10,
           resumeDeleted: item.resume_deleted,
           scoredDate: item.created_at || new Date().toISOString(),
-          scoredBy: item.scored_by_name || item.scored_by || 'System',
+          scoredBy: item.scored_by_name || item.scored_by || 'AI Resume Scorer',
           scoredByEmail: item.scored_by,
           version: item.resume_version || 1,
           resumeVersion: item.resume_version || 1,
