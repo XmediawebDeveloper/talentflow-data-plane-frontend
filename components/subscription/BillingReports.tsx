@@ -3,14 +3,10 @@
 import { useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ReTooltip, PieChart, Pie, Cell, LabelList } from 'recharts';
 import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
-import { Search, FileText, CreditCard, ExternalLink, Download, BarChart3 } from 'lucide-react';
-import { formatIST } from '@/lib/utils/dateUtils';
-import { Badge } from '@/components/ui/badge';
-import ListPagination from '@/components/ListPagination';
+import { FileText } from 'lucide-react';
 import FilterSelect from '@/components/ui/filter-select';
-import { RowActions } from '@/components/subscription/RowActionsMenu';
-import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { formatInvoiceAmount } from '@/lib/utils/billingInvoices';
 
 // Structural subset of the billing-history invoice — only what the reports read.
 export interface ReportInvoice {
@@ -26,13 +22,9 @@ export interface ReportInvoice {
 
 interface BillingReportsProps<T extends ReportInvoice> {
   invoices: T[];
-  downloadingId: number | null;
-  onView: (inv: T) => void;
-  onDownload: (inv: T) => void;
   getDescription: (inv: T) => string;
-  getPaymentLabel: (inv: T) => string;
-  getStatusVariant: (status: string) => 'success' | 'warning' | 'destructive' | 'info' | 'muted';
-  getStatusIcon: (status: string) => React.ReactNode;
+  /** Opens the Invoices tab (the full invoice list lives there, not in Reports). */
+  onViewInvoices?: () => void;
 }
 
 // Modules an invoice can be attributed to, matched against its description.
@@ -40,8 +32,8 @@ interface BillingReportsProps<T extends ReportInvoice> {
 const MODULES = [
   { key: 'Resume Scoring', pattern: /resume scor/i, color: 'var(--brand-blue)', badge: 'bg-brand-blue/10 text-brand-blue ring-brand-blue/20' },
   { key: 'AI Interview', pattern: /ai interview/i, color: 'var(--brand-cyan)', badge: 'bg-brand-cyan/10 text-brand-cyan ring-brand-cyan/20' },
-  { key: 'Resume Upload', pattern: /resume (upload|storage)/i, color: 'var(--raw-7c3aed)', badge: 'bg-violet-50 text-violet-700 ring-violet-200' },
-  { key: 'Assessment', pattern: /assessment/i, color: 'var(--raw-10b981)', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  { key: 'Resume Storage', pattern: /resume (upload|storage)/i, color: 'var(--raw-7c3aed)', badge: 'bg-violet-50 text-violet-700 ring-violet-200' },
+  { key: 'AI Assessment', pattern: /assessment/i, color: 'var(--raw-10b981)', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
   { key: 'Max Users', pattern: /max (users|seats)|seat/i, color: 'var(--brand-orange)', badge: 'bg-brand-orange/10 text-brand-orange-deep ring-brand-orange/20' },
   { key: 'Subscription', pattern: /plan|subscription|upgrade|renew/i, color: 'var(--brand-teal)', badge: 'bg-brand-teal/10 text-brand-teal ring-brand-teal/20' },
 ] as const;
@@ -74,8 +66,6 @@ function normalizeStatus(status: string) {
   return s === 'OPEN' ? 'PENDING' : s;
 }
 
-const inr = (n: number, fraction = 0) =>
-  `₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: fraction, maximumFractionDigits: fraction })}`;
 const inrCompact = (n: number) =>
   n >= 100000 ? `₹${(n / 100000).toFixed(n % 100000 === 0 ? 0 : 1)}L` : n >= 1000 ? `₹${Math.round(n / 1000)}k` : `₹${n}`;
 
@@ -98,7 +88,7 @@ function Select({ label, value, onChange, options }: { label?: string; value: st
 }
 
 export default function BillingReports<T extends ReportInvoice>({
-  invoices, downloadingId, onView, onDownload, getDescription, getPaymentLabel, getStatusVariant, getStatusIcon,
+  invoices, getDescription, onViewInvoices,
 }: BillingReportsProps<T>) {
   const getModule = (inv: T) => {
     const text = `${getDescription(inv)} ${inv.invoice_type || ''}`;
@@ -114,30 +104,19 @@ export default function BillingReports<T extends ReportInvoice>({
   const [groupBy, setGroupBy] = useState<'month' | 'quarter'>('month');
   const [year, setYear] = useState<string>('');
   const [moduleFilter, setModuleFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  // Keep the report's grouping, filters, search and page across tab switches and navigation.
-  useListStatePersistence('sub-billing-reports', { groupBy, year, moduleFilter, statusFilter, search, page, pageSize }, (s) => {
+  // Keep the report's grouping and filters across tab switches and navigation.
+  useListStatePersistence('sub-billing-reports', { groupBy, year, moduleFilter }, (s) => {
     if (s.groupBy === 'month' || s.groupBy === 'quarter') setGroupBy(s.groupBy);
     if (typeof s.year === 'string') setYear(s.year);
-    if (typeof s.moduleFilter === 'string') setModuleFilter(s.moduleFilter);
-    if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
-    if (typeof s.search === 'string') setSearch(s.search);
-    if (typeof s.page === 'number' && s.page >= 1) setPage(s.page);
-    if (typeof s.pageSize === 'number' && s.pageSize >= 1) setPageSize(s.pageSize);
+    // Only a module this report still has (two were renamed: Resume Storage, AI Assessment).
+    if (typeof s.moduleFilter === 'string' && (s.moduleFilter === 'all' || [...MODULES, OTHERS].some(m => m.key === s.moduleFilter))) setModuleFilter(s.moduleFilter);
   });
 
   // Until the user picks one, show the most recent year that has invoices.
   const activeYear = year || (years.length ? String(years[0]) : "");
 
-  // Any filter change goes back to the first page of the table.
-  const withPageReset = <V,>(set: (v: V) => void) => (v: V) => { set(v); setPage(1); };
-  const changeYear = withPageReset(setYear);
-  const changeModule = withPageReset(setModuleFilter);
-  const changeStatus = withPageReset(setStatusFilter);
-  const changeSearch = withPageReset(setSearch);
+  const changeYear = setYear;
+  const changeModule = setModuleFilter;
 
   // Invoices in scope for the charts: selected year + module.
   const scoped = useMemo(() => invoices.filter(inv => {
@@ -182,22 +161,8 @@ export default function BillingReports<T extends ReportInvoice>({
     count: scoped.filter(inv => normalizeStatus(inv.status) === s.key).length,
   }));
 
-  const tableRows = scoped.filter(inv => {
-    if (statusFilter !== 'all' && normalizeStatus(inv.status) !== statusFilter) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      inv.invoice_number.toLowerCase().includes(q) ||
-      (inv.plan_name?.toLowerCase().includes(q) ?? false) ||
-      getDescription(inv).toLowerCase().includes(q)
-    );
-  });
-  const pageRows = tableRows.slice((page - 1) * pageSize, page * pageSize);
-
   const moduleOptions = [{ value: 'all', label: 'All Modules' }, ...[...MODULES, OTHERS].map(m => ({ value: m.key, label: m.key }))];
-  const hasFilters = statusFilter !== 'all' || moduleFilter !== 'all' || search !== '';
-  const clearFilters = () => { setStatusFilter('all'); setModuleFilter('all'); setSearch(''); setPage(1); };
-  // No invoices at all: the year/module/search controls have nothing to narrow, so hide them.
+  // No invoices at all: the year/module controls have nothing to narrow, so hide them.
   const noInvoicesYet = invoices.length === 0;
 
   const emptyChart = (
@@ -230,7 +195,7 @@ export default function BillingReports<T extends ReportInvoice>({
                   <ReTooltip
                     cursor={{ fill: 'var(--border)', opacity: 0.4 }}
                     contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}
-                    formatter={(v) => [inr(Number(v), 2), 'Billed']}
+                    formatter={(v) => [formatInvoiceAmount(Number(v)), 'Billed']}
                   />
                   <Bar dataKey="amount" fill="var(--brand-blue)" radius={[3, 3, 0, 0]} maxBarSize={28} />
                 </BarChart>
@@ -250,11 +215,12 @@ export default function BillingReports<T extends ReportInvoice>({
                       <Pie data={moduleData} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={1} stroke="none">
                         {moduleData.map(m => <Cell key={m.name} fill={m.color} />)}
                       </Pie>
-                      <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
+                      <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v, n) => [formatInvoiceAmount(Number(v)), String(n)]} />
                     </PieChart>
                   </InViewResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="tf-row-title tabular-nums">{inr(moduleTotal)}</span>
+                    {/* Paise shown now (shared format), so one size down to fit the ring. */}
+                    <span className="tf-row-title !text-xs tabular-nums">{formatInvoiceAmount(moduleTotal)}</span>
                     <span className="tf-micro-hint">Total</span>
                   </div>
                 </div>
@@ -298,169 +264,12 @@ export default function BillingReports<T extends ReportInvoice>({
         </div>
       </div>
 
-      {!noInvoicesYet && (
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
-          <input
-            type="text"
-            placeholder="Search by invoice number, plan name, or description"
-            value={search}
-            onChange={(e) => changeSearch(e.target.value)}
-            className="tf-input pl-10 pr-4"
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <Select value={statusFilter} onChange={changeStatus} options={[{ value: 'all', label: 'All Status' }, ...STATUSES.map(s => ({ value: s.key, label: s.label }))]} />
-          <Select value={moduleFilter} onChange={changeModule} options={moduleOptions} />
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-sm font-medium text-brand-blue hover:underline"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-      )}
-
-      {tableRows.length === 0 ? (
-        <div className="tf-card-soft p-12 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
-            <BarChart3 className="h-7 w-7 text-brand-blue" />
-          </div>
-          <h3 className="tf-section-title sm:text-lg">{noInvoicesYet ? 'No invoices yet' : 'No invoices found'}</h3>
-          <p className="mx-auto mt-1 max-w-md tf-body-muted">
-            {noInvoicesYet ? 'Reports appear once you have invoices.' : 'Try a different year, module, status or search.'}
-          </p>
-          {hasFilters && !noInvoicesYet && (
-            <button type="button" onClick={clearFilters} className="mt-4 text-sm font-medium text-brand-blue hover:underline">
-              Clear filters
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="overflow-hidden tf-card">
-          <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
-            <table className="w-full min-w-[900px] tf-premium-table">
-              <thead className="bg-white dark:bg-slate-900">
-                <tr className="text-left">
-                  <th className="tf-th-cell tf-th w-[200px]">Invoice</th>
-                  <th className="tf-th-cell tf-th w-[160px]">Date</th>
-                  <th className="tf-th-cell tf-th">Description</th>
-                  <th className="tf-th-cell tf-th w-[140px]">Module</th>
-                  <th className="tf-th-cell tf-th w-[160px]">Payment Method</th>
-                  <th className="tf-th-cell text-right tf-th w-[130px]">Amount</th>
-                  <th className="tf-th-cell text-center tf-th w-[100px]">Status</th>
-                  <th className="tf-th-cell text-right tf-th w-[100px] tf-sticky-col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map(inv => {
-                  const mod = getModule(inv);
-                  return (
-                    <tr key={inv.id}>
-                      <td className="tf-td">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <FileText className="h-4 w-4 shrink-0 text-brand-blue" />
-                          <span className="min-w-0 truncate tf-row-title" title={inv.invoice_number}>{inv.invoice_number}</span>
-                        </div>
-                      </td>
-                      <td className="tf-td whitespace-nowrap tf-body">{formatIST(inv.issue_date)}</td>
-                      <td className="tf-td">
-                        <div className="truncate tf-row-name" title={getDescription(inv)}>{getDescription(inv)}</div>
-                      </td>
-                      <td className="tf-td">
-                        <span className={`inline-flex rounded-md px-2 py-0.5 text-2xs font-medium ring-1 ${mod.badge}`}>{mod.key}</span>
-                      </td>
-                      <td className="tf-td">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <CreditCard className="h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-slate-500" />
-                          <span className="min-w-0 truncate tf-body" title={getPaymentLabel(inv)}>{getPaymentLabel(inv)}</span>
-                        </div>
-                      </td>
-                      <td className="tf-td text-right">
-                        <span className="tf-row-title">{inr(inv.total_amount_inr || 0, 2)}</span>
-                        {(inv.tax_amount_inr || 0) > 0 && (
-                          <div className="tf-meta">incl. {inr(inv.tax_amount_inr, 2)} tax</div>
-                        )}
-                      </td>
-                      <td className="tf-td text-center">
-                        <Badge variant={getStatusVariant(inv.status)} className="capitalize">
-                          {getStatusIcon(inv.status)}
-                          {inv.status}
-                        </Badge>
-                      </td>
-                      <td className="tf-td text-right tf-sticky-col">
-                        <RowActions
-                          menuLabel="Invoice actions"
-                          actions={[
-                            { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => onView(inv) },
-                            { key: 'download', label: 'Download Invoice', icon: Download, loading: downloadingId === inv.id, onClick: () => onDownload(inv) },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <MobileRecordList>
-            {pageRows.map(inv => {
-              const mod = getModule(inv);
-              return (
-                <MobileRecordCard
-                  key={inv.id}
-                  badges={
-                    <>
-                      <span className={`inline-flex rounded-md px-2 py-0.5 text-2xs font-medium ring-1 ${mod.badge}`}>{mod.key}</span>
-                      <Badge variant={getStatusVariant(inv.status)} className="capitalize">
-                        {getStatusIcon(inv.status)}
-                        {inv.status}
-                      </Badge>
-                    </>
-                  }
-                  title={inv.invoice_number}
-                  actions={
-                    <RowActions
-                      menuLabel="Invoice actions"
-                      actions={[
-                        { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => onView(inv) },
-                        { key: 'download', label: 'Download Invoice', icon: Download, loading: downloadingId === inv.id, onClick: () => onDownload(inv) },
-                      ]}
-                    />
-                  }
-                  meta={[
-                    { icon: <FileText className="h-3.5 w-3.5" />, label: getDescription(inv) },
-                    { icon: <CreditCard className="h-3.5 w-3.5" />, label: getPaymentLabel(inv) },
-                  ]}
-                  fields={[
-                    { label: 'Date', value: formatIST(inv.issue_date) },
-                    {
-                      label: 'Amount',
-                      value: (
-                        <>
-                          {inr(inv.total_amount_inr || 0, 2)}
-                          {(inv.tax_amount_inr || 0) > 0 && ` (incl. ${inr(inv.tax_amount_inr, 2)} tax)`}
-                        </>
-                      ),
-                    },
-                  ]}
-                />
-              );
-            })}
-          </MobileRecordList>
-          <ListPagination
-            currentPage={page}
-            itemsPerPage={pageSize}
-            totalItems={tableRows.length}
-            onPageChange={setPage}
-            onItemsPerPageChange={setPageSize}
-            itemLabel="invoices"
-          />
+      {onViewInvoices && (
+        <div className="flex justify-end">
+          <button type="button" onClick={onViewInvoices} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-blue hover:underline">
+            <FileText aria-hidden="true" className="h-4 w-4" />
+            View all invoices
+          </button>
         </div>
       )}
     </div>

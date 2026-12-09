@@ -420,7 +420,7 @@ const helpArticles: Record<string, Article> = {
             <p>Name, email, phone, location, experience, skills, education, work history and more are extracted automatically.</p>
           </Step>
           <RefTable head={['Rule', 'Limit']} rows={[
-            ['File types', 'PDF, DOC, DOCX (RTF and TXT are also accepted)'],
+            ['File types', 'PDF, DOC, DOCX (TXT and RTF are not accepted)'],
             ['File size', 'Up to 3 MB per file'],
             ['Bulk upload', 'Up to 100 resumes at a time'],
             ['Language', 'English resumes only — upload an English version'],
@@ -577,7 +577,7 @@ const helpArticles: Record<string, Article> = {
     category: 'evaluation',
     readTime: '4 min',
     icon: Send,
-    keywords: 'invite send link excel csv manual email expiry resend revoke copy link track invites invitation status',
+    keywords: 'invite send link excel csv manual email expiry resend revoke copy link track invites invitation status re-share reshare retake attempt attempts compare latest bulk re-share',
     content: (
       <>
         <Section title="One invite flow everywhere">
@@ -610,9 +610,25 @@ const helpArticles: Record<string, Article> = {
           </Tip>
         </Section>
 
-        <Section title="Tracking invites" last>
+        <Section title="Tracking invites">
           <P>Open the assessment or interview and go to <strong>Invitation Status</strong>. Each candidate shows a timeline (Invited, Email Read, System Check, Started, Completed, Expired, Terminated…) and actions:</P>
           <Pills items={['Copy Link', 'View Results', 'Resend Email', 'Edit Email', 'Revoke invite']} />
+        </Section>
+
+        <Section title="Re-share: giving a candidate another attempt" last>
+          <P>A candidate who completed or was terminated can be given a new attempt with <strong>Re-share</strong>. The popup shows their candidate ID, how many times they were re-shared before, and lets you pick a reason and when the new link expires.</P>
+          <Features items={[
+            <>Re-sharing holds <strong>1 unit</strong> from your available balance; it is used when the candidate starts, or released if the link expires. A re-share for a problem on our side is <strong>free</strong>.</>,
+            <>To re-share many candidates at once, tick them in the Track popup (or use <strong>Completed / Terminated</strong> in the select menu) and click <strong>Re-share</strong>. It runs in the background — follow it in <strong>My Activities</strong>.</>,
+          ]} />
+          <P>Results lists show <strong>one row per candidate — their latest attempt</strong>, with an “Attempt N” tag. Opening a candidate always opens the latest attempt. At the top of the result:</P>
+          <Features items={[
+            <>One button per attempt with its <strong>score and status</strong> — click one (or use the <strong>← / →</strong> keys) to open that attempt’s full result. The tab you are on stays open.</>,
+            <>On an earlier attempt the bar turns amber and reads <strong>“not the latest”</strong>, with <strong>View latest →</strong> and why that attempt was replaced (the re-share date, reason, and whether it was free).</>,
+            <>The score change against the previous attempt (for example <strong>↑ +19 vs Attempt 1</strong>).</>,
+            <><strong>Compare attempts</strong> shows every attempt side by side: score, rounds or skills, violations, time taken and how each attempt ended.</>,
+            <>Reports and downloads of an earlier attempt are that attempt’s own, and their file names include the attempt number.</>,
+          ]} />
         </Section>
       </>
     ),
@@ -676,6 +692,7 @@ const helpArticles: Record<string, Article> = {
             <>Open a candidate for per-round answers, the <strong>Recording</strong>, <strong>Violations</strong> and AI-Generated Candidate Insights.</>,
             <>Export results as <strong>CSV or Excel</strong>, or download candidate <strong>PDF reports</strong>.</>,
             <>Once anyone is invited, changing the content creates a <strong>new version</strong> (up to 5); <strong>Duplicate</strong> copies an assessment.</>,
+            <>A re-shared candidate has several attempts: the list shows the latest, and the bar at the top of the result switches and compares attempts (see <strong>Inviting Candidates → Re-share</strong>).</>,
           ]} />
         </Section>
       </>
@@ -741,6 +758,7 @@ const helpArticles: Record<string, Article> = {
             <><strong>Download Report</strong> for the evaluation PDF; export the transcript as PDF or text.</>,
             'Terminated interviews do not get a final recommendation.',
             <>Each interview uses <strong>1 AI Interview unit</strong> when the candidate clicks Start Interview.</>,
+            <>A re-shared candidate has several attempts: the list shows the latest, and the bar at the top of the result switches and compares attempts (see <strong>Inviting Candidates → Re-share</strong>).</>,
           ]} />
         </Section>
       </>
@@ -1237,7 +1255,8 @@ const helpArticles: Record<string, Article> = {
           <RefTable head={['Tab', 'Use it to']} rows={[
             ['Upgrade Plans', 'Compare and change plans (above)'],
             ['Usage & Quotas', 'See plan and add-on units used and remaining; buy add-ons'],
-            ['Billing History', 'Find, view and download invoices; see add-on purchases and billing reports'],
+            ['Billing History', 'Find, view and download invoices; see billing reports'],
+            ['Add-on Purchases', 'See extra units bought on top of the plan; retry a failed activation'],
             ['Refund History', 'Follow refunds issued to you'],
             ['Payment Disputes', 'See chargebacks raised against a payment'],
             ['Unit Disputes', 'Ask for units back after a platform problem (also a tab in Support Tickets)'],
@@ -1254,7 +1273,7 @@ const helpArticles: Record<string, Article> = {
             <>If a pack can’t be bought the button reads “Not in plan”, “Upgrade Plan” or “Renew Plan” (for example “Upgrade to a paid plan to purchase addons”).</>,
           ]} />
           <Tip type="info">
-            If payment goes through but activation fails you see “Payment Captured — Check Billing History”. Open Billing History → Purchase History and click <strong>Retry</strong>.
+            If payment goes through but activation fails you see “Payment Captured — Check Add-on Purchases”. Open Current Plan → Add-on Purchases and click <strong>Retry</strong>.
           </Tip>
         </Section>
 
@@ -1276,12 +1295,20 @@ const helpArticles: Record<string, Article> = {
           <NavPath items={['Current Plan', 'Billing History']} href="/subscription/billing-history" />
           <CardGrid items={[
             ['Invoices', 'Cards for Total Paid and Open / Pending. Search by invoice number, plan name or description, set From / To dates and filter by All Status, Paid, Open / Pending, Failed or Refunded. Click “View” to open the invoice page (“Back to Billing History” returns), or “Download Invoice” for the PDF.'],
-            ['Purchase History', 'Add-on purchases with an Activation column (Activated, Failed, Processing). A failed activation shows “Retry”, which needs the Upgrade Plan permission.'],
             ['Reports', 'Charts of Monthly or Quarterly Billing Amount, Amount by Module and Invoices by Status; choose Group by, Year and Module.'],
           ]} />
           <Features items={[
-            'Export (Excel or CSV) of the filtered invoices or purchases needs the account owner or the export-usage permission (“Your role can’t export billing records”).',
+            'Export (Excel or CSV) of the filtered invoices needs the account owner or the export-usage permission (“Your role can’t export billing records”).',
             'The invoice number can be copied from the list (“Invoice number copied”).',
+          ]} />
+        </Section>
+
+        <Section title="Add-on Purchases">
+          <NavPath items={['Current Plan', 'Add-on Purchases']} href="/subscription/add-on-purchases" />
+          <P>“Extra units your organization bought on top of the plan.” Each purchase shows its invoice number, date, add-on, amount and an Activation column (Activated, Failed, Processing). Search by invoice number or add-on name, filter by activation and set From / To dates.</P>
+          <Features items={[
+            'A failed activation shows “Retry”, which needs the Upgrade Plan permission.',
+            'Export (Excel or CSV) of the filtered purchases needs the account owner or the export-usage permission.',
           ]} />
         </Section>
 

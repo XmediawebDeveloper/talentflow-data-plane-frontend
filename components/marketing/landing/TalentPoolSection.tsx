@@ -15,7 +15,7 @@ const FACTS = [
   {
     icon: Upload,
     title: "Bulk upload",
-    text: "Up to 100 resumes at once in PDF, DOC, DOCX, RTF or TXT.",
+    text: "Up to 100 resumes at once in PDF, DOC or DOCX.",
   },
   {
     icon: CopyCheck,

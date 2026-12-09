@@ -6,6 +6,8 @@ interface EmptyStateProps {
   isTenantAdmin: boolean;
   canCreateTeams: boolean;
   onCreateTeam: () => void;
+  /** Why creating is blocked by the plan (no Teams feature / at the team limit). */
+  blockedReason?: string;
 }
 
 /** Three filled figures — the mockup's team mark (lucide has no filled group). */
@@ -25,6 +27,7 @@ export default function EmptyState({
   isTenantAdmin,
   canCreateTeams,
   onCreateTeam,
+  blockedReason,
 }: EmptyStateProps) {
   return (
     <IllustratedEmptyState
@@ -39,7 +42,7 @@ export default function EmptyState({
       action={{
         label: 'Create Your First Team',
         onClick: onCreateTeam,
-        disabledReason: canCreateTeams ? undefined : 'You do not have permission to create teams',
+        disabledReason: !canCreateTeams ? 'You do not have permission to create teams' : blockedReason || undefined,
       }}
     />
   );

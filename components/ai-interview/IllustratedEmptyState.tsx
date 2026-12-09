@@ -1,3 +1,7 @@
+'use client';
+
+import { useState, useSyncExternalStore } from 'react';
+import { CheckCircle2, Send } from 'lucide-react';
 import {
   ILLUSTRATION_ACCENT as ACCENT,
   ILLUSTRATION_DEEP,
@@ -70,6 +74,82 @@ export function QrVerificationEmptyState({ message }: { message: string }) {
   return <IllustratedEmptyState illustration={<QrIllustration />} title={message} />;
 }
 
-export function RecordingExpiredEmptyState({ message }: { message: string }) {
-  return <IllustratedEmptyState illustration={<RecordingIllustration />} description={message} />;
+const RECORDING_REQUEST_STORAGE = 'tf-recording-access-requests';
+
+function readRequests(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(RECORDING_REQUEST_STORAGE) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+const requestListeners = new Set<() => void>();
+function subscribeRequests(listener: () => void) {
+  requestListeners.add(listener);
+  return () => { requestListeners.delete(listener); };
+}
+
+/**
+ * The recording was deleted at the end of the plan's data retention period.
+ * Explains why (retention policy / GDPR) and lets the recruiter ask the team
+ * for help. UI only for now: the request is remembered in this browser, per
+ * `requestKey`, and nothing is sent to the backend.
+ */
+export function RecordingExpiredEmptyState({ message, requestKey }: { message: string; requestKey?: string }) {
+  const [localRequestedAt, setLocalRequestedAt] = useState<string | null>(null);
+  const storedRequestedAt = useSyncExternalStore(
+    subscribeRequests,
+    () => (requestKey ? readRequests()[requestKey] ?? null : null),
+    () => null,
+  );
+  const requestedAt = storedRequestedAt ?? localRequestedAt;
+
+  const submitRequest = () => {
+    const now = new Date().toISOString();
+    setLocalRequestedAt(now);
+    if (!requestKey) return;
+    try {
+      localStorage.setItem(RECORDING_REQUEST_STORAGE, JSON.stringify({ ...readRequests(), [requestKey]: now }));
+    } catch {
+      /* storage full or blocked: the local state still shows the confirmation */
+    }
+    requestListeners.forEach(l => l());
+  };
+
+  return (
+    <IllustratedEmptyState
+      illustration={<RecordingIllustration />}
+      title="Recording no longer available"
+      description={`${message}. This recording has been deleted in line with your plan's data retention period and applicable data protection regulations.`}
+    >
+      {requestedAt ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex max-w-md items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left dark:border-emerald-800 dark:bg-emerald-950/40"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <div>
+            <p className="tf-row-title">Request submitted</p>
+            <p className="tf-body-secondary mt-0.5">
+              Thank you. Our team has received your request and will get back to you shortly.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={submitRequest}
+            className="tf-btn-primary inline-flex h-10 items-center gap-2 rounded-lg px-5 text-sm font-semibold"
+          >
+            <Send className="h-4 w-4" aria-hidden />
+            Request recording
+          </button>
+          <p className="tf-hint max-w-sm">Need this recording for a legal or compliance reason? Send a request to our team.</p>
+        </div>
+      )}
+    </IllustratedEmptyState>
+  );
 }

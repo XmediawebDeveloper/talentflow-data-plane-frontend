@@ -340,7 +340,7 @@ export default function BulkInviteProgressPanel({
     : job.stalled ? 'Sending stopped moving'
     : job.waiting_turn ? 'Waiting its turn…'
     : active && job.is_sending === false ? (job.processed === 0 ? 'Waiting to start…' : 'Waiting to carry on…')
-    : job.mode === 'resend' ? 'Sending new links…' : 'Sending invitations…';
+    : job.mode === 'resend' ? 'Sending new links…' : job.mode === 'reshare' ? 'Re-sharing…' : 'Sending invitations…';
   const subline = finished
     ? `${job.total} candidate${job.total === 1 ? ' was' : 's were'} processed. Review the status and reasons below.`
     : job.status === 'paused' ? (job.paused_reason || 'Press Resume to carry on.')

@@ -108,6 +108,8 @@ export default function CreateTicketDialog({ scope, open, onClose, userId, recen
   const [files, setFiles] = useState<File[]>([]);
   const [restored, setRestored] = useState(!!initial && !!(initial.title || initial.description));
   const [submitting, setSubmitting] = useState(false);
+  // In-flight guard: a second Ctrl+Enter / click before the re-render must not create a second ticket.
+  const inFlight = useRef(false);
   const [attempted, setAttempted] = useState(false);
   const picker = useRef<HTMLInputElement | null>(null);
   const dialog = useGlobalDialog();
@@ -189,7 +191,8 @@ export default function CreateTicketDialog({ scope, open, onClose, userId, recen
   const descError = attempted && !description.trim() ? 'Describe the issue' : '';
   const submit = async () => {
     setAttempted(true);
-    if (!title.trim() || !description.trim() || submitting) return;
+    if (!title.trim() || !description.trim() || inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     try {
       await onCreate({ title: title.trim(), description: description.trim(), category, priority }, files);
@@ -198,6 +201,7 @@ export default function CreateTicketDialog({ scope, open, onClose, userId, recen
     } catch (e) {
       showErrorToast(e, "Couldn't create the ticket");
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -310,7 +314,7 @@ export default function CreateTicketDialog({ scope, open, onClose, userId, recen
           )}
           {files.length > 0 && draftKey && <p className="mt-1.5 text-xs text-gray-500">Attachments aren&apos;t saved in the draft — they&apos;re sent when you submit.</p>}
         </div>
-        {submitting && <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />Creating the ticket…</p>}
+        {submitting && <p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Creating the ticket…</p>}
         <p className="text-[11px] text-gray-500 max-sm:hidden">{isMac ? '⌘' : 'Ctrl'} + Enter to submit</p>
       </div>
     </AppModal>

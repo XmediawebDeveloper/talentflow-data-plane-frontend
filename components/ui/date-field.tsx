@@ -16,6 +16,9 @@ export interface DateFieldProps {
   'aria-label'?: string;
   placeholder?: string;
   className?: string;
+  /** 'YYYY-MM-DD' the Today button picks (e.g. the IST day, for filters the
+   *  backend reads as IST days). Default: the browser's local today. */
+  today?: string;
 }
 
 function parseISODate(value: string | undefined): Date | undefined {
@@ -54,12 +57,13 @@ function startOfToday(): Date {
  * calendar needs) and kept on-screen by Radix's collision handling plus a
  * max-height/scroll cap in popover.tsx.
  */
-export function DateField({ id, value, onChange, min, max, placeholder = 'dd-mm-yyyy', className, ...rest }: DateFieldProps) {
+export function DateField({ id, value, onChange, min, max, placeholder = 'dd-mm-yyyy', className, today, ...rest }: DateFieldProps) {
   const [open, setOpen] = React.useState(false);
   const selected = parseISODate(value);
   const minDate = parseISODate(min);
   const maxDate = parseISODate(max);
   const ariaLabel = rest['aria-label'];
+  const todayDate = parseISODate(today) ?? startOfToday();
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -115,9 +119,9 @@ export function DateField({ id, value, onChange, min, max, placeholder = 'dd-mm-
           <button
             type="button"
             // Off when today is outside min / max, so it can't make From later than To.
-            disabled={(!!minDate && startOfToday() < minDate) || (!!maxDate && startOfToday() > maxDate)}
+            disabled={(!!minDate && todayDate < minDate) || (!!maxDate && todayDate > maxDate)}
             onClick={() => {
-              onChange(toISODate(startOfToday()));
+              onChange(toISODate(todayDate));
               setOpen(false);
             }}
             className="text-xs text-brand-blue hover:underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"

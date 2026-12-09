@@ -80,13 +80,33 @@ export const termsService = {
   /**
    * Get current published document (authenticated)
    */
-  async getCurrentTerms(documentType: DocumentType = 'TERMS_AND_CONDITIONS'): Promise<TermsAndConditions> {
+  /**
+   * One published (or archived) version by id — the version that was accepted, or
+   * the previous version for "Compare".
+   */
+  async getTermsVersion(termsId: string): Promise<TermsAndConditions> {
     try {
-      const response = await api.get(`/public/terms-and-conditions/current?document_type=${documentType}`);
+      const response = await api.get(`/public/terms-and-conditions/version/${encodeURIComponent(termsId)}`);
       return response.data?.data || response.data;
     } catch (error) {
       throw handleApiError(error);
     }
+  },
+
+  async getCurrentTerms(documentType: DocumentType = 'TERMS_AND_CONDITIONS'): Promise<TermsAndConditions> {
+    let body;
+    try {
+      const response = await api.get(`/public/terms-and-conditions/current?document_type=${documentType}`);
+      body = response.data;
+    } catch (error) {
+      throw handleApiError(error);
+    }
+    // The API answers 200 with `data: null` when nothing is published —
+    // don't hand back the envelope as if it were the document.
+    if (body && 'data' in body && !body.data) {
+      throw new Error(body.message || 'This document has not been published yet.');
+    }
+    return body?.data || body;
   },
 
   /**

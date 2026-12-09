@@ -10,6 +10,10 @@ export interface TermsAndConditions {
   content_plain: string;
   published_at: string;
   effective_date: string;
+  /** What changed from the previous version (written in the Control Plane when publishing) */
+  summary_of_changes?: string | null;
+  /** The version this one replaced — for "Compare with previous version" */
+  previous_version_id?: string | null;
 }
 
 export interface TermsAcceptanceStatus {

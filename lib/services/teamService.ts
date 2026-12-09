@@ -28,6 +28,21 @@ export interface Team {
   updated_at: string;
   created_by?: string;
   team_lead?: TeamMember;
+  /** false = the lead's account was deactivated (still set as lead until changed). */
+  lead_is_active?: boolean;
+}
+
+/** GET /teams/capacity — the plan's team limits. null = unlimited. */
+export interface TeamCapacity {
+  teams_enabled: boolean;
+  max_teams: number | null;
+  current_teams: number;
+  max_team_size: number | null;
+}
+
+export interface MoveMembersResult {
+  moved: number;
+  team: Team;
 }
 
 export interface TeamStats {
@@ -286,6 +301,23 @@ class TeamService {
     }
   }
 
+  /** Move users (from any team, or none) into `toTeamId`. 409 on a race, 503 if the plan can't be checked. */
+  async moveMembers(userIds: string[], toTeamId: string): Promise<MoveMembersResult> {
+    const response = await api.post('/teams/members/move', { user_ids: userIds, to_team_id: toTeamId });
+    return response.data.data || response.data;
+  }
+
+  /** Remove several members from one team; returns the updated team. */
+  async removeTeamMembers(teamId: string, userIds: string[]): Promise<Team> {
+    const response = await api.post(`/teams/${teamId}/members/remove`, { user_ids: userIds });
+    return response.data.data || response.data;
+  }
+
+  /** The plan's team limits (count + size). */
+  async getCapacity(): Promise<TeamCapacity> {
+    const response = await api.get('/teams/capacity');
+    return response.data.data || response.data;
+  }
 
   /**
    * Get usage summary for a specific team
@@ -391,10 +423,29 @@ class TeamService {
     return response.data;
   }
 
-  async getTeamsHistory(limit: number = 20, offset: number = 0, eventType?: string): Promise<{ items: TeamHistoryEntry[]; total: number }> {
+  async getTeamsHistory(
+    limit: number = 20,
+    offset: number = 0,
+    eventType?: string,
+    filters: TeamHistoryFilters = {},
+  ): Promise<{ items: TeamHistoryEntry[]; total: number }> {
     const params: Record<string, any> = { limit, offset };
     if (eventType && eventType !== 'ALL') params.event_type = eventType;
+    // Server-side filters (applied before limit/offset, so `total` is the filtered count).
+    Object.assign(params, historyFilterParams(filters));
     const response = await api.get('/teams/history', { params });
+    return response.data;
+  }
+
+  /** Team / person dropdown options from all the history this user may see. */
+  async getTeamHistoryFilterOptions(): Promise<TeamHistoryFilterOptions> {
+    const response = await api.get('/teams/history/filters');
+    return { teams: response.data?.teams ?? [], people: response.data?.people ?? [] };
+  }
+
+  /** Counts per event type (+ most active person / team) for these filters, every event type. */
+  async getTeamHistorySummary(filters: TeamHistoryFilters = {}): Promise<TeamHistorySummary> {
+    const response = await api.get('/teams/history/summary', { params: historyFilterParams(filters) });
     return response.data;
   }
 
@@ -403,6 +454,47 @@ class TeamService {
     const response = await api.get('/teams/creators');
     return response.data?.creators || {};
   }
+}
+
+/** Query params for the history filters (shared by the list and the summary). */
+function historyFilterParams(filters: TeamHistoryFilters): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (filters.teamId) params.team_id = filters.teamId;
+  if (filters.personId) params.person_id = filters.personId;
+  else if (filters.actorId) params.actor_id = filters.actorId;
+  else if (filters.actorName) params.actor_name = filters.actorName;
+  if (filters.startDate) params.start_date = filters.startDate;
+  if (filters.endDate) params.end_date = filters.endDate;
+  if (filters.search?.trim()) params.search = filters.search.trim();
+  return params;
+}
+
+/** GET /teams/history filters. Dates are IST days (YYYY-MM-DD), both ends inclusive. */
+export interface TeamHistoryFilters {
+  teamId?: string;
+  /** Events done by or to this user (actor or member). */
+  personId?: string;
+  /** The actor's user id; `actorName` is for rows with no actor id (e.g. "System"). */
+  actorId?: string;
+  actorName?: string;
+  startDate?: string;
+  endDate?: string;
+  /** Team, actor, member name or event label contains (case-insensitive). */
+  search?: string;
+}
+
+/** GET /teams/history/filters. A person with `id: null` has no user id (e.g. "System"). */
+export interface TeamHistoryFilterOptions {
+  teams: { id: string; name: string; is_deleted: boolean }[];
+  people: { id: string | null; name: string }[];
+}
+
+/** GET /teams/history/summary. `counts` has "ALL" and every known event type. */
+export interface TeamHistorySummary {
+  counts: Record<string, number>;
+  top_actor: { name: string; count: number } | null;
+  /** Only when more than one team is in view. */
+  top_team: { id: string; name: string; count: number } | null;
 }
 
 export interface TeamHistoryEntry {

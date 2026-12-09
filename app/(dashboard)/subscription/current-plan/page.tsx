@@ -19,16 +19,18 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useQuota } from '@/contexts/QuotaContext';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PageHeader } from '@/components/ui/page-header';
 import DowngradeWarningModal from '@/components/subscription/DowngradeWarningModal';
 import { getPreviousPlan } from '@/lib/services/subscriptionService';
 import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
 import { formatISTDate } from '@/lib/utils/dateUtils';
+import { formatInvoiceAmount } from '@/lib/utils/billingInvoices';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 // Sub-section pages — rendered inline below the tabs as additional sections.
 import UsageDashboard from '@/components/UsageDashboard';
 import PaymentMethodsPage from '@/app/(dashboard)/subscription/payment-methods/page';
 import BillingHistoryPage from '@/app/(dashboard)/subscription/billing-history/page';
+import AddonPurchasesPage from '@/app/(dashboard)/subscription/add-on-purchases/page';
 import RefundHistoryPage from '@/app/(dashboard)/subscription/refund-history/page';
 import DisputeHistoryPage from '@/app/(dashboard)/subscription/dispute-history/page';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
@@ -88,6 +90,15 @@ interface ApiPlan {
   ai_interview_retention_days?: number;
   assessment_retention_days?: number;
 }
+
+// "Annual" / "Monthly" for a raw billing interval (ANNUAL, MONTHLY …).
+const formatBillingInterval = (interval?: string | null): string => {
+  const v = (interval || '').toUpperCase();
+  if (v === 'ANNUAL' || v === 'YEARLY') return 'Annual';
+  if (v === 'MONTHLY') return 'Monthly';
+  if (v === 'QUARTERLY') return 'Quarterly';
+  return interval ? interval.charAt(0).toUpperCase() + interval.slice(1).toLowerCase() : '-';
+};
 
 const getBillingPeriodLabel = (period: string): string => {
   switch (period?.toUpperCase()) {
@@ -311,6 +322,26 @@ const comparePlanTiers = (
   return 0; // Same tier, same interval
 };
 
+/**
+ * Upgrade (1) / downgrade (-1) / same (0) for a plan card, or null when the
+ * current plan is not in the catalog (then no card claims "Upgrade").
+ * Compares both plans' list prices in the period being bought; a tie or a
+ * missing price falls back to tier + billing interval (comparePlanTiers).
+ */
+const comparePlanChange = (
+  current: DisplayPlan | undefined,
+  target: DisplayPlan,
+  targetYearly: boolean,
+  currentInterval: string,
+): number | null => {
+  if (!current) return null;
+  const priceIn = (p: DisplayPlan) => (targetYearly ? p.annualPrice : p.monthlyPrice);
+  const cur = priceIn(current);
+  const tgt = priceIn(target);
+  if (cur != null && tgt != null && cur !== tgt) return tgt > cur ? 1 : -1;
+  return comparePlanTiers(current.tier, target.tier, currentInterval, targetYearly ? 'ANNUAL' : 'MONTHLY');
+};
+
 const formatCurrency = (amount: number | undefined | null, currency: string): string => {
   if (amount === undefined || amount === null) {
     return '-';
@@ -321,10 +352,36 @@ const formatCurrency = (amount: number | undefined | null, currency: string): st
     'EUR': '€',
     'GBP': '£',
   };
+  const sign = amount < 0 ? '-' : '';
+  // INR (the billing currency) uses the shared invoice format: ₹, en-IN, 2 decimals.
+  if (!currency || currency === 'INR') return `${sign}${formatInvoiceAmount(amount)}`;
   const symbol = currencySymbols[currency] || currency + ' ';
-  return `${symbol}${amount.toLocaleString()}`;
+  return `${sign}${symbol}${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
+// GST on a plan purchase. Display only — the amount charged is computed by the
+// backend (compute_plan_breakdown / PLAN_GST_RATE in routers/subscription.py).
+const PLAN_GST_RATE = 0.18;
+
+/**
+ * The one price calculation for the plan payment popup: its Total line and the
+ * Pay button both read this. A plan offered in only one period is priced in
+ * that period, whatever the toggle says (never a ~₹0 total).
+ */
+const computePlanPricing = (
+  plan: Pick<DisplayPlan, 'monthlyPrice' | 'annualPrice'>,
+  wantYearly: boolean,
+  dbMonthlyFee: number,
+  withDedicatedDb: boolean,
+) => {
+  const billedYearly = wantYearly ? (!!plan.annualPrice || !plan.monthlyPrice) : (!plan.monthlyPrice && !!plan.annualPrice);
+  const base = (billedYearly ? plan.annualPrice : plan.monthlyPrice) ?? 0;
+  const dbFee = withDedicatedDb ? dbMonthlyFee * (billedYearly ? 12 : 1) : 0;
+  const subtotal = base + dbFee;
+  // Rounded to paise first, as the backend does.
+  const gst = Math.round(subtotal * PLAN_GST_RATE * 100) / 100;
+  return { billedYearly, base, dbFee, subtotal, gst, total: subtotal + gst };
+};
 
 // Pricing breakdown shared by the queued-upgrade apply/cancel popups + list.
 interface PricingBreakdown {
@@ -666,6 +723,7 @@ function CurrentPlanContent() {
     { id: 'current-plan', short: 'Plans', label: 'Upgrade Plans', icon: BarChart3, href: '/subscription/current-plan', visible: true },
     { id: 'usage-quotas', short: 'Usage', label: 'Usage & Quotas', icon: BarChart3, href: '/subscription/usage-quotas', visible: isTenantAdmin || hasPermission('canViewUsage'), deniedMessage: 'You do not have permission to view usage & quotas' },
     { id: 'billing-history', short: 'Billing', label: 'Billing History', icon: Receipt, href: '/subscription/billing-history', visible: isTenantAdmin || hasPermission('canViewBillingHistory'), deniedMessage: 'You do not have permission to view billing history' },
+    { id: 'add-on-purchases', short: 'Add-ons', label: 'Add-on Purchases', icon: Package, href: '/subscription/add-on-purchases', visible: isTenantAdmin || hasPermission('canViewBillingHistory'), deniedMessage: 'You do not have permission to view add-on purchases' },
     { id: 'refund-history', short: 'Refunds', label: 'Refund History', icon: RefreshCw, href: '/subscription/refund-history', visible: isTenantAdmin || hasPermission('canViewRefundHistory'), deniedMessage: 'You do not have permission to view refund history' },
     { id: 'dispute-history', short: 'Disputes', label: 'Payment Disputes', icon: AlertTriangle, href: '/subscription/dispute-history', visible: isTenantAdmin || hasPermission('canViewDisputeHistory'), deniedMessage: 'You do not have permission to view dispute history' },
     { id: 'unit-disputes', short: 'Units', label: 'Unit Disputes', icon: Shield, href: '/subscription/unit-disputes', visible: isTenantAdmin || hasPermission('canViewUsage'), deniedMessage: 'You do not have permission to view unit disputes' },
@@ -696,7 +754,7 @@ function CurrentPlanContent() {
   // Active subscription section — drives the inline tab switcher.
   // Defaults to 'current-plan' so the page loads with the existing plan view.
   // Other sections are appended below the tabs; current-plan content stays visible.
-  const [activeSection, setActiveSection] = useState<'current-plan' | 'usage-quotas' | 'payment-methods' | 'billing-history' | 'refund-history' | 'dispute-history' | 'unit-disputes'>('current-plan');
+  const [activeSection, setActiveSection] = useState<'current-plan' | 'usage-quotas' | 'payment-methods' | 'billing-history' | 'add-on-purchases' | 'refund-history' | 'dispute-history' | 'unit-disputes'>('current-plan');
 
   /* Phone / tablet tab slider (one row that scrolls sideways): the tabs keep their
      natural widths, so the white tile is sized and placed from the active tab's
@@ -751,8 +809,9 @@ function CurrentPlanContent() {
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSelectingPlan, setIsSelectingPlan] = useState(false);
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The page's own data (plans / plan settings) failed to load — the error banner offers Retry.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [modalStep, setModalStep] = useState<'isolation' | 'tenant' | 'payment' | 'result'>('isolation');
@@ -796,13 +855,15 @@ function CurrentPlanContent() {
   const [planSettings, setPlanSettings] = useState<PlanSettings | null>(null);
   const [planSettingsError, setPlanSettingsError] = useState(false);
 
+  // Yearly until the current subscription's period is known (fetchData), and
+  // stays Yearly when there is none (trial / expired).
   const [isYearly, setIsYearly] = useState(true);
+  const billingToggleInitRef = useRef(false);
   const [currentPlanPrice, setCurrentPlanPrice] = useState<number | null>(null);
   const [currentPlanCurrency, setCurrentPlanCurrency] = useState<string>('INR');
   const [currentPlanBillingPeriod, setCurrentPlanBillingPeriod] = useState<string>('MONTHLY');
   // Subscription status from quota-status API (source of truth for plan status)
   const [quotaSubscriptionStatus, setQuotaSubscriptionStatus] = useState<string>('loading'); // Will be updated by API response
-  const [tenantStatus, setTenantStatus] = useState<{ status: string; message: string } | null>(null);
 
   const [queuedUpgrades, setQueuedUpgrades] = useState<QueuedUpgrade[]>([]);
   /* An earlier plan payment was captured but the plan isn't live yet (the
@@ -875,33 +936,17 @@ function CurrentPlanContent() {
     }
   }, [user]);
 
-  useEffect(() => {
-    if (companySettings) {
-      console.log('[CurrentPlan] Company settings state updated:', {
-        plan_name: companySettings.current_plan_name,
-        status: companySettings.status,
-        trial_start_date: companySettings.trial_start_date,
-        trial_end_date: companySettings.trial_end_date,
-        plan_start_date: companySettings.plan_start_date,
-        plan_expiry_date: companySettings.plan_expiry_date,
-      });
-    }
-  }, [companySettings]);
-
   // `freshQuota`: what refetchQuota() just returned, after a plan/payment
   // change — newer than any value this render has seen.
   const fetchData = async (freshQuota?: typeof sharedQuotaData) => {
     try {
       setIsLoading(true);
       setError(null);
-      setTenantStatus(null);
+      setLoadFailed(false);
 
       // Use shared quota data from context (prevents duplicate API calls)
       // The sharedQuotaData comes from QuotaContext which is fetched once at dashboard layout level
       const quotaData: any = freshQuota ?? sharedQuotaDataRef.current;
-      console.log('[CurrentPlan] Using shared quota data from context:', quotaData ? 'available' : 'not yet loaded');
-      console.log('[CurrentPlan] quotaData:', quotaData);
-      console.log('[CurrentPlan] quotaLoading:', quotaLoading);
 
       // Check is_trial from quota-status API (handle both boolean and string)
       const isTrial = quotaData?.is_trial === true || quotaData?.is_trial === 'true' || quotaData?.quota_source === 'FREE_TRIAL';
@@ -913,13 +958,11 @@ function CurrentPlanContent() {
       if (isTrial) {
         localSubscriptionStatus = 'trial';
         setQuotaSubscriptionStatus('trial');
-        console.log('[CurrentPlan] Setting subscription_status as trial (is_trial detected)');
       } else if (quotaData) {
         // Not on trial - set to active (or use API status if available)
         const status = quotaData.subscription_status || 'active';
         localSubscriptionStatus = status;
         setQuotaSubscriptionStatus(status);
-        console.log('[CurrentPlan] Setting subscription_status as:', status, '(is_trial:', quotaData.is_trial, ')');
       } else {
         localSubscriptionStatus = 'expired';
       }
@@ -932,20 +975,17 @@ function CurrentPlanContent() {
       if (quotaData?.trial_end_date) {
         const trialEndDate = new Date(quotaData.trial_end_date);
         if (trialEndDate < now) {
-          console.log('[CurrentPlan] Trial has expired by date:', quotaData.trial_end_date);
           isExpiredByDate = true;
         }
       } else if (quotaData?.plan_expiry_date) {
         const planExpiryDate = new Date(quotaData.plan_expiry_date);
         if (planExpiryDate < now) {
-          console.log('[CurrentPlan] Plan has expired by date:', quotaData.plan_expiry_date);
           isExpiredByDate = true;
         }
       } else if (!isTrial && quotaData?.billing_period?.end) {
         // billing_period is the monthly usage cycle, never the trial window
         const billingEndDate = new Date(quotaData.billing_period.end);
         if (billingEndDate < now) {
-          console.log('[CurrentPlan] Billing period has expired by date:', quotaData.billing_period.end);
           isExpiredByDate = true;
         }
       }
@@ -960,7 +1000,6 @@ function CurrentPlanContent() {
       let loadedFromPreviousPlan = false;
 
       if (shouldFetchPreviousPlan && user?.tenantId) {
-        console.log('[CurrentPlan] Subscription expired - fetching previous plan from Control Plane');
         setQuotaSubscriptionStatus('expired');
 
         try {
@@ -969,7 +1008,6 @@ function CurrentPlanContent() {
           const previousPlanData = previousPlanResponse?.data || previousPlanResponse;
 
           if (previousPlanData) {
-            console.log('[CurrentPlan] Got previous plan details from Control Plane:', previousPlanData);
 
             // Extract expired plan details from Control Plane response
             // Response structure: { expired_plan: { plan_name, credits: {...}, start_date, end_date } }
@@ -1036,7 +1074,6 @@ function CurrentPlanContent() {
       // Only bind quota-status data if we didn't load from previous-plan API
       // (previous-plan is the source of truth for expired users)
       if (!loadedFromPreviousPlan && (quotaData?.quotas || quotaData)) {
-        console.log('[CurrentPlan] Using quota-status data (active subscription)');
 
         // Update company settings with data from quota-status API
         const quotas = quotaData.quotas || {};
@@ -1052,11 +1089,6 @@ function CurrentPlanContent() {
         const planStartDate = quotaData.plan_start_date || quotaData.billing_period?.start || null;
         const planEndDate = quotaData.plan_expiry_date || quotaData.billing_period?.end || null;
 
-        console.log('[CurrentPlan] is_trial:', isTrial);
-        console.log('[CurrentPlan] trial_info:', quotaData.trial_info);
-        console.log('[CurrentPlan] plan_info:', quotaData.plan_info);
-        console.log('[CurrentPlan] Dates - trial:', { trialStartDate, trialEndDate }, 'plan:', { planStartDate, planEndDate });
-        console.log('[CurrentPlan] Setting dates in state - trial_start:', trialStartDate, 'trial_end:', trialEndDate, 'plan_start:', planStartDate, 'plan_expiry:', planEndDate);
 
         setCompanySettings(prev => ({
           ...(prev || {}),
@@ -1082,12 +1114,10 @@ function CurrentPlanContent() {
           storage_limit_gb: extractQuotaValue(quotas?.storage_gb || prev?.storage_limit_gb || 0),
         } as CompanySettings));
 
-        console.log('[CurrentPlan] isTrial:', isTrial, 'quotas:', quotas);
 
         // Extract subscribed_price from plan_info (what user is actually paying)
         if (!isTrial && quotaData.plan_info?.subscribed_price !== undefined) {
           setCurrentPlanPrice(quotaData.plan_info.subscribed_price);
-          console.log('[CurrentPlan] Setting price from plan_info.subscribed_price:', quotaData.plan_info.subscribed_price);
         } else if (isTrial) {
           setCurrentPlanPrice(0); // Free trial has no price
         }
@@ -1096,18 +1126,15 @@ function CurrentPlanContent() {
         // billing_interval might be different (e.g., monthly payments on annual plan)
         if (quotaData.plan_info?.billing_period) {
           setCurrentPlanBillingPeriod(quotaData.plan_info.billing_period);
-          console.log('[CurrentPlan] Billing period:', quotaData.plan_info.billing_period, ', billing_interval:', quotaData.plan_info.billing_interval);
+          // Open the Monthly/Yearly toggle on the period the tenant is on —
+          // first load only, so a later refresh never flips the user's choice.
+          if (!billingToggleInitRef.current) {
+            billingToggleInitRef.current = true;
+            const period = String(quotaData.plan_info.billing_period).toUpperCase();
+            setIsYearly(period === 'ANNUAL' || period === 'YEARLY');
+          }
         }
-      } else if (loadedFromPreviousPlan) {
-        console.log('[CurrentPlan] Skipping quota-status data binding - using previous-plan data as source of truth');
       }
-
-      // Check if subscription is expired to reduce wasteful API calls
-      // Use local variable instead of state (state updates are async)
-      const isSubscriptionExpired = localSubscriptionStatus === 'expired' ||
-                                    quotaData?.subscription_status === 'expired';
-
-      console.log('[CurrentPlan] isExpired check:', isSubscriptionExpired, 'localSubscriptionStatus:', localSubscriptionStatus);
 
       try {
         const planSettingsResponse = await fetch(`${API_URL}/addons/plan-settings`);
@@ -1121,7 +1148,6 @@ function CurrentPlanContent() {
               yearlyDiscountPercentage: settings.yearlyDiscountPercentage,
               databasePerTenantMonthlyPrice: settings.databasePerTenantMonthlyPrice,
             });
-            console.log('[CurrentPlan] Plan settings:', settings);
           }
         } else {
           setPlanSettingsError(true);
@@ -1132,12 +1158,10 @@ function CurrentPlanContent() {
 
       // NOTE: All plan data now comes from /usage/quota-status API (Admin API) or previous-plan API (for expired users)
       // No need to call /settings/company-settings - quota-status is the single source of truth
-      console.log('[CurrentPlan] Using quota-status API as single source of truth for plan data');
 
       // Get tenant_id from AuthContext (already fetched during login)
       if (user?.tenantId) {
         setTenantId(user.tenantId);
-        console.log('[CurrentPlan] tenant_id from AuthContext:', user.tenantId);
       }
 
       // Fetch plans from backend API (which proxies to external API)
@@ -1240,6 +1264,7 @@ function CurrentPlanContent() {
     } catch (err) {
       console.error('Error fetching data:', err);
       setError(err instanceof Error ? err.message : 'Failed to load data');
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -1483,7 +1508,7 @@ function CurrentPlanContent() {
         const decodedPlanId = decodePlanId(encodedPlanFromUrl);
         if (decodedPlanId) {
           const planToSelect = plans.find(p => p.id === decodedPlanId || p.numericId === parseInt(decodedPlanId));
-          if (planToSelect && planToSelect.price) {
+          if (planToSelect && (planToSelect.monthlyPrice || planToSelect.annualPrice)) {
             console.log('[CurrentPlan] Auto-selecting plan from URL:', planToSelect.name);
             handleChoosePlan(planToSelect);
             // Remove plan parameter from URL to prevent re-triggering
@@ -1548,80 +1573,64 @@ function CurrentPlanContent() {
       return;
     }
 
-    // Check if this is a downgrade (tier or billing interval)
-    const tierComparison = comparePlanTiers(
-      currentPlan?.tier,
-      plan.tier,
-      currentPlanBillingPeriod,          // current: ANNUAL or MONTHLY
-      isYearly ? 'ANNUAL' : 'MONTHLY',   // target: what the user toggled to
-    );
+    // A plan offered in only one period (e.g. opened in Yearly via ?plan= but
+    // monthly-only) switches the toggle to the period it supports.
+    const targetYearly = isYearly ? (!!plan.annualPrice || !plan.monthlyPrice) : (!plan.monthlyPrice && !!plan.annualPrice);
+    if (targetYearly !== isYearly) setIsYearly(targetYearly);
+
+    // Downgrade = cheaper in the period being bought (tie: lower tier / interval)
+    const tierComparison = comparePlanChange(currentPlan, plan, targetYearly, currentPlanBillingPeriod);
 
     if (tierComparison === -1) {
       // It's a downgrade - check for quota overages
       const overages: any[] = [];
       const nearLimit: any[] = [];
 
-      const currentUsage = {
-        resumes: sharedQuotaData?.quotas?.RU?.subscription?.used || 0,
-        seats: sharedQuotaData?.quotas?.max_seats?.subscription?.used || 0,
-        assessments: sharedQuotaData?.quotas?.AS?.subscription?.used || 0,
-        ai_interviews: sharedQuotaData?.quotas?.AIU?.subscription?.used || 0,
+      // Every limit the target plan defines is checked. A limit the target plan
+      // does not define (missing, or -1 = unlimited) is not limited — no warning.
+      const targetQuotas = targetYearly ? (plan.annualQuotas || plan.quotas) : (plan.monthlyQuotas || plan.quotas);
+      const definedLimit = (...values: (number | undefined)[]): number | null => {
+        const v = values.find(x => typeof x === 'number');
+        return v === undefined || v < 0 ? null : v;
       };
-
-      // Get target plan limits (use monthly or annual quotas based on toggle)
-      const targetQuotas = isYearly ? (plan.annualQuotas || plan.quotas) : (plan.monthlyQuotas || plan.quotas);
-      const targetLimits = {
-        resumes: targetQuotas?.RU || targetQuotas?.resume_uploads || targetQuotas?.resume_storage || 0,
-        seats: targetQuotas?.max_seats || 0,
-        assessments: targetQuotas?.AS || targetQuotas?.assessments || 0,
-        ai_interviews: targetQuotas?.AIU || targetQuotas?.ai_interviews || targetQuotas?.ai_interview || 0,
-      };
-
-      if (currentUsage.resumes > targetLimits.resumes) {
-        overages.push({
-          quotaType: 'resume_storage',
-          quotaLabel: 'Resume Storage',
-          currentUsage: currentUsage.resumes,
-          newPlanLimit: targetLimits.resumes,
-          overage: currentUsage.resumes - targetLimits.resumes,
-          unit: 'resumes',
-        });
-      } else if (targetLimits.resumes > 0) {
-        const percentageUsed = (currentUsage.resumes / targetLimits.resumes) * 100;
-        if (percentageUsed >= 75) {
-          nearLimit.push({
-            quotaType: 'resume_storage',
-            quotaLabel: 'Resume Storage',
-            currentUsage: currentUsage.resumes,
-            newPlanLimit: targetLimits.resumes,
-            remaining: targetLimits.resumes - currentUsage.resumes,
-            percentageUsed,
-            unit: 'resumes',
+      const usedOf = (key: 'RU' | 'RS' | 'AS' | 'AIU' | 'max_seats'): number =>
+        sharedQuotaData?.quotas?.[key]?.subscription?.used || 0;
+      const limitChecks = [
+        { quotaType: 'resume_storage', quotaLabel: 'Resume Storage', unit: 'resumes', used: usedOf('RU'),
+          limit: definedLimit(targetQuotas?.RU, targetQuotas?.resume_uploads, targetQuotas?.resume_storage) },
+        { quotaType: 'max_seats', quotaLabel: 'Max Users', unit: 'users', used: usedOf('max_seats'),
+          limit: definedLimit(targetQuotas?.max_seats) },
+        { quotaType: 'resume_scoring', quotaLabel: 'Resume Scoring', unit: 'units', used: usedOf('RS'),
+          limit: definedLimit(targetQuotas?.RS, targetQuotas?.resume_scoring) },
+        { quotaType: 'assessments', quotaLabel: 'AI Assessment', unit: 'units', used: usedOf('AS'),
+          limit: definedLimit(targetQuotas?.AS, targetQuotas?.assessments) },
+        { quotaType: 'ai_interviews', quotaLabel: 'AI Interview', unit: 'units', used: usedOf('AIU'),
+          limit: definedLimit(targetQuotas?.AIU, targetQuotas?.ai_interviews, targetQuotas?.ai_interview) },
+      ];
+      for (const c of limitChecks) {
+        if (c.limit === null) continue;
+        if (c.used > c.limit) {
+          overages.push({
+            quotaType: c.quotaType,
+            quotaLabel: c.quotaLabel,
+            currentUsage: c.used,
+            newPlanLimit: c.limit,
+            overage: c.used - c.limit,
+            unit: c.unit,
           });
-        }
-      }
-
-      if (currentUsage.seats > targetLimits.seats) {
-        overages.push({
-          quotaType: 'max_seats',
-          quotaLabel: 'Team Seats',
-          currentUsage: currentUsage.seats,
-          newPlanLimit: targetLimits.seats,
-          overage: currentUsage.seats - targetLimits.seats,
-          unit: 'users',
-        });
-      } else if (targetLimits.seats > 0) {
-        const percentageUsed = (currentUsage.seats / targetLimits.seats) * 100;
-        if (percentageUsed >= 75) {
-          nearLimit.push({
-            quotaType: 'max_seats',
-            quotaLabel: 'Team Seats',
-            currentUsage: currentUsage.seats,
-            newPlanLimit: targetLimits.seats,
-            remaining: targetLimits.seats - currentUsage.seats,
-            percentageUsed,
-            unit: 'users',
-          });
+        } else if (c.limit > 0) {
+          const percentageUsed = (c.used / c.limit) * 100;
+          if (percentageUsed >= 75) {
+            nearLimit.push({
+              quotaType: c.quotaType,
+              quotaLabel: c.quotaLabel,
+              currentUsage: c.used,
+              newPlanLimit: c.limit,
+              remaining: c.limit - c.used,
+              percentageUsed,
+              unit: c.unit,
+            });
+          }
         }
       }
 
@@ -1647,6 +1656,17 @@ function CurrentPlanContent() {
     setTransactionResult(null);
     setError(null);
     setShowPaymentModal(true);
+  };
+
+  // Payment captured but the plan is not applied yet (202 pending_retry).
+  const handlePlanSetupPending = (message?: string) => {
+    toast.info('Payment received - plan setup pending', {
+      description: message || 'Your new plan will be applied automatically. Your current plan stays active until then.',
+      duration: 10000,
+    });
+    setShowPaymentModal(false);
+    window.dispatchEvent(new CustomEvent('notificationTrigger'));
+    fetchPurchaseStatus();
   };
 
   const handlePaymentSubmit = async () => {
@@ -1836,38 +1856,7 @@ function CurrentPlanContent() {
       // 202: payment captured, but the billing system has not applied the
       // plan yet (it retries automatically). The plan was NOT switched here.
       if (response.status === 202 && data.status === 'pending_retry') {
-        toast.info('Payment received - plan setup pending', {
-          description: data.data?.message || 'Your new plan will be applied automatically. Your current plan stays active until then.',
-          duration: 10000,
-        });
-        setShowPaymentModal(false);
-        window.dispatchEvent(new CustomEvent('notificationTrigger'));
-        fetchPurchaseStatus();
-        return;
-      }
-
-      // 202: payment captured, but the billing system has not applied the
-      // plan yet (it retries automatically). The plan was NOT switched here.
-      if (response.status === 202 && data.status === 'pending_retry') {
-        toast.info('Payment received - plan setup pending', {
-          description: data.data?.message || 'Your new plan will be applied automatically. Your current plan stays active until then.',
-          duration: 10000,
-        });
-        setShowPaymentModal(false);
-        window.dispatchEvent(new CustomEvent('notificationTrigger'));
-        fetchPurchaseStatus();
-        return;
-      }
-
-      // 202: payment captured, but the billing system has not applied the
-      // plan yet (it retries automatically). The plan was NOT switched here.
-      if (response.status === 202 && data.status === 'pending_retry') {
-        toast.info('Payment received - plan setup pending', {
-          description: data.data?.message || 'Your new plan will be applied automatically. Your current plan stays active until then.',
-          duration: 10000,
-        });
-        setShowPaymentModal(false);
-        window.dispatchEvent(new CustomEvent('notificationTrigger'));
+        handlePlanSetupPending(data.data?.message);
         return;
       }
 
@@ -1989,40 +1978,6 @@ function CurrentPlanContent() {
     }
   };
 
-  const handleSimulatePayment = async (success: boolean) => {
-    try {
-      setIsProcessingPayment(true);
-      setError(null);
-      setSuccessMessage(null);
-
-      const response = await api.post<CompanySettings>('/settings/payment-status', {
-        payment_status: success ? 'success' : 'failed',
-        payment_reference: success ? `PAY-${Date.now()}` : null,
-        payment_method: success ? 'razorpay' : null,
-      });
-
-      setCompanySettings(response.data);
-
-      if (success) {
-        setSuccessMessage('Payment successful! Your plan is now active.');
-      } else {
-        if (response.data.status === 'locked') {
-          setError('Payment failed and trial has expired. Your account is now locked.');
-        } else {
-          setError('Payment failed. Your trial continues.');
-        }
-      }
-
-      // Quota first: the payment may have changed the plan and its limits.
-      await fetchData(await refetchQuota());
-    } catch (err) {
-      console.error('Error processing payment:', err);
-      setError(err instanceof Error ? err.message : 'Failed to process payment');
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
   const currentPlan = plans.find(p => p.isCurrent);
   const selectedPlan = plans.find(p => p.numericId === companySettings?.selected_plan_id);
   // Use quota-status API as source of truth for subscription status
@@ -2034,17 +1989,6 @@ function CurrentPlanContent() {
   const isActive = quotaSubscriptionStatus.toLowerCase() === 'active';
   const isExpiredSubscription = quotaSubscriptionStatus.toLowerCase() === 'expired' ||
                                  companySettings?.status?.toLowerCase() === 'expired';
-  const isSuspended = quotaSubscriptionStatus.toLowerCase() === 'suspended' ||
-                      companySettings?.subscription_status?.toLowerCase() === 'suspended' ||
-                      companySettings?.status?.toLowerCase() === 'suspended';
-
-  console.log('[CurrentPlan] Suspended check:', {
-    isSuspended,
-    quotaSubscriptionStatus,
-    companySettingsSubscriptionStatus: companySettings?.subscription_status,
-    companySettingsStatus: companySettings?.status,
-    tenantStatus: tenantStatus?.status
-  });
 
   // Use quotaSubscriptionStatus as source of truth for status badge
   // Get trial days remaining from quota-status API (single source of truth)
@@ -2062,95 +2006,8 @@ function CurrentPlanContent() {
   // Keep trialDaysRemaining for backward compatibility (numeric days)
   const trialDaysRemaining = remainingTime.isExpired ? 0 : remainingTime.days;
 
-  const calculatePrices = () => {
-    const monthlyPrice = selectedPlanForPayment?.monthlyPrice || 0;
-    const yearlyPrice = selectedPlanForPayment?.annualPrice || 0;
-    const yearlyFullPrice = monthlyPrice * 12;
-    const planPrice = isYearly ? yearlyPrice : monthlyPrice;
-    const dbExtraCharge = isolationType === 'database' ? (planSettings?.databasePerTenantMonthlyPrice ?? 0) : 0;
-    const dbChargeTotal = isYearly ? dbExtraCharge * 12 : dbExtraCharge;
-    const totalAmount = planPrice + dbChargeTotal;
-    return { basePrice: monthlyPrice, monthlyPrice, yearlyPrice, yearlyFullPrice, planPrice, dbExtraCharge, dbChargeTotal, totalAmount };
-  };
-
   if (isLoading) {
     return <CurrentPlanLoadingSkeleton />;
-  }
-
-  // NOTE: Suspended accounts are now fully blocked by the dashboard layout overlay
-  // No need to render SuspendedAccountBlock here - the layout handles it globally
-
-  if (tenantStatus && tenantStatus.status !== 'SUSPENDED') {
-    const statusColors = {
-      PENDING: { bg: 'bg-warning-subtle', border: 'border-warning-line', text: 'text-warning-strong', icon: 'text-warning' },
-      SUSPENDED: { bg: 'bg-destructive-subtle', border: 'border-destructive-line', text: 'text-destructive-strong', icon: 'text-destructive' },
-      LOCKED: { bg: 'bg-destructive-subtle', border: 'border-destructive-line', text: 'text-destructive-strong', icon: 'text-destructive' },
-    };
-    const colors = statusColors[tenantStatus.status as keyof typeof statusColors] || statusColors.PENDING;
-
-    return (
-      <main className="tf-page tf-page-pad">
-        <div className="tf-page-sheet mx-auto max-w-[1400px]">
-          <PageHeader
-            icon={<CreditCard className="h-5 w-5" />}
-            title="Upgrade Plans"
-            description="Manage your subscription and billing"
-          />
-
-          <div className={`${colors.bg} border ${colors.border} rounded-xl p-4 sm:p-6 lg:p-8 mb-5 ring-1 ${colors.border}`}>
-            <div className="flex items-start gap-3 sm:gap-4">
-              <div className={`flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-white/70 dark:bg-slate-900/40 ${colors.icon}`}>
-                <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className={`text-base sm:text-lg lg:text-xl font-semibold ${colors.text} mb-1.5 sm:mb-2`}>
-                  {tenantStatus.status === 'PENDING' ? 'Account Activation Pending' :
-                   tenantStatus.status === 'SUSPENDED' ? 'Account Suspended' :
-                   tenantStatus.status === 'LOCKED' ? 'Account Locked' : 'Account Status'}
-                </h3>
-                <p className={`${colors.text} mb-4`}>
-                  {tenantStatus.message}
-                </p>
-                <div className={`text-sm ${colors.text} space-y-2`}>
-                  {tenantStatus.status === 'PENDING' && (
-                    <>
-                      <p className="flex items-center gap-2">
-                        <CheckCircle className="w-4 h-4" />
-                        Your account has been created successfully
-                      </p>
-                      <p className="flex items-center gap-2">
-                        <Clock className="w-4 h-4" />
-                        Activation typically takes a few minutes
-                      </p>
-                      <p className="flex items-center gap-2">
-                        <Mail className="w-4 h-4" />
-                        You'll receive an email once activated
-                      </p>
-                    </>
-                  )}
-                </div>
-                <div className="mt-4 flex flex-col gap-2 sm:mt-6 sm:flex-row sm:gap-3">
-                  <Button
-                    variant="secondary"
-                    onClick={() => fetchData()}
-                    icon={<Loader2 className="h-4 w-4" />}
-                  >
-                    Refresh Status
-                  </Button>
-                  <a
-                    href="mailto:support@talent72.ai"
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-brand-blue/25 transition-all hover:-translate-y-0.5 hover:shadow-lg"
-                  >
-                    <Mail className="h-4 w-4" />
-                    Contact Support
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </main>
-    );
   }
 
   // Display-only values for the redesigned current-plan summary.
@@ -2278,7 +2135,14 @@ function CurrentPlanContent() {
               </div>
             </div>
             {cycleProgressPct !== null && (
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+              <div
+                role="progressbar"
+                aria-label={isOnTrial ? 'Trial period elapsed' : 'Billing cycle elapsed'}
+                aria-valuenow={Math.round(cycleProgressPct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
+              >
                 <div
                   className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${isExpiredSubscription || cycleProgressPct >= 100 ? 'bg-destructive' : 'bg-brand-blue'}`}
                   style={{ width: `${cycleProgressPct}%` }}
@@ -2408,12 +2272,12 @@ function CurrentPlanContent() {
               <h3 className="mb-2.5 tf-eyebrow">Your Plan Limits</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-3">
                 {[
-                  { label: 'Team Seats', icon: Users, value: companySettings.max_seats },
+                  { label: 'Max Users', icon: Users, value: companySettings.max_seats },
                   { label: 'Job Postings', icon: Briefcase, value: companySettings.max_jobs },
                   { label: 'Resume Storage', icon: FileText, value: companySettings.max_resume_uploads },
-                  { label: 'Resume Scores', icon: Gauge, value: companySettings.max_resume_searches },
-                  { label: 'Assessments', icon: ClipboardCheck, value: companySettings.max_assessments },
-                  { label: 'AI Interviews', icon: Video, value: companySettings.max_ai_interviews },
+                  { label: 'Resume Scoring', icon: Gauge, value: companySettings.max_resume_searches },
+                  { label: 'AI Assessment', icon: ClipboardCheck, value: companySettings.max_assessments },
+                  { label: 'AI Interview', icon: Video, value: companySettings.max_ai_interviews },
                 ].map(({ label, icon: LimitIcon, value }) => {
                   const formatted = formatQuotaValue(value);
                   return (
@@ -2462,7 +2326,7 @@ function CurrentPlanContent() {
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
                   f.is_enabled
                     ? 'bg-gray-100 text-gray-800 dark:bg-slate-800 dark:text-slate-100'
-                    : 'bg-gray-50 text-gray-400 dark:bg-slate-800/50 dark:text-slate-500'
+                    : 'bg-gray-50 text-gray-500 dark:bg-slate-800/50 dark:text-slate-400'
                 }`}
               >
                 {f.is_enabled ? (
@@ -2612,6 +2476,7 @@ function CurrentPlanContent() {
             {activeSection === 'usage-quotas' && <UsageDashboard hideSubscriptionSummary />}
             {activeSection === 'payment-methods' && <PaymentMethodsPage />}
             {activeSection === 'billing-history' && <BillingHistoryPage />}
+            {activeSection === 'add-on-purchases' && <AddonPurchasesPage />}
             {activeSection === 'refund-history' && <RefundHistoryPage />}
             {activeSection === 'dispute-history' && <DisputeHistoryPage />}
             {activeSection === 'unit-disputes' && <UnitDisputesView />}
@@ -2623,7 +2488,13 @@ function CurrentPlanContent() {
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
               <AlertCircle className="h-5 w-5" />
             </span>
-            <p className="text-sm font-medium text-destructive">{error}</p>
+            <p className="min-w-0 flex-1 text-sm font-medium text-destructive">{error}</p>
+            {loadFailed && (
+              <Button variant="secondary" size="sm" onClick={() => fetchData()} className="shrink-0">
+                <RefreshCw className="h-4 w-4" aria-hidden />
+                Retry
+              </Button>
+            )}
           </div>
         )}
 
@@ -2677,7 +2548,7 @@ function CurrentPlanContent() {
 
         {isPendingPayment && selectedPlan && (
           <div className="mb-5 rounded-xl border border-warning-line bg-warning-subtle/80 p-4 sm:p-5 ring-1 ring-warning-line">
-            <div className="mb-4 flex items-start gap-3">
+            <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-subtle text-warning">
                 <Clock className="h-5 w-5" />
               </span>
@@ -2687,32 +2558,6 @@ function CurrentPlanContent() {
                   Complete payment for <strong>{selectedPlan.name}</strong> - {formatCurrency(selectedPlan.price || 0, selectedPlan.currency)}
                 </p>
               </div>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
-              <button
-                onClick={() => handleSimulatePayment(true)}
-                disabled={isProcessingPayment}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-success px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-success disabled:opacity-50"
-              >
-                {isProcessingPayment ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle className="h-4 w-4" />
-                )}
-                Confirm Payment Success
-              </button>
-              <button
-                onClick={() => handleSimulatePayment(false)}
-                disabled={isProcessingPayment}
-                className="tf-btn tf-btn-destructive flex flex-1 bg-destructive px-4 py-2.5 text-sm shadow-sm transition-colors hover:bg-destructive whitespace-normal"
-              >
-                {isProcessingPayment ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <XCircle className="h-4 w-4" />
-                )}
-                Payment Failed
-              </button>
             </div>
           </div>
         )}
@@ -2801,7 +2646,7 @@ function CurrentPlanContent() {
                         {upgrade.billing_interval && (
                           <div>
                             <span className="text-gray-500 dark:text-slate-500">Billing:</span>
-                            <span className="ml-1 font-medium text-gray-900 dark:text-slate-50">{upgrade.billing_interval}</span>
+                            <span className="ml-1 font-medium text-gray-900 dark:text-slate-50">{formatBillingInterval(upgrade.billing_interval)}</span>
                           </div>
                         )}
                         <div>
@@ -3073,9 +2918,9 @@ function CurrentPlanContent() {
                         { label: 'Max Users', value: displayQuotas.max_seats },
                         { label: 'Max Jobs', value: displayQuotas.max_jobs },
                         { label: 'Resume Storage', value: displayQuotas.RU },
-                        { label: 'Resume Scores', value: displayQuotas.RS },
-                        { label: 'Assessments', value: displayQuotas.AS },
-                        { label: 'AI Interviews', value: displayQuotas.AIU },
+                        { label: 'Resume Scoring', value: displayQuotas.RS },
+                        { label: 'AI Assessment', value: displayQuotas.AS },
+                        { label: 'AI Interview', value: displayQuotas.AIU },
                       ];
 
                       // Every card lists the same rows in the same order so they
@@ -3208,14 +3053,10 @@ function CurrentPlanContent() {
                       ) : isOnTrial || isLocked || isExpiredSubscription ? (
                         'Choose Plan'
                       ) : (() => {
-                        // Compare tiers AND billing interval to show Upgrade or Downgrade
-                        const tierComparison = comparePlanTiers(
-                          currentPlan?.tier,
-                          plan.tier,
-                          currentPlanBillingPeriod,
-                          isYearly ? 'ANNUAL' : 'MONTHLY',
-                        );
-                        return tierComparison === -1 ? 'Downgrade' : 'Upgrade';
+                        // By price in the toggled period (tie: tier + interval);
+                        // current plan not in the catalog → neutral "Choose Plan".
+                        const direction = comparePlanChange(currentPlan, plan, isYearly, currentPlanBillingPeriod);
+                        return direction === null ? 'Choose Plan' : direction === -1 ? 'Downgrade' : direction === 1 ? 'Upgrade' : 'Switch Plan';
                       })()}
                     </button>
                     </span>
@@ -3278,9 +3119,11 @@ function CurrentPlanContent() {
         )}
 
         {plans.length === 0 && !error && (
-          <div className="text-center py-12 text-gray-600 dark:text-slate-400">
-            <p>No plans available at the moment.</p>
-          </div>
+          <IllustratedEmptyState
+            illustration={<FolderIconIllustration icon={Layers} />}
+            title="No plans available right now"
+            description="Plans will appear here once they are published. Contact support if you need to change your plan."
+          />
         )}
         </>
         )}
@@ -3348,30 +3191,19 @@ function CurrentPlanContent() {
                 ? (plan.monthlyPrice * 12) - plan.annualPrice
                 : null;
               const savingsPct = savings && plan.monthlyPrice ? Math.round((savings / (plan.monthlyPrice * 12)) * 100) : null;
-              const basePrice = isYearly
-                ? (plan.annualPrice ?? plan.monthlyPrice ?? 0)
-                : (plan.monthlyPrice ?? plan.annualPrice ?? 0);
-              const subtotal = basePrice + (isolationType === 'database' ? dbMonthly * (isYearly && plan.annualPrice ? 12 : 1) : 0);
-              const gst = subtotal * 0.18;
-              const actuallyYearly = isYearly && plan.annualPrice;
-              const actuallyMonthly = !isYearly && plan.monthlyPrice;
-              const useYearlyPrice = actuallyYearly || (!actuallyMonthly && plan.annualPrice);
-              const totalSubtotal = (useYearlyPrice ? (plan.annualPrice ?? 0) : (plan.monthlyPrice ?? 0))
-                + (isolationType === 'database' ? dbMonthly * (useYearlyPrice ? 12 : 1) : 0);
-              const total = totalSubtotal + totalSubtotal * 0.18;
-              const paySubtotal = isYearly
-                ? (plan.annualPrice || 0) + (isolationType === 'database' ? dbMonthly * 12 : 0)
-                : (plan.monthlyPrice || 0) + (isolationType === 'database' ? dbMonthly : 0);
-              const payAmount = paySubtotal + paySubtotal * 0.18;
+              const pricing = computePlanPricing(plan, isYearly, dbMonthly, isolationType === 'database');
+              // A paid change on an active paid plan is queued until the current plan
+              // ends (routers/subscription.py select-plan); trial/expired apply now.
+              const changeQueues = !isOnTrial && !isLocked && !isExpiredSubscription && !remainingTime.isExpired && !!companySettings?.plan_expiry_date;
 
               const rawQuotas = isYearly ? (plan.annualQuotas || plan.quotas) : (plan.monthlyQuotas || plan.quotas);
               const includedRows = rawQuotas ? [
                 { label: 'Max Users', icon: Users, value: rawQuotas.max_seats },
                 { label: 'Max Jobs', icon: Briefcase, value: rawQuotas.max_jobs },
                 { label: 'Resume Storage', icon: FileText, value: rawQuotas.RU ?? rawQuotas.resume_uploads ?? rawQuotas.resume_storage },
-                { label: 'Resume Scores', icon: BarChart3, value: rawQuotas.RS ?? rawQuotas.resume_scoring },
-                { label: 'Assessments', icon: ClipboardCheck, value: rawQuotas.AS ?? rawQuotas.assessments },
-                { label: 'AI Interviews', icon: Video, value: rawQuotas.AIU ?? rawQuotas.ai_interviews ?? rawQuotas.ai_interview },
+                { label: 'Resume Scoring', icon: BarChart3, value: rawQuotas.RS ?? rawQuotas.resume_scoring },
+                { label: 'AI Assessment', icon: ClipboardCheck, value: rawQuotas.AS ?? rawQuotas.assessments },
+                { label: 'AI Interview', icon: Video, value: rawQuotas.AIU ?? rawQuotas.ai_interviews ?? rawQuotas.ai_interview },
               ].filter(row => row.value != null && formatQuotaValue(row.value) !== '-') : [];
               // Plan recording availability, same rule as the plan cards (0 days = module off, hidden)
               const modalRetention = (isYearly ? plan.annualRetention : plan.monthlyRetention) ?? plan.monthlyRetention ?? plan.annualRetention;
@@ -3409,8 +3241,8 @@ function CurrentPlanContent() {
                             )}
                             {isolationType === 'database' && (
                               <div className="flex items-center justify-between gap-3 py-1.5 text-warning">
-                                <span>Database Isolation Fee{isYearly ? ' (12 months)' : ''}</span>
-                                <span className="font-medium tabular-nums">+{formatCurrency(isYearly ? dbMonthly * 12 : dbMonthly, cur)}</span>
+                                <span>Database Isolation Fee{pricing.billedYearly ? ' (12 months)' : ''}</span>
+                                <span className="font-medium tabular-nums">+{formatCurrency(pricing.dbFee, cur)}</span>
                               </div>
                             )}
                             {savings !== null && (
@@ -3426,11 +3258,11 @@ function CurrentPlanContent() {
                             )}
                             <div className="flex items-center justify-between gap-3 py-1.5">
                               <span className="text-gray-600 dark:text-slate-400">Subtotal</span>
-                              <span className="font-medium tabular-nums text-gray-900 dark:text-slate-50">{formatCurrency(subtotal, cur)}</span>
+                              <span className="font-medium tabular-nums text-gray-900 dark:text-slate-50">{formatCurrency(pricing.subtotal, cur)}</span>
                             </div>
                             <div className="flex items-center justify-between gap-3 py-1.5">
-                              <span className="text-gray-600 dark:text-slate-400">GST (18%)</span>
-                              <span className="font-medium tabular-nums text-gray-900 dark:text-slate-50">{formatCurrency(gst, cur)}</span>
+                              <span className="text-gray-600 dark:text-slate-400">GST ({Math.round(PLAN_GST_RATE * 100)}%)</span>
+                              <span className="font-medium tabular-nums text-gray-900 dark:text-slate-50">{formatCurrency(pricing.gst, cur)}</span>
                             </div>
                           </div>
 
@@ -3438,13 +3270,13 @@ function CurrentPlanContent() {
                             <div>
                               <p className="tf-row-title">Total (incl. GST)</p>
                               <p className="tf-meta">
-                                {(isYearly && plan.annualPrice) || (!plan.monthlyPrice && plan.annualPrice)
+                                {pricing.billedYearly
                                   ? 'Billed annually (12× quotas)'
                                   : 'Billed monthly'}
                               </p>
                             </div>
                             <div className="flex flex-col sm:items-end">
-                              <span className="text-xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-slate-50 sm:text-2xl">{formatCurrency(total, cur)}</span>
+                              <span className="text-xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-slate-50 sm:text-2xl">{formatCurrency(pricing.total, cur)}</span>
                               {savings !== null && (
                                 <span className="mt-0.5 inline-flex items-center gap-1 self-start rounded-md bg-success-subtle px-1.5 py-0.5 text-xs font-semibold text-success sm:self-auto">
                                   <CheckCircle className="h-3.5 w-3.5" />
@@ -3488,7 +3320,7 @@ function CurrentPlanContent() {
                               </div>
                               {!planSettingsError && (
                                 <span className="tf-row-title tabular-nums">
-                                  +{formatCurrency(isYearly ? dbMonthly * 12 : dbMonthly, cur)}{isYearly ? '/year' : '/month'}
+                                  +{formatCurrency(pricing.billedYearly ? dbMonthly * 12 : dbMonthly, cur)}{pricing.billedYearly ? '/year' : '/month'}
                                 </span>
                               )}
                             </div>
@@ -3572,6 +3404,16 @@ function CurrentPlanContent() {
                     </div>
                   </div>
 
+                  {changeQueues && companySettings?.plan_expiry_date && (
+                    <div role="note" className="flex shrink-0 items-start gap-2 border-t border-gray-100 bg-info-subtle px-4 py-2.5 text-sm text-info-strong dark:border-slate-700/60 sm:px-5">
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      <span>
+                        Your new plan starts on <strong className="font-semibold">{formatISTDate(companySettings.plan_expiry_date)}</strong> when your current plan ends.
+                        {' '}You can apply it earlier with Apply Now after payment.
+                      </span>
+                    </div>
+                  )}
+
                   {/* Footer — security note + pay button */}
                   <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-gray-100 px-4 py-2.5 dark:border-slate-700/60 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <div className="flex items-center justify-center gap-2 tf-meta sm:justify-start sm:text-xs">
@@ -3591,7 +3433,7 @@ function CurrentPlanContent() {
                       ) : (
                         <>
                           <CreditCard className="h-4 w-4" />
-                          Pay {formatCurrency(payAmount, cur)}
+                          Pay {formatCurrency(pricing.total, cur)}
                           <ArrowRight className="h-4 w-4" />
                         </>
                       )}
@@ -3717,7 +3559,7 @@ function CurrentPlanContent() {
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600 dark:text-slate-400">Billing:</span>
-                        <span className="font-medium text-gray-900 dark:text-slate-50">{transactionResult.billing_interval}</span>
+                        <span className="font-medium text-gray-900 dark:text-slate-50">{formatBillingInterval(transactionResult.billing_interval)}</span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600 dark:text-slate-400">Invoice:</span>
@@ -3746,51 +3588,60 @@ function CurrentPlanContent() {
                         Resources Provisioned
                       </h4>
                       <div className="space-y-2">
-                        {selectedPlanForPayment?.quotas?.max_seats && (
+                        {(() => {
+                          // Quotas of the period actually bought (annual quotas after an annual purchase).
+                          const boughtAnnual = String(transactionResult.billing_interval || '').toUpperCase() === 'ANNUAL';
+                          const provisionedQuotas = (boughtAnnual ? selectedPlanForPayment?.annualQuotas : selectedPlanForPayment?.monthlyQuotas) || selectedPlanForPayment?.quotas;
+                          return (
+                            <>
+                        {provisionedQuotas?.max_seats && (
                           <div className="flex justify-between text-sm">
                             <span className="text-success flex items-center gap-1.5">
                               <Users className="w-3.5 h-3.5" />
-                              User Seats:
+                              Max Users:
                             </span>
-                            <span className="font-medium text-success-strong">{selectedPlanForPayment.quotas.max_seats} seats</span>
+                            <span className="font-medium text-success-strong">{provisionedQuotas.max_seats} users</span>
                           </div>
                         )}
-                        {selectedPlanForPayment?.quotas?.RS && (
+                        {provisionedQuotas?.RS && (
                           <div className="flex justify-between text-sm">
                             <span className="text-success flex items-center gap-1.5">
                               <Sparkles className="w-3.5 h-3.5" />
                               Resume Scoring (RS):
                             </span>
-                            <span className="font-medium text-success-strong">{selectedPlanForPayment.quotas.RS} units</span>
+                            <span className="font-medium text-success-strong">{provisionedQuotas.RS} units</span>
                           </div>
                         )}
-                        {selectedPlanForPayment?.quotas?.AS && (
+                        {provisionedQuotas?.AS && (
                           <div className="flex justify-between text-sm">
                             <span className="text-success flex items-center gap-1.5">
                               <FileText className="w-3.5 h-3.5" />
-                              Assessments (AS):
+                              AI Assessment (AS):
                             </span>
-                            <span className="font-medium text-success-strong">{selectedPlanForPayment.quotas.AS} units</span>
+                            <span className="font-medium text-success-strong">{provisionedQuotas.AS} units</span>
                           </div>
                         )}
-                        {selectedPlanForPayment?.quotas?.AIU && (
+                        {provisionedQuotas?.AIU && (
                           <div className="flex justify-between text-sm">
                             <span className="text-success flex items-center gap-1.5">
                               <Zap className="w-3.5 h-3.5" />
-                              AI Interviews (AIU):
+                              AI Interview (AIU):
                             </span>
-                            <span className="font-medium text-success-strong">{selectedPlanForPayment.quotas.AIU} units</span>
+                            <span className="font-medium text-success-strong">{provisionedQuotas.AIU} units</span>
                           </div>
                         )}
-                        {selectedPlanForPayment?.quotas?.RU && (
+                        {provisionedQuotas?.RU && (
                           <div className="flex justify-between text-sm">
                             <span className="text-success flex items-center gap-1.5">
                               <ArrowUpRight className="w-3.5 h-3.5" />
                               Resume Storage (RU):
                             </span>
-                            <span className="font-medium text-success-strong">{selectedPlanForPayment.quotas.RU} units</span>
+                            <span className="font-medium text-success-strong">{provisionedQuotas.RU} units</span>
                           </div>
                         )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -3880,7 +3731,7 @@ function CurrentPlanContent() {
                   </div>
                   <div>
                     <span className="text-gray-500 dark:text-slate-500">Billing:</span>
-                    <span className="ml-1 font-medium text-gray-900 dark:text-slate-50">{selectedQueuedUpgrade.billing_interval}</span>
+                    <span className="ml-1 font-medium text-gray-900 dark:text-slate-50">{formatBillingInterval(selectedQueuedUpgrade.billing_interval)}</span>
                   </div>
                 </div>
               </div>
@@ -3889,7 +3740,7 @@ function CurrentPlanContent() {
                 <h4 className="font-medium text-gray-900 dark:text-slate-50 mb-3">Terms & Conditions</h4>
                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-lg p-3 tf-body-secondary space-y-2 max-h-40 overflow-y-auto">
                   <p>1. Any unused credits, quotas, or features from your current subscription will be immediately terminated and cannot be recovered.</p>
-                  <p>2. Your new plan will start immediately upon confirmation and will be valid for the billing period you selected ({selectedQueuedUpgrade.billing_interval}).</p>
+                  <p>2. Your new plan will start immediately upon confirmation and will be valid for the billing period you selected ({formatBillingInterval(selectedQueuedUpgrade.billing_interval)}).</p>
                   <p>3. No prorated refunds will be issued for the remaining period of your current plan.</p>
                   <p>4. This action cannot be undone once confirmed.</p>
                   <p>5. Your billing cycle will reset based on today's date.</p>

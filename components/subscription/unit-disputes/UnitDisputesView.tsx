@@ -1,9 +1,10 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Shield, Search, Clock, CheckCircle2, XCircle, AlertCircle, Download, ExternalLink, RefreshCw, Plus, Copy } from 'lucide-react';
+import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, Copy, HelpCircle } from 'lucide-react';
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
+import api from '@/lib/services/api';
+import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 import { formatIST, formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -14,27 +15,29 @@ import { Badge } from '@/components/ui/badge';
 import AppModal from '@/components/ui/app-modal';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
-import { DateField } from '@/components/ui/date-field';
-import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import ExportFormatModal from '@/components/ExportFormatModal';
-import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
-import FilterSelect from '@/components/ui/filter-select';
+import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import BillingFilterBar, {
+  BillingExportButton, BillingSortHeader, billingAriaSort, nextBillingSort, restoreBillingSort, sortBillingRows, sortTime, type BillingSort,
+} from '@/components/subscription/BillingFilterBar';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FileDisputeModal, { type DisputeStateByRecord } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import {
   DisputeRecordSummary,
   ErrorOriginBadge,
+  ItemLine,
   JobLine,
   UnitTypeIcon,
-  ownTitle,
+  hasItemLine,
   reasonLabel,
   shortRef,
   unitLabel,
   type DisputeRecord,
 } from '@/components/subscription/unit-disputes/disputeRecord';
 import { IconButton } from '@/components/ui/icon-button';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
+import { showErrorToast } from '@/lib/utils/errorToast';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
 
 type DisputeStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
@@ -72,7 +75,7 @@ const STATUS_OPTIONS = [
 const TYPE_OPTIONS = [
   { value: 'all', label: 'All types' },
   { value: 'AIU', label: 'AI Interview' },
-  { value: 'AS', label: 'Assessment' },
+  { value: 'AS', label: 'AI Assessment' },
   { value: 'RS', label: 'Resume Scoring' },
   { value: 'RU', label: 'Resume Storage' },
 ];
@@ -91,10 +94,19 @@ const EXPORT_HEADERS = [
 
 const DISPUTES_PAGE_SIZE = 100;
 
+const UNIT_DISPUTE_SORT_KEYS = ['date', 'units', 'status'] as const;
+type UnitDisputeSortKey = (typeof UNIT_DISPUTE_SORT_KEYS)[number];
+
+// A restored date filter must be '' or 'YYYY-MM-DD' — anything else is dropped.
+const isDateValue = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v));
+const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+
 /** Short, shareable reference for support — not the raw ID. */
 
+// Unknown statuses read as words ("ON_HOLD" → "On hold"), never the raw code.
 const statusLabel = (status: string) =>
-  status === 'PENDING_REVIEW' ? 'Under review' : status === 'APPROVED' ? 'Approved' : status === 'REJECTED' ? 'Not approved' : status;
+  status === 'PENDING_REVIEW' ? 'Under review' : status === 'APPROVED' ? 'Approved' : status === 'REJECTED' ? 'Not approved'
+    : status ? status.charAt(0).toUpperCase() + status.slice(1).toLowerCase().replace(/_/g, ' ') : '-';
 
 const statusVariant = (status: string): 'success' | 'warning' | 'destructive' | 'muted' =>
   status === 'APPROVED' ? 'success' : status === 'PENDING_REVIEW' ? 'warning' : status === 'REJECTED' ? 'destructive' : 'muted';
@@ -103,7 +115,7 @@ const StatusIcon = ({ status }: { status: string }) =>
   status === 'APPROVED' ? <CheckCircle2 className="h-3.5 w-3.5" />
     : status === 'PENDING_REVIEW' ? <Clock className="h-3.5 w-3.5" />
       : status === 'REJECTED' ? <XCircle className="h-3.5 w-3.5" />
-        : <AlertCircle className="h-3.5 w-3.5" />;
+        : <HelpCircle className="h-3.5 w-3.5" />;
 
 function StatusBadge({ status }: { status: string }) {
   return (
@@ -136,10 +148,11 @@ const candidateLine = (d: UnitDispute) =>
 export default function UnitDisputesView({ embedded = false }: { embedded?: boolean }) {
   // RBAC (Subscription & Billing → Usage & Quotas), enforced again by the API:
   //   view = View Usage (route + tab), File Dispute = Upgrade Plan, Export = Export Usage.
-  const { hasPermission, isTenantAdmin } = useAuth();
+  const { hasPermission, hasPermissionCode, isTenantAdmin } = useAuth();
   // "Current Plan" crumb links only for roles that can open that page.
   const canOpenCurrentPlan = isTenantAdmin || hasPermission('canViewCurrentPlan');
-  const canExportDisputes = hasPermission('canExportUsage');
+  // Same export gate as Billing History / Payment Disputes (usage:export).
+  const canExportDisputes = isTenantAdmin || hasPermissionCode('usage:export');
   const canFileDispute = hasPermission('canUpgradePlan');
   const [loading, setLoading] = useState(true);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -157,9 +170,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [sort, setSort] = useState<BillingSort<UnitDisputeSortKey>>(null);
+  const toggleSort = (key: UnitDisputeSortKey) => { setSort(prev => nextBillingSort(prev, key)); setCurrentPage(1); };
 
-  // Two-step view: 'cards' shows only the stat tiles; 'list' shows filters + table.
-  const [pageView, setPageView] = useState<'cards' | 'list'>('cards');
+  // Records first: the list opens straight away; the stat cards above it act
+  // as quick filters. (A saved 'cards' view from before is not restored.)
+  const [pageView, setPageView] = useState<'cards' | 'list'>('list');
   const openListView = (filter: string) => {
     setStatusFilter(filter);
     setPageView('list');
@@ -169,45 +185,34 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const rootRef = useScrollRestoration<HTMLElement>(persistKey, !loading, [pageView]);
   const listStateRestored = useListStatePersistence(
     persistKey,
-    { pageView, statusFilter, typeFilter, userFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
+    { pageView, statusFilter, typeFilter, userFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage, sort },
     (s) => {
-      if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
-      if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
-      if (typeof s.typeFilter === 'string') setTypeFilter(s.typeFilter);
+      if (s.pageView === 'list') setPageView(s.pageView);
+      if (STATUS_OPTIONS.some(o => o.value === s.statusFilter)) setStatusFilter(s.statusFilter as string);
+      if (TYPE_OPTIONS.some(o => o.value === s.typeFilter)) setTypeFilter(s.typeFilter as string);
+      // Checked against the loaded users below (`activeUserFilter`) — the list isn't loaded yet here.
       if (typeof s.userFilter === 'string') setUserFilter(s.userFilter);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
-      if (typeof s.startDate === 'string') setStartDate(s.startDate);
-      if (typeof s.endDate === 'string') setEndDate(s.endDate);
-      if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
-      if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
+      if (isDateValue(s.startDate)) setStartDate(s.startDate);
+      if (isDateValue(s.endDate)) setEndDate(s.endDate);
+      if (isPositiveInt(s.currentPage)) setCurrentPage(s.currentPage);
+      if (isPositiveInt(s.itemsPerPage)) setItemsPerPage(s.itemsPerPage);
+      const savedSort = restoreBillingSort(s.sort, UNIT_DISPUTE_SORT_KEYS);
+      if (savedSort) setSort(savedSort);
     },
   );
 
-  const getAuthHeaders = useCallback(() => {
-    const token = getAccessToken();
-    if (!token) return null;
-    return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
-  }, []);
-
+  // Loading/error are reset by reloadDisputes (initial state is already loading).
+  // The api client adds the token and refreshes it on a 401.
   const fetchDisputes = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
-      const headers = getAuthHeaders();
-      if (!headers) {
-        setError('Please sign in again.');
-        return;
-      }
       /* Page through every dispute (stat cards and filters work on the full set).
          A short page, the server's `total`, or a page with nothing new ends the walk. */
       const all: UnitDispute[] = [];
       const seen = new Set<string>();
       for (let offset = 0; ; offset += DISPUTES_PAGE_SIZE) {
-        const response = await fetch(`${API_URL}/disputes?limit=${DISPUTES_PAGE_SIZE}&offset=${offset}`, { headers });
-        if (response.status === 401) { handleUnauthorized(); return; }
-        if (response.status === 403) { setError("You don't have permission to view unit disputes."); return; }
-        if (!response.ok) throw new Error('Failed to fetch disputes');
-        const result = await response.json();
+        const response = await api.get('/disputes', { params: { limit: DISPUTES_PAGE_SIZE, offset } });
+        const result = response.data;
         const page: UnitDispute[] = result.data?.disputes || result.data?.items || [];
         const fresh = page.filter(d => !seen.has(d.id));
         fresh.forEach(d => { seen.add(d.id); all.push(d); });
@@ -217,13 +222,24 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
       setDisputes(all);
     } catch (err) {
       console.error('[UnitDisputes] Error:', err);
-      setError("We couldn't load your disputes. Please try again.");
+      setError(isAxiosError(err) && err.response?.status === 403
+        ? "You don't have permission to view unit disputes."
+        : "We couldn't load your disputes. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [getAuthHeaders]);
+  }, []);
 
-  useEffect(() => { fetchDisputes(); }, [fetchDisputes]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once on open
+    fetchDisputes();
+  }, [fetchDisputes]);
+
+  const reloadDisputes = () => {
+    setLoading(true);
+    setError(null);
+    fetchDisputes();
+  };
 
   useResetPageOnChange([searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate], () => setCurrentPage(1), listStateRestored);
 
@@ -259,9 +275,13 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))];
   }, [disputes]);
 
+  // A saved user who no longer appears in the list falls back to All users.
+  const activeUserFilter = userOptions.some(o => o.value === userFilter) ? userFilter : 'all';
+
+  // Sorted after filtering — the table, the pages and the export all follow the sort.
   const filteredDisputes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return disputes.filter(d => {
+    const matching = disputes.filter(d => {
       const r = d.record;
       const matchesSearch = q === '' || [
         r?.jd_code, r?.jd_title, r?.candidate_name, r?.candidate_email, r?.candidate_cid, r?.title, r?.unit_label, unitLabel(d.unit_type),
@@ -272,7 +292,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         || d.status === statusFilter
         || (statusFilter === 'resolved' && (d.status === 'APPROVED' || d.status === 'REJECTED'));
       const matchesType = typeFilter === 'all' || d.unit_type === typeFilter;
-      const matchesUser = userFilter === 'all' || userKey(d) === userFilter;
+      const matchesUser = activeUserFilter === 'all' || userKey(d) === activeUserFilter;
 
       // Compared as IST calendar days; a row with no date is left out once a bound is set.
       const itemDay = toISODateIST(d.created_at);
@@ -280,7 +300,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         && (!endDate || (!!itemDay && itemDay <= endDate));
       return matchesSearch && matchesStatus && matchesType && matchesUser && matchesDate;
     });
-  }, [disputes, searchQuery, statusFilter, typeFilter, userFilter, startDate, endDate]);
+    return sortBillingRows(matching, sort, {
+      date: d => sortTime(d.created_at),
+      units: d => d.units_to_refund,
+      status: d => statusLabel(d.status),
+    });
+  }, [disputes, searchQuery, statusFilter, typeFilter, activeUserFilter, startDate, endDate, sort]);
 
   const paginatedDisputes = useMemo(
     () => filteredDisputes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
@@ -289,11 +314,13 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
 
   const copyRef = (id: string) => {
-    navigator.clipboard.writeText(shortRef(id)).then(() => toast.success('Reference copied'));
+    navigator.clipboard.writeText(shortRef(id))
+      .then(() => toast.success('Reference copied'))
+      .catch(err => showErrorToast(err, "Couldn't copy the reference"));
   };
 
-  const handleExport = async (format: ExportFileFormat) => {
-    const rows = filteredDisputes.map(d => [
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const allRows = filteredDisputes.map(d => [
       formatDate(d.created_at),
       d.record?.unit_label || unitLabel(d.unit_type),
       d.record?.jd_code || '',
@@ -312,24 +339,18 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
       d.resolved_at ? formatDate(d.resolved_at) : '',
       d.resolution_notes || '',
     ]);
-    await exportRows(format, EXPORT_HEADERS, rows, `unit-disputes-${new Date().toISOString().split('T')[0]}`, {
+    const { headers, rows } = pickExportColumns(EXPORT_HEADERS, allRows, picked);
+    await exportRows(format, headers, rows, `unit-disputes-${new Date().toISOString().split('T')[0]}`, {
       sheetName: 'Unit Disputes',
     });
     // Audit trail for the client-built file (the API re-checks Export Usage).
     try {
-      const headers = getAuthHeaders();
-      if (headers) {
-        await fetch(`${API_URL}/disputes/export/log`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            format,
-            record_count: filteredDisputes.length,
-            status_filter: statusFilter,
-            ids: filteredDisputes.map(d => d.id),
-          }),
-        });
-      }
+      await api.post('/disputes/export/log', {
+        format,
+        record_count: filteredDisputes.length,
+        status_filter: statusFilter,
+        ids: filteredDisputes.map(d => d.id),
+      });
     } catch (err) {
       console.warn('[UnitDisputes] export audit log failed:', err);
     }
@@ -344,11 +365,12 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     setEndDate('');
   };
 
-  const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || userFilter !== 'all' || startDate || endDate);
+  const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', typeFilter !== 'all', activeUserFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
   // No disputes at all and nothing narrowing the list: hide the filters and Export, show only the empty state (with its File a Dispute CTA).
   const noDisputesYet = !loading && !error && disputes.length === 0 && !hasActiveFilters;
 
-  /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
+  /** Consumed → what happened to the units asked back: Returned / Not approved / Pending. */
   const unitsCell = (d: UnitDispute) => {
     const consumed = d.record?.units_consumed ?? d.units_to_refund;
     const asked = d.units_to_refund;
@@ -358,7 +380,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         : d.status === 'APPROVED'
           ? { label: 'Restoring units', value: asked, cls: 'text-warning-strong' }
           : d.status === 'REJECTED'
-            ? { label: 'Rejected', value: asked, cls: 'text-destructive' }
+            ? { label: 'Not approved', value: asked, cls: 'text-destructive' }
             : { label: 'Pending', value: asked, cls: 'text-warning-strong' };
     return (
       <dl className="inline-grid grid-cols-[auto_auto] gap-x-2 gap-y-0.5 text-xs tabular-nums">
@@ -398,7 +420,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
     <button
       type="button"
       onClick={() => openListView(filter)}
-      className={`h-full rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 text-left shadow-sm ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${
+      className={`h-full rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 text-left shadow-sm ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
         pageView === 'list' && statusFilter === filter ? `${tone.border} ${tone.ring}` : 'border-gray-100 dark:border-slate-700/60'
       }`}
     >
@@ -407,7 +429,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           <p className="tf-eyebrow tracking-wider">{label}</p>
           {loading
             ? <Skeleton className="mt-2 h-8 w-12" />
-            : <p className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums ${tone.text}`}>{value}</p>}
+            : <p className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums ${tone.text}`}>{error && disputes.length === 0 ? '—' : value}</p>}
           <p className="mt-1 tf-meta">{hint}</p>
         </div>
         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ${tone.bg}`}>
@@ -427,15 +449,13 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             : <h1 className="min-w-0 tf-page-title">Unit Disputes</h1>}
           <div className="flex shrink-0 items-center gap-2">
             {!noDisputesYet && (
-            <button
-              onClick={() => { if (canExportDisputes) setShowExportModal(true); }}
-              disabled={loading || filteredDisputes.length === 0 || !canExportDisputes}
-              title={!canExportDisputes ? "You don't have permission to export disputes" : ''}
-              className="inline-flex items-center justify-center gap-2 tf-panel px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-slate-300 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/25 hover:text-brand-blue disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
+            <BillingExportButton
+              canExport={canExportDisputes}
+              disabled={loading || filteredDisputes.length === 0}
+              onClick={() => setShowExportModal(true)}
+              hint="Download the filtered disputes (Excel or CSV)"
+              compact
+            />
             )}
             <ExportFormatModal
               open={showExportModal}
@@ -443,14 +463,16 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               title="Export Unit Disputes"
               recordCount={filteredDisputes.length}
               columns={EXPORT_HEADERS}
+              columnPrefsKey="unitDisputesExportColumns"
               onExport={handleExport}
             />
             <button
-              onClick={fetchDisputes}
+              onClick={reloadDisputes}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 tf-panel px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-slate-300 transition-[border-color,box-shadow,color,background-color] hover:border-brand-blue/25 hover:text-brand-blue disabled:opacity-60"
+              aria-label="Refresh"
+              className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
               <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
@@ -459,8 +481,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               title={!canFileDispute ? "You don't have permission to file disputes" : ''}
               className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-md transition-all ${
                 canFileDispute
-                  ? 'bg-brand-blue text-white shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg'
-                  : 'bg-gray-200 text-gray-400 shadow-none cursor-not-allowed opacity-60'
+                  ? 'bg-brand-blue text-white shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0'
+                  : 'bg-gray-200 text-gray-500 shadow-none cursor-not-allowed opacity-60'
               }`}
             >
               <Plus className="h-4 w-4" />
@@ -472,6 +494,28 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           Ask for units back when an interview, assessment, scoring or resume upload failed because of a platform problem. Each request is reviewed within 2&ndash;3 business days.
         </p>
         </div>
+
+        {/* Load failure — shown in every view, so a failed load is never a blank
+            screen or fake zero counts. */}
+        {error && (
+          <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
+                <AlertCircle className="h-5 w-5" />
+              </span>
+              <p className="text-sm font-medium text-destructive">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={reloadDisputes}
+              disabled={loading}
+              className="tf-btn tf-btn-secondary shrink-0 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Stat cards — clicking one opens the list with that filter */}
         <div className="tf-grid-3 mb-5">
@@ -486,70 +530,43 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         {pageView === 'list' && (
           <>
         {!noDisputesYet && (
-        <div className="tf-card-soft mb-6 p-4 sm:p-5">
-          {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 6 in one row on wide screens */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-            <div className="relative min-w-0">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
-              <input
-                type="text"
-                placeholder="Search candidate, email, CID, job"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="tf-input pl-9 pr-3"
-              />
-            </div>
-            <FilterSelect
-              value={statusFilter}
-              onChange={v => setStatusFilter(v)}
-              ariaLabel="Filter by status"
-              options={STATUS_OPTIONS}
-              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
-            />
-            <FilterSelect
-              value={typeFilter}
-              onChange={v => setTypeFilter(v)}
-              ariaLabel="Filter by type"
-              options={TYPE_OPTIONS}
-              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
-            />
-            <FilterSelect
-              value={userFilter}
-              onChange={v => setUserFilter(v)}
-              ariaLabel="Filter by user"
-              options={userOptions}
-              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
-            />
-            <FilterRangeRow className="lg:col-span-2">
-              <DateField aria-label="Filed from" value={startDate} max={endDate || undefined} onChange={setStartDate} />
-              <DateField aria-label="Filed until" value={endDate} min={startDate || undefined} onChange={setEndDate} />
-            </FilterRangeRow>
-          </div>
-          {hasActiveFilters && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                onClick={clearFilters}
-                className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] px-3 py-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10 transition-colors hover:bg-brand-blue/[0.12]"
-              >
-                Clear all
-              </button>
-            </div>
-          )}
-        </div>
-        )}
-
-        {error && (
-          <div className="mb-6 flex items-center gap-3 rounded-2xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
-              <AlertCircle className="h-5 w-5" />
-            </span>
-            <p className="text-sm font-medium text-destructive">{error}</p>
-          </div>
+        <BillingFilterBar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchLabel="Search disputes"
+          searchPlaceholder="Search candidate, email, CID, job, reference"
+          selects={[
+            { ariaLabel: 'Filter by status', chipLabel: 'Status', value: statusFilter, onChange: setStatusFilter, options: STATUS_OPTIONS },
+            { ariaLabel: 'Filter by type', chipLabel: 'Type', value: typeFilter, onChange: setTypeFilter, options: TYPE_OPTIONS },
+            { ariaLabel: 'Filter by user', chipLabel: 'Filed by', value: activeUserFilter, onChange: setUserFilter, options: userOptions },
+          ]}
+          dateFrom={startDate}
+          dateTo={endDate}
+          onDateFromChange={setStartDate}
+          onDateToChange={setEndDate}
+          fromLabel="Filed from"
+          toLabel="Filed until"
+          filterCount={activeFilterCount}
+          onClearFilters={clearFilters}
+        />
         )}
 
         {loading && (
           <div className="tf-panel overflow-hidden">
-            <div className="divide-y divide-gray-100">
+            {/* Phones / tablets: card-shaped rows like the record cards below lg. */}
+            <div className="divide-y divide-gray-100 dark:divide-slate-700/60 lg:hidden">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2 px-4 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-5 w-32" />
+                    <Skeleton className="h-6 w-16 rounded-full" />
+                  </div>
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
+            <div className={`divide-y divide-gray-100 ${DESKTOP_TABLE_ONLY}`}>
               {Array.from({ length: 6 }).map((_, r) => (
                 <div key={r} className="grid grid-cols-[minmax(220px,2fr)_110px_150px_130px_80px_130px_80px] items-center gap-4 px-4 py-4">
                   <div className="flex items-center gap-3"><Skeleton className="h-9 w-9 rounded-xl" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-1/2" /></div></div>
@@ -566,35 +583,28 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         )}
 
         {!loading && !error && filteredDisputes.length === 0 && (
-          <div className="tf-card-soft p-12 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
-              <Shield className="h-7 w-7 text-brand-blue" />
-            </div>
-            <h3 className="tf-section-title">{hasActiveFilters ? 'No matching disputes' : 'No disputes'}</h3>
-            <p className="mx-auto mt-1 max-w-md tf-body-muted">
-              {hasActiveFilters
-                ? 'Nothing matches these filters. Try changing them.'
-                : "You haven't asked for any units back. If an interview, assessment, scoring or resume upload failed because of a platform problem, you can file a dispute."}
-            </p>
-            {hasActiveFilters ? (
-              <button onClick={clearFilters}
-                className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] px-4 py-2 text-sm font-medium text-brand-blue transition-all hover:bg-brand-blue/[0.08]">
-                Clear all filters
-              </button>
-            ) : (
+          <IllustratedEmptyState
+            illustration={<FolderIconIllustration icon={Shield} badge={hasActiveFilters ? 'search' : undefined} />}
+            title={hasActiveFilters ? 'No results match these filters' : 'No disputes'}
+            description={hasActiveFilters
+              ? 'Nothing matches these filters. Try changing them.'
+              : "You haven't asked for any units back. If an interview, assessment, scoring or resume upload failed because of a platform problem, you can file a dispute."}
+            action={hasActiveFilters ? { label: 'Clear filters', onClick: clearFilters, variant: 'link' } : undefined}
+          >
+            {!hasActiveFilters && (
               <button
                 onClick={() => { if (canFileDispute) setShowFileModal(true); }}
                 aria-disabled={!canFileDispute}
                 title={!canFileDispute ? "You don't have permission to file disputes" : ''}
-                className={`mt-6 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-md transition-all ${
-                  canFileDispute ? 'bg-brand-blue text-white shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg' : 'bg-gray-200 text-gray-400 shadow-none cursor-not-allowed opacity-60'
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-md transition-all ${
+                  canFileDispute ? 'bg-brand-blue text-white shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0' : 'bg-gray-200 text-gray-500 shadow-none cursor-not-allowed opacity-60'
                 }`}
               >
                 <Plus className="h-4 w-4" />
                 File a Dispute
               </button>
             )}
-          </div>
+          </IllustratedEmptyState>
         )}
 
         {!loading && !error && filteredDisputes.length > 0 && (
@@ -609,15 +619,21 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               </div>
             </div>
             <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
-              <table className="w-full min-w-[900px]">
+              <table className="w-full min-w-[900px] tf-premium-table">
                 <thead className="bg-white dark:bg-slate-900">
                   <tr className="text-left">
                     <th className="tf-th-cell tf-th w-[34%] min-w-[260px]"><span className="pl-12">Disputed item</span></th>
-                    <th className="tf-th-cell tf-th w-[120px]">Filed on</th>
+                    <th className="tf-th-cell tf-th w-[120px]" aria-sort={billingAriaSort(sort, 'date')}>
+                      <BillingSortHeader label="Filed on" column="date" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell tf-th">Reason</th>
                     <th className="tf-th-cell tf-th w-[140px]" title="From the activity log">Error came from</th>
-                    <th className="tf-th-cell text-right tf-th w-[130px]">Units</th>
-                    <th className="tf-th-cell text-center tf-th w-[140px]">Status</th>
+                    <th className="tf-th-cell text-right tf-th w-[130px]" aria-sort={billingAriaSort(sort, 'units')}>
+                      <BillingSortHeader label="Units" column="units" sort={sort} onSort={toggleSort} />
+                    </th>
+                    <th className="tf-th-cell text-center tf-th w-[140px]" aria-sort={billingAriaSort(sort, 'status')}>
+                      <BillingSortHeader label="Status" column="status" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell text-right tf-th w-[90px] tf-sticky-col">Actions</th>
                   </tr>
                 </thead>
@@ -631,10 +647,16 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                             <JobLine record={d.record} className="mb-0.5" />
                             <p className="truncate tf-row-title" title={itemTitle(d)}>{itemTitle(d)}</p>
                             {candidateLine(d) && <p className="truncate tf-meta" title={candidateLine(d)}>{candidateLine(d)}</p>}
-                            <p className="truncate tf-meta" title={ownTitle(d.record) || ''}>
-                              {ownTitle(d.record) || (d.record?.jd_title ? '' : 'Details not available')}
-                              {d.record?.consumed_at ? `${ownTitle(d.record) || !d.record.jd_title ? ' · ' : ''}used ${formatDate(d.record.consumed_at)}` : ''}
-                            </p>
+                            <div className="flex min-w-0 items-center gap-1.5 tf-meta">
+                              {hasItemLine(d.record)
+                                ? <ItemLine record={d.record} className="min-w-0" />
+                                : !d.record?.jd_title && <span className="truncate">Details not available</span>}
+                              {d.record?.consumed_at && (
+                                <span className="shrink-0 whitespace-nowrap">
+                                  {hasItemLine(d.record) || !d.record.jd_title ? '· ' : ''}used {formatDate(d.record.consumed_at)}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -664,7 +686,9 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                   fields={[
                     ...(d.record?.jd_code || d.record?.jd_title ? [{ label: 'Job', value: <JobLine record={d.record} /> }] : []),
                     ...(candidateLine(d) ? [{ label: 'Candidate', value: candidateLine(d) }] : []),
-                    ...(ownTitle(d.record) || !d.record?.jd_title ? [{ label: 'For', value: ownTitle(d.record) || '—' }] : []),
+                    ...(hasItemLine(d.record) || !d.record?.jd_title
+                      ? [{ label: 'For', value: hasItemLine(d.record) ? <ItemLine record={d.record} /> : '—' }]
+                      : []),
                     { label: 'Filed on', value: formatDateTime(d.created_at) },
                     { label: 'Reason', value: reasonLabel(d.reason) },
                     { label: 'Units', value: unitsCell(d) },
@@ -748,7 +772,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           open={showFileModal}
           onClose={() => setShowFileModal(false)}
           // Refresh the list now; the modal stays open on its "sent" screen until Done.
-          onSubmitted={() => { fetchDisputes(); }}
+          onSubmitted={reloadDisputes}
           disputeStateByRecord={disputeStateByRecord}
           disputesHref={null}
         />

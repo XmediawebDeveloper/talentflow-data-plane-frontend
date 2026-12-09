@@ -57,7 +57,6 @@ import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
-import PreviousAttemptsCard from './PreviousAttemptsCard';
 import AttemptSwitcher from './AttemptSwitcher';
 import { AttemptTag, hasReshared } from './AttemptTag';
 import RecordPager from '@/components/RecordPager';
@@ -388,10 +387,11 @@ function RecordingTabContent({
   const downloadUrl = (isCandidate ? videoDownloadUrl : screenDownloadUrl) || blobUrl;
   const duration = isCandidate ? candidateDuration : screenDuration;
   // Stored recordings are WEBM containers — name the download .webm so it plays
-  // (a .mp4 name on webm bytes fails in some players).
+  // (a .mp4 name on webm bytes fails in some players). An earlier attempt's file names it.
+  const attemptTag = interview.is_previous_attempt ? `_attempt${interview.attempt_number ?? ''}` : '';
   const downloadName = isCandidate
-    ? `candidate-view-${interview.id}.webm`
-    : `interview-view-${interview.id}.webm`;
+    ? `candidate-view-${interview.id}${attemptTag}.webm`
+    : `interview-view-${interview.id}${attemptTag}.webm`;
   const interviewDate = interview.started_at || interview.scheduled_at || interview.created_at;
   const statusLabel = interview.recording_file_path || interview.screen_recording_file_path
     ? 'Transcribed'
@@ -405,7 +405,7 @@ function RecordingTabContent({
   /* The viewing window has passed and both files are gone: one card in
      place of the players, instead of an empty pane under each sub-tab. */
   if (expiredText && (expiredLive || (!interview.recording_file_path && !interview.screen_recording_file_path))) {
-    return <RecordingExpiredEmptyState message={expiredText} />;
+    return <RecordingExpiredEmptyState message={expiredText} requestKey={`ai-interview-${interview.id}`} />;
   }
 
   return (
@@ -716,6 +716,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     const sp = new URLSearchParams(window.location.search);
     sp.set('session_id', liveSession.id);
     if (index === null) sp.delete('attempt'); else sp.set('attempt', String(index));
+    // Same tab on the other attempt (an embedded view keeps its tab out of the URL).
+    if (activeTab === 'eval') sp.delete('resultTab'); else sp.set('resultTab', activeTab);
     const path = window.location.pathname.endsWith('/results/details')
       ? window.location.pathname
       : `/recruitment/ai-interviews/${liveSession.config_id || ''}/results/details`;
@@ -960,7 +962,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // REST polling was removed — it overwrote WebSocket data with stale DB values.
 
   useEffect(() => {
-    if (liveSession.status !== 'in_progress') return;
+    // An earlier attempt is a stored copy: the live monitor would load the latest attempt over it.
+    if (isPrev || liveSession.status !== 'in_progress') return;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/^https?:\/\//, '').replace(/\/api\/v1$/, '') || 'localhost:8000';
@@ -1043,7 +1046,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       if (ws) { ws.onopen = null; ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(1000); }
       setLiveWsConnected(false);
     };
-  }, [liveSession.status, liveSession.id]);
+  }, [isPrev, liveSession.status, liveSession.id]);
 
   // ─── Cluster config resolution ───────────────────────────────────────────
   // Sessions may not inherit special_instructions from the parent config.
@@ -2203,6 +2206,19 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             reshareCount={liveSession.reshare_count ?? interview.reshare_count}
             currentAttempt={currentAttemptNo}
             completedAt={liveSession.completed_at || liveSession.started_at}
+            latest={isPrev ? undefined : {
+              score: liveSession.ai_evaluation?.capability_score ?? liveSession.score ?? null,
+              status: String(liveSession.status || ''),
+              endedAt: liveSession.completed_at || null,
+              recommendation: liveSession.ai_evaluation?.hiring_recommendation ?? null,
+              riskLevel: liveSession.risk_level ?? null,
+              violations: Array.isArray(liveSession.proctoring_violations) ? liveSession.proctoring_violations.length : null,
+              tabSwitches: liveSession.tab_switch_count ?? null,
+              copyPaste: liveSession.copy_paste_count ?? null,
+              durationSeconds: liveSession.started_at && liveSession.completed_at
+                ? Math.max(0, (new Date(liveSession.completed_at).getTime() - new Date(liveSession.started_at).getTime()) / 1000)
+                : null,
+            }}
             onSelect={(index) => router.push(attemptHref(index))}
           />
 
@@ -2241,7 +2257,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       <Badge variant={getStatusVariant(interview.status)}>
                         {getStatusLabel(interview.status)}
                       </Badge>
-                      <AttemptTag size="md" reshareCount={liveSession.reshare_count ?? interview.reshare_count} attempt={isPrev ? prevAttemptNo : undefined} />
+                      <AttemptTag size="md" reshareCount={liveSession.reshare_count ?? interview.reshare_count} attemptNumber={isPrev ? prevAttemptNo : undefined} />
                       {/* Interview mode badge — reads from config (special_instructions.interview_mode) */}
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${
                         isFlexibleMode
@@ -2442,19 +2458,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               </div>
             </div>
           </div>
-
-        {!isPrev && (
-          <PreviousAttemptsCard
-            sessionId={liveSession.id}
-            reshareCount={liveSession.reshare_count ?? interview.reshare_count}
-            latest={{
-              endedAt: liveSession.completed_at || liveSession.started_at,
-              score: liveSession.ai_evaluation?.capability_score ?? liveSession.score,
-              status: String(liveSession.status || ''),
-            }}
-            onView={(index) => router.push(attemptHref(index))}
-          />
-        )}
 
         {evaluationPending && (
           <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-brand-blue/5 border border-brand-blue/20 ring-1 ring-brand-blue/10 rounded-xl text-sm text-brand-blue shadow-sm shadow-brand-blue/5">

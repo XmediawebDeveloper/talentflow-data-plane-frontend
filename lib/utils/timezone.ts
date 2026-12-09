@@ -112,3 +112,14 @@ export function formatWithTimezone(dateStr: string | Date | null | undefined): s
 
   return `${formatted} IST (UTC+5:30)`;
 }
+
+/**
+ * The IST calendar day of `date` as yyyy-mm-dd — the day the backend's list
+ * date filters use. Use it for "Today" / "Yesterday" / "Last N days" presets
+ * instead of the browser's local day, which is off by one outside IST.
+ * `offsetDays` shifts the day (e.g. -1 for yesterday).
+ */
+export function istDayKey(date: Date = new Date(), offsetDays = 0): string {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS + offsetDays * 86_400_000);
+  return ist.toISOString().slice(0, 10);
+}

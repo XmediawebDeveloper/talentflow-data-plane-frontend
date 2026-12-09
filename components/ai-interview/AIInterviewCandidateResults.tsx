@@ -277,7 +277,16 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const paged = usePagedList<CandidateSessionRow, AICandidateResultsStats, AICandidateResultsQuery>({
     name: 'ai-candidate-results',
     query: resultsQuery,
-    fetchPage: (q) => aiInterviewService.listCandidateResults(q),
+    fetchPage: async ({ page, page_size: size, ...filters }) => {
+      /* The server lists a row per attempt; this list shows one row per candidate — the
+         latest attempt (earlier ones open from the result page's attempt switcher). So
+         the page comes from the latest-attempt ids, then those rows by id. */
+      const refs = (await aiInterviewService.getCandidateResultIds(filters)).filter((r) => r.attempt_index == null);
+      const slice = refs.slice((page - 1) * size, page * size);
+      if (slice.length === 0) return { items: [], total: refs.length };
+      const res = await aiInterviewService.listCandidateResults({ page: 1, page_size: slice.length, sort_by: filters.sort_by, ids: slice.map((r) => r.id).join(',') });
+      return { items: res.items, total: refs.length };
+    },
     fetchStats: (filters) => aiInterviewService.getCandidateResultsStats(filters),
     enabled: listStateRestored && search.query === search.appliedQuery,
   });
@@ -373,7 +382,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const selectAllMatching = async () => {
     setSelectingAll(true);
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
       const keyOf = (r: { id: string; config_id: string }) => `${r.config_id}-${r.id}`;
       const missing = refs.filter((r) => !knownRows[keyOf(r)]).map((r) => r.id);
       const fetched = missing.length ? await aiInterviewService.getCandidateResultsByIds(missing) : [];
@@ -530,7 +539,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
        server now: its ids (one light call); the page on screen if that fails. */
     let navList = pageRows.map((r) => ({ id: sessionIdOfRow(r), configId: r._config_id, attempt: attemptIndexOfRow(r) }));
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
       if (refs.length) navList = refs.map((r) => ({ id: r.session_id ?? r.id, configId: r.config_id, attempt: r.attempt_index ?? null }));
     } catch { /* keep the page's rows */ }
     try {
@@ -959,7 +968,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0">
                           <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
-                          <AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />
+                          <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                         </p>
                         <p className="tf-meta truncate">
                           {row.candidate_email || '—'}
@@ -1126,7 +1135,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
                                   <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
-                                  <AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />
+                                  <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                                 </p>
                                 <p className="tf-meta truncate" title={row.candidate_email || undefined}>
                                   {row.candidate_email || '—'}
@@ -1350,7 +1359,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
-                    titleAddon={<AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />}
+                    titleAddon={<AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />}
                     actions={<ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },

@@ -41,6 +41,7 @@ const ACTIVITY_TYPE_OPTIONS = [
   'candidate_expired', 'candidate_revoked', 'candidate_bounced', 'candidate_cancelled',
   'candidate_consent', 'candidate_exited', 'candidate_errored', 'link_shared', 'invite_edited',
   'interview_cancelled', 'interview_rescored', 'interview_reevaluated',
+  'invite_reshared', 'invite_reshare_failed',
 ].map((type) => ({ value: type, label: activityTypeLabel(type) }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -297,17 +298,46 @@ export default function AIInterviewAuditTrail({ toolbarSlot, moduleEmpty, refres
     if (page === 1 || restoredSearchSettled) loadAuditTrail();
   }, [searchTerm, filterDateFrom, filterDateTo, filterActivityType, filterScoreMin, filterScoreMax]);
 
-  // Export the selected rows, or the whole loaded page when nothing is selected.
+  // Export the selected rows, or EVERY row the filters match when nothing is
+  // selected (as Assessment's Activity Logs export does), read page by page.
   const [showExportModal, setShowExportModal] = useState(false);
   const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate ID', 'Candidate Email', 'Score'];
-  const exportActivities = () =>
-    selectedKeys.size > 0
-      ? activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)))
-      : activities;
+  const EXPORT_PAGE_SIZE = 200; // the API's page_size cap
+  const EXPORT_MAX_ROWS = 5000;
+  const exportActivities = async (): Promise<typeof activities> => {
+    if (selectedKeys.size > 0) return activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)));
+    const all: typeof activities = [];
+    for (let p = 1; all.length < EXPORT_MAX_ROWS; p++) {
+      const res = await aiInterviewService.getAuditTrail({
+        category: categoryFilter === 'all' ? undefined : categoryFilter,
+        search: searchTerm || undefined,
+        page: p,
+        page_size: EXPORT_PAGE_SIZE,
+        date_from: filterDateFrom || undefined,
+        date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
+      });
+      const items = res?.items ?? [];
+      all.push(...items);
+      if (items.length < EXPORT_PAGE_SIZE || all.length >= (res?.total ?? 0)) break;
+    }
+    if (all.length >= EXPORT_MAX_ROWS) toast.info(`Exported the newest ${EXPORT_MAX_ROWS.toLocaleString()} entries. Narrow the filters to export the rest.`);
+    return all.slice(0, EXPORT_MAX_ROWS);
+  };
 
   const handleExportAuditLogs = async (format: ExportFileFormat) => {
     if (!canExport) return;
-    const rows = exportActivities().map((activity) => [
+    let toExport: typeof activities;
+    try {
+      toExport = await exportActivities();
+    } catch (error) {
+      console.log('[TalentFlow] Failed to load audit logs for export:', error);
+      toast.error("Couldn't export the audit logs. Please try again.");
+      return;
+    }
+    const rows = toExport.map((activity) => [
       formatIST(activity.timestamp),
       activity.title,
       getCategoryLabel(activity.category),
@@ -629,7 +659,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, moduleEmpty, refres
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
               title="Export Audit Logs"
-              recordCount={exportActivities().length}
+              recordCount={selectedKeys.size > 0 ? selectedKeys.size : Math.min(total, 5000)}
               selected={selectedKeys.size > 0}
               columns={AUDIT_EXPORT_HEADERS}
               onExport={handleExportAuditLogs}

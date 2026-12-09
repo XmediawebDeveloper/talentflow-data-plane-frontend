@@ -8,14 +8,24 @@ import {
   TrendingUp,
   History,
   UserMinus,
+  UserPlus,
   Download,
+  AlertCircle,
+  RefreshCw,
+  ArrowRightLeft,
+  CircleHelp,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { showErrorToast } from '@/lib/utils/errorToast';
+import { showErrorToast, statusOf, errorNextStep as errorNextStepText } from '@/lib/utils/errorToast';
+import { errorText, isFriendlyErrorText } from '@/lib/utils/friendlyError';
 import FeatureGate from '@/components/shared/FeatureGate';
-import teamService, { Team, TeamStats, TeamUsageSummary } from '@/lib/services/teamService';
+import teamService, { Team, TeamCapacity, TeamStats, TeamUsageSummary } from '@/lib/services/teamService';
+import MoveToTeamDialog from '@/components/teams/MoveToTeamDialog';
+import { TEAM_NAME_MAX, TEAM_DESCRIPTION_MAX } from '@/components/teams/TeamFormModal';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { IconButton } from '@/components/ui/icon-button';
 import InactiveMembersBanner, { type InactiveMemberItem } from '@/components/teams/InactiveMembersBanner';
 import { TEAM_HELP, TeamNote } from '@/components/teams/teamHelpText';
 import TeamsHowItWorks from '@/components/teams/TeamsHowItWorks';
@@ -52,6 +62,7 @@ import ListCountBadge from '@/components/ui/list-count-badge';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import FadeIn from '@/components/ui/fade-in';
 import ListPagination from '@/components/ListPagination';
+import { Tooltip } from '@/components/ui/tooltip';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import NameAvatar from '@/components/ui/name-avatar';
@@ -62,7 +73,8 @@ import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/ill
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 
 // Multiples of 6, so every page size fills whole rows in the 2- and 3-column grid.
-const TEAM_PAGE_SIZES = [6, 12, 24, 48];
+// Same page sizes as every other list (ListPagination's defaults).
+const TEAM_PAGE_SIZES = [5, 10, 20, 40, 100];
 
 /** Every active user — one /users/paged call (legacy 100-per-page walk only on
  *  an older backend), for the member picker and the Unassigned view. */
@@ -91,15 +103,15 @@ async function fetchTeamUnits(isAdmin: boolean, range: { from: string; to: strin
 }
 
 /** Team id → creator's name, from the history's "Team Created" events. The team
- *  API has no created_by field; the history does (it's tenant-admin only). */
+ *  API has no created_by field; the history does (scoped by the backend to what the user may see). */
 async function fetchTeamCreators(): Promise<Record<string, string>> {
   // One query on the server; the history walk below is the older-backend fallback.
   try {
     return await teamService.getTeamCreators();
   } catch { /* fall back */ }
-  const PAGE = 500;
+  const PAGE = 200; // the history API accepts limit ≤ 200
   const out: Record<string, string> = {};
-  for (let offset = 0; offset < PAGE * 5; offset += PAGE) {
+  for (let offset = 0; offset < 2500; offset += PAGE) {
     const res = await teamService.getTeamsHistory(PAGE, offset, 'TEAM_CREATED');
     for (const e of res.items) if (e.actor_name && !out[e.team_id]) out[e.team_id] = e.actor_name;
     if (res.items.length < PAGE || offset + PAGE >= res.total) break;
@@ -108,7 +120,7 @@ async function fetchTeamCreators(): Promise<Record<string, string>> {
 }
 
 // Members / Unassigned lists — plain rows, so the usual list sizes.
-const PEOPLE_PAGE_SIZES = [10, 25, 50, 100];
+const PEOPLE_PAGE_SIZES = [5, 10, 20, 40, 100];
 
 type TeamListView = 'teams-all' | 'members' | 'unassigned';
 const TEAM_LIST_VIEWS: TeamListView[] = ['teams-all', 'members', 'unassigned'];
@@ -122,6 +134,25 @@ const MEMBERS_EXPORT_HEADERS = ['Member', 'Email', 'Team', 'Role', 'Team Lead'];
 const UNASSIGNED_EXPORT_HEADERS = ['Name', 'Email', 'Role'];
 
 const formatRole = (role?: string) => (role ? role.replace(/_/g, ' ').toLowerCase() : '');
+/** The role as the lists show it ("tenant_admin" → "Tenant Admin"), for exports. */
+const roleLabel = (role?: string) => formatRole(role).replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Save errors: 409 (name taken / already in a team) shows the server's words via the
+ *  helper; 503 (plan can't be checked) too, when it sent a readable reason. */
+const showSaveError = (error: unknown, title: string) => {
+  const text = errorText(error);
+  showErrorToast(error, title, statusOf(error) === 503 && isFriendlyErrorText(text) ? { description: text } : {});
+};
+
+/** The server's reason when it refused the team NAME (409 taken, 400 too long / short) —
+ *  shown inline on the name field instead of a toast. null for any other error. */
+const nameErrorFrom = (error: unknown): string | null => {
+  const status = statusOf(error);
+  const text = errorText(error);
+  if (status === 409 && /team (named|with this name)/i.test(text)) return text;
+  if ((status === 400 || status === 422) && /^team name/i.test(text)) return text;
+  return null;
+};
 
 type TeamSort = TeamListSortKey;
 // Each key's natural direction (what its dropdown option means): names A–Z,
@@ -175,6 +206,15 @@ export default function TeamManagementPage() {
   const [allUsers, setAllUsers] = useState<ApiUser[] | null>(null);
   // Users for the member picker — popups open first and show this while loading.
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  // The page load failed — an inline error with Retry replaces the list (not "No teams yet").
+  const [loadError, setLoadError] = useState<unknown>(null);
+  // The plan's team limits (GET /teams/capacity). null = not loaded — nothing is limited.
+  const [capacity, setCapacity] = useState<TeamCapacity | null>(null);
+  // Members / Unassigned bulk selection, remembered with the view it was made in.
+  const [selection, setSelection] = useState<{ view: TeamListView; ids: string[] }>({ view: 'members', ids: [] });
+  // "Move to team" / "Add to team" picker: who is moving, and from which team.
+  const [moveTarget, setMoveTarget] = useState<{ mode: 'move' | 'add'; userIds: string[]; fromTeamId?: string; subject: string } | null>(null);
+  const [confirmBulkRemove, setConfirmBulkRemove] = useState(false);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   // One Team popup for view + edit (+ delete): null = closed.
@@ -187,11 +227,11 @@ export default function TeamManagementPage() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'teams' | 'usage' | 'analytics' | 'history'>('teams');
+  const [activeTab, setActiveTab] = useState<'teams' | 'usage' | 'analytics' | 'history' | 'guide'>('teams');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTeamLead, setFilterTeamLead] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(12);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   // Drill-in pattern: 'cards' shows only the 3 stat tiles; clicking one expands
   // into a focused list view. Each card maps to its own listView so the panel
   // reflects what was clicked. Mirrors /recruitment/job-openings and
@@ -203,7 +243,7 @@ export default function TeamManagementPage() {
   const [attentionFilter, setAttentionFilter] = useState<TeamAttention>('');
   // Members + Unassigned views: their own team filter and pagination.
   const [memberTeamFilter, setMemberTeamFilter] = useState('');
-  const [peoplePageSize, setPeoplePageSize] = useState(PEOPLE_PAGE_SIZES[0]);
+  const [peoplePageSize, setPeoplePageSize] = useState(10);
   // Members / Unassigned page, remembered with the key it was picked under (see peopleKey below).
   const [peoplePager, setPeoplePager] = useState({ key: '', page: 1 });
   const [showExportModal, setShowExportModal] = useState(false);
@@ -247,7 +287,7 @@ export default function TeamManagementPage() {
     'org-team-management',
     { activeTab, pageView, listView, searchQuery, filterTeamLead, attentionFilter, memberTeamFilter, sortBy, sortDir, displayMode, itemsPerPage, peoplePageSize, currentPage, peoplePager, memberSortKey: memberSort.sortKey, memberSortDir: memberSort.sortDir },
     (s) => {
-      if (s.activeTab === 'teams' || s.activeTab === 'usage' || s.activeTab === 'analytics' || s.activeTab === 'history') {
+      if (s.activeTab === 'teams' || s.activeTab === 'usage' || s.activeTab === 'analytics' || s.activeTab === 'history' || s.activeTab === 'guide') {
         setActiveTab(s.activeTab as typeof activeTab);
       }
       // A 'cards' value saved before the list became the default is ignored.
@@ -293,6 +333,7 @@ export default function TeamManagementPage() {
       }
 
       setIsLoading(true);
+      setLoadError(null);
       try {
         const [teamsData, statsData] = await Promise.all([
           teamService.getTeams(),
@@ -304,12 +345,15 @@ export default function TeamManagementPage() {
         setStats(statsData);
         // Units column: loaded by its own effect below, once the billing
         // period is known.
-        // "Created by" — read from the team history, which only tenant admins can read.
-        if (isTenantAdmin) {
-          fetchTeamCreators()
-            .then((c) => { if (isMounted) setCreatedBy(c); })
-            .catch(() => { /* column stays hidden */ });
-        }
+        // "Created by" — from the team history; anyone who can view teams may read it
+        // (the backend scopes it to their teams).
+        fetchTeamCreators()
+          .then((c) => { if (isMounted) setCreatedBy(c); })
+          .catch(() => { /* column stays hidden */ });
+        // Plan limits for the header and the Create / member pickers — best effort.
+        teamService.getCapacity()
+          .then((c) => { if (isMounted) setCapacity(c); })
+          .catch(() => { /* no limits shown */ });
         // Unassigned view — optional, so it never blocks or fails the page.
         fetchAllActiveUsers()
           .then((users) => { if (isMounted) setAllUsers(users); })
@@ -317,7 +361,7 @@ export default function TeamManagementPage() {
       } catch (error: unknown) {
         console.error('Error fetching data:', error);
         if (!isMounted) return;
-        showErrorToast(error, "Couldn't load teams", { id: 'teams-load', retry: () => setReloadKey((k) => k + 1) });
+        setLoadError(error);
         setTeams([]);
         setStats({ total_teams: 0, total_members: 0, avg_members_per_team: 0 });
       } finally {
@@ -333,12 +377,19 @@ export default function TeamManagementPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, authUser?.id, router, reloadKey]);
 
+  // A restored filter whose team / lead no longer exists would empty the list while its
+  // dropdown (which no longer lists it) shows "All" — such a filter is ignored.
+  const activeLeadFilter = filterTeamLead && teams.some((t) => t.team_lead?.id === filterTeamLead) ? filterTeamLead : '';
+  const activeMemberTeamFilter = memberTeamFilter && teams.some((t) => t.id === memberTeamFilter) ? memberTeamFilter : '';
+  // Search is trimmed and case-insensitive on every view.
+  const searchTerm = searchQuery.trim().toLowerCase();
+
   const filteredTeams = useMemo(() => {
     let result = teams;
 
-    if (searchQuery) {
+    if (searchTerm) {
       // Also matches the lead and any member, so "which team is Priya in?" works.
-      const query = searchQuery.toLowerCase();
+      const query = searchTerm;
       result = result.filter(
         (team) =>
           team.name.toLowerCase().includes(query) ||
@@ -350,8 +401,8 @@ export default function TeamManagementPage() {
       );
     }
 
-    if (filterTeamLead) {
-      result = result.filter((team) => team.team_lead?.id === filterTeamLead);
+    if (activeLeadFilter) {
+      result = result.filter((team) => team.team_lead?.id === activeLeadFilter);
     }
 
     if (attentionFilter === 'no-lead') result = result.filter((team) => !team.team_lead);
@@ -360,14 +411,15 @@ export default function TeamManagementPage() {
     const byName = (a: Team, b: Team) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
     const sorters: Record<TeamSort, (a: Team, b: Team) => number> = {
       name: byName,
-      newest: (a, b) => (b.created_at || '').localeCompare(a.created_at || ''),
+      // By time, not by string (created_at formats can differ in precision / offset).
+      newest: (a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0) || byName(a, b),
       members: (a, b) => (b.member_count || 0) - (a.member_count || 0) || byName(a, b),
       units: (a, b) => (unitsByTeam?.[b.id]?.total ?? -1) - (unitsByTeam?.[a.id]?.total ?? -1) || byName(a, b),
     };
     // sortDir opposite to the key's natural direction reverses the sorter.
     const sign = sortDir === naturalTeamSortDir(sortBy) ? 1 : -1;
     return [...result].sort((a, b) => sign * sorters[sortBy](a, b));
-  }, [teams, searchQuery, filterTeamLead, attentionFilter, sortBy, sortDir, unitsByTeam]);
+  }, [teams, searchTerm, activeLeadFilter, attentionFilter, sortBy, sortDir, unitsByTeam]);
 
   // The team list arrives with the stats, and the filters apply to it, so the
   // counts stay derived from it (/teams/stats returns the same numbers).
@@ -427,23 +479,24 @@ export default function TeamManagementPage() {
         isLead: team.team_lead?.id === m.id,
       })),
     );
-    const inTeam = memberTeamFilter ? rows.filter((r) => r.teamId === memberTeamFilter) : rows;
-    if (!searchQuery) return inTeam;
-    const q = searchQuery.toLowerCase();
+    const inTeam = activeMemberTeamFilter ? rows.filter((r) => r.teamId === activeMemberTeamFilter) : rows;
+    if (!searchTerm) return inTeam;
+    const q = searchTerm;
     return inTeam.filter(
       (r) =>
         r.name.toLowerCase().includes(q) ||
         r.email.toLowerCase().includes(q) ||
-        r.teamName.toLowerCase().includes(q),
+        r.teamName.toLowerCase().includes(q) ||
+        formatRole(r.role).includes(q),
     );
-  }, [teams, searchQuery, memberTeamFilter]);
+  }, [teams, searchTerm, activeMemberTeamFilter]);
 
   const sortedMembers = useMemo(
     () =>
       sortRows(flattenedMembers, memberSort.sortKey, memberSort.sortDir, {
         name: (r) => r.name,
         team: (r) => r.teamName,
-        role: (r) => r.role,
+        role: (r) => formatRole(r.role),
         lead: (r) => r.isLead,
       }),
     [flattenedMembers, memberSort.sortKey, memberSort.sortDir],
@@ -458,17 +511,17 @@ export default function TeamManagementPage() {
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }, [allUsers, teams]);
   const filteredUnassigned = useMemo(() => {
-    if (!searchQuery) return unassignedUsers;
-    const q = searchQuery.toLowerCase();
-    return unassignedUsers.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
-  }, [unassignedUsers, searchQuery]);
+    if (!searchTerm) return unassignedUsers;
+    const q = searchTerm;
+    return unassignedUsers.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || formatRole(u.role).includes(q));
+  }, [unassignedUsers, searchTerm]);
 
   // Members and Unassigned share one pager (only one is on screen at a time).
   const peopleTotal = listView === 'unassigned' ? filteredUnassigned.length : sortedMembers.length;
   const lastPeoplePage = Math.max(1, Math.ceil(peopleTotal / peoplePageSize));
   // The page is remembered with the view/search/filter/sort it was picked under;
   // change any of those and it falls back to page 1. Clamped to the last page.
-  const peopleKey = `${listView}|${searchQuery}|${memberTeamFilter}|${memberSort.sortKey}|${memberSort.sortDir}`;
+  const peopleKey = `${listView}|${searchTerm}|${activeMemberTeamFilter}|${memberSort.sortKey}|${memberSort.sortDir}`;
   const peoplePage = Math.min(peoplePager.key === peopleKey ? peoplePager.page : 1, lastPeoplePage);
   const setPeoplePage = (page: number) => setPeoplePager({ key: peopleKey, page });
   const pageSlice = <T,>(rows: T[]) => rows.slice((peoplePage - 1) * peoplePageSize, peoplePage * peoplePageSize);
@@ -492,7 +545,7 @@ export default function TeamManagementPage() {
 
   // Switching between the Teams / Members / Unassigned views starts on page 1 too.
   // Not when the saved ones are put back on return (see the hook).
-  useResetPageOnChange([searchQuery, filterTeamLead, attentionFilter, sortBy, listView], () => setCurrentPage(1), listStateRestored);
+  useResetPageOnChange([searchTerm, activeLeadFilter, attentionFilter, sortBy, sortDir, listView], () => setCurrentPage(1), listStateRestored);
 
   // Two teams with the same name are indistinguishable in every picker and
   // report, so names must be unique (case-insensitive).
@@ -506,10 +559,21 @@ export default function TeamManagementPage() {
   // members can be added later from the card's "Add members".
   const validateTeamForm = (data: TeamFormData, excludeId?: string): string | null => {
     const name = data.name.trim();
+    // Length limits only for a changed value (an older, longer name / description still saves).
+    const before = excludeId ? teams.find((t) => t.id === excludeId) : undefined;
     if (!name) return 'Please enter a team name';
     if (name.length < 2) return 'Team name must be at least 2 characters';
+    if (name.length > TEAM_NAME_MAX && name !== (before?.name ?? '').trim()) return `Team name must be ${TEAM_NAME_MAX} characters or fewer`;
+    const description = data.description.trim();
+    if (description.length > TEAM_DESCRIPTION_MAX && description !== (before?.description ?? '').trim()) {
+      return `Description must be ${TEAM_DESCRIPTION_MAX} characters or fewer`;
+    }
     if (isDuplicateTeamName(name, excludeId)) return `A team named "${name}" already exists`;
-    if (data.teamLeadId && !data.memberIds.includes(data.teamLeadId)) return 'Team lead must be a member of the team';
+    if (data.teamLeadId && !data.memberIds.includes(data.teamLeadId)) {
+      return isTenantAdmin
+        ? 'Team lead must be a member of the team'
+        : 'The team lead must stay in the team. Only an admin can change the team lead.';
+    }
     return null;
   };
 
@@ -542,6 +606,9 @@ export default function TeamManagementPage() {
       ]);
       setTeams(teamsData);
       setStats(statsData);
+      if (capacity !== null) {
+        teamService.getCapacity().then(setCapacity).catch(() => { /* keep the last numbers */ });
+      }
       // Keep the Units column in step (members moving changes what a team used).
       if (createdBy !== null) {
         fetchTeamCreators().then(setCreatedBy).catch(() => { /* keep the last names */ });
@@ -582,20 +649,156 @@ export default function TeamManagementPage() {
     }
   };
 
+  // Admin only: clears a deactivated lead from the Team popup.
+  const handleClearLead = async (teamId: string) => {
+    try {
+      await teamService.updateTeam(teamId, { team_lead_id: null });
+      toast.success('Team lead cleared');
+      await refreshData();
+      if (selectedTeam?.id === teamId) {
+        try {
+          setSelectedTeam(await teamService.getTeam(teamId));
+        } catch {
+          /* keep the popup's last data */
+        }
+      }
+    } catch (err) {
+      showErrorToast(err, "Couldn't clear the team lead");
+    }
+  };
+
   const canCreateTeams = isTenantAdmin || hasPermission('canCreateTeams');
+  // Plan limits: Create Team is blocked (with the reason) when the plan has no Teams or is at its team limit.
+  const capacityBlock = !capacity
+    ? ''
+    : !capacity.teams_enabled
+      ? "Teams aren't included in your current plan"
+      : capacity.max_teams != null && capacity.current_teams >= capacity.max_teams
+        ? `Your plan allows up to ${capacity.max_teams} ${capacity.max_teams === 1 ? 'team' : 'teams'}. Delete a team or upgrade to add more.`
+        : '';
+  const createDisabledReason = !canCreateTeams ? 'You do not have permission to create teams' : capacityBlock;
+  // Only a tenant admin can set or change a team lead (the backend returns 403 otherwise).
+  const canSetLead = isTenantAdmin;
   const canEditTeams = isTenantAdmin || hasPermission('canUpdateTeams');
   const canDeleteTeams = isTenantAdmin || hasPermission('canDeleteTeams');
   const canViewUsageTab = isTenantAdmin || hasPermissionCode('teams:view_reports');
   const canViewAnalyticsTab = isTenantAdmin || hasPermissionCode('teams:view_reports');
 
+  // ── Members / Unassigned: move, bulk add / remove (same gate as editing a team) ──
+  const selectedIds = selection.view === listView ? selection.ids : [];
+  const pageRowIds = listView === 'members' ? pagedMembers.map((r) => r.id) : listView === 'unassigned' ? pagedUnassigned.map((u) => u.id) : [];
+  const allPageSelected = pageRowIds.length > 0 && pageRowIds.every((id) => selectedIds.includes(id));
+  const somePageSelected = pageRowIds.some((id) => selectedIds.includes(id));
+  // Selected rows that are still listed (a refresh or a search can hide some).
+  const selectedMemberRows = listView === 'members' ? sortedMembers.filter((r) => selectedIds.includes(r.id)) : [];
+  const selectedUnassigned = listView === 'unassigned' ? filteredUnassigned.filter((u) => selectedIds.includes(u.id)) : [];
+  const selectedCount = listView === 'members' ? selectedMemberRows.length : selectedUnassigned.length;
+  const clearSelection = () => setSelection({ view: listView, ids: [] });
+  const toggleSelected = (id: string) =>
+    setSelection({ view: listView, ids: selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id] });
+  const togglePageSelected = () =>
+    setSelection({
+      view: listView,
+      ids: allPageSelected ? selectedIds.filter((id) => !pageRowIds.includes(id)) : Array.from(new Set([...selectedIds, ...pageRowIds])),
+    });
+
+  const handleMoveConfirm = async (toTeamId: string) => {
+    if (!moveTarget) return;
+    const toName = teams.find((t) => t.id === toTeamId)?.name ?? 'the team';
+    try {
+      if (moveTarget.mode === 'add') {
+        await teamService.addTeamMembers(toTeamId, moveTarget.userIds);
+        toast.success(`${moveTarget.subject} added to ${toName}`);
+      } else {
+        const res = await teamService.moveMembers(moveTarget.userIds, toTeamId);
+        const moved = res?.moved ?? moveTarget.userIds.length;
+        toast.success(`${moved === 1 && moveTarget.userIds.length === 1 ? moveTarget.subject : `${moved} ${moved === 1 ? 'member' : 'members'}`} moved to ${toName}`);
+      }
+      setMoveTarget(null);
+      clearSelection();
+      await refreshData();
+    } catch (error) {
+      showSaveError(error, moveTarget.mode === 'add' ? "Couldn't add to the team" : "Couldn't move to the team");
+    }
+  };
+
+  const handleBulkRemove = async () => {
+    // One call per team the selected members are in.
+    const byTeam = new Map<string, string[]>();
+    for (const r of selectedMemberRows) byTeam.set(r.teamId, [...(byTeam.get(r.teamId) ?? []), r.memberId]);
+    const results = await Promise.allSettled([...byTeam].map(([teamId, ids]) => teamService.removeTeamMembers(teamId, ids)));
+    const failed = results.find((x): x is PromiseRejectedResult => x.status === 'rejected');
+    setConfirmBulkRemove(false);
+    clearSelection();
+    if (failed) showSaveError(failed.reason, results.length > 1 ? "Some members couldn't be removed" : "Couldn't remove the members");
+    else toast.success(`${selectedMemberRows.length} ${selectedMemberRows.length === 1 ? 'member' : 'members'} removed from ${byTeam.size === 1 ? 'the team' : 'their teams'}`);
+    await refreshData();
+  };
+
+  /** Select-all + count + bulk buttons, above the Members / Unassigned list. */
+  const selectionBar = canEditTeams && pageRowIds.length > 0 && (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-100 px-3 py-2.5 dark:border-slate-700/60 sm:px-6 max-lg:rounded-xl max-lg:border max-lg:bg-white max-lg:dark:bg-slate-900">
+      <label className="inline-flex cursor-pointer items-center gap-2 tf-meta">
+        <input
+          type="checkbox"
+          className="tf-checkbox"
+          checked={allPageSelected}
+          ref={(el) => { if (el) el.indeterminate = somePageSelected && !allPageSelected; }}
+          onChange={togglePageSelected}
+        />
+        Select all on this page
+      </label>
+      {selectedCount > 0 && (
+        <>
+          <span className="tf-meta font-medium tabular-nums" aria-live="polite">{selectedCount} selected</span>
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            {listView === 'unassigned' ? (
+              <Button
+                size="sm"
+                icon={<UserPlus className="h-4 w-4" />}
+                onClick={() => setMoveTarget({
+                  mode: 'add',
+                  userIds: selectedUnassigned.map((u) => u.id),
+                  subject: selectedUnassigned.length === 1 ? selectedUnassigned[0].name : `${selectedUnassigned.length} users`,
+                })}
+              >
+                Add to team…
+              </Button>
+            ) : (
+              <Button size="sm" variant="destructive" icon={<UserMinus className="h-4 w-4" />} onClick={() => setConfirmBulkRemove(true)}>
+                Remove from team
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={clearSelection}>
+              Clear selection
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+  const rowCheckbox = (id: string, name: string) => (
+    <input
+      type="checkbox"
+      className="tf-checkbox"
+      checked={selectedIds.includes(id)}
+      onChange={() => toggleSelected(id)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Select ${name}`}
+    />
+  );
+
   // Inner view tabs — single source of truth so the mobile slider and the
   // desktop underline row stay identical (labels, icons, permission gating).
-  type InnerTabKey = 'teams' | 'usage' | 'analytics' | 'history';
+  type InnerTabKey = 'teams' | 'usage' | 'analytics' | 'history' | 'guide';
   const innerTabs: { key: InnerTabKey; label: string; short: string; icon: typeof Users; enabled: boolean; denyMsg?: string }[] = [
     { key: 'teams', label: 'Teams', short: 'Teams', icon: Users, enabled: true },
     { key: 'usage', label: 'Team Usage', short: 'Usage', icon: BarChart3, enabled: canViewUsageTab, denyMsg: 'You do not have permission to view team usage' },
     { key: 'analytics', label: 'Analytics', short: 'Analytics', icon: TrendingUp, enabled: canViewAnalyticsTab, denyMsg: 'You do not have permission to view team analytics' },
-    ...(isTenantAdmin ? [{ key: 'history' as const, label: 'Teams History', short: 'History', icon: History, enabled: true }] : []),
+    // Anyone who can view teams; the backend scopes the history to their teams.
+    ...(isTenantAdmin || hasPermission('canViewTeams') ? [{ key: 'history' as const, label: 'Teams History', short: 'History', icon: History, enabled: true }] : []),
+    // Plain-language guide to the whole module — for everyone.
+    { key: 'guide', label: 'How Teams work', short: 'Guide', icon: CircleHelp, enabled: true },
   ];
   const shownTab: InnerTabKey = innerTabs.some((t) => t.key === activeTab && t.enabled) ? activeTab : 'teams';
   const selectInnerTab = (t: { key: InnerTabKey; enabled: boolean; denyMsg?: string }) => {
@@ -611,10 +814,10 @@ export default function TeamManagementPage() {
   const runExport = async (format: ExportFileFormat) => {
     const date = toISODateIST(new Date());
     if (listView === 'members') {
-      const rows = sortedMembers.map((r) => [r.name, r.email, r.teamName, formatRole(r.role), r.isLead ? 'Yes' : 'No']);
+      const rows = sortedMembers.map((r) => [r.name, r.email, r.teamName, roleLabel(r.role), r.isLead ? 'Yes' : 'No']);
       await exportRows(format, MEMBERS_EXPORT_HEADERS, rows, `team-members-${date}`, { sheetName: 'Team Members' });
     } else if (listView === 'unassigned') {
-      const rows = filteredUnassigned.map((u) => [u.name, u.email, formatRole(u.role)]);
+      const rows = filteredUnassigned.map((u) => [u.name, u.email, roleLabel(u.role)]);
       await exportRows(format, UNASSIGNED_EXPORT_HEADERS, rows, `unassigned-users-${date}`, { sheetName: 'Unassigned Users' });
     } else {
       const rows = filteredTeams.map((t) => [
@@ -635,7 +838,7 @@ export default function TeamManagementPage() {
 
   const handleOpenCreateModal = async () => {
     // Locked: the button is greyed with a hover tooltip; click is a no-op.
-    if (!canCreateTeams) return;
+    if (createDisabledReason) return;
 
     setShowCreateModal(true);
     void fetchAvailableUsers();
@@ -654,7 +857,7 @@ export default function TeamManagementPage() {
         name: data.name,
         description: data.description || undefined,
         member_ids: data.memberIds,
-        team_lead_id: data.teamLeadId || undefined,
+        team_lead_id: canSetLead ? data.teamLeadId || undefined : undefined,
       });
 
       // "View team" opens the new team straight away.
@@ -665,7 +868,9 @@ export default function TeamManagementPage() {
       await refreshData();
     } catch (error: unknown) {
       console.error('Error creating team:', error);
-      showErrorToast(error, "Couldn't create team");
+      const nameError = nameErrorFrom(error);
+      if (nameError) return { nameError };
+      showSaveError(error, "Couldn't create team");
     } finally {
       setIsCreating(false);
     }
@@ -739,7 +944,8 @@ export default function TeamManagementPage() {
         // Sent even when emptied / removed — "undefined" left the old value in place.
         description: data.description,
         member_ids: data.memberIds,
-        team_lead_id: data.teamLeadId || null,
+        // Left out for non-admins: the lead stays as it is (only an admin can change it).
+        ...(canSetLead ? { team_lead_id: data.teamLeadId || null } : {}),
       });
 
       toast.success('Team updated successfully');
@@ -754,7 +960,9 @@ export default function TeamManagementPage() {
       }
     } catch (error: unknown) {
       console.error('Error updating team:', error);
-      showErrorToast(error, "Couldn't update team");
+      const nameError = nameErrorFrom(error);
+      if (nameError) return { nameError };
+      showSaveError(error, "Couldn't update team");
     } finally {
       setIsUpdating(false);
     }
@@ -830,15 +1038,39 @@ export default function TeamManagementPage() {
               description="Group users into teams, assign leads, and track each team's hiring activity."
               actions={
                 <>
+                  {capacity && capacity.teams_enabled && (
+                    <div className="flex flex-wrap items-center gap-1.5 sm:justify-end" aria-label="Plan team limits">
+                      <Tooltip
+                        position="bottom"
+                        content={capacity.max_teams != null
+                          ? `Your subscription plan allows up to ${capacity.max_teams} ${capacity.max_teams === 1 ? 'team' : 'teams'}. To add more, delete a team or upgrade on the Upgrade Plan page.`
+                          : 'Unlimited: your subscription plan has no limit on the number of teams.'}
+                      >
+                        <span tabIndex={0} className="tf-badge bg-brand-blue/5 tabular-nums text-gray-700 ring-1 ring-brand-blue/10 dark:text-slate-300">
+                          Teams {capacity.max_teams != null ? `${capacity.current_teams} / ${capacity.max_teams}` : '· Unlimited'}
+                        </span>
+                      </Tooltip>
+                      <Tooltip
+                        position="bottom"
+                        content={capacity.max_team_size != null
+                          ? `Your subscription plan allows up to ${capacity.max_team_size} members in each team, inactive members included.`
+                          : 'Unlimited: your subscription plan has no limit on members per team.'}
+                      >
+                        <span tabIndex={0} className="tf-badge bg-brand-blue/5 tabular-nums text-gray-700 ring-1 ring-brand-blue/10 dark:text-slate-300">
+                          {capacity.max_team_size != null ? `Max team size ${capacity.max_team_size}` : 'Team size · Unlimited'}
+                        </span>
+                      </Tooltip>
+                    </div>
+                  )}
                   <Button
                     variant="primary"
                     onClick={() => {
-                      if (!canCreateTeams) return;
+                      if (createDisabledReason) return;
                       handleOpenCreateModal();
                     }}
-                    aria-disabled={!canCreateTeams}
-                    title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
-                    className={`max-lg:hidden ${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                    aria-disabled={!!createDisabledReason}
+                    title={createDisabledReason}
+                    className={`max-lg:hidden ${(createDisabledReason ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
                     icon={<Plus className="h-4 w-4" />}
                   >
                     Create Team
@@ -847,12 +1079,12 @@ export default function TeamManagementPage() {
                     <Button
                       variant="primary"
                       onClick={() => {
-                        if (!canCreateTeams) return;
+                        if (createDisabledReason) return;
                         handleOpenCreateModal();
                       }}
-                      aria-disabled={!canCreateTeams}
-                      title={!canCreateTeams ? 'You do not have permission to create teams' : ''}
-                      className={`${(!canCreateTeams ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
+                      aria-disabled={!!createDisabledReason}
+                      title={createDisabledReason}
+                      className={`${(createDisabledReason ? 'opacity-60 cursor-not-allowed' : '')} disabled:opacity-50`}
                       icon={<Plus className="h-4 w-4" />}
                     >
                       Create Team
@@ -956,7 +1188,6 @@ export default function TeamManagementPage() {
               </div>
 
               <div className="p-3 sm:p-5 max-lg:!px-0 max-lg:!pt-1 max-lg:!pb-0">
-            <TeamsHowItWorks />
             {shownTab === 'usage' ? (
               <>
                 <TeamNote text={TEAM_HELP.usageAttribution} />
@@ -970,8 +1201,30 @@ export default function TeamManagementPage() {
                   onOpenTeam={canViewUsageTab ? (teamId) => { setUsageFocusTeamId(teamId); setActiveTab('usage'); } : undefined}
                 />
               </>
+            ) : shownTab === 'guide' ? (
+              <TeamsHowItWorks />
             ) : shownTab === 'history' ? (
               <TeamHistory onOpenTeam={handleViewDetails} openableTeamIds={existingTeamIds} />
+            ) : loadError ? (
+              /* Load failure — not the "No teams yet / Create" empty state. */
+              <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
+                    <AlertCircle className="h-5 w-5" />
+                  </span>
+                  <p className="text-sm font-medium text-destructive">
+                    Couldn&apos;t load teams. {errorNextStepText(loadError)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((k) => k + 1)}
+                  className="tf-btn tf-btn-secondary shrink-0 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue whitespace-normal"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Retry
+                </button>
+              </div>
             ) : (
               <>
                 <TeamStatsCards
@@ -1025,7 +1278,7 @@ export default function TeamManagementPage() {
                           ? 'Search users by name or email...'
                           : 'Search teams, leads or members...'
                     }
-                    filtersApplied={(isTeamsView && (!!filterTeamLead || !!attentionFilter)) || (listView === 'members' && !!memberTeamFilter)}
+                    filtersApplied={(isTeamsView && (!!activeLeadFilter || !!attentionFilter)) || (listView === 'members' && !!activeMemberTeamFilter)}
                     onClearFilters={() => {
                       setSearchQuery('');
                       setFilterTeamLead('');
@@ -1059,7 +1312,7 @@ export default function TeamManagementPage() {
                     }
                   >
                     {isTeamsView && teamLeads.length > 0 && (
-                      <ToolbarFilterSelect value={filterTeamLead} onChange={setFilterTeamLead} ariaLabel="Filter by team lead">
+                      <ToolbarFilterSelect value={activeLeadFilter} onChange={setFilterTeamLead} ariaLabel="Filter by team lead">
                         <option value="">All team leads</option>
                         {teamLeads.map((lead) => (
                           <option key={lead.id} value={lead.id}>
@@ -1077,7 +1330,7 @@ export default function TeamManagementPage() {
                       </ToolbarFilterSelect>
                     )}
                     {listView === 'members' && teams.length > 1 && (
-                      <ToolbarFilterSelect value={memberTeamFilter} onChange={setMemberTeamFilter} ariaLabel="Filter members by team">
+                      <ToolbarFilterSelect value={activeMemberTeamFilter} onChange={setMemberTeamFilter} ariaLabel="Filter members by team">
                         <option value="">All teams</option>
                         {[...teams]
                           .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
@@ -1090,7 +1343,7 @@ export default function TeamManagementPage() {
                     )}
                     {isTeamsView && (
                       <ToolbarFilterSelect value={sortBy} onChange={(v) => applyTeamSort(v as TeamSort)} ariaLabel="Sort teams">
-                        {TEAM_SORTS.filter((o) => o.value !== 'units' || unitsByTeam).map((option) => (
+                        {TEAM_SORTS.filter((o) => o.value !== 'units' || unitsByTeam || sortBy === 'units').map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.value === 'units' ? `Most units (${unitsPeriod.label})` : option.label}
                           </option>
@@ -1122,6 +1375,7 @@ export default function TeamManagementPage() {
                       isTenantAdmin={isTenantAdmin}
                       canCreateTeams={canCreateTeams}
                       onCreateTeam={handleOpenCreateModal}
+                      blockedReason={capacityBlock}
                     />
                   ) : filteredTeams.length === 0 ? (
                     <div className="tf-panel">
@@ -1163,21 +1417,37 @@ export default function TeamManagementPage() {
                       <IllustratedEmptyState
                         bordered={false}
                         illustration={<IconTileIllustration icon={UserCheck} />}
-                        title={searchQuery || memberTeamFilter ? 'No members found' : 'No team members yet'}
-                        description={searchQuery || memberTeamFilter
+                        title={searchTerm || activeMemberTeamFilter ? 'No members match' : 'No team members yet'}
+                        description={searchTerm || activeMemberTeamFilter
                           ? 'Nobody matches this search or team filter.'
                           : 'Members show up here once they are added to a team. Open a team to add people.'}
-                        action={searchQuery || memberTeamFilter
-                          ? { label: 'Clear search', variant: 'link', onClick: () => { setSearchQuery(''); setMemberTeamFilter(''); } }
+                        action={searchTerm || activeMemberTeamFilter
+                          ? { label: 'Clear filters', variant: 'link', onClick: () => { setSearchQuery(''); setMemberTeamFilter(''); } }
                           : { label: 'View teams', onClick: () => setListView('teams-all') }}
                       />
                     ) : (
                       <>
-                      <MobileRecordList className="p-3 max-lg:p-0">
+                      {selectionBar}
+                      <MobileRecordList className="p-3 max-lg:p-0 max-lg:mt-3">
                         {pagedMembers.map((row) => (
                           <MobileRecordCard
                             key={row.id}
                             onClick={() => handleViewDetails(row.teamId)}
+                            selected={canEditTeams && selectedIds.includes(row.id)}
+                            select={canEditTeams ? rowCheckbox(row.id, row.name) : undefined}
+                            actions={canEditTeams ? (
+                              <IconButton
+                                variant="ghost"
+                                size="sm"
+                                label={`Move ${row.name} to another team`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMoveTarget({ mode: 'move', userIds: [row.memberId], fromTeamId: row.teamId, subject: row.name });
+                                }}
+                              >
+                                <ArrowRightLeft className="h-4 w-4" />
+                              </IconButton>
+                            ) : undefined}
                             title={
                               <span className="flex min-w-0 items-center gap-2">
                                 <NameAvatar name={row.name} fallback={row.email} src={row.avatar_url} userId={row.memberId} size="sm" />
@@ -1205,6 +1475,7 @@ export default function TeamManagementPage() {
                         <table className="w-full min-w-[640px]">
                           <thead className="bg-white dark:bg-slate-900">
                             <tr className="text-left">
+                              {canEditTeams && <th className="tf-th-cell w-10"><span className="sr-only">Select</span></th>}
                               <th className="tf-th-cell tf-th" aria-sort={ariaSort(memberSort, 'name')}>
                                 <SortableHeader label="Member" column="name" sort={memberSort} />
                               </th>
@@ -1217,6 +1488,7 @@ export default function TeamManagementPage() {
                               <th className="tf-th-cell tf-th text-right" aria-sort={ariaSort(memberSort, 'lead')}>
                                 <SortableHeader label="Lead" column="lead" sort={memberSort} align="right" />
                               </th>
+                              {canEditTeams && <th className="tf-th-cell tf-th w-16 text-right"><span className="sr-only">Actions</span></th>}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
@@ -1224,8 +1496,9 @@ export default function TeamManagementPage() {
                               <tr key={row.id} {...clickableRowProps}
                                 onClick={() => handleViewDetails(row.teamId)}
                                 title={`Open ${row.teamName}`}
-                                className="cursor-pointer transition-colors hover:bg-brand-blue/[0.04]"
+                                className={`cursor-pointer transition-colors motion-reduce:transition-none hover:bg-brand-blue/[0.04] ${canEditTeams && selectedIds.includes(row.id) ? 'bg-brand-blue/[0.05]' : ''}`}
                               >
+                                {canEditTeams && <td className="tf-td w-10" onClick={(e) => e.stopPropagation()}>{rowCheckbox(row.id, row.name)}</td>}
                                 <td className="tf-td">
                                   <div className="flex items-center gap-3">
                                     <NameAvatar name={row.name} fallback={row.email} src={row.avatar_url} userId={row.memberId} size="md" />
@@ -1240,7 +1513,7 @@ export default function TeamManagementPage() {
                                   {row.role ? (
                                     <span className="capitalize">{formatRole(row.role)}</span>
                                   ) : (
-                                    <span className="text-gray-400 dark:text-slate-500">—</span>
+                                    <span className="text-gray-500 dark:text-slate-500">—</span>
                                   )}
                                 </td>
                                 <td className="tf-td text-right">
@@ -1252,6 +1525,21 @@ export default function TeamManagementPage() {
                                     <span className="tf-hint">—</span>
                                   )}
                                 </td>
+                                {canEditTeams && (
+                                  <td className="tf-td text-right">
+                                    <IconButton
+                                      variant="ghost"
+                                      size="sm"
+                                      label={`Move ${row.name} to another team`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMoveTarget({ mode: 'move', userIds: [row.memberId], fromTeamId: row.teamId, subject: row.name });
+                                      }}
+                                    >
+                                      <ArrowRightLeft className="h-4 w-4" />
+                                    </IconButton>
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>
@@ -1267,22 +1555,20 @@ export default function TeamManagementPage() {
                 {listView === 'unassigned' && (
                   <section className="overflow-hidden tf-card">
                     {filteredUnassigned.length === 0 ? (
-                      <div className="px-6 py-16 text-center">
-                        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                          <UserMinus className="h-6 w-6 text-brand-blue" />
-                        </div>
-                        <h3 className="tf-section-title max-sm:text-sm">
-                          {searchQuery ? 'No matching users' : 'Everyone is in a team'}
-                        </h3>
-                        <p className="mt-1 tf-body-muted">
-                          {searchQuery ? 'Try a different search query.' : 'Every active user already belongs to a team.'}
-                        </p>
-                      </div>
+                      <IllustratedEmptyState
+                        bordered={false}
+                        illustration={<IconTileIllustration icon={UserMinus} />}
+                        title={searchTerm ? 'No users match' : 'Everyone is in a team'}
+                        description={searchTerm ? 'Nobody matches this search.' : 'Every active user already belongs to a team.'}
+                        action={searchTerm ? { label: 'Clear filters', variant: 'link', onClick: () => setSearchQuery('') } : undefined}
+                      />
                     ) : (
                       <>
+                        {selectionBar}
                         <ul className="divide-y divide-gray-100 dark:divide-slate-700/60">
                           {pagedUnassigned.map((u) => (
-                            <li key={u.id} className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3.5">
+                            <li key={u.id} className={`flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3.5 ${canEditTeams && selectedIds.includes(u.id) ? 'bg-brand-blue/[0.05]' : ''}`}>
+                              {canEditTeams && rowCheckbox(u.id, u.name)}
                               <NameAvatar name={u.name} fallback={u.email} src={u.avatar_url} userId={u.id} size="md" />
                               <div className="min-w-0 flex-1">
                                 <p className="truncate tf-row-title">{u.name}</p>
@@ -1292,6 +1578,16 @@ export default function TeamManagementPage() {
                                 <span className="tf-badge hidden shrink-0 bg-gray-100 capitalize text-gray-700 dark:bg-slate-800 dark:text-slate-300 sm:inline">
                                   {formatRole(u.role)}
                                 </span>
+                              )}
+                              {canEditTeams && (
+                                <IconButton
+                                  variant="ghost"
+                                  size="sm"
+                                  label={`Add ${u.name} to a team`}
+                                  onClick={() => setMoveTarget({ mode: 'add', userIds: [u.id], subject: u.name })}
+                                >
+                                  <UserPlus className="h-4 w-4" />
+                                </IconButton>
                               )}
                             </li>
                           ))}
@@ -1320,6 +1616,8 @@ export default function TeamManagementPage() {
           isNameTaken={(name) => isDuplicateTeamName(name)}
           isLoadingUsers={isLoadingUsers}
           isSubmitting={isCreating}
+          canSetLead={canSetLead}
+          maxTeamSize={capacity?.max_team_size ?? null}
         />
 
         {/* The Team popup — details and edit form are two faces of one popup
@@ -1339,6 +1637,7 @@ export default function TeamManagementPage() {
           unitsPeriod={unitsPeriod.label}
           createdByName={selectedTeam ? createdBy?.[selectedTeam.id] : undefined}
           onRemoveMember={isTenantAdmin && selectedTeam ? (memberId) => removeInactiveMember(selectedTeam.id, memberId) : undefined}
+          onClearLead={isTenantAdmin && selectedTeam ? () => handleClearLead(selectedTeam.id) : undefined}
         />
 
         <TeamFormModal
@@ -1367,6 +1666,32 @@ export default function TeamManagementPage() {
           onDelete={handleOpenDeleteDialog}
           canDelete={canDeleteTeams}
           isDeleting={isDeleting}
+          canSetLead={canSetLead}
+          maxTeamSize={capacity?.max_team_size ?? null}
+        />
+
+        <MoveToTeamDialog
+          key={moveTarget ? moveTarget.userIds.join(',') : 'closed'}
+          open={!!moveTarget}
+          onClose={() => setMoveTarget(null)}
+          mode={moveTarget?.mode ?? 'move'}
+          subject={moveTarget?.subject ?? ''}
+          count={moveTarget?.userIds.length ?? 0}
+          teams={teams}
+          fromTeamId={moveTarget?.fromTeamId}
+          maxTeamSize={capacity?.max_team_size ?? null}
+          onConfirm={handleMoveConfirm}
+        />
+
+        <ConfirmationDialog
+          isOpen={confirmBulkRemove}
+          onClose={() => setConfirmBulkRemove(false)}
+          onConfirm={() => { void handleBulkRemove(); }}
+          title="Remove from team?"
+          description={`${selectedMemberRows.length} ${selectedMemberRows.length === 1 ? 'member' : 'members'} will be removed from ${new Set(selectedMemberRows.map((r) => r.teamId)).size === 1 ? 'their team' : 'their teams'} and become unassigned. Their past usage stays with the team.`}
+          confirmText="Remove"
+          cancelText="Cancel"
+          variant="danger"
         />
 
         <DeleteConfirmDialog

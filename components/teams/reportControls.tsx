@@ -190,7 +190,7 @@ export const UNIT_STAT_GRID =
   'sm:max-lg:[&:has(>:nth-child(4):last-child)>*]:col-span-3';
 
 /**
- * One unit total (Resume Units … Total Units). Team Usage and Analytics both use
+ * One unit total (Resume Storage … Total Units). Team Usage and Analytics both use
  * it, so the cards have one size, layout and icon set. With `onClick` it's a
  * button (Team Usage sorts its table by the card's column).
  */
@@ -219,7 +219,7 @@ export function UnitStatCard({ label, value, icon: Icon, strong = false, loading
             Members" / "Teams Without Lead" to "Team Memb…". */}
         <span className="block break-words tf-meta">{label}</span>
         {loading
-          ? <span className="mt-1 block h-5 w-10 animate-pulse rounded bg-gray-100 dark:bg-slate-800" />
+          ? <span className="mt-1 block h-5 w-10 animate-pulse motion-reduce:animate-none rounded bg-gray-100 dark:bg-slate-800" />
           : <span className="block tf-section-title max-sm:text-base leading-tight tracking-tight tabular-nums">{value}</span>}
       </span>
     </span>
@@ -279,7 +279,7 @@ export function RangePresets({ activeId, onPick, presets = RANGE_PRESETS, classN
  *  Usage and Analytics tabs so the numbers can be read correctly. */
 export function UnitRulesHelp({ className = '' }: { className?: string }) {
   const rules: [string, string][] = [
-    ['Resume Units (RU)', '1 unit per uploaded resume. Duplicates you discard are not charged; overwriting or saving a new version is. Deleting a resume or cancelling an upload gives its unit back to your quota, but usage here keeps counting it: Resume Units only ever goes up.'],
+    ['Resume Storage', '1 unit per uploaded resume. Duplicates you discard are not charged; overwriting or saving a new version is. Deleting a resume or cancelling an upload gives its unit back to your quota, but usage here keeps counting it: Resume Storage only ever goes up.'],
     ['Resume Scoring (RS)', '1 unit per resume scored, charged only when scoring succeeds. Re-scoring a resume charges again.'],
     ['AI Assessment (AS)', '1 unit is reserved when the invite is sent and charged when the candidate starts the assessment. It is released if the link expires unused.'],
     ['AI Interview (AIU)', '1 unit is reserved when the invite is sent and charged when the candidate starts the interview. It is released if the link expires unused.'],

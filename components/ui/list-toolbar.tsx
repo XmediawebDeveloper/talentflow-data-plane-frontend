@@ -137,6 +137,11 @@ export interface ListToolbarProps {
    *  page-specific corner radius. */
   searchInputClassName?: string;
 
+  /** Opt-in: a clear (×) button inside the search box while it has text.
+   *  Clears at once (no debounce wait). Off by default so other lists keep
+   *  their exact layout. */
+  searchClearable?: boolean;
+
   /**
    * Lay the row out by the TOOLBAR's own width (a container query) instead of
    * the viewport's. For a toolbar with many controls inside a narrower column
@@ -276,6 +281,7 @@ export default function ListToolbar({
   searchSlot,
   searchClassName,
   searchInputClassName,
+  searchClearable = false,
   fitToContainer = false,
   containerBreakpoint = '5xl',
   controlsFollowSearch = false,
@@ -381,10 +387,22 @@ export default function ListToolbar({
           // brand-blue focus + hover that SearchableSelect and DateField use, so
           // search, dropdowns and date fields read as one filter component.
           className={cn(
-            'w-full h-9 pl-9 pr-4 text-sm text-black dark:text-slate-100 placeholder:text-gray-500 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg transition-colors hover:border-brand-blue/40 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue',
+            'w-full h-9 pl-9 text-sm text-black dark:text-slate-100 placeholder:text-gray-500 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg transition-colors hover:border-brand-blue/40 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue',
+            searchClearable && hasSearch ? 'pr-9' : 'pr-4',
             searchInputClassName,
           )}
         />
+        {searchClearable && hasSearch && (
+          <IconButton
+            bare
+            type="button"
+            label="Clear search"
+            onClick={clearSearchNow}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors motion-reduce:transition-none"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
+        )}
         </>)}
       </div>
 
