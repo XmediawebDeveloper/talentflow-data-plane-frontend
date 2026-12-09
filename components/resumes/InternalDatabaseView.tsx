@@ -748,6 +748,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     openInvite({
       kind: 'interview',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › Shared Database, which opens first.
       pickInto: 'internal-db',
       onSent: () => setSelectedResumes([]),
@@ -914,6 +916,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     openInvite({
       kind: 'assessment',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › Shared Database, which opens first.
       pickInto: 'internal-db',
       onSent: () => setSelectedResumes([]),

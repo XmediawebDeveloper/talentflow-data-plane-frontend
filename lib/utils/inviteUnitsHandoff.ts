@@ -3,6 +3,7 @@ import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import type { OpenInviteRequest } from '@/components/talent-match-invite/InviteDialogProvider';
 import type { PickerListState, PickerSelection } from '@/components/talent-match-invite/ServerCandidatePicker';
 import type { ExtraMode } from '@/components/talent-match-invite/ExtraCandidatesInput';
+import type { LeftOut, ReviewCounts } from '@/components/talent-match-invite/InviteReviewStep';
 import type { BulkExtraCandidate } from '@/lib/services/bulkInviteService';
 
 /**
@@ -24,7 +25,9 @@ import type { BulkExtraCandidate } from '@/lib/services/bulkInviteService';
 
 /** How far the popup had got. */
 export interface InviteUnitsRestore {
-  step: 'version' | 'candidates';
+  /** Review / Send: only a page refresh puts the popup back there
+   *  (inviteDialogSession); Add units saves Version or Candidates. */
+  step: 'version' | 'candidates' | 'review' | 'send';
   versionId: string | null;
   selection: PickerSelection;
   extras: BulkExtraCandidate[];
@@ -34,6 +37,10 @@ export interface InviteUnitsRestore {
   /** Only when the recruiter had typed in it. */
   message?: string;
   expiryDays?: number;
+  /** Candidates unticked on Review (a page refresh only). */
+  leftOut?: LeftOut;
+  /** Review's counts, so Send is ready again after a refresh. */
+  reviewCounts?: ReviewCounts;
 }
 
 /** What the popup was opened with — its callbacks left out. */

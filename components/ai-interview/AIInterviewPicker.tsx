@@ -477,9 +477,12 @@ export default function AIInterviewPicker({
                           lockReason
                             ? 'cursor-not-allowed [&>td:not(.tf-sticky-col)]:opacity-50'
                             : 'hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer'
-                        } ${isSelected ? 'bg-blue-50 dark:bg-slate-800/50' : ''}`}
+                        } ${isSelected ? 'bg-brand-blue/[0.08] dark:bg-brand-blue/15' : ''}`}
                       >
-                        <td className="tf-td tf-sticky-col-left">
+                        {/* Selected: a blue bar down the row's leading edge, a
+                            blue tint and the job name in blue, so the pick is
+                            plain at a glance. */}
+                        <td className={`tf-td tf-sticky-col-left ${isSelected ? '!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]' : ''}`}>
                           {/* A radio for the single pick, checkboxes when several
                               can be picked — the assessment picker's rule. */}
                           <input
@@ -498,7 +501,7 @@ export default function AIInterviewPicker({
                         </td>
                         <td className="tf-td max-w-[16rem]">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="block truncate min-w-0 font-medium text-gray-900 dark:text-slate-50" title={config.jd_title || config.position || 'Untitled'}>
+                            <span className={`block truncate min-w-0 ${isSelected ? 'font-semibold text-brand-blue' : 'font-medium text-gray-900 dark:text-slate-50'}`} title={config.jd_title || config.position || 'Untitled'}>
                               {config.jd_title || config.position || 'Untitled'}
                             </span>
                             {jobBadge(config)}
