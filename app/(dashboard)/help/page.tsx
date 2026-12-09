@@ -577,7 +577,7 @@ const helpArticles: Record<string, Article> = {
     category: 'evaluation',
     readTime: '4 min',
     icon: Send,
-    keywords: 'invite send link excel csv manual email expiry resend revoke copy link track invites invitation status',
+    keywords: 'invite send link excel csv manual email expiry resend revoke copy link track invites invitation status re-share reshare retake attempt attempts compare latest bulk re-share',
     content: (
       <>
         <Section title="One invite flow everywhere">
@@ -610,9 +610,25 @@ const helpArticles: Record<string, Article> = {
           </Tip>
         </Section>
 
-        <Section title="Tracking invites" last>
+        <Section title="Tracking invites">
           <P>Open the assessment or interview and go to <strong>Invitation Status</strong>. Each candidate shows a timeline (Invited, Email Read, System Check, Started, Completed, Expired, Terminated…) and actions:</P>
           <Pills items={['Copy Link', 'View Results', 'Resend Email', 'Edit Email', 'Revoke invite']} />
+        </Section>
+
+        <Section title="Re-share: giving a candidate another attempt" last>
+          <P>A candidate who completed or was terminated can be given a new attempt with <strong>Re-share</strong>. The popup shows their candidate ID, how many times they were re-shared before, and lets you pick a reason and when the new link expires.</P>
+          <Features items={[
+            <>Re-sharing holds <strong>1 unit</strong> from your available balance; it is used when the candidate starts, or released if the link expires. A re-share for a problem on our side is <strong>free</strong>.</>,
+            <>To re-share many candidates at once, tick them in the Track popup (or use <strong>Completed / Terminated</strong> in the select menu) and click <strong>Re-share</strong>. It runs in the background — follow it in <strong>My Activities</strong>.</>,
+          ]} />
+          <P>Results lists show <strong>one row per candidate — their latest attempt</strong>, with an “Attempt N” tag. Opening a candidate always opens the latest attempt. At the top of the result:</P>
+          <Features items={[
+            <>One button per attempt with its <strong>score and status</strong> — click one (or use the <strong>← / →</strong> keys) to open that attempt’s full result. The tab you are on stays open.</>,
+            <>On an earlier attempt the bar turns amber and reads <strong>“not the latest”</strong>, with <strong>View latest →</strong> and why that attempt was replaced (the re-share date, reason, and whether it was free).</>,
+            <>The score change against the previous attempt (for example <strong>↑ +19 vs Attempt 1</strong>).</>,
+            <><strong>Compare attempts</strong> shows every attempt side by side: score, rounds or skills, violations, time taken and how each attempt ended.</>,
+            <>Reports and downloads of an earlier attempt are that attempt’s own, and their file names include the attempt number.</>,
+          ]} />
         </Section>
       </>
     ),
@@ -676,6 +692,7 @@ const helpArticles: Record<string, Article> = {
             <>Open a candidate for per-round answers, the <strong>Recording</strong>, <strong>Violations</strong> and AI-Generated Candidate Insights.</>,
             <>Export results as <strong>CSV or Excel</strong>, or download candidate <strong>PDF reports</strong>.</>,
             <>Once anyone is invited, changing the content creates a <strong>new version</strong> (up to 5); <strong>Duplicate</strong> copies an assessment.</>,
+            <>A re-shared candidate has several attempts: the list shows the latest, and the bar at the top of the result switches and compares attempts (see <strong>Inviting Candidates → Re-share</strong>).</>,
           ]} />
         </Section>
       </>
@@ -741,6 +758,7 @@ const helpArticles: Record<string, Article> = {
             <><strong>Download Report</strong> for the evaluation PDF; export the transcript as PDF or text.</>,
             'Terminated interviews do not get a final recommendation.',
             <>Each interview uses <strong>1 AI Interview unit</strong> when the candidate clicks Start Interview.</>,
+            <>A re-shared candidate has several attempts: the list shows the latest, and the bar at the top of the result switches and compares attempts (see <strong>Inviting Candidates → Re-share</strong>).</>,
           ]} />
         </Section>
       </>

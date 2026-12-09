@@ -387,10 +387,11 @@ function RecordingTabContent({
   const downloadUrl = (isCandidate ? videoDownloadUrl : screenDownloadUrl) || blobUrl;
   const duration = isCandidate ? candidateDuration : screenDuration;
   // Stored recordings are WEBM containers — name the download .webm so it plays
-  // (a .mp4 name on webm bytes fails in some players).
+  // (a .mp4 name on webm bytes fails in some players). An earlier attempt's file names it.
+  const attemptTag = interview.is_previous_attempt ? `_attempt${interview.attempt_number ?? ''}` : '';
   const downloadName = isCandidate
-    ? `candidate-view-${interview.id}.webm`
-    : `interview-view-${interview.id}.webm`;
+    ? `candidate-view-${interview.id}${attemptTag}.webm`
+    : `interview-view-${interview.id}${attemptTag}.webm`;
   const interviewDate = interview.started_at || interview.scheduled_at || interview.created_at;
   const statusLabel = interview.recording_file_path || interview.screen_recording_file_path
     ? 'Transcribed'
@@ -715,6 +716,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
     const sp = new URLSearchParams(window.location.search);
     sp.set('session_id', liveSession.id);
     if (index === null) sp.delete('attempt'); else sp.set('attempt', String(index));
+    // Same tab on the other attempt (an embedded view keeps its tab out of the URL).
+    if (activeTab === 'eval') sp.delete('resultTab'); else sp.set('resultTab', activeTab);
     const path = window.location.pathname.endsWith('/results/details')
       ? window.location.pathname
       : `/recruitment/ai-interviews/${liveSession.config_id || ''}/results/details`;
@@ -959,7 +962,8 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
   // REST polling was removed — it overwrote WebSocket data with stale DB values.
 
   useEffect(() => {
-    if (liveSession.status !== 'in_progress') return;
+    // An earlier attempt is a stored copy: the live monitor would load the latest attempt over it.
+    if (isPrev || liveSession.status !== 'in_progress') return;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/^https?:\/\//, '').replace(/\/api\/v1$/, '') || 'localhost:8000';
@@ -1042,7 +1046,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
       if (ws) { ws.onopen = null; ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(1000); }
       setLiveWsConnected(false);
     };
-  }, [liveSession.status, liveSession.id]);
+  }, [isPrev, liveSession.status, liveSession.id]);
 
   // ─── Cluster config resolution ───────────────────────────────────────────
   // Sessions may not inherit special_instructions from the parent config.
@@ -2211,7 +2215,9 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               violations: Array.isArray(liveSession.proctoring_violations) ? liveSession.proctoring_violations.length : null,
               tabSwitches: liveSession.tab_switch_count ?? null,
               copyPaste: liveSession.copy_paste_count ?? null,
-              durationSeconds: liveSession.recording_duration_seconds ?? null,
+              durationSeconds: liveSession.started_at && liveSession.completed_at
+                ? Math.max(0, (new Date(liveSession.completed_at).getTime() - new Date(liveSession.started_at).getTime()) / 1000)
+                : null,
             }}
             onSelect={(index) => router.push(attemptHref(index))}
           />

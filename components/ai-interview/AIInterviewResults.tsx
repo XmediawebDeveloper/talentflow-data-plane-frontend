@@ -331,11 +331,6 @@ const subscribeBelowLg = (onChange: () => void) => {
   return () => mq.removeEventListener('change', onChange);
 };
 
-/* An earlier attempt's row arrives with the real session id; give it its own row id so
-   selection, keys and expanding act on that one row. */
-const withAttemptRowIds = (items: AIInterviewResponse[]): AIInterviewResponse[] => items.map((s) => (
-  s.is_previous_attempt ? { ...s, session_id: s.id, id: `${s.id}:a${s.attempt_index ?? 0}` } : s));
-
 export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
@@ -430,10 +425,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const [sortField, setSortField] = useState<'name' | 'score' | 'date'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  /* A re-shared candidate has one row per attempt. Those extra rows come with the whole list
-     (client-paged, like a Source filter), so this turns on once the server reports that this
-     list holds any re-shared candidate. */
-  const [hasAttemptRows, setHasAttemptRows] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   // With a Source filter the list is fetched whole and paged here (see
@@ -550,7 +541,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
      otherwise page this list itself (a specific status, no other filter). */
   const sortActive = !(sortField === 'date' && sortDirection === 'desc');
   /* A job-wide list merges several interviews' rows, so it is always paged here. */
-  const needsClientFilter = !!(scoped || hasAttemptRows || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
+  const needsClientFilter = !!(scoped || sourceFilter || resultFilter || proctoringRiskFilter || statusFilter === 'all' || sortActive);
   const matchesClientFilters = useCallback((s: AIInterviewResponse) => {
     if (statusFilter === 'all' && !RESULT_STATUSES.has(String(s.status))) return false;
     if (sourceFilter && (s as any).invite_source !== sourceFilter) return false;
@@ -600,8 +591,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     page: needsClientFilter ? 1 : currentPage,
     page_size: needsClientFilter ? SOURCE_FETCH_LIMIT : PAGE_SIZE,
     compact: true,
-    attempts: (hasAttemptRows ? 'rows' : 'count') as 'rows' | 'count',
-  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter, hasAttemptRows]);
+    /* No `attempts` param: one row per candidate — the latest attempt. Earlier attempts
+       open only from the result page's attempt switcher. */
+  }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter]);
 
   /* The interviews this list reads: the job's versions that pass the Job
      Version / Interview Version filters, or null for a single interview. */
@@ -617,12 +609,12 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const fetchInvitations = useCallback(async (params: typeof requestParams): Promise<AIInterviewInvitationListResponse> => {
     if (!scopeTargets) {
       const res = await aiInterviewService.getConfigInvitations(configId, params);
-      return { ...res, items: withAttemptRowIds(res.items || []) };
+      return { ...res, items: res.items || [] };
     }
     const lists = await Promise.all(scopeTargets.map((entry) =>
       aiInterviewService.getConfigInvitations(entry.configId, params).then((res) => ({
         ...res,
-        items: withAttemptRowIds(res.items || []).map((s): ScopedSession => ({
+        items: (res.items || []).map((s): ScopedSession => ({
           ...s,
           _config_id: entry.configId,
           _jd_version: entry.jobVersion,
@@ -674,18 +666,13 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       // an active search rather than always reading the whole config.
       const [result, expiredProbe, revokedProbe, invitedProbe, allProbe]: [AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse, AIInterviewInvitationListResponse] = await Promise.all([
         fetchInvitations(requestParams),
-        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1, attempts: undefined }),
-        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1, attempts: undefined }),
-        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1 }),
         // Every invite, whatever its status — decides "nobody invited yet".
-        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1 }),
       ]);
       if (isStale()) return;
-      // A re-shared candidate is in this list: reload it whole, with a row per attempt.
-      if (!hasAttemptRows && (result.reshared_total ?? 0) > 0) {
-        setHasAttemptRows(true);
-        return;
-      }
       const shown = pageBySource(result);
       // A restored page past the end (rows removed since) — step back to the
       // last real page; that change re-runs this load.
@@ -714,7 +701,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       // A stale run leaves the spinner to the run that replaced it.
       if (!isStale()) setIsLoading(false);
     }
-  }, [fetchInvitations, requestParams, pageBySource, currentPage, hasAttemptRows]);
+  }, [fetchInvitations, requestParams, pageBySource, currentPage]);
 
   useEffect(() => {
     loadSessions();
@@ -730,11 +717,11 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       const seq = loadSeqRef.current;
       Promise.all([
         fetchInvitations(requestParams),
-        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1, attempts: undefined }),
-        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1, attempts: undefined }),
-        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: 'expired', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'revoked', page: 1, page_size: 1 }),
+        fetchInvitations({ ...requestParams, status: 'invited', page: 1, page_size: 1 }),
         // Every invite, whatever its status — decides "nobody invited yet".
-        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1, attempts: undefined }),
+        fetchInvitations({ ...requestParams, status: undefined, page: 1, page_size: 1 }),
       ])
         .then(([r, expiredProbe, revokedProbe, invitedProbe, allProbe]) => {
           if (seq !== loadSeqRef.current) return;
@@ -899,7 +886,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     const all: AIInterviewResponse[] = [];
     for (let page = 1; ; page += 1) {
       const res = await aiInterviewService.getConfigInvitations(configId, { ...requestParams, page, page_size: 100 });
-      const pageItems = withAttemptRowIds(res.items || []);
+      const pageItems = res.items || [];
       all.push(...(needsClientFilter ? pageItems.filter(matchesClientFilters) : pageItems));
       if (pageItems.length < 100 || page >= (res.total_pages || 1)) break;
     }

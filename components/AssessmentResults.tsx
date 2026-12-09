@@ -1204,7 +1204,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           setCandidateResults([]);
           setApiStats({ completed_count: 0, in_progress_count: 0, pending_count: 0, average_score: null });
         } else {
-          const mapped: CandidateResult[] = responses.flatMap(({ id: sourceAssessmentId, response }) => (response?.items ?? []).map((item: any) => {
+          // One row per candidate: the latest attempt. Earlier attempts of a re-shared
+          // candidate open only from the attempt switcher on the result page.
+          const mapped: CandidateResult[] = responses.flatMap(({ id: sourceAssessmentId, response }) => (response?.items ?? []).filter((item: { is_previous_attempt?: boolean }) => !item.is_previous_attempt).map((item: any) => {
             const scoringStatus: string = item.scoring_status || 'pending';
             let status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending' = 'Completed';
             if (item.status === 'pending') {

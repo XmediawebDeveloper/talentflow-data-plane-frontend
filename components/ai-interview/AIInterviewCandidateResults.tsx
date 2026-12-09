@@ -273,7 +273,16 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const paged = usePagedList<CandidateSessionRow, AICandidateResultsStats, AICandidateResultsQuery>({
     name: 'ai-candidate-results',
     query: resultsQuery,
-    fetchPage: (q) => aiInterviewService.listCandidateResults(q),
+    fetchPage: async ({ page, page_size: size, ...filters }) => {
+      /* The server lists a row per attempt; this list shows one row per candidate — the
+         latest attempt (earlier ones open from the result page's attempt switcher). So
+         the page comes from the latest-attempt ids, then those rows by id. */
+      const refs = (await aiInterviewService.getCandidateResultIds(filters)).filter((r) => r.attempt_index == null);
+      const slice = refs.slice((page - 1) * size, page * size);
+      if (slice.length === 0) return { items: [], total: refs.length };
+      const res = await aiInterviewService.listCandidateResults({ page: 1, page_size: slice.length, sort_by: filters.sort_by, ids: slice.map((r) => r.id).join(',') });
+      return { items: res.items, total: refs.length };
+    },
     fetchStats: (filters) => aiInterviewService.getCandidateResultsStats(filters),
     enabled: listStateRestored && search.query === search.appliedQuery,
   });
@@ -369,7 +378,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const selectAllMatching = async () => {
     setSelectingAll(true);
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
       const keyOf = (r: { id: string; config_id: string }) => `${r.config_id}-${r.id}`;
       const missing = refs.filter((r) => !knownRows[keyOf(r)]).map((r) => r.id);
       const fetched = missing.length ? await aiInterviewService.getCandidateResultsByIds(missing) : [];
@@ -526,7 +535,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
        server now: its ids (one light call); the page on screen if that fails. */
     let navList = pageRows.map((r) => ({ id: sessionIdOfRow(r), configId: r._config_id, attempt: attemptIndexOfRow(r) }));
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
       if (refs.length) navList = refs.map((r) => ({ id: r.session_id ?? r.id, configId: r.config_id, attempt: r.attempt_index ?? null }));
     } catch { /* keep the page's rows */ }
     try {

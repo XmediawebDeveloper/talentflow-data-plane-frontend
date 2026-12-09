@@ -99,7 +99,13 @@ function DetailsContent() {
       if (stored) setNavList(JSON.parse(stored));
     } catch { /* ignore */ }
   }, []);
-  const navIndex = navList.findIndex(n => n.id === candidateId);
+  /* The list holds each candidate's latest attempt only; on an earlier attempt
+     (opened from the attempt switcher) Prev / Next fall back to that candidate's
+     entry, matched by candidate ID within this assessment. */
+  const exactIndex = navList.findIndex(n => n.id === candidateId);
+  const navIndex = exactIndex >= 0 || !candidateDisplayId
+    ? exactIndex
+    : navList.findIndex(n => n.cid === candidateDisplayId && (!n.aid || n.aid === assessmentId));
   const prev = navIndex > 0 ? navList[navIndex - 1] : null;
   const next = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   // Carries the origin across Prev/Next — without it, paging to the next

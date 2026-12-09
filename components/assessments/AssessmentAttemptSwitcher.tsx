@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AttemptSwitcher, { type AttemptOption } from '@/components/attempts/AttemptSwitcher';
+import AttemptCompareModal, { type AttemptCompareRow } from '@/components/attempts/AttemptCompareModal';
+import { formatISTDate } from '@/lib/utils/dateUtils';
+import { formatScore } from '@/lib/utils/score';
 import { assessmentService, type PreviousAttempt } from '@/lib/services/assessmentService';
 import { currentResultReturnTo, RESULT_RETURN_TO_PARAM } from '@/lib/utils/resultReturnContext';
 import { hasReshares } from '@/lib/utils/attempts';
@@ -16,6 +19,10 @@ function statusWord(a: PreviousAttempt): string {
   if (a.started_at) return 'In progress';
   return 'Not started';
 }
+
+const pct = (v: number | null | undefined) => (v != null ? `${formatScore(v)}%` : null);
+const mins = (sec: number | null | undefined) => (sec ? `${Math.round(sec / 60)} min` : null);
+const roundName = (t: string) => t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 /**
  * AI Assessment's attempt bar: loads the candidate's attempts and shows them in the
@@ -38,6 +45,7 @@ export default function AssessmentAttemptSwitcher({
 }) {
   const router = useRouter();
   const [items, setItems] = useState<PreviousAttempt[] | null>(null);
+  const [comparing, setComparing] = useState(false);
 
   useEffect(() => {
     if (!hasReshares(reshareCount)) return;
@@ -62,6 +70,25 @@ export default function AssessmentAttemptSwitcher({
   }));
   // The re-share that started this attempt is recorded on the attempt it replaced.
   const before = current > 1 ? items?.find((a) => a.attempt_number === current - 1) : undefined;
+  const own = current < total ? items?.find((a) => a.attempt_number === current) : undefined;
+
+  const list = items || [];
+  const roundTypes = Array.from(new Set(list.flatMap((a) => (a.round_scores || []).map((r) => r.round_type))));
+  const rows: AttemptCompareRow[] = [
+    { label: 'Overall score', values: list.map((a) => pct(a.overall_score)) },
+    { label: 'Result', values: list.map((a) => (a.passed == null ? null : a.passed ? 'Passed' : 'Not passed')) },
+    { label: 'Status', values: list.map((a) => statusWord(a)) },
+    ...roundTypes.map((t) => ({
+      label: roundName(t),
+      values: list.map((a) => pct(a.round_scores?.find((r) => r.round_type === t)?.raw_score)),
+    })),
+    { label: 'Violations', values: list.map((a) => a.proctoring?.violation_count ?? null) },
+    { label: 'Tab switches', values: list.map((a) => a.proctoring?.tab_switch_count ?? null) },
+    { label: 'Copy / paste', values: list.map((a) => a.proctoring?.copy_paste_count ?? null) },
+    { label: 'Time spent', values: list.map((a) => mins(a.time_spent_seconds)) },
+    { label: 'Finished', values: list.map((a) => { const d = a.completed_at || a.exited_at; return d ? formatISTDate(d) : null; }) },
+    { label: 'Re-shared because', values: list.map((a) => (a.reshare_reason && a.attempt_number < total ? `${a.reshare_reason}${a.free_reshare ? ' (free)' : ''}` : null)) },
+  ];
 
   /* On the result route the current query (the way back, the candidate ID) is kept;
      from anywhere else the page we are on becomes the way back. */
@@ -74,16 +101,26 @@ export default function AssessmentAttemptSwitcher({
   };
 
   return (
+    <>
     <AttemptSwitcher
       total={total}
       current={current}
       options={options}
       completedAt={completedAt}
       startedBy={before ? { at: before.reshared_at ?? null, reason: before.reshare_reason ?? null, free: !!before.free_reshare } : null}
+      replacedBy={own ? { at: own.reshared_at ?? null, reason: own.reshare_reason ?? null, free: !!own.free_reshare } : null}
+      onCompare={list.length > 1 ? () => setComparing(true) : undefined}
       onSelect={(n) => {
         const a = items?.find((x) => x.attempt_number === n);
         if (a?.attempt_id) openAttempt(a.attempt_id);
       }}
     />
+    <AttemptCompareModal
+      open={comparing}
+      onClose={() => setComparing(false)}
+      columns={list.map((a) => ({ number: a.attempt_number, isLatest: a.attempt_number === total, isCurrent: a.attempt_number === current }))}
+      rows={rows}
+    />
+    </>
   );
 }
