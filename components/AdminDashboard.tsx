@@ -359,7 +359,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-1.5 rounded-full transition-all ${subscriptionUnits.RU.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.RU.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-blue'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-all ${subscriptionUnits.RU.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.RU.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-blue'}`}
                         style={{ width: `${Math.min(subscriptionUnits.RU.percentage_used, 100)}%` }}
                       />
                     </div>
@@ -389,7 +389,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-1.5 rounded-full transition-all ${subscriptionUnits.RS.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.RS.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-cyan'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-all ${subscriptionUnits.RS.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.RS.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-cyan'}`}
                         style={{ width: `${Math.min(subscriptionUnits.RS.percentage_used, 100)}%` }}
                       />
                     </div>
@@ -419,7 +419,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-1.5 rounded-full transition-all ${subscriptionUnits.AS.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.AS.percentage_used > 50 ? 'bg-warning' : 'bg-brand-orange'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-all ${subscriptionUnits.AS.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.AS.percentage_used > 50 ? 'bg-warning' : 'bg-brand-orange'}`}
                         style={{ width: `${Math.min(subscriptionUnits.AS.percentage_used, 100)}%` }}
                       />
                     </div>
@@ -449,7 +449,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-1.5 rounded-full transition-all ${subscriptionUnits.AIU.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.AIU.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-blue'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-all ${subscriptionUnits.AIU.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.AIU.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-blue'}`}
                         style={{ width: `${Math.min(subscriptionUnits.AIU.percentage_used, 100)}%` }}
                       />
                     </div>
@@ -479,7 +479,7 @@ export default function AdminDashboard({
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-1.5 rounded-full transition-all ${subscriptionUnits.max_seats.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.max_seats.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-teal'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-all ${subscriptionUnits.max_seats.percentage_used > 80 ? 'bg-destructive' : subscriptionUnits.max_seats.percentage_used > 50 ? 'bg-brand-orange' : 'bg-brand-teal'}`}
                         style={{ width: `${Math.min(subscriptionUnits.max_seats.percentage_used, 100)}%` }}
                       />
                     </div>

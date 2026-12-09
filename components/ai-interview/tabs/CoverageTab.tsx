@@ -937,9 +937,9 @@ export default function CoverageTab({
 
       <div>
         <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
-          <div className="h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
-          <div className="h-full bg-amber-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.medium / counts.total) * 100 : 0}%` }} />
-          <div className="h-full bg-orange-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.low / counts.total) * 100 : 0}%` }} />
+          <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
+          <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-amber-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.medium / counts.total) * 100 : 0}%` }} />
+          <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-orange-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.low / counts.total) * 100 : 0}%` }} />
         </div>
         <div className="flex justify-between tf-micro-hint mt-1.5">
           <span>0 skills</span>
@@ -1110,7 +1110,7 @@ export default function CoverageTab({
                           <div className="mt-2 flex items-center gap-2">
                             <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                               <div
-                                className={`h-1.5 rounded-full transition-[width] duration-700 ${clusterBarColor}`}
+                                className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full transition-[width] duration-700 ${clusterBarColor}`}
                                 style={{ width: `${clusterPct}%` }}
                               />
                             </div>

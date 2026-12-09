@@ -27,6 +27,7 @@ import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card
 import { exportRows } from '@/lib/utils/exportUtils';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { formatScore } from '@/lib/utils/score';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { clickableProps } from '@/lib/a11y/clickableProps';
@@ -119,6 +120,10 @@ export interface AssessmentAuditTrailProps {
    * context), and renders inline where there is no host slot at all.
    */
   toolbarSlot?: HTMLDivElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
   /** Bumped by the host's Refresh button to force a reload. */
   refreshSignal?: number;
   /**
@@ -130,7 +135,7 @@ export interface AssessmentAuditTrailProps {
   onDisplayModeChange?: (mode: ListDisplayMode) => void;
 }
 
-export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displayMode = 'list', onDisplayModeChange }: AssessmentAuditTrailProps = {}) {
+export default function AssessmentAuditTrail({ toolbarSlot, moduleEmpty, refreshSignal, displayMode = 'list', onDisplayModeChange }: AssessmentAuditTrailProps = {}) {
   /* Export Logs is behind `assessments:export` (the server export endpoint
      enforces it too). Without it the button stays, greyed, with the reason. */
   const { isTenantAdmin, hasPermissionCode } = useAuth();
@@ -444,6 +449,14 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
     return category === 'assessment_lifecycle' ? 'Lifecycle' : 'Candidate';
   };
 
+  // Category pills narrow the list too, so they count for the empty state.
+  const isNarrowed = search.isNarrowed || categoryFilter !== 'all';
+  // No activity at all (settled, no error, nothing narrowing — `total` is
+  // unfiltered): hide the search/filter toolbar, category pills and Export;
+  // only the empty state shows.
+  const noActivityYet = !isLoading && !loadError && total === 0 && !isNarrowed;
+  const hideSlotToolbar = moduleEmpty !== undefined ? moduleEmpty && !isNarrowed : noActivityYet;
+
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Summary + category filter, with no cards in it.
@@ -481,6 +494,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           narrowed reading has its own home in "Showing N of M entries" under
           the table. */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        {!noActivityYet && (
         <div
           role="group"
           aria-label="Filter activity by category"
@@ -550,6 +564,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
             );
           })}
         </div>
+        )}
 
         {/* The breakdown. Reads as a sentence rather than a set of controls,
             which is the point — these are the four figures you can look at but
@@ -595,6 +610,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
               </p>
             </div>
 
+            {!noActivityYet && (
             <Button
               variant="secondary"
               size="sm"
@@ -611,6 +627,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
             >
               {isExporting ? 'Exporting…' : `Export Logs${selectedKeys.size > 0 ? ` (${selectedKeys.size})` : ''}`}
             </Button>
+            )}
           </div>
 
           {/* Search + filters in the job-openings format.
@@ -620,7 +637,7 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
               which put the search box a card-header lower than it sits on
               every other tab. The controls, the hook behind them and the
               request they build are untouched. */}
-          {(() => {
+          {!hideSlotToolbar && (() => {
           /* Active filter tags — one per filter the More Filters badge counts;
              the date range counts once, so it is one tag. */
           const formatChipDate = (v: string) => {
@@ -669,28 +686,30 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
             filtersPopover={
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
-                  <div>
-                    <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
-                    <DateField
-                      id="audit-date-from"
-                      aria-label="Date From"
-                      value={search.draftFilters.dateFrom}
-                      max={search.draftFilters.dateTo || undefined}
-                      onChange={(v) => search.setDraftFilter('dateFrom', v)}
-                      className="min-w-0 h-9"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
-                    <DateField
-                      id="audit-date-to"
-                      aria-label="Date To"
-                      value={search.draftFilters.dateTo}
-                      min={search.draftFilters.dateFrom || undefined}
-                      onChange={(v) => search.setDraftFilter('dateTo', v)}
-                      className="min-w-0 h-9"
-                    />
-                  </div>
+                  <FilterRangeRow>
+                    <div>
+                      <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
+                      <DateField
+                        id="audit-date-from"
+                        aria-label="Date From"
+                        value={search.draftFilters.dateFrom}
+                        max={search.draftFilters.dateTo || undefined}
+                        onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                        className="min-w-0 h-9"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
+                      <DateField
+                        id="audit-date-to"
+                        aria-label="Date To"
+                        value={search.draftFilters.dateTo}
+                        min={search.draftFilters.dateFrom || undefined}
+                        onChange={(v) => search.setDraftFilter('dateTo', v)}
+                        className="min-w-0 h-9"
+                      />
+                    </div>
+                  </FilterRangeRow>
                   <FilterSelect
                     id="audit-activity-type"
                     label="Activity Type"
@@ -823,12 +842,12 @@ export default function AssessmentAuditTrail({ toolbarSlot, refreshSignal, displ
           ) : activities.length === 0 ? (
             <ListEmptyState
               icon={Activity}
-              isNarrowed={search.isNarrowed}
+              isNarrowed={isNarrowed}
               query={search.appliedQuery}
               entityLabel="activity"
               emptyTitle="No activity yet"
               emptyDescription="Assessment and candidate events appear here as they happen."
-              onReset={search.reset}
+              onReset={() => { search.reset(); setCategoryFilter('all'); setPage(1); }}
               illustration={<FolderIconIllustration icon={Activity} />}
               narrowedIllustration={<FolderIconIllustration icon={FileSearch} />}
             />

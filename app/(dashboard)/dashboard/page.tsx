@@ -885,7 +885,7 @@ export default function DashboardPage() {
                           </div>
                         </div>
                         <div className="mt-1.5 h-1 rounded-full bg-white ring-1 ring-slate-200/80">
-                          <div className="h-1 rounded-full" style={{ width: `${ratio}%`, backgroundColor: step.color }} />
+                          <div className="animate-bar-grow origin-left motion-reduce:animate-none h-1 rounded-full" style={{ width: `${ratio}%`, backgroundColor: step.color }} />
                         </div>
                       </div>
                     );

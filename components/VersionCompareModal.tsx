@@ -30,6 +30,14 @@ export interface CompareVersion {
    * half rather than a deliberate asymmetry.
    */
   card?: ReactNode;
+  /**
+   * This side's text could not be read (an upload the browser can't open: a
+   * scanned PDF, an old .doc …): shown in its pane instead of a document,
+   * with whatever the host offers (Preview, Try again). The other side shows
+   * its text untinted, and the match / change counts are left out — with
+   * one side missing they would claim a comparison that never happened.
+   */
+  unavailable?: ReactNode;
 }
 
 interface VersionCompareModalProps {
@@ -136,6 +144,10 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
     return () => mq.removeEventListener('change', onChange);
   }, []);
   const shouldRenderMarkdown = contentFormat === 'markdown';
+  /* One side unreadable: side by side only (a unified diff against nothing
+     is the whole document marked as removed or added). */
+  const unreadable = !!(older.unavailable || newer.unavailable);
+  const view = unreadable ? 'side-by-side' : viewMode;
 
   /* Side-by-side reads as one document split in two, so scrolling one pane
      scrolls both — otherwise lining a change up against its counterpart on
@@ -182,8 +194,8 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
      Only meaningful where there is text at all — with neither side carrying
      any, the empty state below is the honest answer and a "no changes" banner
      over it would be a claim about content that was never there. */
-  const hasContent = !!(olderText || newerText);
-  const isUnchanged = hasContent && diff.addedCount === 0 && diff.removedCount === 0;
+  const hasContent = unreadable || !!(olderText || newerText);
+  const isUnchanged = !unreadable && hasContent && diff.addedCount === 0 && diff.removedCount === 0;
 
   const diffHighlightClass = (line: DiffLine, side: 'left' | 'right' | 'unified') => {
     if (highlightMode === 'matches') {
@@ -231,7 +243,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
     );
   };
 
-  const renderDiffLine = (line: DiffLine | null, idx: number, side: 'left' | 'right') => {
+  const renderDiffLine = (line: DiffLine | null, idx: number, side: 'left' | 'right', plain = false) => {
     if (shouldRenderMarkdown) {
       return renderMarkdownDiffLine(line, idx, side);
     }
@@ -258,7 +270,9 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
     let textColor = 'text-gray-800';
     let borderClass = '';
 
-    if (highlightMode === 'matches') {
+    if (plain) {
+      // Nothing to compare against: the text as it reads, untinted.
+    } else if (highlightMode === 'matches') {
       if (line.type === 'unchanged') {
         bgClass = 'bg-green-50';
         textColor = 'text-green-800';
@@ -295,7 +309,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
 
   return (
     <ModalA11y><div className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 ${zIndexClassName} p-3 sm:p-4`}>
-      <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full ${viewMode === 'side-by-side' ? 'max-w-7xl' : 'max-w-4xl'} h-[85dvh] max-sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden transition-all duration-300`}>
+      <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full ${view === 'side-by-side' ? 'max-w-7xl' : 'max-w-4xl'} h-[85dvh] max-sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden transition-all duration-300`}>
         {/* Stacks below sm: title + view toggle + diff counts in one row
             pushed the close button off a phone screen. On phones the close
             button is pinned to the top-right corner (`relative` here). */}
@@ -312,6 +326,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
+            {!unreadable && (<>
             <div className="flex bg-slate-100 rounded-lg p-0.5">
               <button
                 onClick={() => setViewMode('side-by-side')}
@@ -359,6 +374,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                 </>
               )}
             </div>
+            </>)}
             <IconButton bare label="Close"
               onClick={onClose}
               className="p-2 hover:bg-gray-100 rounded-lg transition-colors max-sm:absolute max-sm:top-2 max-sm:right-2"
@@ -399,7 +415,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               <FileText className="w-12 h-12 mx-auto mb-3 text-gray-300" />
               <p>Extracted text not available for comparison.</p>
             </div>
-          ) : viewMode === 'side-by-side' ? (
+          ) : view === 'side-by-side' ? (
             /* Phones: the two versions stack (older above, newer below), each
                at full width, instead of two unreadably narrow columns. */
             <div className="flex max-sm:flex-col h-full max-sm:h-auto gap-0">
@@ -413,11 +429,15 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                   <p className="text-xs text-red-600 mt-0.5 truncate">{older.name}</p>
                 </div>
                 <div ref={leftPaneRef} onScroll={handlePaneScroll('left')} className="flex-1 overflow-y-auto max-sm:overflow-visible p-4 max-sm:p-2">
+                  {older.unavailable ?? (
                   <div className="tf-panel p-5 max-sm:p-3">
-                    {isMatchesMode
+                    {unreadable
+                      ? olderText.split('\n').map((text, idx) => renderDiffLine({ text, type: 'unchanged' }, idx, 'left', true))
+                      : isMatchesMode
                       ? olderMatchLines.map((line, idx) => renderDiffLine(line, idx, 'left'))
                       : sidePairs.map((pair, idx) => renderDiffLine(pair.left, idx, 'left'))}
                   </div>
+                  )}
                 </div>
               </div>
               <div className="flex-1 max-sm:flex-none flex flex-col min-w-0 min-h-0">
@@ -430,11 +450,15 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                   <p className="text-xs text-green-600 mt-0.5 truncate">{newer.name}</p>
                 </div>
                 <div ref={rightPaneRef} onScroll={handlePaneScroll('right')} className="flex-1 overflow-y-auto max-sm:overflow-visible p-4 max-sm:p-2">
+                  {newer.unavailable ?? (
                   <div className="tf-panel p-5 max-sm:p-3">
-                    {isMatchesMode
+                    {unreadable
+                      ? newerText.split('\n').map((text, idx) => renderDiffLine({ text, type: 'unchanged' }, idx, 'right', true))
+                      : isMatchesMode
                       ? newerMatchLines.map((line, idx) => renderDiffLine(line, idx, 'right'))
                       : sidePairs.map((pair, idx) => renderDiffLine(pair.right, idx, 'right'))}
                   </div>
+                  )}
                 </div>
               </div>
             </div>

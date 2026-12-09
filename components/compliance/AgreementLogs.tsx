@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import FilterSelect from '@/components/ui/filter-select';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import {
@@ -237,21 +238,23 @@ export default function AgreementLogs({ compact = false }: AgreementLogsProps) {
               className="tf-input h-auto py-1.5 w-48"
             />
 
-            <DateField
-              aria-label="Start date"
-              value={startDate}
-              max={endDate || undefined}
-              onChange={(v) => { setStartDate(v); setPage(0); }}
-              className="w-auto"
-            />
-            <span className="text-gray-500">to</span>
-            <DateField
-              aria-label="End date"
-              value={endDate}
-              min={startDate || undefined}
-              onChange={(v) => { setEndDate(v); setPage(0); }}
-              className="w-auto"
-            />
+            <FilterRangeRow className="w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+              <DateField
+                aria-label="Start date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(v) => { setStartDate(v); setPage(0); }}
+                className="w-auto"
+              />
+              <span className="text-gray-500">to</span>
+              <DateField
+                aria-label="End date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(v) => { setEndDate(v); setPage(0); }}
+                className="w-auto"
+              />
+            </FilterRangeRow>
 
             <IconButton bare label="Search logs"
               onClick={handleSearch}

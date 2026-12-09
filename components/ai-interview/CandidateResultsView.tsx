@@ -22,9 +22,9 @@ import { jdService, type JDResponse } from '@/lib/services/jdService';
 import JDIdentityHeader from '@/components/jobs/JDIdentityHeader';
 import JDOverviewSections from '@/components/jobs/JDOverviewSections';
 import {
-  XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line, Legend,
+  XAxis, YAxis, CartesianGrid, Tooltip, LineChart, Line, Legend,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { Button } from '@/components/ui/button';
 import NameAvatar from '@/components/ui/name-avatar';
 import { tabPill } from '@/components/ui/filter-pills';
@@ -2885,7 +2885,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       <div>
                         <h3 className="tf-row-title mb-3 tracking-tight">Sentiment Timeline</h3>
                         <div className="bg-brand-blue/5 rounded-xl border border-brand-blue/15 ring-1 ring-brand-blue/10 p-4" style={{ height: 300 }}>
-                          <ResponsiveContainer width="100%" height="100%">
+                          <InViewResponsiveContainer width="100%" height="100%">
                             <LineChart data={sentimentTimeline} margin={{ left: 0, right: 20, top: 5, bottom: 5 }}>
                               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                               <XAxis dataKey="turn" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
@@ -2896,7 +2896,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                               <Line type="monotone" dataKey="nervousness" stroke="var(--raw-ef4444)" strokeWidth={2} name="Nervousness" dot={{ r: 3 }} />
                               <Line type="monotone" dataKey="engagement" stroke="var(--raw-0f3c99)" strokeWidth={2} name="Engagement" dot={{ r: 3 }} />
                             </LineChart>
-                          </ResponsiveContainer>
+                          </InViewResponsiveContainer>
                         </div>
                       </div>
 
@@ -5086,7 +5086,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                     </div>
                     <div className="h-2 bg-gray-100">
                       <div
-                        className={`h-2 transition-all duration-700 ${capScore >= 80 ? 'bg-success' : capScore >= 60 ? 'bg-blue-500' : capScore >= 40 ? 'bg-warning' : 'bg-orange-400'}`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-2 transition-all duration-700 ${capScore >= 80 ? 'bg-success' : capScore >= 60 ? 'bg-blue-500' : capScore >= 40 ? 'bg-warning' : 'bg-orange-400'}`}
                         style={{ width: `${capScore}%` }}
                       />
                     </div>
@@ -5116,7 +5116,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                                 <span className="ml-auto tf-hint mb-1">{sec.section_pct}% weight</span>
                               </div>
                               <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                <div className={`h-1.5 rounded-full ${bc.bar}`} style={{ width: `${sec.score ?? 0}%` }} />
+                                <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full ${bc.bar}`} style={{ width: `${sec.score ?? 0}%` }} />
                               </div>
                             </div>
                           </div>
@@ -5160,7 +5160,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                               </div>
 
                               <div className="h-1 bg-gray-100">
-                                <div className={`h-1 ${bc.bar}`} style={{ width: `${cluster.band_score ?? 0}%` }} />
+                                <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-1 ${bc.bar}`} style={{ width: `${cluster.band_score ?? 0}%` }} />
                               </div>
 
                               {cluster.skill_scores && cluster.skill_scores.length > 0 && (

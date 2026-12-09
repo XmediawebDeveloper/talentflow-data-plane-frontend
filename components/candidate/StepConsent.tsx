@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import type { IconComponent } from '@/lib/types/icon';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 interface StepConsentProps {
   onAccept: (consents: {
@@ -607,7 +608,7 @@ export default function StepConsent({
                           </div>
                           <ChevronRight className={`w-5 h-5 text-brand-blue flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
                         </button>
-                        {open && (
+                        <Collapse open={open}>
                           <div className="px-4 pb-4 sm:pl-[4.75rem] tf-body-secondary space-y-2">
                             {key === 'privacy' && (
                               <>
@@ -644,7 +645,7 @@ export default function StepConsent({
                               </>
                             )}
                           </div>
-                        )}
+                        </Collapse>
                       </div>
                     );
                   })}

@@ -218,7 +218,8 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
           <span className="absolute top-0 right-0 flex items-center justify-center">
             <span className="absolute inset-0 rounded-full bg-brand-blue/60 animate-ping motion-reduce:hidden" aria-hidden="true" />
             <span
-              className="relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-brand-blue text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs leading-none tabular-nums"
+              key={unread}
+              className="animate-[tf-pop_.4s_ease-out] motion-reduce:animate-none relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-brand-blue text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs leading-none tabular-nums"
               aria-hidden="true"
             >
               {unread > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : unread}

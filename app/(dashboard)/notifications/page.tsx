@@ -303,6 +303,9 @@ export default function NotificationsPage() {
         </div>
       </div>
 
+      {/* No notifications at all (All tab, no category): the All/Unread tabs and
+          category filter have nothing to narrow, so only the empty state shows. */}
+      {!(filter === 'all' && !categoryFilter && !loading && notifications.length === 0) && (
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-5">
         <div role="tablist" aria-label="Notification filter" className="flex bg-gray-100 rounded-lg p-1">
           <button
@@ -341,6 +344,7 @@ export default function NotificationsPage() {
           />
         </div>
       </div>
+      )}
 
       <div className="tf-card-soft overflow-hidden">
         {loading ? (
@@ -366,10 +370,25 @@ export default function NotificationsPage() {
             <div className="w-14 h-14 sm:w-16 sm:h-16 mb-3 sm:mb-4 rounded-full bg-muted/50 border border-border flex items-center justify-center">
               <Bell className="w-6 h-6 sm:w-7 sm:h-7 text-muted-foreground" />
             </div>
-            <p className="text-base sm:text-lg font-semibold text-foreground mb-1">No notifications</p>
-            <p className="text-sm text-muted-foreground">
-              {filter === 'unread' ? 'All notifications have been read' : "You're all caught up!"}
-            </p>
+            {categoryFilter ? (
+              <>
+                <p className="text-base sm:text-lg font-semibold text-foreground mb-1">No notifications in this category</p>
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter(undefined)}
+                  className="tf-btn mt-3 px-4 py-2 text-sm bg-white border border-gray-200 hover:bg-gray-50 transition-colors"
+                >
+                  Clear category
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-base sm:text-lg font-semibold text-foreground mb-1">No notifications</p>
+                <p className="text-sm text-muted-foreground">
+                  {filter === 'unread' ? 'All notifications have been read' : "You're all caught up!"}
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-gray-100">

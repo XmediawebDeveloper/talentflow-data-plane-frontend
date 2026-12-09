@@ -395,6 +395,28 @@ export default function InternalHelpDesk() {
   const resolvedTickets = statCount(stats?.resolved_tickets);
   const totalTickets = statCount(stats?.total_tickets);
 
+  const requestsNarrowed = !!searchQuery.trim() || filterStatus !== 'all' || filterPriority !== 'all';
+  // No request ever raised (whole count, nothing narrowing): My Requests drops
+  // its search / filters and says "no requests yet", not "no matches".
+  const noRequestsYet = !loading && stats?.total_tickets === 0 && total === 0 && !requestsNarrowed;
+  const requestsEmpty = requestsNarrowed ? (
+    <div className="text-center py-12">
+      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+      <p className="tf-body-secondary">No matching requests</p>
+    </div>
+  ) : (
+    <div className="text-center py-12">
+      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+      <p className="tf-body-secondary">No requests yet</p>
+      <button
+        onClick={() => setView('submit')}
+        className="mt-4 text-sm text-indigo-600 hover:text-indigo-700"
+      >
+        Submit your first request
+      </button>
+    </div>
+  );
+
   return (
     <main ref={rootRef} className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
@@ -735,6 +757,7 @@ export default function InternalHelpDesk() {
             </button>
 
             <div className="tf-card-soft">
+              {!noRequestsYet && (
               <div className="p-6 border-b border-gray-200">
                 <div className="flex flex-col md:flex-row gap-4">
                   <div className="flex-1 relative">
@@ -763,6 +786,7 @@ export default function InternalHelpDesk() {
                   />
                 </div>
               </div>
+              )}
 
               {loading ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
@@ -825,21 +849,11 @@ export default function InternalHelpDesk() {
                     </tbody>
                   </table>
 
-                  {filteredTickets.length === 0 && (
-                    <div className="text-center py-12">
-                      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-                      <p className="tf-body-secondary">No requests found</p>
-                    </div>
-                  )}
+                  {filteredTickets.length === 0 && requestsEmpty}
                 </div>
                 <MobileRecordList
                   className="p-3"
-                  empty={
-                    <div className="text-center py-12">
-                      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-                      <p className="tf-body-secondary">No requests found</p>
-                    </div>
-                  }
+                  empty={requestsEmpty}
                 >
                   {filteredTickets.map(ticket => {
                     const CategoryIcon = getCategoryIcon(ticket.category);

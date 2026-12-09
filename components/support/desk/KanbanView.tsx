@@ -18,7 +18,7 @@ import {
 import { STATUSES, can, type Scope, type Status, type Ticket } from './model';
 import type { Desk } from './useDesk';
 import {
-  CategoryTag, ErrorState, FilterFields, ForwardedTag, LoadingRows, PriorityBadge, STATUS_STYLE, StatusGlyph, UnassignedTag, WaitingTag, timeAgo,
+  CategoryTag, EmptyState, ErrorState, FilterFields, ForwardedTag, LoadingRows, PriorityBadge, STATUS_STYLE, StatusGlyph, UnassignedTag, WaitingTag, timeAgo,
   clearedFilters, countActiveFilters,
 } from './ui';
 
@@ -34,12 +34,16 @@ interface CardDragItem { id: string; status: Status }
 type MenuItem = { key: string; label: string; run: () => unknown };
 
 export default function KanbanView({ desk, scope, onNew, onForward }: { desk: Desk; scope: Scope; onNew: () => void; onForward: (t: Ticket) => void }) {
-  const { filters: f, setFilters } = desk;
+  const { filters: f, setFilters, stats } = desk;
   const [hideClosed, setHideClosed] = useState(false);
   const activeCount = countActiveFilters(scope, f, true);
   const columns = STATUSES.filter(s => !(hideClosed && s.value === 'closed'));
   const busy = !!desk.actions.busy;
   const dragEnabled = can.dragStatus(scope);
+  const filtered = f.q || f.status !== 'all' || f.priority !== 'all' || f.category !== 'all' || f.assignment !== 'all';
+  // No tickets at all (whole-scope count, nothing narrowing): no toolbar and no
+  // empty columns — one board-level empty state instead.
+  const noTicketsYet = desk.statsReady && stats.total === 0 && !filtered && desk.state === 'ready';
 
   const menuItems = (t: Ticket): MenuItem[] => {
     const done = t.status === 'resolved' || t.status === 'closed';
@@ -61,6 +65,7 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
     <div className="space-y-3">
       {/* Search, Filters (priority / category / assignment in the panel — the
           columns already split by status), Reset, Hide closed. */}
+      {!noTicketsYet && (
       <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
         <ListToolbar
           // Fixed-width search: stop the controls stretching into its spare width (uneven gaps) from sm.
@@ -83,12 +88,22 @@ export default function KanbanView({ desk, scope, onNew, onForward }: { desk: De
           {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
         </ListToolbar>
       </div>
+      )}
       {desk.state === 'ready' && desk.total > desk.rows.length && (
         <p className="text-xs text-gray-500">Showing the {desk.rows.length} most recently updated of {desk.total} tickets — use the Table view or the filters to reach the rest.</p>
       )}
 
       {desk.state === 'loading' ? <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"><LoadingRows /></div>
-        : desk.state === 'error' ? <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"><ErrorState message={desk.error} onRetry={desk.retry} /></div> : (
+        : desk.state === 'error' ? <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"><ErrorState message={desk.error} onRetry={desk.retry} /></div>
+        : noTicketsYet ? (
+          <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+            <EmptyState
+              title="No tickets yet"
+              hint={scope === 'team' ? 'Requests your team raises show up here.' : 'Tickets you raise show up here.'}
+              action={can.create(scope) ? <Button size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button> : undefined}
+            />
+          </div>
+        ) : (
           <DndProvider backend={HTML5Backend}>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {columns.map(col => (

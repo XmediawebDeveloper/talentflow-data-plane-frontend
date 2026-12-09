@@ -15,6 +15,8 @@ import { GlobalDialogProvider } from "@/components/providers/GlobalDialogProvide
 import TableScrollbars from "@/components/TableScrollbars";
 import TableRowCap from "@/components/TableRowCap";
 import DropdownViewportGuard from "@/components/DropdownViewportGuard";
+import KeyboardInset from "@/components/KeyboardInset";
+import ScrollGrow from "@/components/ScrollGrow";
 import { PRODUCT_NAME } from "@/lib/constants/brand";
 
 // import localFont from "next/font/local";
@@ -166,6 +168,12 @@ export default function RootLayout({
                   {/* Phones only: flips / nudges hand-rolled dropdowns that
                       would open off screen. Renders nothing itself. */}
                   <DropdownViewportGuard />
+                  {/* Phones: keeps bottom-sheet popups above the on-screen
+                      keyboard (--kb-inset). Renders nothing itself. */}
+                  <KeyboardInset />
+                  {/* Starts progress bars (animate-bar-grow) when they scroll
+                      into view. Renders nothing itself. */}
+                  <ScrollGrow />
                 </BulkInviteProgressProvider>
                 </ScoringProgressProvider>
                 </ActivityFeedProvider>

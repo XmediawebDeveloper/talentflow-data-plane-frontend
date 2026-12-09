@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import FilterSelect from '@/components/ui/filter-select';
@@ -306,6 +307,8 @@ export default function RefundHistoryPage() {
   };
 
   const hasActiveFilters = searchQuery || statusFilter !== 'all' || startDate || endDate;
+  // No refunds at all and nothing narrowing the list: hide the filters and Export, show only the empty state.
+  const noRefundsYet = !loading && !error && refunds.length === 0 && !hasActiveFilters;
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -321,6 +324,7 @@ export default function RefundHistoryPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {!noRefundsYet && (
           <button
             onClick={() => {
               if (!canExportRefundHistory) return;
@@ -333,6 +337,7 @@ export default function RefundHistoryPage() {
             <Download className="h-4 w-4" />
             Export
           </button>
+          )}
           <ExportFormatModal
             open={showExportModal}
             onClose={() => setShowExportModal(false)}
@@ -426,6 +431,7 @@ export default function RefundHistoryPage() {
 
         {pageView === 'list' && (
           <>
+        {!noRefundsYet && (
         <div className="mb-5 tf-card-soft p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
@@ -461,23 +467,26 @@ export default function RefundHistoryPage() {
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
 
-            <DateField
-              aria-label="From date"
-              placeholder="From date"
-              value={startDate}
-              max={endDate || undefined}
-              onChange={setStartDate}
-            />
+            <FilterRangeRow className="gap-4 lg:col-span-2">
+              <DateField
+                aria-label="From date"
+                placeholder="From date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={setStartDate}
+              />
 
-            <DateField
-              aria-label="To date"
-              placeholder="To date"
-              value={endDate}
-              min={startDate || undefined}
-              onChange={setEndDate}
-            />
+              <DateField
+                aria-label="To date"
+                placeholder="To date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={setEndDate}
+              />
+            </FilterRangeRow>
           </div>
         </div>
+        )}
 
         {error && (
           <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
@@ -535,7 +544,7 @@ export default function RefundHistoryPage() {
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15">
               <RotateCcw className="h-7 w-7 text-brand-teal" />
             </div>
-            <h3 className="tf-section-title sm:text-lg">No Refunds</h3>
+            <h3 className="tf-section-title sm:text-lg">{hasActiveFilters ? 'No matching refunds' : 'No Refunds'}</h3>
             <p className="mx-auto mt-1 max-w-md tf-body-muted">
               {hasActiveFilters
                 ? 'No refunds match your filter criteria. Try adjusting your filters.'

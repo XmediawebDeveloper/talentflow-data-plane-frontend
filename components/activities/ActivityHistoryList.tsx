@@ -21,6 +21,7 @@ import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ActivityKind, ActivityRow } from './ActivitiesOverviewModal';
+import { Collapse } from '@/components/ui/collapse';
 
 /** One candidate (invite) or resume (scoring) inside a send / run. */
 export interface ActivityItemLine {
@@ -181,7 +182,7 @@ export default function ActivityHistoryList({
                     <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">{dayLabel(dayRows[0].startedAt)}</span>
                     <span className="ml-auto tf-meta">{dayRows.length} {dayRows.length === 1 ? runWord : `${runWord}s`} · {dayRows.reduce((n, r) => n + r.total, 0)} {noun}</span>
                   </button>
-                  {dayOpen && (
+                  <Collapse open={dayOpen}>
                     <ul className="divide-y divide-gray-100 dark:divide-slate-800">
                       {dayRows.map(r => {
                         const st = stateOf(r);
@@ -217,7 +218,7 @@ export default function ActivityHistoryList({
                               {st !== 'done' && <StateBadge state={st} />}
                               {menu(r)}
                             </div>
-                            {rowOpen && (
+                            <Collapse open={rowOpen}>
                               <div className="bg-slate-50/60 px-3 pb-3 pl-16 dark:bg-slate-950/30">
                                 {data === 'loading' || data === undefined ? (
                                   <div aria-busy="true" aria-label={`Loading ${noun}`} className="space-y-2 py-2">
@@ -254,12 +255,12 @@ export default function ActivityHistoryList({
                                   </ul>
                                 )}
                               </div>
-                            )}
+                            </Collapse>
                           </li>
                         );
                       })}
                     </ul>
-                  )}
+                  </Collapse>
                 </div>
               );
             })}

@@ -744,7 +744,7 @@ function ShareBar({ team, grandTotal, className = '' }: { team: TeamUsageSummary
         className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
         title={`${formatMeasure(total, measure)} of ${formatMeasure(grandTotal, measure)} units across all teams`}
       >
-        <div className="h-full rounded-full bg-brand-blue" style={{ width: `${Math.max((total / grandTotal) * 100, 2)}%` }} />
+        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${Math.max((total / grandTotal) * 100, 2)}%` }} />
       </div>
       <span className="tf-caption tabular-nums">{pct < 1 ? '<1' : pct}%</span>
     </div>

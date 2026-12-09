@@ -1,11 +1,11 @@
 'use client';
 
-import { Eye, ShieldX, Info } from 'lucide-react';
+import { Eye, ShieldX, Info, FileWarning, RotateCw } from 'lucide-react';
 import { useState, useEffect, useMemo, ComponentType, type ReactNode } from 'react';
 import { resumeService } from '@/lib/services';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
-import { extractLocalResumeText } from '@/lib/utils/localResumeText';
+import { describeResumeTextFailure, extractLocalResumeText } from '@/lib/utils/localResumeText';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import VersionCompareModal, { type CompareVersion } from './VersionCompareModal';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -77,7 +77,15 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
      whether it's two versions of one resume or a new upload against the one
      on file. Built from each side's extracted text, fetched on demand since
      the duplicate payload only carries metadata. */
-  const [comparePair, setComparePair] = useState<{ older: CompareVersion; newer: CompareVersion } | null>(null);
+  /* `dup` and `newUnreadable`: the upload whose text the browser could not
+     read, and why — the compare shows that reason in the new side's pane
+     (with Preview / Try again) instead of an empty pane. */
+  const [comparePair, setComparePair] = useState<{
+    older: CompareVersion;
+    newer: CompareVersion;
+    dup: DuplicateFile;
+    newUnreadable: { message: string; retry: boolean } | null;
+  } | null>(null);
   const [loadingCompare, setLoadingCompare] = useState(false);
   /* Resolving hits the server (overwrite/version uploads), so the parent keeps
      this modal mounted until that finishes. Rather than a "Processing
@@ -157,20 +165,27 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   /* Existing side reads from the stored record's extracted_text, same as any
      other version diff. New side has no record yet, so its text is pulled
      out of the file itself in the browser — the same path the preview popup
-     uses for a refused upload. Either side silently contributes '' on
-     failure (a scanned PDF, an unreadable .doc): VersionCompareModal already
-     renders that as "no content to compare" rather than erroring the dialog. */
+     uses for a refused upload. When the browser can't read the new file (a
+     scanned PDF, an old .doc, the PDF reader failing to load) the reason is
+     kept and shown in its pane — it used to come back as '' and the new
+     side simply showed nothing, with no word why. */
   const openComparison = async (dup: DuplicateFile) => {
-    if (!dup.file) return; // Held on the server (Upload History): nothing to read.
+    const file = dup.file;
+    if (!file) return; // Held on the server (Upload History): nothing to read.
     setLoadingCompare(true);
     try {
-      const [existingText, newText] = await Promise.all([
+      const [existingText, newRead] = await Promise.all([
         resumeService.get(dup.existingResume.id).then(d => d?.extracted_text || '').catch(() => ''),
-        extractLocalResumeText(dup.file).catch(() => ''),
+        extractLocalResumeText(file).then(
+          (text) => ({ text, failure: null }),
+          (error: unknown) => ({ text: '', failure: describeResumeTextFailure(file, error) }),
+        ),
       ]);
       setComparePair({
         older: { label: 'Existing Resume', name: dup.existingResume.file_name, text: existingText },
-        newer: { label: 'New Resume (Uploading)', name: dup.file.name, text: newText },
+        newer: { label: 'New Resume (Uploading)', name: file.name, text: newRead.text },
+        dup,
+        newUnreadable: newRead.failure,
       });
     } finally {
       setLoadingCompare(false);
@@ -229,7 +244,39 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
   const compareOverlay = comparePair ? (
     <VersionCompareModal
       older={comparePair.older}
-      newer={comparePair.newer}
+      newer={comparePair.newUnreadable ? {
+        ...comparePair.newer,
+        unavailable: (
+          <div role="status" className="tf-panel p-5 max-sm:p-3 text-center">
+            <FileWarning className="mx-auto mb-3 h-10 w-10 text-amber-500" aria-hidden="true" />
+            <p className="tf-row-title">Couldn&apos;t read this file&apos;s text</p>
+            <p className="tf-body-secondary mx-auto mt-1 max-w-sm">{comparePair.newUnreadable.message}</p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+              {comparePair.newUnreadable.retry && (
+                <button
+                  type="button"
+                  disabled={loadingCompare}
+                  onClick={() => void openComparison(comparePair.dup)}
+                  className="tf-btn tf-btn-secondary tf-btn-sm"
+                >
+                  <RotateCw className={`h-3.5 w-3.5 ${loadingCompare ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                  {loadingCompare ? 'Trying…' : 'Try again'}
+                </button>
+              )}
+              {comparePair.dup.file && (
+                <button
+                  type="button"
+                  onClick={() => { const f = comparePair.dup.file; if (f) handlePreviewNew(f, comparePair.dup.existingResume.candidate_name); }}
+                  className="tf-btn tf-btn-primary tf-btn-sm"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Preview file
+                </button>
+              )}
+            </div>
+          </div>
+        ),
+      } : comparePair.newer}
       highlightMode="matches"
       zIndexClassName="z-[80]"
       onClose={() => setComparePair(null)}
@@ -444,8 +491,8 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
           </div>
         </div>
       </div></ModalA11y>
-      {previewOverlay}
       {compareOverlay}
+      {previewOverlay}
       </>
     );
   }
@@ -477,8 +524,9 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
       />
     </div></ModalA11y>
 
-    {previewOverlay}
     {compareOverlay}
+
+    {previewOverlay}
     </>
   );
 }

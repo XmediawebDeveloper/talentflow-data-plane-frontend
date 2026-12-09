@@ -14,7 +14,6 @@ import {
   BarChart3,
 } from 'lucide-react';
 import {
-  ResponsiveContainer,
   LineChart,
   Line,
   CartesianGrid,
@@ -26,6 +25,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { useRouter } from 'next/navigation';
 import { User, Tenant } from '@/lib/types/tenant';
 import WelcomeBanner from '@/components/dashboard/WelcomeBanner';
@@ -148,7 +148,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
               </div>
             </div>
             <div className="h-72 -ml-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <InViewResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
@@ -157,7 +157,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                   <Line type="monotone" dataKey="applications" stroke="var(--raw-0f3c99)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                   <Line type="monotone" dataKey="hires" stroke="var(--raw-ed881c)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 </LineChart>
-              </ResponsiveContainer>
+              </InViewResponsiveContainer>
             </div>
           </div>
 
@@ -174,7 +174,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                     </span>
                   </div>
                   <div className="h-2 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div className={`h-full ${stage.color} transition-all`} style={{ width: `${stage.pct}%` }} />
+                    <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${stage.color} transition-all`} style={{ width: `${stage.pct}%` }} />
                   </div>
                 </div>
               ))}
@@ -239,7 +239,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
             <h2 className="tf-section-title mb-1">Source of hire</h2>
             <p className="tf-meta mb-3">% of total hires</p>
             <div className="h-44">
-              <ResponsiveContainer width="100%" height="100%">
+              <InViewResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={sourceData} dataKey="value" cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={2}>
                     {sourceData.map((entry, i) => (
@@ -251,7 +251,7 @@ export default function ViewerDashboard({ user, tenant }: ViewerDashboardProps) 
                     formatter={(v: any) => [`${v}%`, '']}
                   />
                 </PieChart>
-              </ResponsiveContainer>
+              </InViewResponsiveContainer>
             </div>
             <div className="space-y-2 mt-3">
               {sourceData.map((s) => (

@@ -104,8 +104,8 @@ export default function InviteQuotaBar({ kind, onStats, refreshKey = 0, action }
               <span className="font-medium text-gray-500"> of {total_quota.toLocaleString()} left</span>
             </span>
             <div className="flex h-1.5 flex-1 min-w-8 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700 max-sm:order-5" role="img" aria-label={`${pctLeft}% of ${noun} units left`}>
-              <div className={`h-full ${look.bar}`} style={{ width: `${pct(consumed)}%` }} />
-              <div className="h-full bg-gray-400" style={{ width: `${pct(pending)}%` }} />
+              <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${look.bar}`} style={{ width: `${pct(consumed)}%` }} />
+              <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-gray-400" style={{ width: `${pct(pending)}%` }} />
             </div>
             <span
               title={st === 'out' ? `No ${noun} units left — sending is paused until units are added.` : undefined}

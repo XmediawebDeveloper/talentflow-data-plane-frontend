@@ -50,6 +50,7 @@ import {
   TILE_ACCENT,
   TILE_SUCCESS,
 } from '@/lib/constants/candidateLayout';
+import { Collapse } from '@/components/ui/collapse';
 
 interface LandingScreenProps {
   assessmentInfo: AssessmentInfo;
@@ -214,7 +215,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                     />
                   </button>
 
-                  {jdOpen && (
+                  <Collapse open={jdOpen}>
                     <div id="candidate-jd-panel" className="border-t border-gray-200 p-3 sm:p-5 space-y-5 min-w-0">
                       {/* Key facts, each with its own label, so "Hybrid" or
                           "3–5 yrs" never has to be guessed at. */}
@@ -292,7 +293,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                         </div>
                       )}
                     </div>
-                  )}
+                  </Collapse>
                 </div>
               </div>
             )}

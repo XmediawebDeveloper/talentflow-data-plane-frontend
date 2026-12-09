@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { cn } from './utils';
+import { useCountUp } from '@/lib/hooks/useCountUp';
 
 // Design tokens extracted from /recruitment/job-openings (master reference).
 // Each tone bundles: container border + gradient, icon tile colors, sparkline color,
@@ -96,8 +97,20 @@ export type StatsCardTone = keyof typeof TONES;
    page skeleton's pulse style, so the card doesn't shift when it arrives and
    never shows a provisional 0. Same markup as the Job Openings cards'. */
 export const StatValuePlaceholder = () => (
-  <span role="status" aria-label="Loading count" className="my-1 block h-6 w-12 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />
+  <span role="status" aria-label="Loading count" className="my-1 block h-6 w-12 rounded bg-gray-200 dark:bg-slate-700 animate-pulse motion-reduce:animate-none" />
 );
+
+/** A numeric stat counts up to a new value (useCountUp); screen readers get
+ *  the final value only, never the numbers it passes through. */
+function CountedValue({ value }: { value: number }) {
+  const shown = useCountUp(value);
+  return (
+    <>
+      <span aria-hidden="true">{shown}</span>
+      <span className="sr-only">{value}</span>
+    </>
+  );
+}
 
 // A handful of sparkline paths so cards visually vary; consumer may override.
 const SPARK_PATHS = [
@@ -174,7 +187,7 @@ export function StatsCard({
           <div className="min-w-0">
             <p className="text-xs lg:text-sm font-medium text-slate-700 dark:text-slate-300">{label}</p>
             <div className="mt-0.5 text-2xl sm:text-xl lg:text-[1.75rem] font-semibold tracking-tight text-slate-950 dark:text-slate-50">
-              {loading ? <StatValuePlaceholder /> : value}
+              {loading ? <StatValuePlaceholder /> : typeof value === 'number' ? <CountedValue value={value} /> : value}
             </div>
             {children}
           </div>

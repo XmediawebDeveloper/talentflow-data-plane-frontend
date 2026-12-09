@@ -45,6 +45,7 @@ import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 // Main API - Local backend handles everything including support tickets
 // Character limits for the Create Support Ticket form.
@@ -1726,7 +1727,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 <span className="tf-section-title">Help &amp; Resources</span>
                 <ChevronDown className={`h-5 w-5 shrink-0 text-gray-500 transition-transform duration-200 ${helpOpen ? 'rotate-180' : ''}`} />
               </button>
-              {helpOpen && (
+              <Collapse open={helpOpen}>
             <div id="support-help-resources" className="space-y-4 border-t border-gray-100 p-4 sm:p-5 dark:border-slate-700/60">
             <div className="tf-grid-3">
               {[
@@ -1794,7 +1795,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </div>
             </div>
             </div>
-              )}
+              </Collapse>
             </div>
           </div>
         )}

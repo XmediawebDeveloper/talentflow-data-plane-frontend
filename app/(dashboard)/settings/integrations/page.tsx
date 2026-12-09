@@ -49,6 +49,8 @@ export default function IntegrationsPage() {
   const filteredIntegrations = filter === 'all'
     ? integrations
     : integrations.filter(i => i.category === filter);
+  // Nothing to filter: hide the category pills and show only the empty state.
+  const noIntegrations = integrations.length === 0;
 
   const connectIntegration = async (integrationType: string) => {
     setConnectingId(integrationType);
@@ -147,6 +149,7 @@ export default function IntegrationsPage() {
           </div>
         </section>
 
+        {!noIntegrations && (
         <div className="flex flex-wrap gap-2 mb-4 sm:mb-6 overflow-x-auto scrollbar-hide">
           {categories.map((category) => (
             <button
@@ -162,6 +165,7 @@ export default function IntegrationsPage() {
             </button>
           ))}
         </div>
+        )}
 
         <div className="tf-grid-2">
           {filteredIntegrations.length === 0 ? (
@@ -170,7 +174,7 @@ export default function IntegrationsPage() {
                 <LinkIcon className="w-6 h-6 text-brand-blue" />
               </span>
               <h3 className="tf-section-title mb-1">No integrations found</h3>
-              <p className="tf-body-muted">No integrations available in this category.</p>
+              <p className="tf-body-muted">{noIntegrations ? 'No integrations available.' : 'No integrations available in this category.'}</p>
             </div>
           ) : (
             filteredIntegrations.map((integration) => (

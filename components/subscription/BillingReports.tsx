@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ReTooltip, ResponsiveContainer, PieChart, Pie, Cell, LabelList } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ReTooltip, PieChart, Pie, Cell, LabelList } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { Search, FileText, CreditCard, ExternalLink, Download, BarChart3 } from 'lucide-react';
 import { formatIST } from '@/lib/utils/dateUtils';
 import { Badge } from '@/components/ui/badge';
@@ -195,6 +196,9 @@ export default function BillingReports<T extends ReportInvoice>({
 
   const moduleOptions = [{ value: 'all', label: 'All Modules' }, ...[...MODULES, OTHERS].map(m => ({ value: m.key, label: m.key }))];
   const hasFilters = statusFilter !== 'all' || moduleFilter !== 'all' || search !== '';
+  const clearFilters = () => { setStatusFilter('all'); setModuleFilter('all'); setSearch(''); setPage(1); };
+  // No invoices at all: the year/module/search controls have nothing to narrow, so hide them.
+  const noInvoicesYet = invoices.length === 0;
 
   const emptyChart = (
     <div className="flex h-full items-center justify-center tf-body-muted">No paid invoices in this period</div>
@@ -202,18 +206,20 @@ export default function BillingReports<T extends ReportInvoice>({
 
   return (
     <div className="flex flex-col gap-5">
+      {!noInvoicesYet && (
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Select label="Group by" value={groupBy} onChange={(v) => setGroupBy(v as 'month' | 'quarter')} options={[{ value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }]} />
         <Select label="Year" value={activeYear} onChange={changeYear} options={(years.length ? years : [new Date().getFullYear()]).map(y => ({ value: String(y), label: String(y) }))} />
         <Select label="Module" value={moduleFilter} onChange={changeModule} options={moduleOptions} />
       </div>
+      )}
 
       <div className="tf-grid-3">
         <div className={cardClass}>
           <h3 className="tf-row-title">{groupBy === 'month' ? 'Monthly' : 'Quarterly'} Billing Amount</h3>
           <div className="mt-3 h-52">
             {paidScoped.length === 0 ? emptyChart : (
-              <ResponsiveContainer width="100%" height="100%">
+              <InViewResponsiveContainer width="100%" height="100%">
                 <BarChart data={periodData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   {/* preserveStartEnd (not interval={0}): on a phone all 12 month
@@ -228,7 +234,7 @@ export default function BillingReports<T extends ReportInvoice>({
                   />
                   <Bar dataKey="amount" fill="var(--brand-blue)" radius={[3, 3, 0, 0]} maxBarSize={28} />
                 </BarChart>
-              </ResponsiveContainer>
+              </InViewResponsiveContainer>
             )}
           </div>
         </div>
@@ -239,14 +245,14 @@ export default function BillingReports<T extends ReportInvoice>({
             {moduleData.length === 0 ? emptyChart : (
               <>
                 <div className="relative h-40 w-40 shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <InViewResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie data={moduleData} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={1} stroke="none">
                         {moduleData.map(m => <Cell key={m.name} fill={m.color} />)}
                       </Pie>
                       <ReTooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }} formatter={(v, n) => [inr(Number(v), 2), String(n)]} />
                     </PieChart>
-                  </ResponsiveContainer>
+                  </InViewResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                     <span className="tf-row-title tabular-nums">{inr(moduleTotal)}</span>
                     <span className="tf-micro-hint">Total</span>
@@ -276,7 +282,7 @@ export default function BillingReports<T extends ReportInvoice>({
             {scoped.length === 0 ? (
               <div className="flex h-full items-center justify-center tf-body-muted">No invoices in this period</div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <InViewResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis hide allowDecimals={false} />
@@ -286,12 +292,13 @@ export default function BillingReports<T extends ReportInvoice>({
                     <LabelList dataKey="count" position="top" style={{ fontSize: 12, fontWeight: 600, fill: 'var(--text-muted)' }} />
                   </Bar>
                 </BarChart>
-              </ResponsiveContainer>
+              </InViewResponsiveContainer>
             )}
           </div>
         </div>
       </div>
 
+      {!noInvoicesYet && (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -309,7 +316,7 @@ export default function BillingReports<T extends ReportInvoice>({
           {hasFilters && (
             <button
               type="button"
-              onClick={() => { setStatusFilter('all'); setModuleFilter('all'); setSearch(''); setPage(1); }}
+              onClick={clearFilters}
               className="text-sm font-medium text-brand-blue hover:underline"
             >
               Clear
@@ -317,14 +324,22 @@ export default function BillingReports<T extends ReportInvoice>({
           )}
         </div>
       </div>
+      )}
 
       {tableRows.length === 0 ? (
         <div className="tf-card-soft p-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
             <BarChart3 className="h-7 w-7 text-brand-blue" />
           </div>
-          <h3 className="tf-section-title sm:text-lg">No invoices found</h3>
-          <p className="mx-auto mt-1 max-w-md tf-body-muted">Try a different year, module, status or search.</p>
+          <h3 className="tf-section-title sm:text-lg">{noInvoicesYet ? 'No invoices yet' : 'No invoices found'}</h3>
+          <p className="mx-auto mt-1 max-w-md tf-body-muted">
+            {noInvoicesYet ? 'Reports appear once you have invoices.' : 'Try a different year, module, status or search.'}
+          </p>
+          {hasFilters && !noInvoicesYet && (
+            <button type="button" onClick={clearFilters} className="mt-4 text-sm font-medium text-brand-blue hover:underline">
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden tf-card">

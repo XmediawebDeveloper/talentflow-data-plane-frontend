@@ -3873,7 +3873,8 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-btn {
     @apply cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap select-none transition-all duration-150
            focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ring)]
-           disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:shrink-0;
+           disabled:opacity-50 disabled:cursor-not-allowed [&>svg]:shrink-0
+           active:not-disabled:scale-[0.97] motion-reduce:active:not-disabled:scale-100;
   }
   .tf-btn-sm  { @apply h-8 px-3 text-xs; }       /* 32px — table rows, toolbars */
   .tf-btn-md  { @apply h-10 px-4 text-sm; }      /* 40px — default */
@@ -4931,3 +4932,59 @@ html { @variant short { font-size: 14px; } }
   [data-active="true"] .tf-mode-ink, [data-active="true"] .tf-mode-pencil { animation: none; }
 }
 
+
+/* ── Motion: shared helpers (ported from the control plane) ─────────────────
+   Everything here stops under reduced motion (the block at the end). */
+
+/* Progress / share bars grow from their start edge — `animate-bar-grow` on the
+   fill. Starts paused; components/ScrollGrow.tsx runs it once the bar's track
+   scrolls into view. */
+@theme {
+  --animate-bar-grow: bar-grow 0.7s cubic-bezier(.22, 1, .36, 1) both paused;
+  @keyframes bar-grow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+}
+/* Printing from the browser: every bar full, never one still waiting off-screen. */
+@media print {
+  .animate-bar-grow { animation: none; }
+}
+
+/* Tables: figures line up in columns (base layer, so a utility still wins). */
+@layer base {
+  table { font-variant-numeric: tabular-nums; }
+}
+
+/* Loading placeholders (ui/skeleton): a soft light sweep instead of the pulse. */
+.tf-skeleton {
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--foreground) 7%, transparent) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: tf-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes tf-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* pop: a badge whose value changed. shake: a field that just became invalid.
+   (The control plane's table row-in is left out: rows here are often re-mounted
+   by polling and paging, where it reads as flicker.) */
+@keyframes tf-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes tf-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+:where(input, textarea, select, button)[aria-invalid='true'] { animation: tf-shake 0.25s ease-in-out 1; }
+
+/* Reduced motion, app-wide: Tailwind's looping animations (spinners, pulsing
+   placeholders, ping rings, bounces) stop even where a class list has no
+   `motion-reduce:animate-none` of its own — about 680 of them did not. Prefer
+   the class on new code; this is the safety net. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin, .animate-pulse, .animate-ping, .animate-bounce { animation: none; }
+  /* Enter / exit (tailwindcss-animate). `motion-reduce:animate-none` alone loses
+     to a `data-[state=open]:animate-in` on the same element (more specific),
+     so Radix popups still slid; with no animation Radix opens / closes them
+     at once. */
+  [class*="animate-in"], [class*="animate-out"] { animation: none; }
+  .tf-skeleton { animation: none; }
+  :where(input, textarea, select, button)[aria-invalid='true'] { animation: none; }
+}

@@ -1493,7 +1493,8 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     aria-hidden="true"
                   />
                   <span
-                    className="relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-destructive text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs sm:text-2xs leading-none tabular-nums"
+                    key={unreadCount}
+                    className="animate-[tf-pop_.4s_ease-out] motion-reduce:animate-none relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-destructive text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs sm:text-2xs leading-none tabular-nums"
                     aria-hidden="true"
                   >
                     {unreadCount > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : unreadCount}

@@ -4,6 +4,7 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import FilterSelect from '@/components/ui/filter-select';
 import { FilterChipsHover, FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { FiltersPopup, ToolbarResetButton } from '@/components/ui/list-toolbar';
@@ -307,6 +308,26 @@ export default function InviteFilterBar({
             }
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+              <FilterRangeRow>
+                <div>
+                  <label className="block tf-label mb-1.5">Invited From</label>
+                  <DateField
+                    value={draftDates.dateFrom}
+                    max={draftDates.dateTo || undefined}
+                    onChange={(v) => setDraftDates((d) => ({ ...d, dateFrom: v }))}
+                    aria-label="Invited from"
+                  />
+                </div>
+                <div>
+                  <label className="block tf-label mb-1.5">Invited To</label>
+                  <DateField
+                    value={draftDates.dateTo}
+                    min={draftDates.dateFrom || undefined}
+                    onChange={(v) => setDraftDates((d) => ({ ...d, dateTo: v }))}
+                    aria-label="Invited to"
+                  />
+                </div>
+              </FilterRangeRow>
               {extraSelects.map((select) => (
                 <div key={select.key}>
                   <label className="block tf-label mb-1.5">{select.ariaLabel}</label>
@@ -322,24 +343,6 @@ export default function InviteFilterBar({
                   />
                 </div>
               ))}
-              <div>
-                <label className="block tf-label mb-1.5">Invited From</label>
-                <DateField
-                  value={draftDates.dateFrom}
-                  max={draftDates.dateTo || undefined}
-                  onChange={(v) => setDraftDates((d) => ({ ...d, dateFrom: v }))}
-                  aria-label="Invited from"
-                />
-              </div>
-              <div>
-                <label className="block tf-label mb-1.5">Invited To</label>
-                <DateField
-                  value={draftDates.dateTo}
-                  min={draftDates.dateFrom || undefined}
-                  onChange={(v) => setDraftDates((d) => ({ ...d, dateTo: v }))}
-                  aria-label="Invited to"
-                />
-              </div>
             </div>
             {/* Active filter tags as the popup's last line — phones / tablets only. */}
             <FilterChipsPanelLine chips={popupChips} />

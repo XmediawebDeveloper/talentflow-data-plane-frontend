@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CircleHelp, ChevronDown } from 'lucide-react';
 import { markHintSeen, wasHintSeen } from '@/components/ui/first-time-hint';
+import { Collapse } from '@/components/ui/collapse';
 
 const HINT_KEY = 'teams-how-it-works-v1';
 
@@ -89,7 +90,7 @@ export default function TeamsHowItWorks() {
         <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
 
-      {open && (
+      <Collapse open={open}>
         <div
           id="teams-how-it-works"
           className="mt-2 grid gap-3 rounded-xl bg-brand-blue/[0.04] p-3 ring-1 ring-brand-blue/15 sm:grid-cols-2 dark:bg-brand-blue/10"
@@ -105,7 +106,7 @@ export default function TeamsHowItWorks() {
             </div>
           ))}
         </div>
-      )}
+      </Collapse>
     </section>
   );
 }

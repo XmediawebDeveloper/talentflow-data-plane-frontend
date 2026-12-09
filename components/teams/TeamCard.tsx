@@ -111,7 +111,7 @@ export function TeamSizeBar({ count, max, className }: { count: number; max: num
       title={`${count} of ${max} members (largest team)`}
       aria-hidden
     >
-      <div className="h-full rounded-full bg-brand-blue/60 dark:bg-blue-400/60" style={{ width: `${pct}%` }} />
+      <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue/60 dark:bg-blue-400/60" style={{ width: `${pct}%` }} />
     </div>
   );
 }

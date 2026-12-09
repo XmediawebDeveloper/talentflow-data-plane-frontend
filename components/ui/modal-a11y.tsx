@@ -1,6 +1,7 @@
 'use client';
 
 import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, type ReactElement, type Ref } from 'react';
+import { playModalEnter, playModalExit } from './modal-motion';
 
 /**
  * Keyboard & screen-reader behaviour for the hand-rolled modals
@@ -144,6 +145,9 @@ export function useModalA11y(options: ModalA11yOptions = {}) {
       }
     }
 
+    // Fades in now and, once unmounted, out (components/ui/modal-motion.ts).
+    playModalEnter(el);
+
     // Move focus in, unless the modal already focused something (autoFocus).
     const raf = requestAnimationFrame(() => {
       if (!el.isConnected || el.contains(document.activeElement)) return;
@@ -152,6 +156,7 @@ export function useModalA11y(options: ModalA11yOptions = {}) {
 
     cleanup.current = () => {
       cancelAnimationFrame(raf);
+      playModalExit(el);
       const i = stack.indexOf(layer);
       if (i >= 0) stack.splice(i, 1);
       if (!stack.length) window.removeEventListener('keydown', onKeyDown);
