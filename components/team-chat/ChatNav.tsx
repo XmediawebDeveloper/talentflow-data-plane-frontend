@@ -51,7 +51,7 @@ export default function ChatNav({ section, onChange, unread, hide = [], variant 
 
   if (variant === 'bottom') {
     return (
-      <nav aria-label="Chat sections" className="grid shrink-0 border-t border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      <nav aria-label="Chat sections" className="grid shrink-0 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-slate-700 dark:bg-slate-900" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ key, short, Icon }) => (
           <button key={key} type="button" onClick={() => onChange(key)} aria-current={section === key ? 'page' : undefined}
             className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium ${section === key ? 'text-brand-blue' : 'text-gray-500'}`}>

@@ -16,7 +16,7 @@ const UNIT_NAMES: Record<string, string> = {
   RS: 'Resume Scoring',
   AS: 'Assessment',
   AIU: 'AI Interview',
-  RU: 'Resume Upload',
+  RU: 'Resume Storage',
 };
 
 const PAGE_SIZE = 20;

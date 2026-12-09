@@ -147,10 +147,11 @@ function DailyChart({ data, from, to, activeDay, onPick }: {
     days.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
     cur.setDate(cur.getDate() + 1);
   }
-  if (days.length < 2) return null;
+  if (days.length === 0) return null;
   const max = Math.max(1, ...days.map((d) => byDay.get(d)?.total ?? 0));
   const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
   const mid = days[Math.floor(days.length / 2)];
+  const hasAny = days.some((d) => (byDay.get(d)?.total ?? 0) > 0);
   return (
     <div className="mb-4 rounded-xl border border-gray-100 bg-white px-4 pt-3 pb-2 dark:border-slate-700/60 dark:bg-slate-900">
       <div className="mb-2 flex items-center justify-between gap-3">
@@ -160,7 +161,10 @@ function DailyChart({ data, from, to, activeDay, onPick }: {
           <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm bg-red-500" />Errors</span>
         </div>
       </div>
-      <div className="flex h-16 items-end gap-[3px]" role="group" aria-label="Events per day — click a day to filter">
+      {!hasAny ? (
+        <p className="flex h-16 items-center justify-center tf-meta">No events in this period.</p>
+      ) : (
+      <div className={`flex h-16 items-end gap-[3px] ${days.length === 1 ? 'max-w-[48px]' : ''}`} role="group" aria-label="Events per day — click a day to filter">
         {days.map((d) => {
           const row = byDay.get(d);
           const total = row?.total ?? 0;
@@ -189,10 +193,11 @@ function DailyChart({ data, from, to, activeDay, onPick }: {
           );
         })}
       </div>
+      )}
       <div className="mt-1 flex justify-between tf-micro-hint tabular-nums">
         <span>{fmt(days[0])}</span>
         {days.length > 4 && <span>{fmt(mid)}</span>}
-        <span>{fmt(days[days.length - 1])}</span>
+        {days.length > 1 && <span>{fmt(days[days.length - 1])}</span>}
       </div>
     </div>
   );
@@ -524,6 +529,8 @@ export default function AuditTrailPage() {
   const [cardStats, setCardStats] = useState<AuditStats | null>(null);
   // First stats read settled (ok or failed) — until then the cards show placeholders.
   const [statsSettled, setStatsSettled] = useState(false);
+  // Last stats read failed (non-OK / network) — the chart shows a retry instead of vanishing.
+  const [statsFailed, setStatsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -911,11 +918,15 @@ export default function AuditTrailPage() {
         const cardData = !faceted ? data : cardResponse?.ok ? await cardResponse.json() : null;
         if (isStale()) return;
         setStats(data);
+        setStatsFailed(false);
         // A failed unfiltered read keeps the last totals rather than showing filtered ones.
         if (cardData) setCardStats(cardData);
+      } else if (!isStale()) {
+        setStatsFailed(true);
       }
     } catch (err) {
       console.error('Error fetching stats:', err);
+      if (!isStale()) setStatsFailed(true);
     } finally {
       if (!isStale()) setStatsSettled(true);
     }
@@ -1331,9 +1342,21 @@ export default function AuditTrailPage() {
         {pageView === 'list' && (
         <>
 
-        {showChart && stats?.daily_counts && (
+        {showChart && !stats && (
+          <div className="mb-4 flex h-[104px] items-center justify-center gap-3 rounded-xl border border-gray-100 bg-white px-4 tf-meta dark:border-slate-700/60 dark:bg-slate-900">
+            {statsFailed || statsSettled ? (
+              <>
+                <span>Couldn’t load the events-per-day chart.</span>
+                <button type="button" onClick={() => fetchStats()} className="font-medium text-brand-blue hover:underline">Retry</button>
+              </>
+            ) : (
+              <span>Loading chart…</span>
+            )}
+          </div>
+        )}
+        {showChart && stats && (
           <DailyChart
-            data={stats.daily_counts}
+            data={stats.daily_counts ?? []}
             from={isCustomRange ? (customFrom || daysAgoLocal(30)) : dateRange === 'today' ? localDay(new Date()) : daysAgoLocal(Math.max(0, Number(dateRange) - 1))}
             to={isCustomRange ? (customTo || localDay(new Date())) : localDay(new Date())}
             activeDay={isCustomRange && customFrom && customFrom === customTo ? customFrom : null}

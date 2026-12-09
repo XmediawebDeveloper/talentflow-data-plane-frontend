@@ -187,8 +187,8 @@ const CONSUMPTION_COLUMNS: Array<{
   icon: LucideIcon;
   iconClass: string;
 }> = [
-  // Display order on every tab: Resume Units, Resume Scoring, AI Assessment, AI Interview.
-  { key: 'RU', label: 'Resume Units', icon: Upload, iconClass: 'text-brand-orange' },
+  // Display order on every tab: Resume Storage, Resume Scoring, AI Assessment, AI Interview.
+  { key: 'RU', label: 'Resume Storage', icon: Upload, iconClass: 'text-brand-orange' },
   { key: 'RS', label: 'Resume Scoring', icon: ClipboardList, iconClass: 'text-brand-blue' },
   { key: 'AS', label: 'AI Assessment', icon: ClipboardCheck, iconClass: 'text-brand-cyan' },
   { key: 'AIU', label: 'AI Interview', icon: Video, iconClass: 'text-brand-orange-deep' },
@@ -310,7 +310,7 @@ function AnalyticsCards({
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {/* One card per row on phones, as the Job Openings stat cards; 2 / 3 / 5 as it widens.
           (A sideways-swiping strip hid the later cards.) */}
-      {/* RU — Resume Storage card, first: the tables' order (Resume Units, Scoring, Assessment, Interview) */}
+      {/* RU — Resume Storage card, first: the tables' order (Resume Storage, Scoring, Assessment, Interview) */}
       {(() => {
         const ru = subscriptionUnits?.RU;
         const pct = ru ? (ru.is_unlimited ? 0 : Math.min(100, Math.round(ru.percentage_used))) : 0;
@@ -323,7 +323,7 @@ function AnalyticsCards({
               </div>
               <span className="tf-badge text-2xs ring-1 ring-brand-orange/30 bg-brand-orange/10 text-brand-orange-deep">RU</span>
             </div>
-            <h3 className="tf-label mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
+            <h3 className="tf-label mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike the Resume Storage usage counted in the tables.">Resume Storage <span className="font-normal">(stored now)</span></h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Limit</p>
@@ -759,7 +759,7 @@ function UserWiseTab({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ userName: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', total: 'Total', successCount: 'Success', lastUsed: 'Last Active' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
+          <ClearSortChip sort={sort} labels={{ userName: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage', total: 'Total', successCount: 'Success', lastUsed: 'Last Active' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1010,7 +1010,7 @@ function TeamWiseTab({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
+          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1276,7 +1276,7 @@ function InlineTeamMembersUsage({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ user_name: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', total: 'Total', last_activity: 'Last Active' }} onClear={() => { sort.clearSort?.(); }} />
+          <ClearSortChip sort={sort} labels={{ user_name: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage', total: 'Total', last_activity: 'Last Active' }} onClear={() => { sort.clearSort?.(); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1287,7 +1287,7 @@ function InlineTeamMembersUsage({
                 <SortableHeader label="User" column="user_name" sort={sort} />
               </th>
               <th aria-sort={ariaSort(sort, 'RU')} className="tf-th-cell text-right tf-th">
-                <SortableHeader label="Resume Units" column="RU" sort={sort} align="right" />
+                <SortableHeader label="Resume Storage" column="RU" sort={sort} align="right" />
               </th>
               <th aria-sort={ariaSort(sort, 'RS')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Resume Scoring" column="RS" sort={sort} align="right" />
@@ -1369,8 +1369,10 @@ function RefundsTab({
     UPGRADE: { label: 'Upgrade', variant: 'secondary' },
     EXPIRE: { label: 'Expired', variant: 'muted' },
     INIT: { label: 'Init', variant: 'muted' },
-    CONSUME: { label: 'Consume', variant: 'warning' },
+    ADD_ON: { label: 'Add-on', variant: 'success' },
   };
+  // Types that put units back into the pool (shown as +).
+  const POSITIVE_TYPES = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT', 'ADD_ON'];
 
   if (isLoading) {
     return <UsageTableSkeleton cols={['w-16', 'w-20', 'w-12', 'w-14', 'w-14', 'w-24', 'w-28', 'w-20']} />;
@@ -1398,6 +1400,7 @@ function RefundsTab({
 
   return (
     <div>
+      <p className="tf-hint px-1 pb-3">Units added, refunded, reset or expired: every balance change outside normal usage.</p>
       <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
           <thead>
@@ -1415,7 +1418,7 @@ function RefundsTab({
           <tbody className="divide-y divide-gray-100">
             {items.map((entry) => {
               const acfg = ACTION_CONFIG[entry.action_type] ?? { label: entry.action_type, variant: 'muted' as BadgeVariant };
-              const isPositive = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT'].includes(entry.action_type);
+              const isPositive = POSITIVE_TYPES.includes(entry.action_type);
               return (
                 <tr key={entry.id} className="hover:bg-brand-blue/[0.03] transition-colors">
                   <td className="tf-td">
@@ -1449,7 +1452,7 @@ function RefundsTab({
       <MobileRecordList>
         {items.map((entry) => {
           const acfg = ACTION_CONFIG[entry.action_type] ?? { label: entry.action_type, variant: 'muted' as BadgeVariant };
-          const isPositive = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT'].includes(entry.action_type);
+          const isPositive = POSITIVE_TYPES.includes(entry.action_type);
           return (
             <MobileRecordCard
               key={entry.id}
@@ -1792,7 +1795,7 @@ export default function UsageHistory() {
   // ── Export ─────────────────────────────────────────────────────────────────
   // Export follows the open tab: Feature-Wise = every charge (server file); the summaries = their own rows.
   const unitCols = ['RU', 'RS', 'AS', 'AIU'] as const;
-  const unitNames: Record<string, string> = { RU: 'Resume Units', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview' };
+  const unitNames: Record<string, string> = { RU: 'Resume Storage', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview' };
   const EXPORT_HEADERS: Record<'user' | 'team' | 'refunds', string[]> = {
     user: ['Name', 'Email', ...unitCols.map((k) => unitNames[k]), 'Total', 'Success', 'Failed', 'Last active'],
     team: ['Team', ...unitCols.map((k) => unitNames[k]), 'JDs created', 'Assessments created', 'Seats used'],

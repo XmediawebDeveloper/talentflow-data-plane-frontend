@@ -101,6 +101,21 @@ export function AttentionChip({ children, className }: { children: React.ReactNo
   );
 }
 
+/** Red pill next to a lead whose account was deactivated (`lead_is_active === false`). */
+export function LeadDeactivatedBadge({ className }: { className?: string }) {
+  return (
+    <span
+      title="This lead's account was deactivated. An admin can pick a new lead or clear it."
+      className={cn(
+        'inline-flex shrink-0 items-center rounded-full bg-destructive-subtle px-2 py-0.5 text-2xs font-medium text-destructive ring-1 ring-destructive-line',
+        className,
+      )}
+    >
+      Deactivated
+    </span>
+  );
+}
+
 /** Thin bar: this team's size relative to the largest team. */
 export function TeamSizeBar({ count, max, className }: { count: number; max: number; className?: string }) {
   if (max <= 0 || count <= 0) return null;
@@ -207,7 +222,7 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
   ];
 
   return (
-    <article className="group relative flex h-full flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm shadow-brand-blue/5 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 focus-within:border-brand-blue/40 dark:border-slate-700/60 dark:bg-slate-900">
+    <article className="group relative flex h-full flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm shadow-brand-blue/5 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 hover:border-brand-blue/30 hover:shadow-md hover:shadow-brand-blue/10 focus-within:border-brand-blue/40 has-[[data-card-link]:focus-visible]:ring-2 has-[[data-card-link]:focus-visible]:ring-brand-blue/50 has-[[data-card-link]:focus-visible]:ring-offset-2 dark:ring-offset-slate-900 dark:border-slate-700/60 dark:bg-slate-900">
       <div className="flex items-start gap-3">
         <TeamAvatar team={team} />
         <div className="min-w-0 flex-1">
@@ -216,8 +231,9 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
                 members sits above it (z-10) and keeps its own click. */}
             <button
               type="button"
+              data-card-link
               onClick={() => onViewDetails(team.id)}
-              className="text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus:outline-none group-hover:text-brand-blue"
+              className="text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none group-hover:text-brand-blue"
             >
               {team.name}
             </button>
@@ -225,8 +241,10 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
           <p className="mt-0.5 flex items-center gap-1 truncate tf-meta">
             {team.team_lead ? (
               <>
-                <Crown className="h-3 w-3 shrink-0 text-brand-blue/60 dark:text-blue-300/70" />
-                <span className="truncate">{team.team_lead.name}</span>
+                <Crown className="h-3 w-3 shrink-0 text-brand-blue/60 dark:text-blue-300/70" aria-label="Team lead" />
+                <NameAvatar name={team.team_lead.name} fallback={team.team_lead.email} src={team.team_lead.avatar_url} userId={team.team_lead.id} size="xs" className="h-5 w-5" title="" />
+                <span className="min-w-0 truncate" title={team.team_lead.name || team.team_lead.email}>{team.team_lead.name || team.team_lead.email}</span>
+                {team.lead_is_active === false && <LeadDeactivatedBadge />}
               </>
             ) : (
               <AttentionChip>No lead assigned</AttentionChip>
@@ -235,7 +253,7 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
         </div>
         <ChevronRight
           aria-hidden
-          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue dark:text-slate-600"
+          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 dark:text-slate-600"
         />
       </div>
 

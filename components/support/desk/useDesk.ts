@@ -64,7 +64,10 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
     try {
       const res = await svc.list(query);
       if (mine !== seq.current) return;
-      setRows(res.items);
+      // A background refresh never puts back an older copy of a row (an action may have just changed it).
+      setRows(prev => (silent
+        ? res.items.map(n => { const cur = prev.find(p => p.id === n.id); return cur && isOlder(n.updatedAt, cur.updatedAt) ? cur : n; })
+        : res.items));
       setTotal(res.total);
       setState('ready');
     } catch (e) {
@@ -127,7 +130,17 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
   }, []);
 
   const [busy, setBusy] = useState<string | null>(null);
-  useDetailAutoRefresh(enabled && !openId, () => { void loadList(true); void loadStats(); });
+  // The list keeps refreshing while a ticket is open too (rows only — the drawer and its draft are untouched).
+  useDetailAutoRefresh(enabled, () => { void loadList(true); void loadStats(); });
+  // The notification WebSocket came back after a drop: pushes sent meanwhile were missed — catch up now.
+  const catchUp = useRef(() => {});
+  useEffect(() => { catchUp.current = () => { void loadList(true); void loadStats(); }; });
+  useEffect(() => {
+    if (!enabled) return;
+    const onReconnect = () => catchUp.current();
+    window.addEventListener('tf:ws-reconnected', onReconnect);
+    return () => window.removeEventListener('tf:ws-reconnected', onReconnect);
+  }, [enabled]);
   useDetailAutoRefresh(enabled && !!openId, async () => {
     if (!openId || busy) return;
     const shown = detail;
@@ -210,7 +223,7 @@ export function useDesk(scope: Scope, meId: string | undefined, view: ViewMode, 
 
   return {
     svc, filters, setFilters, page, setPage, pageSize, setPageSize: (n: number) => { setPageSize(n); setPage(1); },
-    rows, total, state, error, retry: () => void loadList(), stats: effectiveStats, statsReady: !!stats, statsFailed,
+    rows, total, state, error, retry: () => void loadList(), stats: effectiveStats, statsReady: !!stats, statsFailed, retryStats: () => void loadStats(),
     openId, detail, detailLoading, detailFailed, open, actions, create,
   };
 }

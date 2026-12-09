@@ -105,7 +105,7 @@ export default function ConversationList({
         {nav}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input aria-label="Search conversations" value={query} onChange={e => onQuery(e.target.value)} placeholder="Search teams, people or messages"
+          <input aria-label="Search conversations" value={query} onChange={e => onQuery(e.target.value)} placeholder="Search teams and people"
             className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50 pl-9 pr-8 text-sm placeholder:text-gray-500 hover:bg-white focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:border-slate-700 dark:bg-slate-800" />
           {query && <button type="button" onClick={() => onQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"><X className="h-3.5 w-3.5" /></button>}
         </div>

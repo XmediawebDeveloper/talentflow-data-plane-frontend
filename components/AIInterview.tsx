@@ -33,6 +33,7 @@ import { toast } from 'sonner';
 import { exportRows as exportToFile } from '@/lib/utils/exportUtils';
 import { useBackgroundResend } from '@/components/bulk-invite/useBackgroundResend';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { istDayKey } from '@/lib/utils/timezone';
 import { isValidEmailFormat, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 import { isValidCandidateName, NAME_FORMAT_ERROR } from '@/lib/utils/name';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
@@ -106,7 +107,7 @@ import { fetchAllRows } from '@/lib/utils/fetchAllRows';
 import { cachedList, listCacheKey } from '@/lib/utils/listCache';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
-import type { AIConfigListQuery, AIConfigListFilters, AllInvitationsQuery, AllInvitationsPage, AllInvitationsStats } from '@/lib/services/aiInterviewService';
+import type { AIConfigListQuery, AIConfigListFilters, AIConfigFilterOptions, AllInvitationsQuery, AllInvitationsPage, AllInvitationsStats } from '@/lib/services/aiInterviewService';
 import { useJobStatusRefresh } from '@/lib/hooks/useJobStatusRefresh';
 import UnpublishedChangesChip, { hasUnpublishedChanges } from '@/components/ai-interview/UnpublishedChangesChip';
 import { FolderIconIllustration, IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
@@ -263,6 +264,16 @@ const EMPTY_JOB_COUNT_FILTERS = {
   invitationsMin: '', invitationsMax: '',
   completedMin: '', completedMax: '',
 };
+/** A saved list state's count ranges, or null when absent / not that shape. */
+const restoredJobCountFilters = (v: unknown): typeof EMPTY_JOB_COUNT_FILTERS | null => {
+  if (!v || typeof v !== 'object') return null;
+  const out = { ...EMPTY_JOB_COUNT_FILTERS };
+  for (const k of Object.keys(out) as (keyof typeof EMPTY_JOB_COUNT_FILTERS)[]) {
+    const x = (v as Record<string, unknown>)[k];
+    if (typeof x === 'string') out[k] = x;
+  }
+  return out;
+};
 const JOB_COUNT_FIELDS = [
   { key: 'jobVersions', label: 'Job Versions' },
   { key: 'interviews', label: 'Interviews' },
@@ -304,7 +315,7 @@ const formatChipDateRange = (from: string, to: string) =>
 
 /** One string for the list filters the page-reset effect watches. */
 const listFilterKey = (v: Record<string, unknown>) =>
-  JSON.stringify([v.activeTab, v.invitedOnly, v.modeFilter, v.statusFilter, v.searchQuery, v.sortBy, v.creatorFilter, v.dateFilter, v.customDateFrom, v.customDateTo]);
+  JSON.stringify([v.activeTab, v.invitedOnly, v.modeFilter, v.statusFilter, v.searchQuery, v.sortBy, v.creatorFilter, v.dateFilter, v.customDateFrom, v.customDateTo, v.jobCountFilters]);
 
 export default function AIInterview() {
   const resendInBackground = useBackgroundResend('interview');
@@ -411,6 +422,23 @@ export default function AIInterview() {
   // collapsible panel, so there is no "Done" step — but it had no way to reset
   // either. Mirrors job-openings' clearAllFilters()/filtersActive pair.
   const [showAIFilters, setShowAIFilters] = useState(false);
+  /* Created by options from the server (GET /configs/filter-options): every
+     creator across ALL configs, not just the page on screen. Value = user id
+     (or 'system'), so two people sharing a name stay apart. Fetched when the
+     panel opens, or when a creator filter is set (its tag needs the name). */
+  const [creatorOptions, setCreatorOptions] = useState<NonNullable<AIConfigFilterOptions['creator_options']> | null>(null);
+  useEffect(() => {
+    if (creatorOptions || (!showAIFilters && creatorFilter === 'all')) return;
+    let cancelled = false;
+    aiInterviewService.getConfigFilterOptions('all')
+      .then((opts) => { if (!cancelled) setCreatorOptions(opts.creator_options ?? []); })
+      .catch(() => { /* the dropdown keeps just "Anyone" */ });
+    return () => { cancelled = true; };
+  }, [showAIFilters, creatorFilter, creatorOptions]);
+  /** The Created by tag / option label for a filter value (an id, 'system',
+   *  or a name saved by an older list state). */
+  const creatorLabel = (value: string) =>
+    creatorOptions?.find((o) => o.value === value)?.label ?? (value === 'system' ? 'System' : value);
   /* Count-column ranges apply to the Configured Jobs (Total Jobs) tab only —
      the one list whose rows carry per-job totals the server can filter on. */
   const [jobCountFilters, setJobCountFilters] = useState(EMPTY_JOB_COUNT_FILTERS);
@@ -1340,7 +1368,7 @@ export default function AIInterview() {
   const listStateRestored = useListStatePersistence(
     'ai-interviews',
     { activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy,
-      creatorFilter, dateFilter, customDateFrom, customDateTo,
+      creatorFilter, dateFilter, customDateFrom, customDateTo, jobCountFilters,
       configListPage, configListItemsPerPage, processingPage, processingItemsPerPage,
       openVersionsFor, expandedJobVersionsByJob,
       // Invitation Status tab — its page, page size and filters, so coming
@@ -1368,10 +1396,11 @@ export default function AIInterview() {
         dateFilter: typeof s.dateFilter === 'string' ? s.dateFilter : dateFilter,
         customDateFrom: typeof s.customDateFrom === 'string' ? s.customDateFrom : customDateFrom,
         customDateTo: typeof s.customDateTo === 'string' ? s.customDateTo : customDateTo,
+        jobCountFilters: restoredJobCountFilters(s.jobCountFilters) ?? jobCountFilters,
       });
       // Only when the restore changes one of them — otherwise no render
       // follows to consume the skip, and it would swallow a real change.
-      const currentKey = listFilterKey({ activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo });
+      const currentKey = listFilterKey({ activeTab, invitedOnly, modeFilter, statusFilter, searchQuery, sortBy, creatorFilter, dateFilter, customDateFrom, customDateTo, jobCountFilters });
       restoredListKeyRef.current = restoredKey !== currentKey ? restoredKey : null;
       if (s.pageView === 'list') setPageView(s.pageView);
       if ((s.listDisplayMode === 'list' || s.listDisplayMode === 'grid') && !isPhoneWidth()) setListDisplayMode(s.listDisplayMode);
@@ -1395,6 +1424,8 @@ export default function AIInterview() {
       if (typeof s.dateFilter === 'string') setDateFilter(s.dateFilter as DateFilterKey);
       if (typeof s.customDateFrom === 'string') setCustomDateFrom(s.customDateFrom);
       if (typeof s.customDateTo === 'string') setCustomDateTo(s.customDateTo);
+      const restoredCounts = restoredJobCountFilters(s.jobCountFilters);
+      if (restoredCounts) setJobCountFilters(restoredCounts);
       if (typeof s.configListPage === 'number') setConfigListPage(s.configListPage);
       if (typeof s.configListItemsPerPage === 'number') setConfigListItemsPerPage(s.configListItemsPerPage);
       if (typeof s.processingPage === 'number') setProcessingPage(s.processingPage);
@@ -2127,47 +2158,22 @@ export default function AIInterview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  // List of unique creators across configs + archivedConfigs — drives the creator dropdown.
-  const creatorOptions = (() => {
-    const set = new Set<string>();
-    for (const c of [...configs, ...archivedConfigs]) {
-      const name = (c.created_by_name || '').trim();
-      if (name) set.add(name);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  })();
-
-  // Compute the [start, end) date window for the active date filter.
+  // The active date filter as an inclusive range of IST calendar days
+  // (yyyy-mm-dd) — the days the server's created_from / created_to use, so
+  // every tab names the same day whatever the browser's time zone.
   // Returns `null` when no date filter is active (or 'custom' has no valid input).
-  const dateWindow = ((): { from: Date | null; to: Date | null } | null => {
+  const dateWindow = ((): { from: string | null; to: string | null } | null => {
     if (dateFilter === 'all') return null;
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (dateFilter === 'today') {
-      const end = new Date(startOfToday); end.setDate(end.getDate() + 1);
-      return { from: startOfToday, to: end };
-    }
-    if (dateFilter === 'yesterday') {
-      const start = new Date(startOfToday); start.setDate(start.getDate() - 1);
-      return { from: start, to: startOfToday };
-    }
-    if (dateFilter === 'last_week') {
-      const start = new Date(startOfToday); start.setDate(start.getDate() - 7);
-      const end = new Date(startOfToday); end.setDate(end.getDate() + 1);
-      return { from: start, to: end };
-    }
-    if (dateFilter === 'last_month') {
-      const start = new Date(startOfToday); start.setDate(start.getDate() - 30);
-      const end = new Date(startOfToday); end.setDate(end.getDate() + 1);
-      return { from: start, to: end };
-    }
-    // custom: either end may be open; treat 'to' as inclusive end-of-day
-    const from = customDateFrom ? new Date(customDateFrom + 'T00:00:00') : null;
-    const to = customDateTo ? new Date(customDateTo + 'T00:00:00') : null;
-    if (from && Number.isNaN(from.getTime())) return null;
-    if (to && Number.isNaN(to.getTime())) return null;
+    const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+    if (dateFilter === 'today') return { from: istDayKey(), to: istDayKey() };
+    if (dateFilter === 'yesterday') return { from: istDayKey(new Date(), -1), to: istDayKey(new Date(), -1) };
+    if (dateFilter === 'last_week') return { from: istDayKey(new Date(), -7), to: istDayKey() };
+    if (dateFilter === 'last_month') return { from: istDayKey(new Date(), -30), to: istDayKey() };
+    // custom: either end may be open; both ends inclusive
+    const from = customDateFrom || null;
+    const to = customDateTo || null;
+    if ((from && !ISO_DAY.test(from)) || (to && !ISO_DAY.test(to))) return null;
     if (!from && !to) return null;
-    to?.setDate(to.getDate() + 1); // inclusive end-of-day → strict-less-than tomorrow
     return { from, to };
   })();
 
@@ -2198,13 +2204,16 @@ export default function AIInterview() {
     });
     const byCreator = creatorFilter === 'all'
       ? byMode
-      : byMode.filter((c) => (c.created_by_name || '').trim() === creatorFilter);
+      : byMode.filter((c) => creatorFilter === 'system'
+        ? !(c.created_by_name || '').trim()
+        : c.created_by === creatorFilter || (c.created_by_name || '').trim() === creatorFilter);
     const byDate = dateWindow
       ? byCreator.filter((c) => {
           if (!c.created_at) return false;
-          const t = new Date(c.created_at).getTime();
-          if (Number.isNaN(t)) return false;
-          return (!dateWindow.from || t >= dateWindow.from.getTime()) && (!dateWindow.to || t < dateWindow.to.getTime());
+          const t = new Date(c.created_at);
+          if (Number.isNaN(t.getTime())) return false;
+          const day = istDayKey(t);
+          return (!dateWindow.from || day >= dateWindow.from) && (!dateWindow.to || day <= dateWindow.to);
         })
       : byCreator;
     const byStatus = statusFilter === 'all'
@@ -2279,17 +2288,23 @@ export default function AIInterview() {
      same filters. Same pattern as the Assessments landing. */
   const debouncedSearch = useDebounce(searchQuery, 300);
   const serverTotalJobs = activeTab === 'all';
-  const dayKey = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* The API's created_from / created_to are IST calendar days (inclusive), so
+     presets are counted in IST days too — Today / Yesterday then name the same
+     day the backend filters on, whatever the browser's time zone. */
+  const PRESET_IST_DAYS: Partial<Record<DateFilterKey, [number, number]>> = {
+    today: [0, 0], yesterday: [-1, -1], last_week: [-7, 0], last_month: [-30, 0],
+  };
+  const presetDays = PRESET_IST_DAYS[dateFilter];
   const totalJobsFilters: AIConfigListFilters = {
     status: statusFilter === 'all' ? 'all' : statusFilter,
     search: debouncedSearch.trim() || undefined,
     search_scope: debouncedSearch.trim() ? 'list' : undefined,
     mode: modeFilter === 'all' ? undefined : modeFilter === 'timed' ? 'timed' : 'flexible',
     created_by: creatorFilter === 'all' ? undefined : creatorFilter,
-    created_from: dateWindow?.from ? dayKey(dateWindow.from) : undefined,
-    // The window's end is exclusive (start of the next day); the API's is inclusive.
-    created_to: dateWindow?.to ? dayKey(new Date(dateWindow.to.getTime() - 86_400_000)) : undefined,
+    created_from: presetDays ? istDayKey(new Date(), presetDays[0])
+      : dateFilter === 'custom' && customDateFrom ? customDateFrom : undefined,
+    created_to: presetDays ? istDayKey(new Date(), presetDays[1])
+      : dateFilter === 'custom' && customDateTo ? customDateTo : undefined,
     invited_only: invitedOnly || undefined,
     job_versions_min: countParam(jobCountFilters.jobVersionsMin),
     job_versions_max: countParam(jobCountFilters.jobVersionsMax),
@@ -2309,6 +2324,14 @@ export default function AIInterview() {
     page_size: configListItemsPerPage,
   };
   const totalJobsExtrasRef = useRef<(res: AIInterviewListResponse) => void>(() => {});
+  /* Total Jobs rows' figures are summed over exactly the configs the server's
+     filters kept (`include=matching_ids`) — the same set its count-range
+     filters summed — so a row never shows a total its filter disagrees with.
+     Null (older server / extra failed) = the browser's filteredConfigs.
+     Each page carries its own set (only its jobs' configs), so it is taken
+     from the page actually put on screen (onPage) — a prefetched next page,
+     or a cached one, can never swap the visible rows' set. */
+  const [totalJobsMatchingIds, setTotalJobsMatchingIds] = useState<Set<string> | null>(null);
   const totalJobsPaged = usePagedList<AIInterviewResponse, unknown, AIConfigListQuery>({
     name: 'ai-configs:total-jobs',
     errorToast: "Couldn't load AI interviews",
@@ -2318,11 +2341,15 @@ export default function AIInterview() {
        version counts and the invitation totals (`include=`, applied by
        totalJobsExtrasRef below) — so Total Jobs settles in ONE round trip. */
     fetchPage: (q) => aiInterviewService
-      .listConfigsPage({ ...q, include: 'job_versions,lineages,version_counts,invitation_counts' })
+      .listConfigsPage({ ...q, include: 'job_versions,lineages,version_counts,invitation_counts,matching_ids' })
       .then((res) => {
         totalJobsExtrasRef.current(res);
-        return { items: res.items || [], total: res.total ?? 0 };
+        return { items: res.items || [], total: res.total ?? 0, matching_ids: res.matching_ids };
       }),
+    onPage: (res) => {
+      const ids = (res as { matching_ids?: unknown }).matching_ids;
+      setTotalJobsMatchingIds(Array.isArray(ids) ? new Set(ids as string[]) : null);
+    },
     /* After the list state is restored, and only once the search has settled
        (a restored search reaches `debouncedSearch` 300 ms later): one page
        request on landing, for the state actually on screen. */
@@ -2426,12 +2453,15 @@ export default function AIInterview() {
 
   /* ── Job List row figures (the Assessments Total Jobs row, for interviews) ──
      Bucketed by the same lineage key the list collapses by, and summed over
-     `filteredConfigs` so a row's figures describe what the tab and filters
-     currently select. */
+     the configs the tab and filters currently select — on Total Jobs the
+     server's own matching set (totalJobsMatchingIds). */
   const configLineageKeyOf = (c: AIInterviewResponse) =>
     c.jd_short_id || c.jd_id || `__unlinked__:${c.id}`;
   const jobRowTotals = new Map<string, { interviews: number; active: number; invitations: number; invitationsKnown: boolean; completed: number; completedKnown: boolean }>();
-  for (const config of filteredConfigs) {
+  const rowTotalsSource = serverTotalJobs && totalJobsMatchingIds
+    ? [...configs, ...archivedConfigs].filter((c) => totalJobsMatchingIds.has(c.id))
+    : filteredConfigs;
+  for (const config of rowTotalsSource) {
     const key = configLineageKeyOf(config);
     const entry = jobRowTotals.get(key) ?? { interviews: 0, active: 0, invitations: 0, invitationsKnown: true, completed: 0, completedKnown: true };
     entry.interviews += 1;
@@ -2579,6 +2609,12 @@ export default function AIInterview() {
     || (totalJobsPaged.items.length === 0 && (!listStateRestored || debouncedSearch !== searchQuery));
   /* Total Jobs: the server's page and total; other grouped tabs page here. */
   const groupedListTotal = serverTotalJobs ? totalJobsPaged.total : collapsedConfigs.length;
+  /* An empty list is "No matches" (+ Clear) when a search or filter narrows
+     it; "create your first" when the tenant has no interviews at all; else
+     the tab itself is simply empty ("No draft interviews yet"). */
+  const listNarrowed = aiFiltersActive;
+  const tenantHasConfigs = (stats?.total_configs ?? 0) > 0;
+  const emptyTabLabel = ({ published: 'active ', draft: 'draft ', completed: 'completed ', archived: 'archived ' } as Partial<Record<TabKey, string>>)[activeTab] ?? '';
   const configTotalPages = Math.max(1, Math.ceil(groupedListTotal / configListItemsPerPage));
   const paginatedConfigs = serverTotalJobs
     ? totalJobsPaged.items
@@ -3078,7 +3114,7 @@ export default function AIInterview() {
   };
   const aiFilterChips: FilterChip[] = ([
     modeFilter !== 'all' && { key: 'mode', label: 'Mode', value: modeFilter === 'timed' ? 'Timed' : 'Conversational', onRemove: () => setModeFilter('all') },
-    creatorFilter !== 'all' && { key: 'creator', label: 'Created by', value: creatorFilter, onRemove: () => setCreatorFilter('all') },
+    creatorFilter !== 'all' && { key: 'creator', label: 'Created by', value: creatorLabel(creatorFilter), onRemove: () => setCreatorFilter('all') },
     dateFilter !== 'all' && {
       key: 'created', label: 'Created',
       value: dateFilter === 'custom' && (customDateFrom || customDateTo)
@@ -3507,6 +3543,12 @@ export default function AIInterview() {
             },
           ];
           return (
+            <>
+            {/* The cards are tenant-wide on purpose; say so, so a filtered list
+                below doesn't read as disagreeing with them. */}
+            <p className="tf-micro-hint mb-2">
+              All interviews{aiFiltersActive ? ' · not affected by search or filters' : ''}
+            </p>
             <StatsCardGrid className="mb-5 sm:mb-8" columns={4}>
               {cards.map(({ label, value, versions, candidates, icon: Icon, tab, cardKey }) => (
                 <StatsCard
@@ -3533,6 +3575,7 @@ export default function AIInterview() {
                 </StatsCard>
               ))}
             </StatsCardGrid>
+            </>
           );
         })()}
 
@@ -3588,7 +3631,8 @@ export default function AIInterview() {
               searchValue={searchQuery}
               searchDebounceMs={0}
               onSearchChange={setSearchQuery}
-              searchPlaceholder="Search by job title, ID or skill..."
+              searchPlaceholder="Search job, JD / AI ID, skill or creator..."
+              searchClearable
               // More Filters opens a popup (a bottom sheet on phones) that
               // edits a draft: Apply commits it, closing without Apply drops it.
               onFiltersOpenChange={(open) => {
@@ -3633,7 +3677,7 @@ export default function AIInterview() {
                         className={AI_FILTER_FIELD_CLASS}
                         options={[
                           { value: 'all', label: 'Anyone' },
-                          ...creatorOptions.map((name) => ({ value: name, label: name })),
+                          ...(creatorOptions ?? []).map((o) => ({ value: o.value, label: o.label })),
                         ]}
                       />
                     </div>
@@ -3681,6 +3725,7 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-from"
+                            today={istDayKey()}
                             value={aiFilterDraft.customDateFrom}
                             max={aiFilterDraft.customDateTo || undefined}
                             onChange={(v) => updateAIFilterDraft({ customDateFrom: v })}
@@ -3692,6 +3737,7 @@ export default function AIInterview() {
                           </label>
                           <DateField
                             id="ai-interview-created-to"
+                            today={istDayKey()}
                             value={aiFilterDraft.customDateTo}
                             min={aiFilterDraft.customDateFrom || undefined}
                             onChange={(v) => updateAIFilterDraft({ customDateTo: v })}
@@ -3782,7 +3828,9 @@ export default function AIInterview() {
             // page with), as on Assessments. `configs` now holds only the
             // pages loaded so far, so tallying it under-counted every pill.
             return [
-              { key: 'all', label: 'Configured Jobs', count: stats?.total_jobs ?? 0 },
+              /* Total Jobs' pill follows its search + filters: the list's own
+                 server total (the WHERE /configs/stats counts with). */
+              { key: 'all', label: 'Configured Jobs', count: serverTotalJobs && aiFiltersActive && !totalJobsWaiting ? groupedListTotal : stats?.total_jobs ?? 0 },
               { key: 'all-interviews', label: 'All Interviews', short: 'All', count: stats?.total_configs ?? 0 },
               { key: 'published', label: 'Active', count: stats?.published_configs ?? 0 },
               { key: 'draft', label: 'Draft', count: stats?.draft_configs ?? 0 },
@@ -3999,13 +4047,17 @@ export default function AIInterview() {
                 <IllustratedEmptyState
                   bordered={false}
                   className="sm:py-14"
-                  illustration={searchQuery ? <IconTileIllustration icon={Search} /> : <FolderIconIllustration icon={Video} />}
-                  title={searchQuery ? 'No matches found' : 'No AI interviews yet'}
-                  description={searchQuery
-                    ? `We couldn't find anything matching "${searchQuery}". Try a different search.`
-                    : 'Set up your first AI interview to start evaluating candidates with multi-round, AI-driven assessments.'}
+                  illustration={listNarrowed ? <IconTileIllustration icon={Search} /> : <FolderIconIllustration icon={Video} />}
+                  title={listNarrowed ? 'No matches found' : tenantHasConfigs ? `No ${emptyTabLabel}interviews yet` : 'No AI interviews yet'}
+                  description={listNarrowed
+                    ? searchQuery.trim()
+                      ? `We couldn't find anything matching "${searchQuery.trim()}"${aiFilterCount > 0 || invitedOnly ? ' with the current filters' : ''}. Try a different search or clear the filters.`
+                      : 'No interviews match the current filters. Try changing or clearing them.'
+                    : tenantHasConfigs
+                      ? `There are no ${emptyTabLabel}interviews to show here.`
+                      : 'Set up your first AI interview to start evaluating candidates with multi-round, AI-driven assessments.'}
                 >
-                  {!searchQuery && (
+                  {!listNarrowed && !tenantHasConfigs && (
                     <Button
                       variant="primary"
                       size="md"
@@ -4021,14 +4073,30 @@ export default function AIInterview() {
                       Create your first interview
                     </Button>
                   )}
-                  {searchQuery && (
-                    <Button variant="secondary" size="md" onClick={() => setSearchQuery('')}>
-                      Clear search
+                  {listNarrowed && (
+                    <Button variant="secondary" size="md" onClick={clearAIInterviewFilters}>
+                      {aiFilterCount > 0 || invitedOnly ? 'Clear filters' : 'Clear search'}
                     </Button>
                   )}
                 </IllustratedEmptyState>
               ) : (
                 <>
+                {aiFiltersActive && (
+                  <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tf-meta" role="status">
+                    <span className="min-w-0 truncate" title={searchQuery.trim() ? `"${searchQuery.trim()}"` : undefined}>
+                      Showing <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-100">{groupedListTotal.toLocaleString()}</span>{' '}
+                      {groupedListTotal === 1 ? 'result' : 'results'}
+                      {searchQuery.trim() && <> for &ldquo;{searchQuery.trim()}&rdquo;</>}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearAIInterviewFilters}
+                      className="shrink-0 font-medium text-brand-blue hover:underline rounded-sm"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                )}
                 {/* List: one full-width card per job. Card: the same cards in a
                     grid — each reflows by its own width (@container/ai-row). */}
                 <div className={listDisplayMode === 'grid' ? 'tf-grid-3 grid-flow-row-dense items-start' : 'space-y-3'}>

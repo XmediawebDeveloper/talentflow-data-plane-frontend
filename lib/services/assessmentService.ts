@@ -115,6 +115,11 @@ export interface AssessmentResponse {
   passed_count: number;
   average_score?: number;
   pass_rate?: number;
+  /** Total Jobs rows (collapse=lineage) only: the job's totals over its
+   *  FILTERED assessments — the figures the count-range filters compare. */
+  job_invitations?: number;
+  job_completed?: number;
+  job_assessments?: number;
   jd_version?: number;        // Version of the JD at the time of assessment creation
   sequence_number?: number;   // Position of this assessment within the JD's assessment list
   // Proctoring configuration (controlled in AssessmentUpdate, surfaced here for UI)
@@ -618,12 +623,15 @@ export interface AssessmentListFilterParams {
   /** One status or a comma list ("published,draft"). */
   status?: string;
   search?: string;
-  /** 'job' = Job ID / Job Name only (the list's search box). */
-  search_scope?: 'job';
+  /** 'job' = Job ID / Job Name only; 'all' = Job ID, Job Name, assessment
+   *  title and AS-N (the Assessments list's search box). */
+  search_scope?: 'job' | 'all';
   /** Job short id (JD-014) — every version of that job. */
   job?: string;
   jd_version?: number;
   version?: number;
+  /** Author's user id (filter-options `creator_options`), or
+   *  SYSTEM_CREATOR for rows shown as "System". */
   created_by?: string;
   /** yyyy-mm-dd, inclusive. */
   created_from?: string;
@@ -665,8 +673,16 @@ export interface AssessmentFilterOptions {
   jobs: { value: string; label: string; count: number }[];
   job_versions: number[];
   versions: number[];
+  /** Author names only (older backends). */
   creators: string[];
+  /** Authors as { value: user id | SYSTEM_CREATOR, label: shown name }. */
+  creator_options?: { value: string; label: string }[];
 }
+
+/** `created_by` value for rows whose author is shown as "System" (no author,
+ *  author gone, or no name and no email). Same sentinel as AI Interview; the
+ *  backend still accepts the old '__system__'. */
+export const SYSTEM_CREATOR = 'system';
 
 /** Drop empty values so the cache key and the query string stay minimal. */
 const compactParams = <T extends object>(params: T): Partial<T> =>
@@ -931,7 +947,11 @@ export const assessmentService = {
   },
 
   /** Card counts for the list's filters (same WHERE as `listPage`). */
-  async getFilteredStats(filters: AssessmentListFilterParams, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
+  async getFilteredStats(filters: AssessmentListFilterParams & {
+    /** Total Jobs badges: count ranges on each job's totals (as the
+     *  collapsed list reads them). */
+    job_level?: boolean;
+  }, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
     try {
       const response = await api.get<AssessmentStatsResponse>('/assessments/stats', {
         params: compactParams(filters),

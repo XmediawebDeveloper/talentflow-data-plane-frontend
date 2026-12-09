@@ -91,8 +91,6 @@ export const PRIORITY_GUIDANCE: Record<Priority, string> = {
 };
 export const SUPPORT_CONTACT = [
   { label: 'Email', value: 'support@talent72.ai', href: 'mailto:support@talent72.ai' },
-  { label: 'Phone', value: '1-800-TALENT-1' },
-  { label: 'Hours', value: 'Mon-Fri, 9AM-6PM EST' },
 ];
 
 /** What each area can do (the API's rules). */
@@ -102,27 +100,35 @@ export const can = {
   resolve: (s: Scope) => s === 'team',
   forward: (s: Scope) => s === 'team',
   close: (s: Scope) => s !== 'requests',
-  reopen: (s: Scope) => s !== 'requests',
+  /** Reopen (every area): from closed, and a requester also from resolved (their own request). */
+  reopenFrom: (s: Scope, st: Status) => st === 'closed' || ((s === 'requests' || s === 'support') && st === 'resolved'),
   priority: (s: Scope) => s !== 'requests',
   /** Drag a card to another status column (the Kanban view). Same rule as close/reopen: only the ticket's own area — not a requester looking at their own request to an admin. */
   dragStatus: (s: Scope) => s !== 'requests',
+  /** Which drag moves the API accepts. Talent72 support tickets: the tenant can only close one (from any
+      status) or reopen a resolved / closed one — In Progress and Resolved are set by Talent72 support. */
+  moveStatus: (s: Scope, from: Status, to: Status) =>
+    from !== to && (s !== 'support' || to === 'closed' || (to === 'open' && (from === 'resolved' || from === 'closed'))),
   /** Server-side category filter / sort (the requester's own list has neither). */
   categoryFilter: (s: Scope) => s !== 'requests',
   sort: (s: Scope) => s !== 'requests',
 };
 
 const asStatus = (s: string): Status => (s === 'in_progress' ? 'in-progress' : (s as Status));
+/** The API also stores the description as the first response — show it once (it opens the conversation). */
+const withoutDescription = (replies: Reply[], description: string | null | undefined): Reply[] =>
+  replies[0]?.role === 'requester' && replies[0].message.trim() === (description ?? '').trim() ? replies.slice(1) : replies;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function fromSupport(t: any): Ticket {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const replies: Reply[] = (t.responses ?? []).map((r: any) => ({
+  const replies: Reply[] = withoutDescription((t.responses ?? []).map((r: any) => ({
     id: r.id,
     author: r.from_type === 'support' ? r.agent_name || 'Talent72 Support' : 'You',
     role: r.from_type === 'support' ? 'agent' : 'requester',
     message: r.message ?? '',
     at: r.timestamp ?? r.created_at ?? t.updated_at,
-  }));
+  })), t.description);
   const status = asStatus(t.status);
   const last = replies[replies.length - 1];
   const f = t.forwarded_from;
@@ -157,13 +163,13 @@ function fromSupport(t: any): Ticket {
 }
 
 function fromInternal(t: InternalTicket, scope: 'team' | 'requests', meId?: string): Ticket {
-  const replies: Reply[] = (t.responses ?? []).map(r => ({
+  const replies: Reply[] = withoutDescription((t.responses ?? []).map(r => ({
     id: r.id,
     author: r.user_id === meId ? 'You' : r.user_name || (r.user_role === 'admin' ? 'Admin' : 'Requester'),
     role: r.user_role === 'admin' ? 'agent' : 'requester',
     message: r.message,
     at: r.created_at,
-  }));
+  })), t.description);
   const status = asStatus(t.status);
   const last = replies[replies.length - 1];
   const active = status === 'open' || status === 'in-progress';

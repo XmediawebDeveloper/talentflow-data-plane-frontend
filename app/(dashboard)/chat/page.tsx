@@ -123,6 +123,9 @@ const mergeWindow = (prev: LiveMessage[], incoming: LiveMessage[]): LiveMessage[
   });
   return sortMessages([...keep, ...incoming]);
 };
+/** Smooth scrolling only for people who haven't asked for reduced motion. */
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const newClientId = () =>
   (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`).slice(0, 36);
 
@@ -263,6 +266,12 @@ export default function TeamChatPage() {
   const [deleteTargets, setDeleteTargets] = useState<LiveMessage[] | null>(null);
   const [deletingScope, setDeletingScope] = useState<'everyone' | 'me' | null>(null);
   const [isPinning, setIsPinning] = useState(false);
+  // Teams deleted while open here (socket `channel_deleted`): gone from the list, the open one shows why.
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  const deletingChannelRef = useRef<string | null>(null);
+  const deletedRef = useRef(new Set<string>());
+  // The newest message seen while at the bottom — "Jump to latest" counts what came after it.
+  const [seenUpToId, setSeenUpToId] = useState<string | null>(null);
 
   /* ── Refs ── */
   // Unsent text per conversation, so a draft never follows you into another chat.
@@ -402,13 +411,23 @@ export default function TeamChatPage() {
     }
   };
 
+  /* Who manages a team (members, delete team, pin, moderation): the server's per-team
+     `can_manage`; an older server without it → tenant admin, the creator, or a member
+     with the chat 'admin' role. Never a direct chat. */
+  const isTenantAdmin = (permissions.role || currentUser?.role) === 'tenant_admin';
+  const canManageChannel = (ch: Channel | null | undefined) =>
+    !!ch && ch.type !== 'direct' && (ch.can_manage ?? (
+      isTenantAdmin || ch.created_by === currentUser?.id
+      || ch.members.some((mm) => mm.user_id === currentUser?.id && mm.role === 'admin')));
+
   /* Delete: "Delete for everyone" (own messages, within 24 hours of sending —
-     the text goes for all and an image is deleted from storage) or "Delete
-     for me" (any message, any time — only your view). */
+     the text goes for all and an image is deleted from storage; in a team you
+     manage, anyone's message at any time) or "Delete for me" (any message, any
+     time — only your view). */
   const canDeleteForEveryone = (m: LiveMessage) =>
-    m.user_id === currentUser?.id &&
-    !m.is_deleted &&
-    Date.now() - ts(m.created_at) < DELETE_FOR_EVERYONE_MS;
+    !m.is_deleted && (
+      (m.user_id === currentUser?.id && Date.now() - ts(m.created_at) < DELETE_FOR_EVERYONE_MS)
+      || (m.channel_id === selectedChannel?.id && canManageChannel(selectedChannel)));
   const handleDeleteSelected = () => {
     const chosen = messages.filter((m) => selected.has(m.id));
     if (chosen.length > 0) setDeleteTargets(chosen);
@@ -439,6 +458,33 @@ export default function TeamChatPage() {
     } finally {
       setDeletingScope(null);
     }
+  };
+
+  /* Reading as messages arrive: one POST /read per burst (1s trailing), flushed when leaving the conversation. */
+  const markReadRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const flushMarkRead = () => {
+    const pending = markReadRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    markReadRef.current = null;
+    readAtRef.current[pending.id] = Date.now();
+    void chatService.markAsRead(pending.id);
+  };
+  const scheduleMarkRead = (channelId: string) => {
+    const pending = markReadRef.current;
+    if (pending && pending.id !== channelId) flushMarkRead();
+    else if (pending) clearTimeout(pending.timer);
+    readAtRef.current[channelId] = Date.now();
+    markReadRef.current = { id: channelId, timer: setTimeout(flushMarkRead, 1000) };
+  };
+  // Other conversations changed (a chat notification, the app socket reconnecting): one list refresh per burst.
+  const listRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleListRefresh = () => {
+    if (listRefreshTimerRef.current) clearTimeout(listRefreshTimerRef.current);
+    listRefreshTimerRef.current = setTimeout(() => {
+      listRefreshTimerRef.current = null;
+      void refreshChannelsSilently();
+    }, 1000);
   };
 
   /* ── Loading ── */
@@ -482,12 +528,16 @@ export default function TeamChatPage() {
   const scrollPaneToEnd = (smooth = false) => {
     const pane = scrollRef.current;
     if (!pane) return;
-    if (smooth) pane.scrollTo({ top: pane.scrollHeight, behavior: 'smooth' });
+    if (smooth && !prefersReducedMotion()) pane.scrollTo({ top: pane.scrollHeight, behavior: 'smooth' });
     else pane.scrollTop = pane.scrollHeight;
   };
   const handlePaneScroll = (bottom: boolean) => {
     stickToBottomRef.current = bottom;
     setAtBottom(bottom);
+    if (bottom) {
+      const lastId = messagesRef.current[messagesRef.current.length - 1]?.id ?? null;
+      setSeenUpToId((cur) => (cur === lastId ? cur : lastId));
+    }
   };
   useLayoutEffect(() => {
     if (isLoadingMessages) return;
@@ -554,8 +604,11 @@ export default function TeamChatPage() {
       if (status === 'open') setDropped(false);
       if (status === 'denied') {
         wasDisconnected = true;
-        toast.info('You no longer have access to this conversation', { id: `chat-denied-${channelId}` });
-        void refreshChannelsSilently();
+        // A deleted team closes its sockets with 4003 too — that already said "This team was deleted".
+        if (!deletedRef.current.has(channelId)) {
+          toast.info('You no longer have access to this conversation', { id: `chat-denied-${channelId}` });
+          void refreshChannelsSilently();
+        }
       }
       if (status === 'open' && wasDisconnected) {
         wasDisconnected = false;
@@ -587,10 +640,8 @@ export default function TeamChatPage() {
             setChannels(bump);
             setDirectMessages(bump);
             // Away (tab hidden): leave it unread; returning to the tab marks it read.
-            if (document.visibilityState === 'visible') {
-              readAtRef.current[selectedChannel.id] = Date.now();
-              void chatService.markAsRead(selectedChannel.id);
-            } else unreadWhileHiddenRef.current = true;
+            if (document.visibilityState === 'visible') scheduleMarkRead(selectedChannel.id);
+            else unreadWhileHiddenRef.current = true;
           }
           break;
         }
@@ -632,7 +683,35 @@ export default function TeamChatPage() {
         }
         case 'members_added':
         case 'channel_update': {
+          // A full list refresh: it carries this viewer's can_manage (the event itself omits it).
           void refreshChannelsSilently();
+          break;
+        }
+        case 'presence': {
+          // { user_id, status: 'online' | 'offline', last_seen_at? } — update that member everywhere.
+          const userId: string | undefined = data.user_id;
+          if (!userId || (data.status !== 'online' && data.status !== 'offline')) break;
+          const online = data.status === 'online';
+          const patch = (ch: Channel): Channel => (ch.members.some((mm) => mm.user_id === userId)
+            ? {
+                ...ch,
+                members: ch.members.map((mm) => (mm.user_id === userId
+                  ? { ...mm, is_online: online, last_seen_at: data.last_seen_at ?? mm.last_seen_at }
+                  : mm)),
+              }
+            : ch);
+          setChannels((list) => list.map(patch));
+          setDirectMessages((list) => list.map(patch));
+          setSelectedChannel((ch) => (ch ? patch(ch) : ch));
+          break;
+        }
+        case 'channel_deleted': {
+          const goneId: string = data.channel_id ?? channelId;
+          deletedRef.current.add(goneId);
+          setDeletedIds((prev) => new Set(prev).add(goneId));
+          setChannels((list) => list.filter((ch) => ch.id !== goneId));
+          setDirectMessages((list) => list.filter((ch) => ch.id !== goneId));
+          if (deletingChannelRef.current !== goneId) toast.info('This team was deleted', { id: `chat-deleted-${goneId}` });
           break;
         }
         case 'typing': {
@@ -659,7 +738,8 @@ export default function TeamChatPage() {
     });
 
     return () => {
-      // Leaving this conversation: tell others we stopped, forget who was typing here.
+      // Leaving this conversation: send a pending read, tell others we stopped, forget who was typing here.
+      flushMarkRead();
       stopTyping();
       Object.values(typingExpiryRef.current).forEach(clearTimeout);
       typingExpiryRef.current = {};
@@ -701,10 +781,18 @@ export default function TeamChatPage() {
       if (openId) fetchMessages(openId, { silent: true });
     };
     window.addEventListener('online', onOnline);
+    // While Team Chat is on screen the header hands chat notifications here instead of toasting them,
+    // and the app socket announces a reconnect: refresh the conversation list (debounced).
+    const onListChanged = () => scheduleListRefresh();
+    window.addEventListener('tf:chat-notification', onListChanged);
+    window.addEventListener('tf:ws-reconnected', onListChanged);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('tf:chat-notification', onListChanged);
+      window.removeEventListener('tf:ws-reconnected', onListChanged);
+      if (listRefreshTimerRef.current) clearTimeout(listRefreshTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1045,6 +1133,7 @@ export default function TeamChatPage() {
       warningNote: 'Deleting this team will permanently remove it and all its messages.',
     });
     if (!ok) return;
+    deletingChannelRef.current = selectedChannel.id;
     try {
       await chatService.deleteChannel(selectedChannel.id);
       toast.success('Team deleted');
@@ -1148,6 +1237,7 @@ export default function TeamChatPage() {
     const attempt = () => pending.file
       ? chatService.uploadAttachment(pending.channelId, pending.file, {
           clientId: pending.clientId,
+          replyToId: pending.replyToId,
           signal: controller.signal,
           onProgress: (pct) => patchLocal(pending.clientId, { local_progress: pct }),
         })
@@ -1235,7 +1325,7 @@ export default function TeamChatPage() {
   };
 
   const handleSend = ({ text, attachments }: { text: string; attachments: Attachment[] }) => {
-    if (!selectedChannel || connectionStatus === 'denied') return;
+    if (!selectedChannel || connectionStatus === 'denied' || deletedRef.current.has(selectedChannel.id)) return;
     const channelId = selectedChannel.id;
     const reply = replyTo;
     setReplyTo(null);
@@ -1245,7 +1335,10 @@ export default function TeamChatPage() {
     stickToBottomRef.current = true;
     setAtBottom(true);
 
-    // Images first (each its own message), then the text.
+    // Images first (each its own message), then the text. The reply rides on the text;
+    // with no text, on the first image.
+    const content = text.trim() ? text : '';
+    let replyPending = !content && !!reply;
     let skipped = 0;
     attachments.forEach((a) => {
       if (!a.file || !ALLOWED_ATTACHMENT_TYPES.includes(a.file.type) || a.file.size > MAX_ATTACHMENT_SIZE_BYTES) {
@@ -1253,11 +1346,14 @@ export default function TeamChatPage() {
         if (a.url) URL.revokeObjectURL(a.url);
         return;
       }
-      enqueueSend({ clientId: newClientId(), channelId, text: '', file: a.file, blobUrl: a.url });
+      const withReply = replyPending ? { replyToId: reply?.id, replyTo: reply ?? undefined } : {};
+      replyPending = false;
+      enqueueSend({ clientId: newClientId(), channelId, text: '', file: a.file, blobUrl: a.url, ...withReply });
     });
     if (skipped > 0) toast.error(`${skipped} file${skipped === 1 ? '' : 's'} not sent — only PNG, JPG, GIF or WebP up to 5 MB`);
+    // Nothing went out (every image refused): keep the reply for the next try.
+    if (replyPending && reply) setReplyTo(reply);
 
-    const content = text.trim() ? text : '';
     if (content) {
       enqueueSend({ clientId: newClientId(), channelId, text: content, replyToId: reply?.id, replyTo: reply ?? undefined });
     }
@@ -1292,6 +1388,9 @@ export default function TeamChatPage() {
       ?.reactions.find((r) => r.emoji === emoji)
       ?.user_ids?.includes(me);
     const channelId = selectedChannel?.id;
+    const before = messages.find((m) => m.id === messageId)?.reactions;
+    const setReactions = (reactions: LiveReaction[]) =>
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
     if (me) {
       setMessages((prev) =>
         prev.map((m) => {
@@ -1325,14 +1424,18 @@ export default function TeamChatPage() {
       );
     }
     try {
-      if (alreadyMine) await chatService.removeReaction(messageId, emoji);
-      else await chatService.addReaction(messageId, emoji);
+      const fresh = alreadyMine
+        ? await chatService.removeReaction(messageId, emoji)
+        : await chatService.addReaction(messageId, emoji);
+      // The server's full reaction list for this message; an older server without it → refetch.
+      if (fresh) setReactions(fresh);
+      else if (channelId) void fetchMessages(channelId, { silent: true });
     } catch (error) {
       console.error('Error updating reaction:', error);
       showErrorToast(error, alreadyMine ? "Couldn't remove reaction" : "Couldn't add reaction");
+      // Undo the optimistic change.
+      if (before) setReactions(before);
     }
-    // Reconcile with the server quietly (also undoes the optimistic change on failure).
-    if (channelId) void fetchMessages(channelId, { silent: true });
   };
   const handleReact = (messageId: string, emoji: string) => {
     void handleAddReaction(messageId, emoji);
@@ -1395,7 +1498,8 @@ export default function TeamChatPage() {
       const channel = await chatService.createChannel({
         name: input.name.trim(),
         description: input.description.trim() || undefined,
-        is_private: false,
+        // Teams are private: only their members see them.
+        is_private: true,
         member_ids: input.memberIds,
       });
       setOpenDialog(null);
@@ -1524,7 +1628,7 @@ export default function TeamChatPage() {
     setFind('');
     setFindOpen(false);
     setTimeout(() => {
-      document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
       setHighlightId(id);
       setTimeout(() => setHighlightId(null), 1600);
     }, 50);
@@ -1571,7 +1675,8 @@ export default function TeamChatPage() {
       name: u.name || u.email,
       email: u.email,
       roleName: prettyRole(u.role),
-      isAdmin: /admin/i.test(u.role ?? ''),
+      // Tenant admin only (a legacy 'admin' user role is a regular role).
+      isAdmin: u.role === 'tenant_admin',
       avatarUrl: u.avatar_url,
       // Real "last seen" (socket heartbeat) when the server has it; else last login.
       lastSeen: ts(lastSeenById.get(u.id)) || ts(u.last_login) || undefined,
@@ -1595,8 +1700,8 @@ export default function TeamChatPage() {
     email: meBase?.email ?? '',
     roleName: meBase?.roleName ?? prettyRole(permissions.role),
     avatarUrl: meBase?.avatarUrl,
-    // Tenant admins (who may create teams) manage every team.
-    isAdmin: permissions.can_create_channel,
+    // Tenant admins manage every team (creating teams is can_create_channel — team leads too).
+    isAdmin: isTenantAdmin,
     presence: 'online',
   };
   peopleMap.set(meId, me);
@@ -1642,7 +1747,9 @@ export default function TeamChatPage() {
       description: c.description ?? undefined,
       createdBy: c.created_by,
       memberIds,
-      adminIds: c.created_by ? [c.created_by] : [],
+      // Team admins: the creator and members with the chat role 'admin'.
+      adminIds: [...new Set([...(c.created_by ? [c.created_by] : []), ...c.members.filter((mm) => mm.role === 'admin').map((mm) => mm.user_id)])],
+      canManage: c.type === 'direct' ? false : canManageChannel(c),
       participantIds: c.type === 'direct' ? [meId, other] : undefined,
       mutedBy: mutedChannels.has(c.id) ? [meId] : [],
       unreadFor: { [meId]: isOpen ? 0 : c.unread_count },
@@ -1656,7 +1763,11 @@ export default function TeamChatPage() {
   const people = [...peopleMap.values()];
   registerPeople(people);
 
-  const active = selectedChannel ? conversations.find((c) => c.id === selectedChannel.id) ?? null : null;
+  const openDeleted = !!selectedChannel && deletedIds.has(selectedChannel.id);
+  // A team deleted while open is gone from the list but stays on screen, read-only, saying why.
+  const active = selectedChannel
+    ? conversations.find((c) => c.id === selectedChannel.id) ?? (openDeleted ? toConversation(selectedChannel) : null)
+    : null;
   const activeAt = (c: Conversation) => Math.max(c.messages[c.messages.length - 1]?.at ?? 0, c.createdAt);
   const inSection = (s: NavSection) =>
     conversations.filter((c) => (s === 'all' ? true : s === 'teams' ? c.kind === 'team' : s === 'direct' ? c.kind === 'direct' : false));
@@ -1667,8 +1778,7 @@ export default function TeamChatPage() {
   const listed = inSection(section)
     .filter((c) => !q
       || titleOf(c, meId).toLowerCase().includes(q)
-      || (c.description ?? '').toLowerCase().includes(q)
-      || c.messages.some((m) => m.text.toLowerCase().includes(q)))
+      || (c.description ?? '').toLowerCase().includes(q))
     .sort((a, b) => activeAt(b) - activeAt(a));
 
   const shownMessages = (active?.messages ?? []).filter(
@@ -1687,6 +1797,12 @@ export default function TeamChatPage() {
   const pinnedCount = active?.messages.filter((m) => m.pinned && !m.deleted).length ?? 0;
   const filesCount = active?.messages.reduce((n, m) => n + (m.deleted ? 0 : m.attachments?.length ?? 0), 0) ?? 0;
   const isTeam = active?.kind === 'team';
+  const canManageActive = !!active?.canManage && !openDeleted;
+  // Messages from others that arrived since the reader scrolled up.
+  const seenIdx = seenUpToId ? messages.findIndex((m) => m.id === seenUpToId) : -1;
+  const unseenCount = !atBottom && seenIdx >= 0
+    ? messages.slice(seenIdx + 1).filter((m) => m.user_id !== currentUser?.id && !isLocal(m)).length
+    : 0;
 
   const deleteModal = deleteTargets && (() => {
     const count = deleteTargets.length;
@@ -1846,10 +1962,12 @@ export default function TeamChatPage() {
                 selection={{
                   count: selected.size,
                   onClear: clearSelection,
-                  onPin: () => void handleTogglePinSelected(),
+                  onPin: canManageActive ? () => void handleTogglePinSelected() : undefined,
                   onDelete: handleDeleteSelected,
                 }}
-                statusExtra={connectionStatus === 'denied' ? (
+                statusExtra={openDeleted ? (
+                  <span className="inline-flex items-center gap-1 text-destructive">This team was deleted ·</span>
+                ) : connectionStatus === 'denied' ? (
                   <span className="inline-flex items-center gap-1 text-destructive">No access ·</span>
                 ) : connectionStatus === 'closed' ? (
                   <span className="inline-flex items-center gap-1 text-brand-orange-deep" title="Realtime unavailable — using refresh: checking for new messages every few seconds">
@@ -1870,7 +1988,7 @@ export default function TeamChatPage() {
                         <DropdownMenuItem onSelect={() => void handleLeaveChannel()}><LogOut className="h-4 w-4" />Leave team</DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-destructive"
-                          disabled={!permissions.can_create_channel}
+                          disabled={!canManageActive}
                           onSelect={() => void handleDeleteChannel()}
                         >
                           <Trash2 className="h-4 w-4" />Delete team
@@ -1888,7 +2006,7 @@ export default function TeamChatPage() {
               {findOpen && (
                 <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
                   <Search className="h-4 w-4 text-gray-400" />
-                  <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search messages in this chat" aria-label="Search messages" className="h-8 min-w-0 flex-1 bg-transparent text-sm focus:outline-none" />
+                  <input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search messages in this chat" aria-label="Search messages" className="h-8 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30" />
                   {find && <span className="shrink-0 tf-meta tabular-nums">{shownMessages.length} found{hasMoreOlder ? ' in loaded messages' : ''}</span>}
                   {hasMoreOlder && (
                     <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="shrink-0 text-xs font-medium text-brand-blue hover:underline disabled:opacity-50">
@@ -1948,7 +2066,8 @@ export default function TeamChatPage() {
                     onClick={() => scrollPaneToEnd(true)}
                     className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-md hover:bg-gray-50"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" />Jump to latest
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                    {unseenCount > 0 ? `${unseenCount > 99 ? '99+' : unseenCount} new message${unseenCount === 1 ? '' : 's'}` : 'Jump to latest'}
                   </button>
                 )}
               </div>
@@ -1973,7 +2092,7 @@ export default function TeamChatPage() {
                 onCancelReply={() => setReplyTo(null)}
                 editing={editing}
                 onCancelEdit={() => setEditing(null)}
-                lockedReason={connectionStatus === 'denied' ? 'You no longer have access to this conversation' : undefined}
+                lockedReason={openDeleted ? 'This team was deleted' : connectionStatus === 'denied' ? 'You no longer have access to this conversation' : undefined}
                 onSend={(input) => handleSend(input)}
                 onSaveEdit={(text) => void handleSaveEdit(text)}
               />

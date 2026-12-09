@@ -395,7 +395,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     // icon instead, plus a toast unless Team Chat is already on screen (or the
     // conversation is muted on this device).
     if (isChatNotification(notification)) {
-      if (onTeamChatRef.current) return;
+      if (onTeamChatRef.current) {
+        // Team Chat is open: let it refresh its conversation list (other conversations' unread/previews).
+        window.dispatchEvent(new CustomEvent('tf:chat-notification', { detail: notification }));
+        return;
+      }
       fetchChatUnread();
       const channelId = /[?&]channel=([^&#]+)/.exec(notification?.action_url || '')?.[1];
       if (channelId && getMutedChannelIds().has(decodeURIComponent(channelId))) return;

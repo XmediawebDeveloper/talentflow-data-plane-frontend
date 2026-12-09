@@ -6,7 +6,7 @@
    formatting bar shared with the Support reply box (Bold, Italic, lists, link
    — Ctrl/⌘ + B / I), Enter to send, Shift+Enter for a new line. */
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AtSign, Bold, CornerUpLeft, Italic, Link2, List, ListOrdered, Lock, Paperclip, Pencil, Send, Smile, Type, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,13 @@ const FORMAT_BAR_KEY = 'team-chat:format-bar';
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv';
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_FILE = 10 * 1024 * 1024;
+/** Longest message the box takes; a counter shows from MAX_TEXT_WARN on. */
+const MAX_TEXT = 10000;
+const MAX_TEXT_WARN = 9000;
+/** Touch screens: Enter adds a new line and the Send button sends (no Shift key to reach for). */
+const isCoarsePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+/** Browsers without CSS `field-sizing: content` (Firefox) grow the box from JS instead. */
+const fieldSizingSupported = () => typeof CSS !== 'undefined' && !!CSS.supports?.('field-sizing', 'content');
 
 export interface ComposerHandle { addFiles: (files: FileList | File[]) => void; focus: () => void }
 
@@ -68,6 +75,14 @@ const Composer = forwardRef<ComposerHandle, {
   const [mention, setMention] = useState<{ q: string; index: number } | null>(null);
   const [showFormat, setShowFormat] = useState(() => { try { return localStorage.getItem(FORMAT_BAR_KEY) === '1'; } catch { return false; } });
   const area = useRef<HTMLTextAreaElement | null>(null);
+  const mentionListId = useId();
+  // Auto-grow fallback (the box is capped by its max-h-40 class).
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el || fieldSizingSupported()) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   const picker = useRef<HTMLInputElement | null>(null);
   // Where the caret / selection was, so toolbar and emoji inserts land there.
   const sel = useRef<{ start: number; end: number } | null>(null);
@@ -163,11 +178,12 @@ const Composer = forwardRef<ComposerHandle, {
 
   const submit = () => {
     if (editing) {
-      if (!text.trim()) return;
+      if (!text.trim() || text.length > MAX_TEXT) return;
       onSaveEdit(text);
       return;
     }
     if (!text.trim() && !files.length) return;
+    if (text.length > MAX_TEXT) return;
     onSend({ text, attachments: files });
     setText('');
     setFiles([]);
@@ -175,14 +191,14 @@ const Composer = forwardRef<ComposerHandle, {
 
   if (lockedReason) {
     return (
-      <div className="flex shrink-0 items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3.5 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex shrink-0 items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
         <Lock className="h-4 w-4 text-gray-400" />{lockedReason}
       </div>
     );
   }
 
   return (
-    <div className="shrink-0 bg-white px-2.5 pb-2.5 pt-1.5 dark:bg-slate-900 @min-[768px]:px-4 @min-[768px]:pb-3">
+    <div className="shrink-0 bg-white px-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-1.5 dark:bg-slate-900 @min-[768px]:px-4 @min-[768px]:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       <div className="relative rounded-3xl border border-gray-200 bg-gray-50 shadow-sm transition-[background-color,border-color,box-shadow] duration-150 motion-reduce:transition-none focus-within:border-brand-blue/40 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-blue/10 dark:border-slate-700 dark:bg-slate-800/60 dark:focus-within:bg-slate-900">
         {(replyTo || editing) && (
           <div className="mx-3 flex items-start gap-2 border-b border-gray-200 px-1 pb-2 pt-2.5 dark:border-slate-700">
@@ -211,10 +227,10 @@ const Composer = forwardRef<ComposerHandle, {
         )}
 
         {mention && suggestions.length > 0 && (
-          <ul role="listbox" aria-label="Mention someone" className="absolute bottom-full left-2 z-20 mb-1 w-64 max-w-[calc(100%-1rem)] rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+          <ul id={mentionListId} role="listbox" aria-label="Mention someone" className="absolute bottom-full left-2 z-20 mb-1 w-64 max-w-[calc(100%-1rem)] rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
             {suggestions.map((p, i) => (
-              <li key={p.id}>
-                <button type="button" role="option" aria-selected={i === mention.index} onMouseDown={e => { e.preventDefault(); pickMention(p); }}
+              <li key={p.id} role="none">
+                <button type="button" id={`${mentionListId}-opt-${i}`} role="option" aria-selected={i === mention.index} tabIndex={-1} onMouseDown={e => { e.preventDefault(); pickMention(p); }}
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === mention.index ? 'bg-brand-blue/10' : 'hover:bg-gray-50 dark:hover:bg-slate-800'}`}>
                   <Avatar person={p} size="xs" presence={false} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
@@ -292,19 +308,30 @@ const Composer = forwardRef<ComposerHandle, {
               }
               if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); onCancelEdit(); return; }
               if (e.key === 'Enter' && !e.shiftKey) {
-                if (composing) return;
+                if (composing || isCoarsePointer()) return;
                 e.preventDefault();
                 submit();
               }
             }}
             rows={1}
+            maxLength={MAX_TEXT}
             placeholder={editing ? 'Edit your message' : placeholder}
             aria-label="Message"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={!!mention && suggestions.length > 0}
+            aria-controls={mention && suggestions.length > 0 ? mentionListId : undefined}
+            aria-activedescendant={mention && suggestions.length > 0 ? `${mentionListId}-opt-${mention.index}` : undefined}
             className="block max-h-40 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm placeholder:text-gray-500 !outline-none [field-sizing:content]"
           />
           <div className="flex shrink-0 items-center gap-1 pb-0.5">
+            {text.length >= MAX_TEXT_WARN && (
+              <span className={`tf-micro-hint tabular-nums ${text.length >= MAX_TEXT ? '!text-destructive' : ''}`}>
+                {text.length.toLocaleString()}/{MAX_TEXT.toLocaleString()}
+              </span>
+            )}
             {editing && <Button variant="secondary" size="sm" className="h-9 !rounded-full px-3.5 text-xs" onClick={onCancelEdit}>Cancel</Button>}
-            <Button variant="primary" size="sm" className="h-9 min-w-9 !rounded-full px-2.5 text-xs shadow-sm @min-[480px]:px-4" disabled={editing ? !text.trim() : !text.trim() && !files.length} onClick={submit}
+            <Button variant="primary" size="sm" className="h-9 min-w-9 !rounded-full px-2.5 text-xs shadow-sm @min-[480px]:px-4" disabled={text.length > MAX_TEXT || (editing ? !text.trim() : !text.trim() && !files.length)} onClick={submit}
               aria-label={editing ? 'Save' : 'Send'} icon={editing ? undefined : <Send className="h-3.5 w-3.5" />}>
               {editing ? 'Save' : <span className="hidden @min-[480px]:inline">Send</span>}
             </Button>

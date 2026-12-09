@@ -1237,7 +1237,8 @@ const helpArticles: Record<string, Article> = {
           <RefTable head={['Tab', 'Use it to']} rows={[
             ['Upgrade Plans', 'Compare and change plans (above)'],
             ['Usage & Quotas', 'See plan and add-on units used and remaining; buy add-ons'],
-            ['Billing History', 'Find, view and download invoices; see add-on purchases and billing reports'],
+            ['Billing History', 'Find, view and download invoices; see billing reports'],
+            ['Add-on Purchases', 'See extra units bought on top of the plan; retry a failed activation'],
             ['Refund History', 'Follow refunds issued to you'],
             ['Payment Disputes', 'See chargebacks raised against a payment'],
             ['Unit Disputes', 'Ask for units back after a platform problem (also a tab in Support Tickets)'],
@@ -1254,7 +1255,7 @@ const helpArticles: Record<string, Article> = {
             <>If a pack can’t be bought the button reads “Not in plan”, “Upgrade Plan” or “Renew Plan” (for example “Upgrade to a paid plan to purchase addons”).</>,
           ]} />
           <Tip type="info">
-            If payment goes through but activation fails you see “Payment Captured — Check Billing History”. Open Billing History → Purchase History and click <strong>Retry</strong>.
+            If payment goes through but activation fails you see “Payment Captured — Check Add-on Purchases”. Open Current Plan → Add-on Purchases and click <strong>Retry</strong>.
           </Tip>
         </Section>
 
@@ -1276,12 +1277,20 @@ const helpArticles: Record<string, Article> = {
           <NavPath items={['Current Plan', 'Billing History']} href="/subscription/billing-history" />
           <CardGrid items={[
             ['Invoices', 'Cards for Total Paid and Open / Pending. Search by invoice number, plan name or description, set From / To dates and filter by All Status, Paid, Open / Pending, Failed or Refunded. Click “View” to open the invoice page (“Back to Billing History” returns), or “Download Invoice” for the PDF.'],
-            ['Purchase History', 'Add-on purchases with an Activation column (Activated, Failed, Processing). A failed activation shows “Retry”, which needs the Upgrade Plan permission.'],
             ['Reports', 'Charts of Monthly or Quarterly Billing Amount, Amount by Module and Invoices by Status; choose Group by, Year and Module.'],
           ]} />
           <Features items={[
-            'Export (Excel or CSV) of the filtered invoices or purchases needs the account owner or the export-usage permission (“Your role can’t export billing records”).',
+            'Export (Excel or CSV) of the filtered invoices needs the account owner or the export-usage permission (“Your role can’t export billing records”).',
             'The invoice number can be copied from the list (“Invoice number copied”).',
+          ]} />
+        </Section>
+
+        <Section title="Add-on Purchases">
+          <NavPath items={['Current Plan', 'Add-on Purchases']} href="/subscription/add-on-purchases" />
+          <P>“Extra units your organization bought on top of the plan.” Each purchase shows its invoice number, date, add-on, amount and an Activation column (Activated, Failed, Processing). Search by invoice number or add-on name, filter by activation and set From / To dates.</P>
+          <Features items={[
+            'A failed activation shows “Retry”, which needs the Upgrade Plan permission.',
+            'Export (Excel or CSV) of the filtered purchases needs the account owner or the export-usage permission.',
           ]} />
         </Section>
 

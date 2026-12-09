@@ -405,7 +405,7 @@ function RecordingTabContent({
   /* The viewing window has passed and both files are gone: one card in
      place of the players, instead of an empty pane under each sub-tab. */
   if (expiredText && (expiredLive || (!interview.recording_file_path && !interview.screen_recording_file_path))) {
-    return <RecordingExpiredEmptyState message={expiredText} />;
+    return <RecordingExpiredEmptyState message={expiredText} requestKey={`ai-interview-${interview.id}`} />;
   }
 
   return (

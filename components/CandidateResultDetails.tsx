@@ -3166,6 +3166,7 @@ export default function CandidateResultDetails({
                     {recordingExpired?.key === candidateId ? (
                       /* Same card as the AI Interview result page, in place of the player. */
                       <RecordingExpiredEmptyState
+                        requestKey={`assessment-${candidateId}`}
                         message={recordingExpired.until
                           ? `Recording expired on ${formatISTStamp(recordingExpired.until)} IST`
                           : 'Recording expired'}

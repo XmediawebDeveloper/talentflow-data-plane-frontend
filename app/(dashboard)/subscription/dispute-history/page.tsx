@@ -1,9 +1,10 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { AlertTriangle, Search, Clock, CheckCircle2, XCircle, Loader2, AlertCircle, Download, ExternalLink, MessageSquare, RefreshCw, Shield, Filter, X } from 'lucide-react';
+import { AlertTriangle, Clock, CheckCircle2, XCircle, Loader2, AlertCircle, Download, ExternalLink, MessageSquare, RefreshCw, Shield, X, HelpCircle } from 'lucide-react';
+import Link from 'next/link';
 import { useState, useEffect, useMemo } from 'react';
-import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
+import api from '@/lib/services/api';
 import { billToFromAuth, generateDisputeRecordPDF } from '@/lib/utils/pdfInvoice';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
@@ -14,16 +15,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
-import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
-import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
-import FilterSelect from '@/components/ui/filter-select';
+import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import BillingFilterBar, {
+  BillingExportButton, BillingSortHeader, billingAriaSort, nextBillingSort, restoreBillingSort, sortBillingRows, sortTime, type BillingSort,
+} from '@/components/subscription/BillingFilterBar';
+import { formatInvoiceAmount as formatAmount } from '@/lib/utils/billingInvoices';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
-
-// Use backend proxy instead of direct Admin API calls
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 
 interface LineItem {
   description: string;
@@ -82,12 +83,13 @@ interface DisputeStats {
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All Statuses' },
-  { value: 'open', label: 'Open' },
+  { value: 'open', label: 'Open (all)' },
   { value: 'pending', label: 'Pending' },
   { value: 'under_review', label: 'Under Review' },
   { value: 'won', label: 'Won' },
   { value: 'lost', label: 'Lost' },
   { value: 'resolved', label: 'Resolved' },
+  { value: 'rejected', label: 'Rejected' },
 ];
 
 /* One status rule for the filter dropdown and the Open / Resolved cards that
@@ -106,11 +108,74 @@ const matchesDisputeStatus = (d: DisputeInvoice, filter: string) => {
   return s === filter.toLowerCase() || !!DISPUTE_STATUS_GROUPS[filter]?.includes(s);
 };
 
+/* Status → label / badge / icon, so raw strings ("Under_review", "WON") never
+   show. Unknown statuses fall back to a muted badge with a neutral icon. */
+const DISPUTE_STATUS_META: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'muted'; Icon: typeof Clock }> = {
+  open: { label: 'Open', variant: 'warning', Icon: Clock },
+  pending: { label: 'Pending', variant: 'warning', Icon: Clock },
+  under_review: { label: 'Under review', variant: 'warning', Icon: Clock },
+  won: { label: 'Won', variant: 'success', Icon: CheckCircle2 },
+  resolved: { label: 'Resolved', variant: 'success', Icon: CheckCircle2 },
+  lost: { label: 'Lost', variant: 'destructive', Icon: XCircle },
+  rejected: { label: 'Rejected', variant: 'destructive', Icon: XCircle },
+};
+const getDisputeStatusMeta = (status?: string | null) => {
+  const s = (status || '').toLowerCase();
+  return DISPUTE_STATUS_META[s] ?? {
+    label: s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : '-',
+    variant: 'muted' as const,
+    Icon: HelpCircle,
+  };
+};
+function DisputeStatusBadge({ status, className = '' }: { status?: string | null; className?: string }) {
+  const { label, variant, Icon } = getDisputeStatusMeta(status);
+  return (
+    <Badge variant={variant} className={className}>
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </Badge>
+  );
+}
+
+/* Response deadline, tinted while the dispute is still open:
+   overdue = destructive, due within 3 days = warning. */
+const getDeadline = (d: DisputeInvoice) => d.metadata?.deadline || d.deadline || null;
+function DeadlineText({ dispute }: { dispute: DisputeInvoice }) {
+  const raw = getDeadline(dispute);
+  if (!raw) return <span className="tf-meta">-</span>;
+  const dueDay = toISODateIST(raw);
+  const today = toISODateIST(new Date().toISOString());
+  const daysLeft = dueDay && today ? Math.round((Date.parse(dueDay) - Date.parse(today)) / 86_400_000) : null;
+  const isOpen = !!DISPUTE_STATUS_GROUPS.open.includes(getDisputeStatus(dispute));
+  const tone = !isOpen || daysLeft === null ? 'tf-body'
+    : daysLeft < 0 ? 'font-semibold text-destructive'
+      : daysLeft <= 3 ? 'font-semibold text-warning-strong'
+        : 'tf-body';
+  const hint = !isOpen || daysLeft === null ? ''
+    : daysLeft < 0 ? 'Overdue'
+      : daysLeft === 0 ? 'Due today'
+        : daysLeft <= 3 ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`
+          : '';
+  return (
+    <span className={`whitespace-nowrap text-sm ${tone}`}>
+      {formatISTDate(raw)}
+      {hint && <span className="ml-1 text-xs">({hint})</span>}
+    </span>
+  );
+}
+
+// A restored date filter must be '' or 'YYYY-MM-DD' — anything else is dropped.
+const isDateValue = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v));
+const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+
 const EXPORT_HEADERS = ['Dispute #', 'Date', 'Deadline', 'Original Invoice', 'Reason', 'Customer Claim', 'Amount', 'Status', 'Bank Reference'];
+
+const DISPUTE_SORT_KEYS = ['date', 'deadline', 'amount', 'status'] as const;
+type DisputeSortKey = (typeof DISPUTE_SORT_KEYS)[number];
 
 export default function DisputeHistoryPage() {
   const { user, tenant, isTenantAdmin, hasPermissionCode } = useAuth();
-  // Downloading a record is an export (2026-11-10): Billing Access (usage:export).
+  // Downloading a record and the Excel/CSV export are exports (2026-11-10): Billing Access (usage:export).
   const canExportBilling = isTenantAdmin || hasPermissionCode('usage:export');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -127,10 +192,12 @@ export default function DisputeHistoryPage() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [sort, setSort] = useState<BillingSort<DisputeSortKey>>(null);
+  const toggleSort = (key: DisputeSortKey) => { setSort(prev => nextBillingSort(prev, key)); setCurrentPage(1); };
 
-  // Two-step view: 'cards' shows only the stat tiles; 'list' shows filters + table.
-  // Initial render is 'cards' so the user explicitly drills in by clicking a stat card.
-  const [pageView, setPageView] = useState<'cards' | 'list'>('cards');
+  // Records first: the list opens straight away; the stat cards above it act
+  // as quick filters. (A saved 'cards' view from before is not restored.)
+  const [pageView, setPageView] = useState<'cards' | 'list'>('list');
 
   const openListView = (filter: string) => {
     setStatusFilter(filter);
@@ -142,21 +209,19 @@ export default function DisputeHistoryPage() {
   const rootRef = useScrollRestoration<HTMLElement>('sub-dispute-history', !loading, [pageView]);
   const listStateRestored = useListStatePersistence(
     'sub-dispute-history',
-    { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
+    { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage, sort },
     (s) => {
-      if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
-      if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
+      if (s.pageView === 'list') setPageView(s.pageView);
+      if (STATUS_OPTIONS.some(o => o.value === s.statusFilter)) setStatusFilter(s.statusFilter as string);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
-      if (typeof s.startDate === 'string') setStartDate(s.startDate);
-      if (typeof s.endDate === 'string') setEndDate(s.endDate);
-      if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
-      if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
+      if (isDateValue(s.startDate)) setStartDate(s.startDate);
+      if (isDateValue(s.endDate)) setEndDate(s.endDate);
+      if (isPositiveInt(s.currentPage)) setCurrentPage(s.currentPage);
+      if (isPositiveInt(s.itemsPerPage)) setItemsPerPage(s.itemsPerPage);
+      const savedSort = restoreBillingSort(s.sort, DISPUTE_SORT_KEYS);
+      if (savedSort) setSort(savedSort);
     },
   );
-
-  useEffect(() => {
-    fetchDisputeData();
-  }, []);
 
   // Reset to page 1 when filters change
   useResetPageOnChange([searchQuery, statusFilter, startDate, endDate], () => setCurrentPage(1), listStateRestored);
@@ -166,37 +231,17 @@ export default function DisputeHistoryPage() {
     setError(null);
 
     try {
-      const token = getAccessToken();
-      if (!token) {
-        setError('Not authenticated. Please login again.');
-        setLoading(false);
-        return;
-      }
-
-      // Fetch dispute invoices from backend proxy (which calls Admin API)
-      const disputeResponse = await fetch(`${API_URL}/billing/invoices/disputes`, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (disputeResponse.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-
-      if (!disputeResponse.ok) {
-        throw new Error('Failed to fetch dispute history');
-      }
-
-      const disputeResult = await disputeResponse.json();
+      // Fetch dispute invoices from backend proxy (which calls Admin API).
+      // The api client adds the token and refreshes it on a 401.
+      const disputeResponse = await api.get('/billing/invoices/disputes');
+      const disputeResult = disputeResponse.data;
       const disputeData = disputeResult.data?.invoices || [];
       setDisputes(disputeData);
 
       const openDisputes = disputeData.filter((d: DisputeInvoice) => matchesDisputeStatus(d, 'open'));
       const resolvedDisputes = disputeData.filter((d: DisputeInvoice) => matchesDisputeStatus(d, 'resolved'));
-      const totalAmount = disputeData.reduce((sum: number, d: DisputeInvoice) => sum + (d.total_amount_inr || 0), 0);
+      // Only disputes still open are money at stake — won / lost / closed ones aren't.
+      const totalAmount = openDisputes.reduce((sum: number, d: DisputeInvoice) => sum + (d.total_amount_inr || 0), 0);
 
       setStats({
         total_disputes: disputeData.length,
@@ -212,13 +257,20 @@ export default function DisputeHistoryPage() {
     }
   };
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once on open
+    fetchDisputeData();
+  }, []);
+
   // Filter disputes based on search, status, and date range
+  // Sorted after filtering — the table, the pages and the export all follow the sort.
   const filteredDisputes = useMemo(() => {
-    return disputes.filter(inv => {
-      const matchesSearch = searchQuery === '' ||
-        inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (inv.metadata?.original_invoice_number && inv.metadata.original_invoice_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (inv.line_items?.[0]?.description && inv.line_items[0].description.toLowerCase().includes(searchQuery.toLowerCase()));
+    // Trimmed, case-insensitive; matches what the row shows (dispute #, original invoice, reason / description).
+    const q = searchQuery.trim().toLowerCase();
+    const matching = disputes.filter(inv => {
+      const matchesSearch = q === '' || [
+        inv.invoice_number, inv.metadata?.original_invoice_number, inv.metadata?.reason, inv.reason, inv.line_items?.[0]?.description,
+      ].some(v => (v || '').toLowerCase().includes(q));
 
       const matchesStatus = statusFilter === 'all' || matchesDisputeStatus(inv, statusFilter);
 
@@ -229,47 +281,18 @@ export default function DisputeHistoryPage() {
 
       return matchesSearch && matchesStatus && matchesDate;
     });
-  }, [disputes, searchQuery, statusFilter, startDate, endDate]);
+    return sortBillingRows(matching, sort, {
+      date: d => sortTime(d.issue_date),
+      deadline: d => sortTime(getDeadline(d)),
+      amount: d => Math.abs(d.total_amount_inr || 0),
+      status: d => getDisputeStatusMeta(getDisputeStatus(d)).label,
+    });
+  }, [disputes, searchQuery, statusFilter, startDate, endDate, sort]);
 
   const paginatedDisputes = useMemo(
     () => filteredDisputes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
     [filteredDisputes, currentPage, itemsPerPage]
   );
-
-  const formatAmount = (amount: number) => {
-    return `₹${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status.toLowerCase()) {
-      case 'won':
-      case 'resolved':
-        return <CheckCircle2 className="h-3.5 w-3.5" />;
-      case 'open':
-      case 'pending':
-      case 'under_review':
-        return <Clock className="h-3.5 w-3.5" />;
-      case 'lost':
-      case 'rejected':
-        return <XCircle className="h-3.5 w-3.5" />;
-      default:
-        return <AlertTriangle className="h-3.5 w-3.5" />;
-    }
-  };
-
-  // Canonical status → shared Badge variant (same status looks the same everywhere).
-  const getStatusVariant = (status: string): 'success' | 'warning' | 'destructive' => {
-    switch (status.toLowerCase()) {
-      case 'won':
-      case 'resolved':
-        return 'success';
-      case 'lost':
-      case 'rejected':
-        return 'destructive';
-      default:
-        return 'warning';
-    }
-  };
 
   const handleDownloadDispute = async (inv: DisputeInvoice) => {
     setDownloadingId(inv.id);
@@ -284,8 +307,8 @@ export default function DisputeHistoryPage() {
   };
 
   // Export filtered data — runs from the CSV / Excel format picker
-  const handleExport = async (format: ExportFileFormat) => {
-    const csvRows = filteredDisputes.map(d => [
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const allRows = filteredDisputes.map(d => [
       d.invoice_number || '',
       formatISTDate(d.issue_date),
       formatISTDate(d.metadata?.deadline || d.deadline || null),
@@ -293,11 +316,12 @@ export default function DisputeHistoryPage() {
       d.metadata?.reason || d.reason || d.line_items?.[0]?.description || '',
       d.metadata?.customer_claim || d.customer_claim || '',
       (d.total_amount_inr || 0).toFixed(2),
-      d.metadata?.dispute_status || d.dispute_status || d.status || '',
+      getDisputeStatus(d) ? getDisputeStatusMeta(getDisputeStatus(d)).label : '',
       d.metadata?.bank_reference || '',
     ]);
 
-    await exportRows(format, EXPORT_HEADERS, csvRows, `dispute-history-${new Date().toISOString().split('T')[0]}`, {
+    const { headers, rows } = pickExportColumns(EXPORT_HEADERS, allRows, picked);
+    await exportRows(format, headers, rows, `dispute-history-${new Date().toISOString().split('T')[0]}`, {
       sheetName: 'Payment Disputes',
     });
   };
@@ -309,7 +333,8 @@ export default function DisputeHistoryPage() {
     setEndDate('');
   };
 
-  const hasActiveFilters = searchQuery || statusFilter !== 'all' || startDate || endDate;
+  const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -325,20 +350,19 @@ export default function DisputeHistoryPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              onClick={() => setShowExportModal(true)}
+            <BillingExportButton
+              canExport={canExportBilling}
               disabled={loading || filteredDisputes.length === 0}
-              className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 whitespace-normal"
-            >
-              <Download className="h-4 w-4" />
-              Export
-            </button>
+              onClick={() => setShowExportModal(true)}
+              hint="Download the filtered disputes (Excel or CSV)"
+            />
             <ExportFormatModal
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
               title="Export Payment Disputes"
               recordCount={filteredDisputes.length}
               columns={EXPORT_HEADERS}
+              columnPrefsKey="disputeHistoryExportColumns"
               onExport={handleExport}
             />
             <button
@@ -346,11 +370,33 @@ export default function DisputeHistoryPage() {
               disabled={loading}
               className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
               Refresh
             </button>
           </div>
         </div>
+
+        {/* Load failure — shown in every view, so a failed load is never a blank
+            screen or a fake "no disputes". */}
+        {error && (
+          <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
+                <AlertCircle className="h-5 w-5" />
+              </span>
+              <p className="text-sm font-medium text-destructive">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchDisputeData}
+              disabled={loading}
+              className="tf-btn tf-btn-secondary shrink-0 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* First load: card-shaped placeholders so the cards don't pop in above the list. */}
         {!stats && loading && (
@@ -375,14 +421,14 @@ export default function DisputeHistoryPage() {
           <div className="tf-grid-3 mb-5">
             <button
               type="button"
-              onClick={() => openListView('all')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'all' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
+              onClick={() => openListView('open')}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'open' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Total Disputed</p>
+                  <p className="tf-eyebrow tracking-wider">Open Disputes Amount</p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-orange-deep">{formatAmount(stats.total_amount)}</p>
-                  <p className="mt-1 tf-meta">{stats.total_disputes} dispute{stats.total_disputes !== 1 ? 's' : ''}</p>
+                  <p className="mt-1 tf-meta">{stats.open_count} open of {stats.total_disputes} dispute{stats.total_disputes !== 1 ? 's' : ''}</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-orange/10 ring-1 ring-brand-orange/15 shadow-sm shadow-brand-orange/10">
                   <AlertTriangle className="h-5 w-5 text-brand-orange-deep" />
@@ -392,7 +438,7 @@ export default function DisputeHistoryPage() {
             <button
               type="button"
               onClick={() => openListView('open')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'open' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'open' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -408,7 +454,7 @@ export default function DisputeHistoryPage() {
             <button
               type="button"
               onClick={() => openListView('resolved')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-teal/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'resolved' ? 'border-brand-teal/40 ring-brand-teal/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-teal/25'}`}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-teal/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'resolved' ? 'border-brand-teal/40 ring-brand-teal/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-teal/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -426,67 +472,19 @@ export default function DisputeHistoryPage() {
 
         {pageView === 'list' && (
           <>
-        <div className="mb-5 tf-card-soft p-4 sm:p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-              <Filter className="h-3.5 w-3.5 text-brand-blue" />
-            </span>
-            <span className="tf-row-title">Filters</span>
-            {hasActiveFilters && (
-              <button
-                onClick={clearFilters}
-                className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] px-3 py-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10 transition-colors hover:bg-brand-blue/[0.12]"
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-          <div className="tf-grid-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
-              <input
-                type="text"
-                placeholder="Search disputes"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="tf-input pl-9 pr-3"
-              />
-            </div>
-
-            <FilterSelect
-              value={statusFilter}
-              onChange={(v) => setStatusFilter(v)}
-              ariaLabel="Filter by status"
-              options={STATUS_OPTIONS.map(opt => ({ value: opt.value, label: opt.label }))}
-              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
-            />
-
-            <DateField
-              aria-label="From date"
-              placeholder="From date"
-              value={startDate}
-              max={endDate || undefined}
-              onChange={setStartDate}
-            />
-
-            <DateField
-              aria-label="To date"
-              placeholder="To date"
-              value={endDate}
-              min={startDate || undefined}
-              onChange={setEndDate}
-            />
-          </div>
-        </div>
-
-        {error && (
-          <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
-              <AlertCircle className="h-5 w-5" />
-            </span>
-            <p className="text-sm font-medium text-destructive">{error}</p>
-          </div>
-        )}
+        <BillingFilterBar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchLabel="Search disputes"
+          searchPlaceholder="Search dispute #, original invoice, reason"
+          selects={[{ ariaLabel: 'Filter by status', chipLabel: 'Status', value: statusFilter, onChange: setStatusFilter, options: STATUS_OPTIONS }]}
+          dateFrom={startDate}
+          dateTo={endDate}
+          onDateFromChange={setStartDate}
+          onDateToChange={setEndDate}
+          filterCount={activeFilterCount}
+          onClearFilters={clearFilters}
+        />
 
         {/* Loading State — mirrors the disputes table columns (Dispute #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
         {loading && (
@@ -495,7 +493,20 @@ export default function DisputeHistoryPage() {
               <Skeleton className="h-4 w-20" />
               <Skeleton className="mt-1.5 h-3 w-32" />
             </div>
-            <div className="overflow-x-auto">
+            {/* Phones / tablets: card-shaped rows like the record cards below lg. */}
+            <div className="divide-y divide-gray-100 dark:divide-slate-700/60 lg:hidden">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2 px-4 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-5 w-32" />
+                    <Skeleton className="h-6 w-16 rounded-full" />
+                  </div>
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
+            <div className={`overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
               <div className="min-w-[800px]">
                 <div className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-20" />
@@ -531,35 +542,26 @@ export default function DisputeHistoryPage() {
         )}
 
         {!loading && !error && filteredDisputes.length === 0 && (
-          <div className="tf-card-soft p-12 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15">
-              <Shield className="h-7 w-7 text-brand-teal" />
-            </div>
-            <h3 className="tf-section-title sm:text-lg">No Disputes</h3>
-            <p className="mx-auto mt-1 max-w-md tf-body-muted">
-              {hasActiveFilters
-                ? 'No disputes match your filter criteria. Try adjusting your filters.'
-                : 'Great news! You have no payment disputes. Disputes will appear here if any payment issues are raised.'}
-            </p>
-            {hasActiveFilters && (
-              <button
-                onClick={clearFilters}
-                className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg border border-brand-blue/15 bg-brand-blue/[0.04] px-4 py-2 text-sm font-medium text-brand-blue transition-all hover:bg-brand-blue/[0.08]"
-              >
-                Clear all filters
-              </button>
-            )}
+          <IllustratedEmptyState
+            illustration={<FolderIconIllustration icon={Shield} badge={hasActiveFilters ? 'search' : undefined} />}
+            title={hasActiveFilters ? 'No results match these filters' : 'No Disputes'}
+            description={hasActiveFilters
+              ? 'No disputes match your filter criteria. Try adjusting your filters.'
+              : 'Great news! You have no payment disputes. Disputes will appear here if any payment issues are raised.'}
+            action={hasActiveFilters ? { label: 'Clear filters', onClick: clearFilters, variant: 'link' } : undefined}
+          >
             {!hasActiveFilters && (
-              <div className="mx-auto mt-6 flex max-w-md items-start gap-3 rounded-xl border border-brand-cyan/20 bg-brand-cyan/[0.05] px-4 py-3 text-left">
+              <div className="mx-auto flex max-w-md items-start gap-3 rounded-xl border border-brand-cyan/20 bg-brand-cyan/[0.05] px-4 py-3 text-left">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-cyan/15 text-brand-cyan">
                   <MessageSquare className="h-4 w-4" />
                 </span>
                 <p className="tf-body">
-                  <span className="font-semibold text-gray-900 dark:text-slate-50">Need help?</span> If you have concerns about a payment, please contact our support team.
+                  <span className="font-semibold text-gray-900 dark:text-slate-50">Need help?</span> If you have concerns about a payment, please{' '}
+                  <Link href="/support-tickets" className="font-medium text-brand-blue hover:underline">contact our support team</Link>.
                 </p>
               </div>
             )}
-          </div>
+          </IllustratedEmptyState>
         )}
 
         {!loading && !error && filteredDisputes.length > 0 && (
@@ -574,15 +576,24 @@ export default function DisputeHistoryPage() {
               </div>
             </div>
             <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
-              <table className="w-full min-w-[800px] tf-premium-table">
+              <table className="w-full min-w-[920px] tf-premium-table">
                 <thead className="bg-white dark:bg-slate-900">
                   <tr className="text-left">
                     <th className="tf-th-cell tf-th w-[160px]">Dispute #</th>
-                    <th className="tf-th-cell tf-th w-[110px]">Date</th>
+                    <th className="tf-th-cell tf-th w-[110px]" aria-sort={billingAriaSort(sort, 'date')}>
+                      <BillingSortHeader label="Date" column="date" sort={sort} onSort={toggleSort} />
+                    </th>
+                    <th className="tf-th-cell tf-th w-[150px]" aria-sort={billingAriaSort(sort, 'deadline')}>
+                      <BillingSortHeader label="Deadline" column="deadline" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell tf-th w-[150px]">Original Invoice</th>
                     <th className="tf-th-cell tf-th w-[180px]">Reason</th>
-                    <th className="tf-th-cell text-right tf-th w-[110px]">Amount</th>
-                    <th className="tf-th-cell text-center tf-th w-[120px]">Status</th>
+                    <th className="tf-th-cell text-right tf-th w-[110px]" aria-sort={billingAriaSort(sort, 'amount')}>
+                      <BillingSortHeader label="Amount" column="amount" sort={sort} onSort={toggleSort} />
+                    </th>
+                    <th className="tf-th-cell text-center tf-th w-[120px]" aria-sort={billingAriaSort(sort, 'status')}>
+                      <BillingSortHeader label="Status" column="status" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell text-right tf-th w-[140px] tf-sticky-col">Actions</th>
                   </tr>
                 </thead>
@@ -603,6 +614,9 @@ export default function DisputeHistoryPage() {
                         {formatISTDate(dispute.issue_date)}
                       </td>
                       <td className="tf-td">
+                        <DeadlineText dispute={dispute} />
+                      </td>
+                      <td className="tf-td">
                         <div className="truncate font-mono tf-body" title={dispute.metadata?.original_invoice_number || ''}>
                           {dispute.metadata?.original_invoice_number || '-'}
                         </div>
@@ -618,17 +632,14 @@ export default function DisputeHistoryPage() {
                         </span>
                       </td>
                       <td className="tf-td text-center">
-                        <Badge variant={getStatusVariant(dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || 'unknown')} className="capitalize">
-                          {getStatusIcon(dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || 'unknown')}
-                          {dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || '-'}
-                        </Badge>
+                        <DisputeStatusBadge status={getDisputeStatus(dispute)} />
                       </td>
                       <td className="tf-td text-right tf-sticky-col">
                         <RowActions
                           menuLabel="Dispute actions"
                           actions={[
                             { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => setSelectedDispute(dispute) },
-                            { key: 'download', label: 'Download Record', icon: Download, loading: downloadingId === dispute.id, onClick: () => handleDownloadDispute(dispute) },
+                            ...(canExportBilling ? [{ key: 'download', label: 'Download Record', icon: Download, loading: downloadingId === dispute.id, onClick: () => handleDownloadDispute(dispute) }] : []),
                           ]}
                         />
                       </td>
@@ -642,10 +653,7 @@ export default function DisputeHistoryPage() {
                 <MobileRecordCard
                   key={dispute.id}
                   badges={
-                    <Badge variant={getStatusVariant(dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || 'unknown')} className="capitalize">
-                      {getStatusIcon(dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || 'unknown')}
-                      {dispute.metadata?.dispute_status || dispute.dispute_status || dispute.status || '-'}
-                    </Badge>
+                    <DisputeStatusBadge status={getDisputeStatus(dispute)} className="shrink-0" />
                   }
                   title={dispute.invoice_number || '-'}
                   actions={
@@ -653,13 +661,14 @@ export default function DisputeHistoryPage() {
                       menuLabel="Dispute actions"
                       actions={[
                         { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => setSelectedDispute(dispute) },
-                        { key: 'download', label: 'Download Record', icon: Download, loading: downloadingId === dispute.id, onClick: () => handleDownloadDispute(dispute) },
+                        ...(canExportBilling ? [{ key: 'download', label: 'Download Record', icon: Download, loading: downloadingId === dispute.id, onClick: () => handleDownloadDispute(dispute) }] : []),
                       ]}
                     />
                   }
                   meta={[{ icon: <MessageSquare className="h-3.5 w-3.5" />, label: dispute.metadata?.reason || dispute.reason || dispute.line_items?.[0]?.description || '-' }]}
                   fields={[
                     { label: 'Date', value: formatISTDate(dispute.issue_date) },
+                    { label: 'Deadline', value: <DeadlineText dispute={dispute} /> },
                     { label: 'Original Invoice', value: <span className="font-mono">{dispute.metadata?.original_invoice_number || '-'}</span> },
                     { label: 'Amount', value: <span className="font-semibold text-brand-orange-deep">{formatAmount(dispute.total_amount_inr || 0)}</span> },
                   ]}
@@ -717,10 +726,7 @@ export default function DisputeHistoryPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 ring-1 ring-gray-100 dark:ring-slate-700/60">
                     <p className="tf-micro-hint uppercase tracking-wider">Dispute Status</p>
-                    <Badge variant={getStatusVariant(selectedDispute.metadata?.dispute_status || selectedDispute.dispute_status || selectedDispute.status)} className="mt-1 capitalize">
-                      {getStatusIcon(selectedDispute.metadata?.dispute_status || selectedDispute.dispute_status || selectedDispute.status)}
-                      {selectedDispute.metadata?.dispute_status || selectedDispute.dispute_status || selectedDispute.status}
-                    </Badge>
+                    <DisputeStatusBadge status={getDisputeStatus(selectedDispute)} className="mt-1" />
                   </div>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 ring-1 ring-gray-100 dark:ring-slate-700/60">
                     <p className="tf-micro-hint uppercase tracking-wider">Original Invoice</p>
@@ -792,7 +798,9 @@ export default function DisputeHistoryPage() {
                   <div>
                     <p className="text-sm font-semibold text-brand-orange-deep">Need Assistance?</p>
                     <p className="mt-0.5 tf-body">
-                      If you have questions about this dispute, please contact our support team for assistance.
+                      If you have questions about this dispute, please{' '}
+                      <Link href="/support-tickets" className="font-medium text-brand-blue hover:underline">contact our support team</Link>{' '}
+                      for assistance.
                     </p>
                   </div>
                 </div>
@@ -802,10 +810,10 @@ export default function DisputeHistoryPage() {
                     onClick={() => handleDownloadDispute(selectedDispute)}
                     disabled={downloadingId === selectedDispute.id || !canExportBilling}
                     title={canExportBilling ? undefined : "Your role can't download billing records"}
-                    className="tf-btn tf-btn-primary flex flex-1 rounded-xl bg-brand-blue px-4 py-2.5 text-sm shadow-md shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:opacity-70 whitespace-normal hover:bg-brand-blue"
+                    className="tf-btn tf-btn-primary flex flex-1 rounded-xl bg-brand-blue px-4 py-2.5 text-sm shadow-md shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 disabled:translate-y-0 disabled:opacity-70 whitespace-normal hover:bg-brand-blue"
                   >
                     {downloadingId === selectedDispute.id ? (
-                      <><Loader2 className="h-4 w-4 animate-spin" /> Generating PDF...</>
+                      <><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Generating PDF...</>
                     ) : (
                       <><Download className="h-4 w-4" /> Download Record</>
                     )}

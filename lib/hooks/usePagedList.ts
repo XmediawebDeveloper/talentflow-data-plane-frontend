@@ -56,6 +56,11 @@ export interface UsePagedListOptions<T, S, Q extends PagedListQuery> {
    *  fails, show an error toast with this title and a Retry (= refresh).
    *  Without it a failed load just looks like an empty list. */
   errorToast?: string;
+  /** Called with the full result each time the CURRENT query's page is put on
+   *  screen (a fresh read or a cache hit; never a prefetch or a stale query),
+   *  in the same update as its rows — for extras a caller's fetchPage returns
+   *  beside items/total that must match the rows shown. */
+  onPage?: (res: PagedResult<T>) => void;
 }
 
 export interface UsePagedListResult<T, S> {
@@ -82,7 +87,7 @@ function statsFilters<Q extends PagedListQuery>(query: Q, ignore?: readonly stri
 export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedListQuery>(
   opts: UsePagedListOptions<T, S, Q>,
 ): UsePagedListResult<T, S> {
-  const { name, query, fetchPage, fetchStats, statsIgnore, enabled = true, prefetchNext = true, errorToast } = opts;
+  const { name, query, fetchPage, fetchStats, statsIgnore, enabled = true, prefetchNext = true, errorToast, onPage } = opts;
   const errorToastRef = useRef(errorToast);
   errorToastRef.current = errorToast;
   const [items, setItems] = useState<T[]>([]);
@@ -98,6 +103,8 @@ export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedLis
   const fetchStatsRef = useRef(fetchStats);
   fetchPageRef.current = fetchPage;
   fetchStatsRef.current = fetchStats;
+  const onPageRef = useRef(onPage);
+  useEffect(() => { onPageRef.current = onPage; });
 
   const seqRef = useRef(0);
   const freshRef = useRef(false);
@@ -133,6 +140,7 @@ export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedLis
         setItems(res.items || []);
         setTotal(res.total ?? (res.items || []).length);
         setLoaded(true);
+        onPageRef.current?.(res);
         if (prefetchNext && q.page * q.page_size < (res.total ?? 0)) {
           const next = { ...q, page: q.page + 1 } as Q;
           cachedList(listCacheKey(`${name}:page`, next as unknown as Record<string, unknown>), () => fetchPageRef.current(next), { ttlMs: LIST_CACHE_TTL_MS })

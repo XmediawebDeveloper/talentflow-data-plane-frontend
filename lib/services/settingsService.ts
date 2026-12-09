@@ -67,6 +67,10 @@ export interface UserSettings {
   // Security Settings
   two_factor_enabled: boolean;
   session_timeout_minutes: number;
+  // Security alert emails (default on). The password-changed email has no switch.
+  alert_new_device_email?: boolean;
+  alert_2fa_change_email?: boolean;
+  alert_session_revoked_email?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -105,6 +109,9 @@ export interface UserSettingsUpdate {
   default_view?: string;
   // Security Settings
   session_timeout_minutes?: number;
+  alert_new_device_email?: boolean;
+  alert_2fa_change_email?: boolean;
+  alert_session_revoked_email?: boolean;
 }
 
 export interface Session {
