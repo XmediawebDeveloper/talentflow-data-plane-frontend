@@ -353,6 +353,10 @@ export interface AllInterviewsTableProps {
   /** The host's pill-row slot: this table's Select all (this page, or every
    *  matching row) is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
 }
 
 export type BulkActionKind = 'archive' | 'unarchive' | 'delete';
@@ -411,7 +415,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onBeforeExport, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onBeforeExport, onVisibleRowsChange, selectAllSlot, moduleEmpty }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1049,6 +1053,12 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
      exists only to reach it. Nothing to label means nothing to be wide for.
      See `TABLE_EMPTY_PANEL_CLASS`. */
   const hasBodyRows = isLoading || (!error && pageRows.length > 0);
+  /* No interviews at all (All Interviews, loaded, nothing narrowing) → no
+     toolbar or Select all: nothing to search. A status tab with no rows of its
+     own keeps them, as does a search or filter that matched nothing. */
+  const noInterviewsYet = moduleEmpty !== undefined
+    ? moduleEmpty && !isNarrowed
+    : !isLoading && !error && total === 0 && !isNarrowed && !fixedStatus;
 
   /* Load-error and no-rows panels — the table's single full-width cell, or
      the card grid's whole body. */
@@ -1224,22 +1234,22 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 >
                   Created On
                 </label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center gap-2">
                   <DateField
                     id="all-interviews-created-from"
                     aria-label="Created from"
                     value={draftFilters.createdFrom}
                     max={draftFilters.createdTo || undefined}
                     onChange={(v) => updateDraft({ createdFrom: v })}
-                    className="sm:flex-1 sm:min-w-0"
+                    className="flex-1 min-w-0"
                   />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                  <span className="tf-hint flex-shrink-0">to</span>
                   <DateField
                     aria-label="Created to"
                     value={draftFilters.createdTo}
                     min={draftFilters.createdFrom || undefined}
                     onChange={(v) => updateDraft({ createdTo: v })}
-                    className="sm:flex-1 sm:min-w-0"
+                    className="flex-1 min-w-0"
                   />
                 </div>
               </div>
@@ -1346,9 +1356,9 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
 
   return (
     <div className="p-3 sm:p-6">
-      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+      {!noInterviewsYet && (toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar)}
       {/* Select all in the host's pill row — this page, or every matching interview. */}
-      {selectAllSlot && createPortal(
+      {selectAllSlot && !noInterviewsYet && createPortal(
         <ToolbarSelectAll
           selectedCount={selectedIds.size}
           allSelected={total > 0 && selectedIds.size >= total}

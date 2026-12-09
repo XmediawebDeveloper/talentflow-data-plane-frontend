@@ -3013,6 +3013,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      the honest answer, so the table keeps its own copy. */
   const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0;
 
+  /* No resumes and no folders of the user's own (an empty Archived counts as
+     none), nothing narrowing: no search bar, there is nothing to search. The
+     same in List and Grid and in every folder, so switching view or folder
+     never adds or drops the bar (New Folder / Add Resume live outside it). A
+     search or filter that matches nothing keeps the bar, so it can be cleared. */
+  const myResumesLibraryEmpty = !loading
+    && allResumesTotal === 0 && totalItems === 0 && !listControlsActive && versionFilter === 'all'
+    && folders.every(f => f.id === 'all' || (f.name === 'Archived Resumes' && !f.parentId && !f.count));
+
   /* The view switch changes how the rows look, never which rows: the grid
      opens on the folder the list is showing (All Resumes when a search or
      filter is narrowing every folder), so "mani" found in the list is still
@@ -3094,6 +3103,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       sessionStorage.setItem('resumeNavSource', 'my-resumes');
       router.push(`/recruitment/resume-view/${resumeId}?${RESUME_VIEW_SOURCE_PARAM}=my-resumes`);
     },
+    // Upload History › View Resume opens Resume View, and coming back reopens the popup.
+    historyViewResume: 'page',
     onRootFolderCreated: (folder) => setFolders(prev => [...prev, folder]),
     // Refresh the view the user is actually on, and update the pinned
     // All Resumes count separately.
@@ -3286,6 +3297,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             while the list scrolls beneath it. Opaque bg so rows don't show
             through; z above the rows. Offset by --crumb-h (set by the page) so
             it pins just below the sticky breadcrumb instead of under it. */}
+        {!myResumesLibraryEmpty && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white py-3">
           {/* The shared Resume Database toolbar (SearchFilterBarCompact) — the same layout as
               the Shared Database tab; My Resumes plugs in its folder + resume search, the
@@ -3452,6 +3464,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             }
           />
         </div>
+        )}
 
         {appliedSearchQuery && (viewMode === 'list' || cardViewFolder !== null || selectedFolder === 'all') && (
           <div className="px-3 sm:px-4 py-2 sm:py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">

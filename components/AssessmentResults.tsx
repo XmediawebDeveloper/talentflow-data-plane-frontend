@@ -54,6 +54,7 @@ import SearchableSelect from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { tabPill } from '@/components/ui/filter-pills';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
@@ -947,6 +948,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     (appliedDateFrom || appliedDateTo ? 1 : 0) +
     (inviteSourceFilter !== 'all' ? 1 : 0) +
     (cidFilter.trim() ? 1 : 0);
+  /* Anything the user has set that narrows the rows: the More Filters count
+     (version scopes only where their select is on offer, so a scope fixed by
+     the host never counts) plus search, and Status / Result, which the count
+     leaves out when standalone (they sit on the toolbar row there). */
+  const isNarrowed = !!searchQuery || statusFilter !== 'all' || passFailFilter !== 'all' || activeFilterCount > 0;
   /* Embedded in Job Details the More Filters fields take the Scored Resumes
      panel's field / label / select classes; standalone keeps its own. */
   const filterFieldClass = portaled ? JOB_TAB_FILTER_FIELD_CLASS : undefined;
@@ -1817,6 +1823,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   );
 
   const displayResults = candidateResults;
+  /* Nobody has sat this assessment yet (not a filter miss): the toolbar is
+     hidden and only the empty state with its CTA shows. The server applies
+     some filters, so there is no unfiltered count — `isNarrowed` stands in. */
+  const isTrulyEmpty = !isLoading && !isFetching && displayResults.length === 0 && !isNarrowed;
   /* Actions › Create / Send Assessment | AI Interview: the ticked candidates
      (one per email) into the invite popup — the host's (Job Details), else
      the shared one, for this job. */
@@ -2265,8 +2275,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             beside More Filters clears them.
             When `toolbarPortal` is set (the Job Details tab-navigation card
             slot), the whole block portals there with its card chrome dropped so
-            it reads as the tab card's second row; otherwise inline as before. */}
-        {(() => {
+            it reads as the tab card's second row; otherwise inline as before.
+            Hidden while the list is truly empty (`isTrulyEmpty`). */}
+        {!isTrulyEmpty && (() => {
         /* The More Filters fields — every applicable one in its usual order.
            Embedded in Job Details Status leads (it moved here off the
            toolbar row, to make room for Invite), the date range is dropped,
@@ -2322,6 +2333,33 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           { value: '90+', label: '90%+' },
         ];
         const filterFields = [
+          /* From and To as two fields, each in its own column, with
+             DateField's shared chrome — as Posted From / Posted To on the
+             Job Openings page. */
+          !portaled && (
+            <FilterRangeRow key="date-range">
+              <div>
+                <label className={filterLabelClass}>Submitted From</label>
+                <DateField
+                  id="assessment-results-date-from"
+                  value={filterDraft.dateFrom}
+                  max={filterDraft.dateTo || undefined}
+                  onChange={(v) => setFilterDraft(d => ({ ...d, dateFrom: v }))}
+                  aria-label="Submitted From"
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Submitted To</label>
+                <DateField
+                  id="assessment-results-date-to"
+                  value={filterDraft.dateTo}
+                  min={filterDraft.dateFrom || undefined}
+                  onChange={(v) => setFilterDraft(d => ({ ...d, dateTo: v }))}
+                  aria-label="Submitted To"
+                />
+              </div>
+            </FilterRangeRow>
+          ),
           /* Embedded: Status moved off the toolbar row into the panel, to
              make room for the Invite button there. */
           portaled && filterSelect({
@@ -2410,33 +2448,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               className={portaled ? JOB_TAB_FILTER_CONTROL_CLASS : 'tf-input'}
             />
           </div>,
-          /* From and To as two fields, each in its own column, with
-             DateField's shared chrome — as Posted From / Posted To on the
-             Job Openings page. */
-          !portaled && (
-            <div key="date-from">
-              <label className={filterLabelClass}>Submitted From</label>
-              <DateField
-                id="assessment-results-date-from"
-                value={filterDraft.dateFrom}
-                max={filterDraft.dateTo || undefined}
-                onChange={(v) => setFilterDraft(d => ({ ...d, dateFrom: v }))}
-                aria-label="Submitted From"
-              />
-            </div>
-          ),
-          !portaled && (
-            <div key="date-to">
-              <label className={filterLabelClass}>Submitted To</label>
-              <DateField
-                id="assessment-results-date-to"
-                value={filterDraft.dateTo}
-                min={filterDraft.dateFrom || undefined}
-                onChange={(v) => setFilterDraft(d => ({ ...d, dateTo: v }))}
-                aria-label="Submitted To"
-              />
-            </div>
-          ),
         ].filter(Boolean);
         /* Clear all in the popup: only its own fields, in the draft. */
         const clearedDraft = {
@@ -3033,7 +3044,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             {paginatedCandidates.length === 0 ? (
               <div className="col-span-full px-6 py-12 text-center">
                 <div className="flex flex-col items-center">
-                  {searchQuery || Object.keys(roundFilters).length > 0 || statusFilter !== 'all' || passFailFilter !== 'all' ? (
+                  {isNarrowed ? (
                     <NoMatchingCandidates query={searchQuery} className="py-0" />
                   ) : (
                     /* Card view: the same empty state as the table view. */
@@ -3399,7 +3410,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           nothing needs "change what you searched", an assessment
                           nobody has sat needs "go invite someone". */}
                       <div className={TABLE_EMPTY_PANEL_CLASS}>
-                        {searchQuery || Object.keys(roundFilters).length > 0 || statusFilter !== 'all' || passFailFilter !== 'all' ? (
+                        {isNarrowed ? (
                           <NoMatchingCandidates query={searchQuery} className="py-0" />
                         ) : (
                           /* Same illustration, heading and type as the tab's

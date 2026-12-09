@@ -26,6 +26,7 @@ import ListCountBadge from '@/components/ui/list-count-badge';
 import { ListToolbarPortal } from '@/components/ui/list-toolbar-slot';
 import ListPagination from '@/components/ListPagination';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import FilterSelect from '@/components/ui/filter-select';
 import { FilterField, FILTER_FIELD_CLASS } from '@/components/ai-interview/ColumnFilterFields';
 import consentService, { ConsentLog, ConsentAuditLog } from '@/lib/services/consentService';
@@ -45,13 +46,17 @@ import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 interface ConsentLogsProps {
   compact?: boolean;
   defaultFeature?: string;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
 }
 
 /* The Feature column's labels, keyed by the API's `feature_name`
    (ConsentFeature). */
 const FEATURE_LABELS: Record<string, string> = { ASSESSMENT: 'Assessment', AI_INTERVIEW: 'AI Interview' };
 
-export default function ConsentLogs({ compact = false, defaultFeature = '' }: ConsentLogsProps) {
+export default function ConsentLogs({ compact = false, defaultFeature = '', moduleEmpty }: ConsentLogsProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [logs, setLogs] = useState<ConsentLog[]>([]);
   const [total, setTotal] = useState(0);
@@ -238,6 +243,10 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
     endDate !== '' ||
     anyColFilter;
 
+  /* No consent logs at all (settled load, nothing narrowing — so `total` is the
+     unfiltered count): hide the search/filter toolbar, show only the empty state. */
+  const noLogsYet = hasLoadedOnce && !isLoading && !hasNarrowingFilters && total === 0;
+
   /* Active filter tags — one per filter the More Filters badge counts: Status,
      and the consent date range as ONE tag (it counts once). Each X clears only
      its own filter. */
@@ -388,7 +397,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
 
           `compact` (the AI Interview page) had no filter row before and has
           none now. */}
-      {!compact && (
+      {!compact && !(moduleEmpty !== undefined ? moduleEmpty && !hasNarrowingFilters : noLogsYet) && (
         <ListToolbarPortal>
           <ListToolbar
             searchValue={emailFilter}
@@ -407,6 +416,31 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
             filtersPopover={
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <FilterRangeRow>
+                    <div>
+                      <label htmlFor="consent-from" className="block tf-caption mb-1.5">
+                        Consented from
+                      </label>
+                      <DateField
+                        id="consent-from"
+                        value={filtersDraft.start}
+                        max={filtersDraft.end || undefined}
+                        onChange={(v) => setFiltersDraft((d) => ({ ...d, start: v }))}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="consent-to" className="block tf-caption mb-1.5">
+                        Consented to
+                      </label>
+                      <DateField
+                        id="consent-to"
+                        value={filtersDraft.end}
+                        min={filtersDraft.start || undefined}
+                        onChange={(v) => setFiltersDraft((d) => ({ ...d, end: v }))}
+                      />
+                    </div>
+                  </FilterRangeRow>
                   {/* Feature — only when no host pins it (`defaultFeature`). */}
                   {!defaultFeature && (
                     <div>
@@ -443,29 +477,6 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
                     />
                   </div>
 
-                  <div>
-                    <label htmlFor="consent-from" className="block tf-caption mb-1.5">
-                      Consented from
-                    </label>
-                    <DateField
-                      id="consent-from"
-                      value={filtersDraft.start}
-                      max={filtersDraft.end || undefined}
-                      onChange={(v) => setFiltersDraft((d) => ({ ...d, start: v }))}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="consent-to" className="block tf-caption mb-1.5">
-                      Consented to
-                    </label>
-                    <DateField
-                      id="consent-to"
-                      value={filtersDraft.end}
-                      min={filtersDraft.start || undefined}
-                      onChange={(v) => setFiltersDraft((d) => ({ ...d, end: v }))}
-                    />
-                  </div>
 
                   {([
                     ['jdId', 'JD ID', 'e.g. JD-014', showAssessmentColumns],
@@ -542,8 +553,9 @@ export default function ConsentLogs({ compact = false, defaultFeature = '' }: Co
           It picks its own wording: a filter that matched nothing gets "No
           consent logs match …" and a Reset, an empty log gets the plain line.
 
-          The toolbar above stays either way; it is what a narrowed zero
-          needs, and `clearFilters` here is the same handler its Reset calls.
+          The toolbar above stays for a narrowed zero (hidden only when there
+          are no logs at all — `noLogsYet`); `clearFilters` here is the same
+          handler its Reset calls.
 
           No `!isLoading` in the test any more. Now that the search box fires
           requests, a refresh over an empty result would otherwise fall through

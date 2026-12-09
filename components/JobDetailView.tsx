@@ -27,6 +27,7 @@ import ExtractedDataSummary from '@/components/jobs/ExtractedDataSummary';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { SortByControl } from '@/components/ui/select-all-menu';
 import ListPagination from '@/components/ListPagination';
 import TabEmptyState from '@/components/ui/tab-empty-state';
@@ -4044,7 +4045,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-success h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.exactMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-success h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.exactMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
               <div>
@@ -4061,7 +4062,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-brand-orange h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.partialMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-brand-orange h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.partialMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
               <div>
@@ -4078,7 +4079,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-destructive h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.noMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-destructive h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.noMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
             </div>
@@ -5990,6 +5991,7 @@ function AIMatchTabContent({
                   className="tf-input"
                 />
               </div>
+              <FilterRangeRow>
               <div>
                 <label className="block tf-label mb-1.5">Experience (min)</label>
                 <input
@@ -6010,6 +6012,7 @@ function AIMatchTabContent({
                   className="tf-input"
                 />
               </div>
+              </FilterRangeRow>
               <div>
                 <label className="block tf-label mb-1.5">Resume Version</label>
                 <SearchableSelect
@@ -6039,20 +6042,7 @@ function AIMatchTabContent({
                   ariaLabel="Scored Status"
                 />
               </div>
-              <div>
-                <label className="block tf-label mb-1.5">Uploaded By</label>
-                <SearchableSelect
-                  className="w-full"
-                  value={moreDraft.uploadedBy}
-                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
-                  options={uploadedByOptions}
-                  allLabel="All Uploaders"
-                  placeholder="All Uploaders"
-                  searchPlaceholder="Search uploader..."
-                  ariaLabel="Uploaded By"
-                />
-              </div>
-              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FilterRangeRow>
                 <div className="min-w-0">
                   <label htmlFor="ai-match-uploaded-from" className="block tf-label mb-1.5">Uploaded From</label>
                   <DateField
@@ -6073,6 +6063,19 @@ function AIMatchTabContent({
                     onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedTo: v }))}
                   />
                 </div>
+              </FilterRangeRow>
+              <div>
+                <label className="block tf-label mb-1.5">Uploaded By</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.uploadedBy}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
+                  options={uploadedByOptions}
+                  allLabel="All Uploaders"
+                  placeholder="All Uploaders"
+                  searchPlaceholder="Search uploader..."
+                  ariaLabel="Uploaded By"
+                />
               </div>
             </div>
             {/* Active filter tags as the popup's last line — phones / tablets only. */}
@@ -6364,7 +6367,7 @@ function AIMatchTabContent({
                       <div className="flex items-center gap-2">
                         <div className="flex-1 bg-gray-200 dark:bg-slate-700 rounded-full h-1.5">
                           <div
-                            className={`h-1.5 rounded-full ${
+                            className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full ${
                               candidate.matchScore >= 70 ? 'bg-success' :
                               candidate.matchScore >= 45 ? 'bg-warning' : 'bg-destructive'
                             }`}

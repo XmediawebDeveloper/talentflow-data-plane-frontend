@@ -272,6 +272,9 @@ export default function AIInterviewJDSelection() {
   /* The shared matcher: JD number, role, department, location — the fields the
      Assessments picker and the Apply to Job dialog search. */
   const lineageJobs = availableJobs.filter(jobSearchMatcher(jdSearch));
+  // Nothing to pick (not a search miss): hide the search box and let the
+  // empty state with its CTA stand alone. Only read after loading finishes.
+  const noJobsToSearch = availableJobs.length === 0 && !jdSearch;
 
   const jdTotalPages = Math.max(1, Math.ceil(lineageJobs.length / jdItemsPerPage));
   const jdSafePage = Math.min(jdPage, jdTotalPages);
@@ -430,20 +433,23 @@ export default function AIInterviewJDSelection() {
                           </span>
                         )}
                       </div>
-                      {/* "Search Jobs" sits to the left of the search box, on one row. */}
-                      <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
-                        <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
-                        <span className="relative min-w-0 flex-1">
-                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
-                          <input
-                            type="text"
-                            placeholder="Search by JD number, role, department or location..."
-                            value={jdSearch}
-                            onChange={e => { setJdSearch(e.target.value); setJdPage(1); }}
-                            className="tf-input pl-10 pr-4"
-                          />
-                        </span>
-                      </label>
+                      {/* "Search Jobs" sits to the left of the search box, on one row.
+                          Hidden when there are no jobs to pick — nothing to search. */}
+                      {!noJobsToSearch && (
+                        <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
+                          <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
+                          <span className="relative min-w-0 flex-1">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
+                            <input
+                              type="text"
+                              placeholder="Search by JD number, role, department or location..."
+                              value={jdSearch}
+                              onChange={e => { setJdSearch(e.target.value); setJdPage(1); }}
+                              className="tf-input pl-10 pr-4"
+                            />
+                          </span>
+                        </label>
+                      )}
                     </div>
 
                     {jdPick && !jdPickOnThisPage && (

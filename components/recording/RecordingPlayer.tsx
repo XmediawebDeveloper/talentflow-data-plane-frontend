@@ -17,6 +17,7 @@ import { Camera, Monitor, Download, Clock, Video, Play, Pause, Volume2, VolumeX,
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 export interface RecordingSource {
   /** null = not fetched yet, false = no recording exists, true = exists. */
@@ -474,7 +475,7 @@ export function VideoWithDuration({
             {showViolations ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </IconButton>
         </div>
-        {showViolations && (
+        <Collapse open={showViolations}>
           <div className="px-1">
             <div className="relative h-4">
               <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-gray-200" />
@@ -506,7 +507,7 @@ export function VideoWithDuration({
               <span>{formatDuration(duration)}</span>
             </div>
           </div>
-        )}
+        </Collapse>
       </div>
     )}
     </div>

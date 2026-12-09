@@ -1171,7 +1171,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             children, so they ride along with the sticky bar — no
             overflow-hidden, which would clip the open filter panel. Offset by
             --crumb-h (set by the page) so it pins just below the sticky
-            breadcrumb instead of under it. */}
+            breadcrumb instead of under it.
+            Nothing in the shared database at all (unfiltered total 0, nothing
+            narrowing) → no bar: there is nothing to search. */}
+        {!(libraryTotal === 0 && totalResumes === 0 && !loading && !appliedSearchQuery && activeFilterCount === 0 && versionFilter === 'all') && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
           <SearchFilterBarCompact
             searchQuery={searchQuery}
@@ -1244,6 +1247,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             ]}
           />
         </div>
+        )}
 
         {loading && (
           <div className="flex items-center justify-center py-3 border-b border-gray-100 dark:border-slate-700 bg-brand-blue/5 dark:bg-brand-blue/10">
@@ -1300,7 +1304,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           onVersion={handleShowVersionHistory}
           highlightQuery={appliedSearchQuery}
           emptyState={
-            appliedSearchQuery || activeFilterCount > 0 ? (
+            appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
               <NoMatchingResumesState
                 description={appliedSearchQuery
                   ? `No resumes match "${appliedSearchQuery}"${activeFilterCount > 0 ? ' with the selected filters' : ''}. Try a different name, skill or keyword.`

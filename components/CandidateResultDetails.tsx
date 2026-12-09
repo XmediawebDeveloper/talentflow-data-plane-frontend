@@ -2172,7 +2172,7 @@ export default function CandidateResultDetails({
                         {!isHR && scoringDone && (
                           <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden mb-3 ring-1 ring-black/[0.03]">
                             <div
-                              className={`h-3 rounded-full ${section.percentage >= 70 ? 'bg-green-500' : section.percentage >= 40 ? 'bg-brand-orange' : 'bg-red-500'}`}
+                              className={`animate-bar-grow origin-left motion-reduce:animate-none h-3 rounded-full ${section.percentage >= 70 ? 'bg-green-500' : section.percentage >= 40 ? 'bg-brand-orange' : 'bg-red-500'}`}
                               style={{ width: `${Math.min(section.percentage, 100)}%` }}
                             />
                           </div>
@@ -2195,13 +2195,13 @@ export default function CandidateResultDetails({
                       <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-100 mb-2 ring-1 ring-black/[0.03]">
                         {submittedQ > 0 && (
                           <div
-                            className="h-full bg-green-500 transition-all"
+                            className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-green-500 transition-all"
                             style={{ width: `${submittedPct}%` }}
                           />
                         )}
                         {(unansweredQ + skippedQ) > 0 && (
                           <div
-                            className="h-full bg-red-500 transition-all"
+                            className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-red-500 transition-all"
                             style={{ width: `${unansweredPct + skippedPct}%` }}
                           />
                         )}

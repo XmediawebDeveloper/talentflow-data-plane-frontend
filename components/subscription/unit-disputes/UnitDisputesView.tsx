@@ -15,6 +15,7 @@ import AppModal from '@/components/ui/app-modal';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import FilterSelect from '@/components/ui/filter-select';
@@ -344,6 +345,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   };
 
   const hasActiveFilters = !!(searchQuery || statusFilter !== 'all' || typeFilter !== 'all' || userFilter !== 'all' || startDate || endDate);
+  // No disputes at all and nothing narrowing the list: hide the filters and Export, show only the empty state (with its File a Dispute CTA).
+  const noDisputesYet = !loading && !error && disputes.length === 0 && !hasActiveFilters;
 
   /** Consumed → what happened to the units asked back: Returned / Rejected / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -423,6 +426,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             ? <h2 className="min-w-0 tf-section-title">Unit Disputes</h2>
             : <h1 className="min-w-0 tf-page-title">Unit Disputes</h1>}
           <div className="flex shrink-0 items-center gap-2">
+            {!noDisputesYet && (
             <button
               onClick={() => { if (canExportDisputes) setShowExportModal(true); }}
               disabled={loading || filteredDisputes.length === 0 || !canExportDisputes}
@@ -432,6 +436,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               <Download className="h-4 w-4" />
               <span className="hidden sm:inline">Export</span>
             </button>
+            )}
             <ExportFormatModal
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
@@ -480,10 +485,11 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
         {pageView === 'list' && (
           <>
+        {!noDisputesYet && (
         <div className="tf-card-soft mb-6 p-4 sm:p-5">
           {/* 1 col on phones, 2 on tablets, 3 on laptops / zoomed-in, all 6 in one row on wide screens */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-            <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+            <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
               <input
                 type="text"
@@ -514,8 +520,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               options={userOptions}
               className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
             />
-            <DateField aria-label="Filed from" value={startDate} max={endDate || undefined} onChange={setStartDate} />
-            <DateField aria-label="Filed until" value={endDate} min={startDate || undefined} onChange={setEndDate} />
+            <FilterRangeRow className="lg:col-span-2">
+              <DateField aria-label="Filed from" value={startDate} max={endDate || undefined} onChange={setStartDate} />
+              <DateField aria-label="Filed until" value={endDate} min={startDate || undefined} onChange={setEndDate} />
+            </FilterRangeRow>
           </div>
           {hasActiveFilters && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -528,6 +536,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             </div>
           )}
         </div>
+        )}
 
         {error && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
@@ -561,7 +570,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
               <Shield className="h-7 w-7 text-brand-blue" />
             </div>
-            <h3 className="tf-section-title">No disputes</h3>
+            <h3 className="tf-section-title">{hasActiveFilters ? 'No matching disputes' : 'No disputes'}</h3>
             <p className="mx-auto mt-1 max-w-md tf-body-muted">
               {hasActiveFilters
                 ? 'Nothing matches these filters. Try changing them.'

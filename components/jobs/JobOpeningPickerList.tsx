@@ -455,6 +455,9 @@ export default function JobOpeningPickerList({
   /* Newest first — the Job Openings list's own default sort. Every row is a
      published job, so there is no eligible-first partition to make. */
   const sortedJobs = useMemo(() => sortJobs(filteredJobs, 'date', 'desc'), [filteredJobs]);
+  // No jobs at all (not a search miss): the page layout hides its search box
+  // and shows only the empty state.
+  const noJobsToSearch = !loadingJobs && !jobsError && listedJobs.length === 0 && !searchQuery;
 
   /* Pagination — same shape and page size as the Job Openings list. The page
      is stored WITH the search it belongs to, so a new query starts back at page
@@ -536,20 +539,23 @@ export default function JobOpeningPickerList({
                 </span>
               )}
             </div>
-            {/* "Search Jobs" sits to the left of the search box, on one row. */}
-            <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
-              <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
-              <span className="relative min-w-0 flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
-                <input
-                  type="text"
-                  placeholder="Search by JD number, role, department or location..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="tf-input pl-10 pr-4"
-                />
-              </span>
-            </label>
+            {/* "Search Jobs" sits to the left of the search box, on one row.
+                Hidden when there are no jobs — nothing to search. */}
+            {!noJobsToSearch && (
+              <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
+                <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
+                <span className="relative min-w-0 flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="Search by JD number, role, department or location..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="tf-input pl-10 pr-4"
+                  />
+                </span>
+              </label>
+            )}
           </div>
         )}
         <div className={layout === 'page' ? 'hidden' : 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-3'}>
@@ -969,6 +975,7 @@ export default function JobOpeningPickerList({
             description={showAllStatuses || excludeDraftsOnly
               ? (searchQuery ? 'No jobs found matching your search' : 'No jobs available')
               : (searchQuery ? 'No published jobs found matching your search' : 'No published jobs available')}
+            action={searchQuery ? { label: 'Clear search', variant: 'link', onClick: () => setSearchQuery('') } : undefined}
           />
         )}
       </div>

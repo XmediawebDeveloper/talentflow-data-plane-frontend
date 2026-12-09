@@ -1,10 +1,11 @@
 'use client';
 
-import React, { ReactNode, useEffect, useSyncExternalStore } from 'react';
+import React, { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { X } from 'lucide-react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from './button';
 import { IconButton } from '@/components/ui/icon-button';
+import { playModalEnter, playModalExit } from './modal-motion';
 
 /** Below Tailwind's `sm` (640px) — where `mobileSheet` turns into a bottom sheet. */
 const PHONE_QUERY = '(max-width: 639.98px)';
@@ -238,6 +239,15 @@ export default function AppModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onCancel, cancelDisabled]);
 
+  /* The centred popup fades in, and out once closed (components/ui/modal-motion.ts);
+     the phone sheet (vaul) slides by itself. */
+  const overlayEl = useRef<HTMLDivElement | null>(null);
+  const overlayMotionRef = useCallback((el: HTMLDivElement | null) => {
+    if (el) playModalEnter(el);
+    else if (overlayEl.current) playModalExit(overlayEl.current);
+    overlayEl.current = el;
+  }, []);
+
   const TitleTag = asSheet ? DrawerPrimitive.Title : 'h2';
   const frame = (
       <>
@@ -359,6 +369,7 @@ export default function AppModal({
 
   return (
     <div
+      ref={overlayMotionRef}
       className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-gray-900/60 p-2 backdrop-blur-sm sm:p-6`}
       role="dialog"
       aria-modal="true"

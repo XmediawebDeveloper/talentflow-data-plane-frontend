@@ -70,6 +70,7 @@ import AssessmentInviteTable, {
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 /* The one position every tab's search row lands in. See the note on the
    component: the toolbar itself was already shared, but each tab drew it
    somewhere else, so switching tabs moved the search box. */
@@ -6444,6 +6445,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      lineages with the same key the Job List collapses by (`jobLineageKey`):
      the JD's job_id, then jd_id, then the assessment's own id. */
   const totalJobs = stats.total_jobs_with_assessments;
+  /* No assessment in the module at all. Every tab's search / filter row hangs
+     off this one flag (each still keeps its row while its own search or filter
+     is on), so switching tabs never adds or drops the row above the tab pills
+     and the pills stay put. */
+  const assessmentModuleEmpty = !isLoadingStats && stats.total_assessments === 0;
 
   /* Candidates who have actually SAT an assessment, from the same
      /assessments/stats response the Total and Active figures come from — one
@@ -7555,8 +7561,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
         {/* Total Jobs and Archived — the two tabs the page lists itself. Same
             ListToolbar and handlers as before (More Filters now opens a popup); the
-            wrapper div is the shared slot above. */}
-          {!activeTabOwnsListContent && (
+            wrapper div is the shared slot above.
+            No assessments in the module (`assessmentModuleEmpty`, nothing
+            narrowing) → no toolbar; the empty state carries Create. */}
+          {!activeTabOwnsListContent
+            && !(assessmentModuleEmpty && !assessmentListNarrowed) && (
             <ListToolbarPortal>
               <ListToolbar
                 searchValue={assessmentListSearch.query}
@@ -7606,6 +7615,35 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         />
                       </div>
 
+
+                      <FilterRangeRow>
+                        <div>
+                          <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
+                            Created from
+                          </label>
+                          <DateField
+                            id="assessment-created-from"
+                            value={assessmentListSearch.draftFilters.createdFrom}
+                            max={assessmentListSearch.draftFilters.createdTo || undefined}
+                            onChange={(v) => assessmentListSearch.setDraftFilter('createdFrom', v)}
+                            className="min-w-0"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
+                            Created to
+                          </label>
+                          <DateField
+                            id="assessment-created-to"
+                            value={assessmentListSearch.draftFilters.createdTo}
+                            min={assessmentListSearch.draftFilters.createdFrom || undefined}
+                            onChange={(v) => assessmentListSearch.setDraftFilter('createdTo', v)}
+                            className="min-w-0"
+                          />
+                        </div>
+                      </FilterRangeRow>
+
                       <div>
                         <label htmlFor="assessment-creator" className="block tf-caption mb-1.5">
                           Created by
@@ -7621,33 +7659,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
                         />
                       </div>
-
-                      <div>
-                        <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
-                          Created from
-                        </label>
-                        <DateField
-                          id="assessment-created-from"
-                          value={assessmentListSearch.draftFilters.createdFrom}
-                          max={assessmentListSearch.draftFilters.createdTo || undefined}
-                          onChange={(v) => assessmentListSearch.setDraftFilter('createdFrom', v)}
-                          className="min-w-0"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
-                          Created to
-                        </label>
-                        <DateField
-                          id="assessment-created-to"
-                          value={assessmentListSearch.draftFilters.createdTo}
-                          min={assessmentListSearch.draftFilters.createdFrom || undefined}
-                          onChange={(v) => assessmentListSearch.setDraftFilter('createdTo', v)}
-                          className="min-w-0"
-                        />
-                      </div>
-
                       <FilterNumberRange
                         idPrefix="assessment-invitations"
                         label="Invitations"
@@ -8034,6 +8045,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 <AllAssessmentsTable
                   key={`assessment-list-${activeTab}`}
                   embedded
+                  moduleEmpty={assessmentModuleEmpty}
                   fixedStatus={config.fixedStatus}
                   clearSortSignal={clearAssessmentSortSignal}
                   sortPreset={activeTab === 'all' ? listSortBy : (listSortBy === 'oldest' ? 'oldest' : 'newest')}
@@ -8151,7 +8163,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       Drawn in every state — loading, error and empty included.
                       It used to be gated on having rows, so on a first visit
                       the slot sat empty while the rows loaded and the search
-                      bar popped in afterwards. */}
+                      bar popped in afterwards. Only when the module has no
+                      assessments at all (not narrowed) does it come off — the
+                      same flag as every tab, so the pills below never move. */}
+                    {!(assessmentModuleEmpty && !completedCandidatesSearch.isNarrowed) && (
                     <ListToolbarPortal>
                       <ListToolbar
                         searchValue={completedCandidatesSearch.query}
@@ -8200,31 +8215,33 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 />
                               </div>
 
-                              <div>
-                                <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
-                                  Completed from
-                                </label>
-                                <DateField
-                                  id="result-completed-from"
-                                  value={completedCandidatesSearch.draftFilters.completedFrom}
-                                  max={completedCandidatesSearch.draftFilters.completedTo || undefined}
-                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedFrom', v)}
-                                  className="min-w-0"
-                                />
-                              </div>
+                              <FilterRangeRow>
+                                <div>
+                                  <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
+                                    Completed from
+                                  </label>
+                                  <DateField
+                                    id="result-completed-from"
+                                    value={completedCandidatesSearch.draftFilters.completedFrom}
+                                    max={completedCandidatesSearch.draftFilters.completedTo || undefined}
+                                    onChange={(v) => completedCandidatesSearch.setDraftFilter('completedFrom', v)}
+                                    className="min-w-0"
+                                  />
+                                </div>
 
-                              <div>
-                                <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
-                                  Completed to
-                                </label>
-                                <DateField
-                                  id="result-completed-to"
-                                  value={completedCandidatesSearch.draftFilters.completedTo}
-                                  min={completedCandidatesSearch.draftFilters.completedFrom || undefined}
-                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedTo', v)}
-                                  className="min-w-0"
-                                />
-                              </div>
+                                <div>
+                                  <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
+                                    Completed to
+                                  </label>
+                                  <DateField
+                                    id="result-completed-to"
+                                    value={completedCandidatesSearch.draftFilters.completedTo}
+                                    min={completedCandidatesSearch.draftFilters.completedFrom || undefined}
+                                    onChange={(v) => completedCandidatesSearch.setDraftFilter('completedTo', v)}
+                                    className="min-w-0"
+                                  />
+                                </div>
+                              </FilterRangeRow>
 
                               <FilterNumberRange
                                 idPrefix="result-tech-score"
@@ -8403,6 +8420,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </ListToolbar>
 
                     </ListToolbarPortal>
+                    )}
                   {isLoadingCompletedCandidates && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingCompletedCandidates ? (
@@ -9325,7 +9343,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       Drawn in every state — loading, error and empty included.
                       It used to be gated on having invitations, so on a first
                       visit the slot sat empty while they loaded and the search
-                      bar popped in afterwards. */}
+                      bar popped in afterwards. Off only when the module has no
+                      assessments at all (not narrowed) — the same flag as
+                      every tab, so the pills below never move. */}
+                    {!(assessmentModuleEmpty && inviteStatusFilterCount === 0 && !inviteStatusFilters.search?.trim()) && (
                     <ListToolbarPortal>
                       <ListToolbar
                         searchValue={inviteStatusFilters.search}
@@ -9363,31 +9384,41 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               />
                             </div>
 
-                            <div>
-                              <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
-                                Invited from
-                              </label>
-                              <DateField
-                                id="invite-sent-from"
-                                value={inviteStatusDraft.dateFrom}
-                                max={inviteStatusDraft.dateTo || undefined}
-                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateFrom: v }))}
-                                className="min-w-0"
-                              />
-                            </div>
+                            <ColumnFilterSelect
+                              id="invite-source-filter"
+                              label="Invite source"
+                              value={inviteStatusDraft.inviteSource ?? ''}
+                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, inviteSource: v }))}
+                              options={INVITE_SOURCE_FILTER_OPTIONS}
+                              anyLabel="All sources"
+                            />
+                            <FilterRangeRow>
+                              <div>
+                                <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
+                                  Invited from
+                                </label>
+                                <DateField
+                                  id="invite-sent-from"
+                                  value={inviteStatusDraft.dateFrom}
+                                  max={inviteStatusDraft.dateTo || undefined}
+                                  onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateFrom: v }))}
+                                  className="min-w-0"
+                                />
+                              </div>
 
-                            <div>
-                              <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
-                                Invited to
-                              </label>
-                              <DateField
-                                id="invite-sent-to"
-                                value={inviteStatusDraft.dateTo}
-                                min={inviteStatusDraft.dateFrom || undefined}
-                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateTo: v }))}
-                                className="min-w-0"
-                              />
-                            </div>
+                              <div>
+                                <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
+                                  Invited to
+                                </label>
+                                <DateField
+                                  id="invite-sent-to"
+                                  value={inviteStatusDraft.dateTo}
+                                  min={inviteStatusDraft.dateFrom || undefined}
+                                  onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateTo: v }))}
+                                  className="min-w-0"
+                                />
+                              </div>
+                            </FilterRangeRow>
 
                             <FilterNumberRange
                               idPrefix="invite-tech-score"
@@ -9406,14 +9437,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               onMinChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMin: v }))}
                               onMaxChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMax: v }))}
                               highest={100}
-                            />
-                            <ColumnFilterSelect
-                              id="invite-source-filter"
-                              label="Invite source"
-                              value={inviteStatusDraft.inviteSource ?? ''}
-                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, inviteSource: v }))}
-                              options={INVITE_SOURCE_FILTER_OPTIONS}
-                              anyLabel="All sources"
                             />
                             <ColumnFilterSelect
                               id="invite-job-version-filter"
@@ -9562,6 +9585,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </ListToolbar>
 
                     </ListToolbarPortal>
+                    )}
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingInviteStatus || !inviteStatusSettled ? (
@@ -9780,7 +9804,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 `.dark .bg-brand-*` is), so the bar used to stay
                                 at the deep light-mode blue on a dark page. */}
                             <div
-                              className="h-full rounded-full bg-brand-blue transition-all"
+                              className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-all"
                               style={{ width: `${totalInvites > 0 ? Math.round((completedInvites / totalInvites) * 100) : 0}%` }}
                             />
                           </div>
@@ -10341,11 +10365,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {settingsSubTab === 'activity' ? (
                   <AssessmentAuditTrail
                     toolbarSlot={toolbarSlotNode}
+                    moduleEmpty={assessmentModuleEmpty}
                     displayMode={listDisplayMode}
                     onDisplayModeChange={setListDisplayMode}
                   />
                 ) : settingsSubTab === 'consent' && isTenantAdmin ? (
-                  <ConsentLogs defaultFeature="ASSESSMENT" />
+                  <ConsentLogs defaultFeature="ASSESSMENT" moduleEmpty={assessmentModuleEmpty} />
                 ) : settingsSubTab === 'topics' || IS_PRODUCTION_ENV ? (
                   <div className="space-y-4 sm:space-y-6">
                     <div>

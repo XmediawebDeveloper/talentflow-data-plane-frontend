@@ -106,7 +106,7 @@ export function StickyBulkBar({ children, className }: { children: React.ReactNo
       </div>
       {pinned && createPortal(
         <div
-          className="fixed z-20 rounded-b-lg border border-t-0 border-border bg-card shadow-sm animate-in fade-in slide-in-from-top-1 duration-150"
+          className="fixed z-20 rounded-b-lg border border-t-0 border-border bg-card shadow-sm animate-in fade-in slide-in-from-top-1 duration-150 motion-reduce:animate-none"
           style={{ top: frame.top, left: frame.left, width: frame.width }}
         >
           <div className="flex flex-wrap items-center gap-2 py-2.5 pr-3" style={{ paddingLeft: Math.max(12, frame.inset) }}>

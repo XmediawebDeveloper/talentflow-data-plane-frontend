@@ -204,7 +204,7 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
               <div className="text-2xl font-bold text-emerald-500">{formatScore1(scores.mustHave)}</div>
               <div className="pr-3">
                 <div className="h-3.5 bg-emerald-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(scores.mustHave / 10) * 100}%` }} />
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500 rounded-full" style={{ width: `${(scores.mustHave / 10) * 100}%` }} />
                 </div>
               </div>
               <div>
@@ -231,7 +231,7 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
               <div className="text-2xl font-bold text-indigo-500">{formatScore1(scores.niceToHave)}</div>
               <div className="pr-3">
                 <div className="h-3.5 bg-indigo-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${(scores.niceToHave / 10) * 100}%` }} />
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-indigo-500 rounded-full" style={{ width: `${(scores.niceToHave / 10) * 100}%` }} />
                 </div>
               </div>
               <div>
@@ -247,7 +247,7 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
               <div className="text-2xl font-bold text-indigo-700">{formatScore1((scores.final / 10))}</div>
               <div className="pr-3">
                 <div className="h-3.5 bg-gray-200 rounded-full overflow-hidden">
-                  <div className="h-full bg-indigo-700 rounded-full" style={{ width: `${scores.final}%` }} />
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-indigo-700 rounded-full" style={{ width: `${scores.final}%` }} />
                 </div>
               </div>
               <div className="tf-meta italic">Reference only</div>
@@ -281,7 +281,7 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
                     <div className="tf-meta">Weight: {s.weight}</div>
                     <div className="pr-2">
                       <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${sc.bar}`} style={{ width: `${(s.score / 10) * 100}%` }} />
+                        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${sc.bar}`} style={{ width: `${(s.score / 10) * 100}%` }} />
                       </div>
                     </div>
                     <div className={`text-base font-bold ${sc.text} text-right`}>{formatSkillScore(s.score)}</div>
@@ -312,7 +312,7 @@ export function EvaluationReportV2({ data, aiConfidence, evaluationId }: Props) 
                     <div className="tf-meta">Weight: {s.weight}</div>
                     <div className="pr-2">
                       <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${sc.bar}`} style={{ width: `${(s.score / 10) * 100}%` }} />
+                        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${sc.bar}`} style={{ width: `${(s.score / 10) * 100}%` }} />
                       </div>
                     </div>
                     <div className={`text-base font-bold ${sc.text} text-right`}>{formatSkillScore(s.score)}</div>

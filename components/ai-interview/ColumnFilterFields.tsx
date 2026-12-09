@@ -79,23 +79,23 @@ export function FilterDateRange({
 }) {
   return (
     <FilterField id={`${idPrefix}-from`} label={label}>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+      <div className="flex items-center gap-2">
         <DateField
           id={`${idPrefix}-from`}
           aria-label={`${label} from`}
           value={from}
           max={to || latest || undefined}
           onChange={onFromChange}
-          className="sm:flex-1 sm:min-w-0"
+          className="flex-1 min-w-0"
         />
-        <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+        <span className="tf-hint flex-shrink-0">to</span>
         <DateField
           aria-label={`${label} to`}
           value={to}
           min={from || undefined}
           max={latest}
           onChange={onToChange}
-          className="sm:flex-1 sm:min-w-0"
+          className="flex-1 min-w-0"
         />
       </div>
     </FilterField>

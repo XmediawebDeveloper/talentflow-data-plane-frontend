@@ -70,6 +70,7 @@ import {
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { noUnitsReason } from '@/components/ui/units';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 interface PendingConfirm {
   title: string;
@@ -1711,7 +1712,7 @@ export default function VersionInviteDialog({
                                 <span className="inline-flex items-center gap-1 min-w-0"><User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />Created by: <span className="font-medium text-gray-700 dark:text-slate-200 truncate">{jd.createdBy || '—'}</span></span>
                               </span>
                             </button>
-                            {open && (
+                            <Collapse open={open}>
                               <div className="border-t border-gray-100 dark:border-slate-700/60 px-3 sm:px-4 py-3">
                                 <VersionList
                                   kind={kind}
@@ -1732,7 +1733,7 @@ export default function VersionInviteDialog({
                                   hideCreate={!own}
                                 />
                               </div>
-                            )}
+                            </Collapse>
                           </div>
                         );
                       })}

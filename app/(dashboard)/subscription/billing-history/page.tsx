@@ -4,6 +4,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Receipt, Download, Search, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, RotateCcw, Package, Sparkles, X, Copy, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import api from '@/lib/services/api';
@@ -276,6 +277,8 @@ export default function BillingHistoryPage() {
 
   const activeStatusFilter = STATUS_FILTERS.find(f => f.value === statusFilter) ?? STATUS_FILTERS[0];
   const hasInvoiceFilters = searchQuery.trim() !== '' || statusFilter !== 'all' || dateFrom !== '' || dateTo !== '';
+  // Nothing billed yet and nothing narrowing the list: hide the toolbar, show only the empty state.
+  const noInvoicesYet = !loading && !error && invoices.length === 0 && !hasInvoiceFilters;
 
   const filteredInvoices = invoices.filter(inv => {
     const q = searchQuery.trim().toLowerCase();
@@ -565,6 +568,7 @@ export default function BillingHistoryPage() {
 
             {billingTab === 'invoices' && (
               <>
+            {!noInvoicesYet && (
             <div className="mb-5 flex flex-col gap-3 tf-card-soft p-4 sm:p-5 xl:flex-row xl:flex-wrap xl:items-center">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -584,9 +588,11 @@ export default function BillingHistoryPage() {
                   options={STATUS_FILTERS.map(f => ({ value: f.value, label: f.label }))}
                   className="w-auto sm:w-auto py-2.5 sm:py-2.5 pl-3 sm:pl-3 rounded-lg sm:rounded-lg text-gray-800 dark:text-slate-100"
                 />
-                <DateField aria-label="From date" placeholder="From" value={dateFrom} onChange={changeDateFrom} max={dateTo || undefined} className="w-[140px]" />
-                <span className="tf-hint">to</span>
-                <DateField aria-label="To date" placeholder="To" value={dateTo} onChange={changeDateTo} min={dateFrom || undefined} className="w-[140px]" />
+                <FilterRangeRow className="w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+                  <DateField aria-label="From date" placeholder="From" value={dateFrom} onChange={changeDateFrom} max={dateTo || undefined} className="sm:w-[140px]" />
+                  <span className="tf-hint">to</span>
+                  <DateField aria-label="To date" placeholder="To" value={dateTo} onChange={changeDateTo} min={dateFrom || undefined} className="sm:w-[140px]" />
+                </FilterRangeRow>
                 {hasInvoiceFilters && (
                   <button type="button" onClick={clearInvoiceFilters} className="px-1 text-sm font-medium text-brand-blue hover:underline">
                     Clear
@@ -604,6 +610,7 @@ export default function BillingHistoryPage() {
                 </button>
               </div>
             </div>
+            )}
 
         {error && (
           <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
@@ -895,9 +902,11 @@ export default function BillingHistoryPage() {
                   options={ACTIVATION_FILTERS.map(f => ({ value: f.value, label: f.label }))}
                   className="w-auto sm:w-auto py-2.5 sm:py-2.5 pl-3 sm:pl-3 rounded-lg sm:rounded-lg text-gray-800 dark:text-slate-100"
                 />
-                <DateField aria-label="Purchases from date" placeholder="From" value={addonDateFrom} onChange={changeAddonDateFrom} max={addonDateTo || undefined} className="w-[140px]" />
-                <span className="tf-hint">to</span>
-                <DateField aria-label="Purchases to date" placeholder="To" value={addonDateTo} onChange={changeAddonDateTo} min={addonDateFrom || undefined} className="w-[140px]" />
+                <FilterRangeRow className="w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+                  <DateField aria-label="Purchases from date" placeholder="From" value={addonDateFrom} onChange={changeAddonDateFrom} max={addonDateTo || undefined} className="sm:w-[140px]" />
+                  <span className="tf-hint">to</span>
+                  <DateField aria-label="Purchases to date" placeholder="To" value={addonDateTo} onChange={changeAddonDateTo} min={addonDateFrom || undefined} className="sm:w-[140px]" />
+                </FilterRangeRow>
                 {hasAddonFilters && (
                   <button type="button" onClick={clearAddonFilters} className="px-1 text-sm font-medium text-brand-blue hover:underline">
                     Clear

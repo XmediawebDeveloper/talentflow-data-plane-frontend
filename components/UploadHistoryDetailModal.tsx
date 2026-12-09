@@ -17,9 +17,12 @@ export interface UploadHistoryItem {
 interface UploadHistoryDetailModalProps {
   item: UploadHistoryItem;
   onClose: () => void;
+  /** The host's View Resume (Resume View with a way back, or an in-app
+   *  preview). Without it the button opens Resume View directly. */
+  onViewResume?: (resumeId: string) => void;
 }
 
-export default function UploadHistoryDetailModal({ item, onClose }: UploadHistoryDetailModalProps) {
+export default function UploadHistoryDetailModal({ item, onClose, onViewResume }: UploadHistoryDetailModalProps) {
   const router = useRouter();
 
   const getStatusConfig = () => {
@@ -81,7 +84,9 @@ export default function UploadHistoryDetailModal({ item, onClose }: UploadHistor
   const StatusIcon = config.icon;
 
   const handleViewResume = () => {
-    if (item.resumeId) {
+    if (item.resumeId && onViewResume) {
+      onViewResume(item.resumeId);
+    } else if (item.resumeId) {
       router.push(`/recruitment/resume-view/${item.resumeId}`);
       onClose();
     }

@@ -133,7 +133,7 @@ function BarRow({ label, value, width, tone }: { label: string; value: ReactNode
         <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{value}</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-        <div className={`h-full rounded-full ${TONE[tone].bar}`} style={{ width: `${Math.min(100, Math.max(0, width))}%` }} />
+        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${TONE[tone].bar}`} style={{ width: `${Math.min(100, Math.max(0, width))}%` }} />
       </div>
     </div>
   );
@@ -466,7 +466,7 @@ export default function Analytics() {
                         <td className="py-2.5 pl-6">
                           <div className="flex items-center gap-2">
                             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
-                              <div className={`h-full rounded-full ${TONE.cyan.bar}`} style={{ width: `${job.completion_rate ?? 0}%` }} />
+                              <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${TONE.cyan.bar}`} style={{ width: `${job.completion_rate ?? 0}%` }} />
                             </div>
                             <span className="w-10 text-right text-xs font-medium tabular-nums text-gray-700">{pct(job.completion_rate)}</span>
                             {job.completion_rate !== null && job.completion_rate >= 60

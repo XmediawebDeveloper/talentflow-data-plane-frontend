@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Collapse } from '@/components/ui/collapse';
 
 export type EnvVerificationRecordLike = {
   verification_id: string;
@@ -718,7 +719,7 @@ export default function EnvVerificationStudio({
             <span>Technical details</span>
             <ChevronDown className={`w-4 h-4 transition-transform ${showTech ? 'rotate-180' : ''}`} />
           </button>
-          {showTech && (
+          <Collapse open={showTech}>
             <div className="px-4 pb-4 pt-3 space-y-4 border-t border-gray-100">
               {rgb.length > 0 && (
                 <div>
@@ -801,7 +802,7 @@ export default function EnvVerificationStudio({
                 <p className="text-xs text-gray-500">No extra details for this video.</p>
               )}
             </div>
-          )}
+          </Collapse>
         </section>
       </div>
 

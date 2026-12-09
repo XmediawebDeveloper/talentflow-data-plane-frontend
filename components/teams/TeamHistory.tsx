@@ -684,7 +684,10 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Controls: search + filters on top; event chips, view, Refresh and Export below. */}
+      {/* Controls: search + filters on top; event chips, view, Refresh and Export below.
+          No team activity at all (loaded, nothing narrowing) → no controls:
+          the empty state stands alone. */}
+      {!(loadedOnce && !loading && !error && total === 0 && !advancedOn && filter === 'ALL') && (
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
         {/* Search (wide) + team / person / dates — over the latest activity batch. */}
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -822,6 +825,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
           </div>
         </div>
       </div>
+      )}
 
       {/* An honest note when the summary and filters see the latest batch only. */}
       {(advancedOn || summary.count > 0) && batchIsPartial && (

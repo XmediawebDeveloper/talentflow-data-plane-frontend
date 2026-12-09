@@ -328,7 +328,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
                   </div>
                   <div className="h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
                     <div
-                      className={`h-full transition-all ${
+                      className={`animate-bar-grow origin-left motion-reduce:animate-none h-full transition-all ${
                         status === 'critical' ? 'bg-red-500' :
                         status === 'warning' ? 'bg-amber-500' : colors.bar
                       }`}
@@ -452,7 +452,7 @@ export default function TenantUnitPool({ compact = false, showHistory = true }: 
 
                 <div className="mt-2 h-2 bg-white rounded-full overflow-hidden">
                   <div
-                    className={`h-full transition-all ${
+                    className={`animate-bar-grow origin-left motion-reduce:animate-none h-full transition-all ${
                       status === 'critical' ? 'bg-red-500' :
                       status === 'warning' ? 'bg-amber-500' : colors.bar
                     }`}

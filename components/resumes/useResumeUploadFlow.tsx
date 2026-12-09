@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { Copy, GitBranch, Loader2, X, CheckCircle, AlertCircle, Clock, Calendar, ChevronDown, ChevronRight, FileText, Info, RefreshCw, Ban, Lightbulb, Minus, Upload, Layers, Search } from 'lucide-react';
 import AppModal, { AppModalFooterButtons } from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
@@ -35,6 +36,11 @@ import { setUploadHistoryOpener } from '@/lib/backgroundTasks';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
+import { RESUME_VIEW_SOURCE_PARAM } from '@/lib/constants/resumePools';
+import {
+  RESUME_VIEW_FROM_UPLOAD_HISTORY, saveUploadHistoryHandoff, takeUploadHistoryReturn,
+} from '@/lib/utils/uploadHistoryHandoff';
 
 // Dynamic import to avoid SSR issues with docx-preview dependency
 const DuplicateResumeModal = dynamic(() => import('@/components/DuplicateResumeModal'), {
@@ -66,6 +72,15 @@ export interface ResumeUploadFlowOptions {
   successHint?: string;
   /** false: the host announces a single upload itself. */
   successToast?: boolean;
+  /**
+   * Upload History › a file's View Resume:
+   * - 'page' (a page such as My Resumes): opens Resume View; its breadcrumb
+   *   (and the browser's Back) brings the popup back as it was.
+   * - 'preview' (default; a host that is itself a popup): the in-app resume
+   *   preview on top, so closing it returns to Upload History and the popup
+   *   under it is never lost.
+   */
+  historyViewResume?: 'page' | 'preview';
 }
 
 /**
@@ -76,6 +91,7 @@ export interface ResumeUploadFlowOptions {
  * renders `uploadFlowElements` and reacts through the callbacks.
  */
 export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
+  const router = useRouter();
   // Callbacks are read at call time: polling outlives the render that started it.
   const optsRef = useRef(opts);
   useEffect(() => {
@@ -204,6 +220,48 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   const [selectedVersionedItems, setSelectedVersionedItems] = useState<Map<string, VersionedBatchItem>>(new Map());
   // Upload History: batches whose file list dropdown is open (collapsed by default).
   const [expandedUploadBatches, setExpandedUploadBatches] = useState<Set<string>>(new Set());
+  /* Upload History › View Resume with a 'preview' host: the in-app viewer. */
+  const [historyPreview, setHistoryPreview] = useState<{ id: string; name: string; fileName?: string } | null>(null);
+  /* Back from Resume View (breadcrumb or browser Back): reopen Upload History
+     as it was left — tab, view, pill, opened uploads, table pages — with the
+     file's details popup on top. Page hosts only, so a popup host mounted on
+     the same page never opens a second copy. The marker lives in the address
+     — browser-only, so read after mount (as useScoringUnitsReturn does). */
+  const reopenUploadHistoryOnReturn = useEffectEvent(() => {
+    if (optsRef.current.historyViewResume !== 'page') return;
+    const r = takeUploadHistoryReturn();
+    if (!r) return;
+    setUploadHistoryTab(r.tab);
+    setUploadHistoryView(r.view);
+    setUploadHistoryFilter(r.filter);
+    setExpandedUploadBatches(new Set(r.expandedBatches));
+    setUploadHistoryTableUi(r.tableUi);
+    setIsUploadHistoryMinimized(false);
+    setIsUploadHistoryModalOpen(true);
+    if (r.item) setSelectedHistoryItem(r.item);
+  });
+  // A frame after mount: the page settles first, and a mount that is undone
+  // straight away (Strict Mode) never takes the marker.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => reopenUploadHistoryOnReturn());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const handleHistoryViewResume = (resumeId: string) => {
+    const item = selectedHistoryItem;
+    if (opts.historyViewResume === 'page') {
+      saveUploadHistoryHandoff({
+        tab: uploadHistoryTab,
+        view: uploadHistoryView,
+        filter: uploadHistoryFilter,
+        expandedBatches: [...expandedUploadBatches],
+        tableUi: uploadHistoryTableUi,
+        item,
+      });
+      router.push(`/recruitment/resume-view/${resumeId}?${RESUME_VIEW_SOURCE_PARAM}=${RESUME_VIEW_FROM_UPLOAD_HISTORY}`);
+      return;
+    }
+    setHistoryPreview({ id: resumeId, name: item?.candidateName || item?.fileName || 'Resume', fileName: item?.fileName });
+  };
   const [isBulkResolveModalOpen, setIsBulkResolveModalOpen] = useState(false);
 
   // The mount fetch can land before AuthProvider has resolved the user, and the
@@ -1755,7 +1813,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                       {record.date && <div className="truncate">{formatDateTimeIST(record.date)}</div>}
                                     </div>
                                   )}
-                                  <div className="flex items-center justify-start sm:justify-end gap-1" onClick={e => e.stopPropagation()}>
+                                  {/* Only the Retry / Cancel buttons keep the click to themselves
+                                      (a disabled one included) — the rest of the cell, the › arrow
+                                      too, opens the row's popup like any other part of the row. */}
+                                  <div className="flex items-center justify-start sm:justify-end gap-1" onClick={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }}>
                                     {canAct && (
                                       <IconButton bare label="Retry this file" tooltip={file.status === 'cancelled' ? 'Re-queue this cancelled file' : 'Retry this file'}
                                         type="button"
@@ -2438,6 +2499,17 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         <UploadHistoryDetailModal
           item={selectedHistoryItem}
           onClose={() => setSelectedHistoryItem(null)}
+          onViewResume={handleHistoryViewResume}
+        />
+      )}
+      {/* Above the details popup (z-[70]); closing it returns there. */}
+      {historyPreview && (
+        <ResumeTextPreviewModal
+          resumeId={historyPreview.id}
+          title={historyPreview.name}
+          subtitle={historyPreview.fileName}
+          zIndexClassName="z-[80]"
+          onClose={() => setHistoryPreview(null)}
         />
       )}
 

@@ -1012,7 +1012,7 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
                   <span className="tf-meta">of {total}</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden" aria-hidden="true">
-                  <div className={`h-full rounded-full ${bar}`} style={{ width: `${total ? (count / total) * 100 : 0}%` }} />
+                  <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${bar}`} style={{ width: `${total ? (count / total) * 100 : 0}%` }} />
                 </div>
               </div>
             ))}

@@ -83,8 +83,8 @@ function SegmentedBar({
       aria-valuemax={100}
       aria-label={label}
     >
-      <div className="h-full bg-emerald-500" style={{ width: `${w(demonstrated)}%` }} />
-      <div className="h-full bg-amber-500" style={{ width: `${w(nonDemonstrated)}%` }} />
+      <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500" style={{ width: `${w(demonstrated)}%` }} />
+      <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-amber-500" style={{ width: `${w(nonDemonstrated)}%` }} />
     </div>
   );
 }

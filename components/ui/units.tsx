@@ -159,7 +159,7 @@ export function UnitsPill({ module, available, total, unlimited = false, classNa
             {fmt(avail)}<span className="text-xs font-medium opacity-80"> / {fmt(total)} left</span>
           </span>
           <span className="h-1.5 w-12 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700" aria-hidden>
-            <span className={`block h-full rounded-full ${s.bar}`} style={{ width: `${left}%` }} />
+            <span className={`animate-bar-grow origin-left motion-reduce:animate-none block h-full rounded-full ${s.bar}`} style={{ width: `${left}%` }} />
           </span>
         </>
       )}
@@ -187,8 +187,8 @@ export function UnitsMeter({ module, code, available, total, held = 0, addOn = 0
       </div>
       {st !== 'unlimited' && total > 0 && (
         <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700" role="img" aria-label={`${pctLeft}% left`}>
-          <div className={s.bar} style={{ width: `${Math.min(100, (used / total) * 100)}%` }} />
-          {held > 0 && <div className="bg-gray-400" style={{ width: `${Math.min(100, (held / total) * 100)}%` }} />}
+          <div className={`animate-bar-grow origin-left motion-reduce:animate-none ${s.bar}`} style={{ width: `${Math.min(100, (used / total) * 100)}%` }} />
+          {held > 0 && <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-gray-400" style={{ width: `${Math.min(100, (held / total) * 100)}%` }} />}
         </div>
       )}
       {st !== 'unlimited' && (
