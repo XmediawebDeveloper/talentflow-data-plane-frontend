@@ -4089,6 +4089,27 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
   }, [autoOpenCreate, preSelectedJdId, preSelectedJdTitle]);
 
+  /* The create flow is inline (no route of its own), so `?create=true` names
+     it on the URL while it is open — a refresh reopens it instead of landing
+     on the list — and comes off (with its jd_id / jd_title) when it closes, so
+     a later refresh doesn't reopen it. Until a flow requested by the URL has
+     actually opened, its params are left alone. Only the address changes. */
+  const creationShownRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (showCreation) creationShownRef.current = true;
+    const url = new URL(window.location.href);
+    if (url.pathname !== '/recruitment/assessments') return;
+    const inUrl = url.searchParams.get('create') === 'true';
+    if (showCreation && !inUrl) {
+      url.searchParams.set('create', 'true');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    } else if (!showCreation && inUrl && (creationShownRef.current || !autoOpenCreate)) {
+      ['create', 'jd_id', 'jd_title'].forEach((k) => url.searchParams.delete(k));
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    }
+  }, [showCreation, autoOpenCreate]);
+
   // Load all data in parallel on mount (faster than 3 separate useEffects)
   useEffect(() => {
     const loadAllData = async () => {

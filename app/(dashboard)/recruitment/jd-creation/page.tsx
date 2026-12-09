@@ -16,8 +16,6 @@ import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
 import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
 import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
-const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
-
 /** Modules that can send a recruiter into JD creation mid-flow. */
 type JDFlowOrigin = 'assessment' | 'ai-interview' | 'resume-scoring' | 'ai-talent-match';
 const JD_FLOW_ORIGINS: JDFlowOrigin[] = ['assessment', 'ai-interview', 'resume-scoring', 'ai-talent-match'];
@@ -675,9 +673,11 @@ function JDCreationContent() {
    */
   const ASSESSMENT_CREATE_HREF =
     flowReturnUrl?.startsWith('/recruitment/assessments') ? flowReturnUrl : '/recruitment/assessments/create';
-  /** Same idea for Resume Scoring: its JD picker, not the JD list. */
+  /** Same idea for Resume Scoring: its Score Resumes (configure) view —
+   *  `?mode=new` opens it — not the JD list, and not the older stand-alone
+   *  job picker page (/resume-scoring/jd-selection), which back used to land on. */
   const RESUME_SCORING_JD_SELECTION_HREF =
-    flowReturnUrl?.startsWith('/recruitment/resume-scoring') ? flowReturnUrl : '/recruitment/resume-scoring/jd-selection';
+    flowReturnUrl?.startsWith('/recruitment/resume-scoring') ? flowReturnUrl : '/recruitment/resume-scoring?mode=new';
   /** AI Talent Match's job picker (its in-page "new" view, opened by `?view=new`). */
   const AI_TALENT_MATCH_JD_SELECTION_HREF =
     flowReturnUrl?.startsWith('/recruitment/ai-talent-match') ? flowReturnUrl : '/recruitment/ai-talent-match?view=new';
@@ -784,7 +784,8 @@ function JDCreationContent() {
         ? [
             { label: 'Dashboard', href: '/dashboard' },
             { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
-            { label: 'Select Job', href: RESUME_SCORING_JD_SELECTION_HREF },
+            // Named as that page names itself.
+            { label: 'Score Resumes', href: RESUME_SCORING_JD_SELECTION_HREF },
             ...jdLeafCrumbs,
           ]
         : fromAiTalentMatch
@@ -801,22 +802,18 @@ function JDCreationContent() {
           ];
 
   // Handle successful JD publish. Each entry point returns to the flow it
-  // interrupted: AI Interview to its list, Create Assessment and Resume Scoring
-  // to their JD pickers — where the JD just published is now selectable, which
-  // is the whole reason those flows send people here. (This reverses an earlier
-  // decision to leave assessment-initiated publishes on the JD success screen.)
+  // interrupted: AI Interview, Create Assessment, Resume Scoring and AI Talent
+  // Match to their Select Job pages — where the JD just published is now
+  // selectable, which is the whole reason those flows send people here. (AI
+  // Interview used to land on its list, a page the recruiter never left from;
+  // this reverses an earlier decision to leave assessment-initiated publishes
+  // on the JD success screen.)
   //
   // The remembered origin is dropped either way: the flow is over, so it must
   // not colour the next JD the recruiter creates.
   const handleJDPublish = () => {
-    if (typeof window !== 'undefined') {
-      if (fromAiInterview) {
-        sessionStorage.setItem(AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY, 'pending');
-      }
-    }
-
     if (fromAiInterview) {
-      router.push('/recruitment/ai-interviews');
+      router.push('/recruitment/ai-interviews/jd-selection');
       return;
     }
     if (fromAssessment) {
