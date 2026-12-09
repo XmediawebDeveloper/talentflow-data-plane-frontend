@@ -2044,7 +2044,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0">
                           <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
-                          <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
+                          <AttemptTag reshareCount={session.reshare_count} attemptNumber={session.is_previous_attempt ? session.attempt_number : undefined} />
                         </p>
                         <p className="tf-meta truncate">
                           {session.candidate_email || '—'}
@@ -2182,7 +2182,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                     /* CID chip right after the name, as on the Assessment Results card. */
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 [overflow-wrap:anywhere]">{showName(session.candidate_name) || 'Unknown'}</span>
-                      <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
+                      <AttemptTag reshareCount={session.reshare_count} attemptNumber={session.is_previous_attempt ? session.attempt_number : undefined} />
                       {session.candidate_cid && (
                         <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                           {session.candidate_cid}
@@ -2301,7 +2301,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="font-medium text-gray-900 flex items-center gap-1.5 min-w-0" title={showName(session.candidate_name) || 'Unknown'}>
                                   <span className="truncate">{showName(session.candidate_name) || 'Unknown'}</span>
-                                  <AttemptTag reshareCount={session.reshare_count} attempt={session.is_previous_attempt ? session.attempt_number : undefined} />
+                                  <AttemptTag reshareCount={session.reshare_count} attemptNumber={session.is_previous_attempt ? session.attempt_number : undefined} />
                                 </p>
                                 <p className="tf-meta truncate" title={session.candidate_email || undefined}>
                                   {session.candidate_email || '—'}

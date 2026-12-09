@@ -48,7 +48,10 @@ import {
   EditInvitationModal,
   isRevocableInvitation,
   canResendInvite,
+  canReshareInvite,
 } from '@/components/AssessmentInviteActions';
+import BulkReshareModal, { type BulkResharePreviewItem } from '@/components/recruitment/BulkReshareModal';
+import { useBackgroundReshare } from '@/components/bulk-invite/useBackgroundReshare';
 import { formatScore, SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import { isAllowedVersion } from '@/lib/utils/versionLimit';
@@ -57,7 +60,7 @@ import { StatusLegend, UpdatedAgo } from '@/components/ui/guided-tracker';
 import ListPagination from '@/components/ListPagination';
 import { TrackerCheckbox, TrackerSelectAll, TrackerStatusTabs, TrackerTabHint, TrackerTimeline, TrackerScorePill, trackerSelection, TRACKER_LOOK_PANEL_CLASS, TRACKER_LOOK_BODY_CLASS, TrackerBulkBar, type TrackerTab, type TrackerSelectGroup } from '@/components/ui/tracker-look';
 import { VersionChip } from '@/components/assessments/AssessmentVersionHistoryPanel';
-import AttemptChip from '@/components/assessments/AttemptChip';
+import AttemptTag from '@/components/attempts/AttemptTag';
 import { loadJobAssessmentVersions } from '@/components/talent-match-invite/inviteVersions';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -619,7 +622,9 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
      the current page. Which bulk BUTTON appears depends on the ticked
      selection being uniformly one status-class or the other; a mixed
      Invited+Expired selection shows neither. */
-  const isBulkActionable = (inv: any): boolean => isRevocableInvitation(inv) || canResendInvite(inv);
+  /* Re-share: Completed / Terminated rows, the same rule as the row's own Re-share action. */
+  const isBulkReshareable = (inv: any): boolean => canReshareInvite(inv) && !canResendInvite(inv) && !isRevocableInvitation(inv);
+  const isBulkActionable = (inv: any): boolean => isRevocableInvitation(inv) || canResendInvite(inv) || isBulkReshareable(inv);
   const inviteArchived = (inv: any): boolean => isAssessmentArchived(inv.assessment_status);
   /* `jdDisabled` fits a one-JD view; a whole-job tracker spans several job
      versions, so a row's own `_jd_status` (stamped per assessment above) is
@@ -638,11 +643,13 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   /* guided: each bulk button acts on its own kind of the selection. */
   const revocableSelected = selectedRows.filter(isRevocableInvitation);
   const resendableSelected = selectedRows.filter(canResendInvite);
+  const reshareableSelected = selectedRows.filter(isBulkReshareable);
   /* "Select all pages": every Invited / Expired row the filters match. */
   const allPagesIds: string[] = filteredInvitations.filter(isRowSelectable).map((inv) => inv.id);
   const allPagesChecked = allPagesIds.length > 0 && allPagesIds.every((id) => selectedIds.has(id));
   const allRevocable = selectedRows.length > 0 && selectedRows.every(isRevocableInvitation);
   const allResendable = selectedRows.length > 0 && selectedRows.every(canResendInvite);
+  const allReshareable = selectedRows.length > 0 && selectedRows.every(isBulkReshareable);
   const allSelected = selectableIds.length > 0 && selectableIds.every((id: string) => selectedIds.has(id));
   const toggleSelectAll = () =>
     setSelectedIds(() => (allSelected ? new Set<string>() : new Set<string>(selectableIds)));
@@ -652,6 +659,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   const selectGroups: TrackerSelectGroup[] = [
     { key: 'invited', label: 'Invited', action: 'revoke', ids: visibleInvitations.filter((inv) => selectableIds.includes(inv.id) && isRevocableInvitation(inv)).map((inv) => inv.id) },
     { key: 'expired', label: 'Expired', action: 'resend', ids: visibleInvitations.filter((inv) => selectableIds.includes(inv.id) && canResendInvite(inv)).map((inv) => inv.id) },
+    { key: 'reshare', label: 'Completed / Terminated', action: 're-share', ids: visibleInvitations.filter((inv) => selectableIds.includes(inv.id) && isBulkReshareable(inv)).map((inv) => inv.id) },
   ];
   const pageSelection = trackerSelection(selectGroups, selectedIds, setSelectedIds);
   const toggleSelectOne = (id: string) =>
@@ -676,6 +684,8 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   }, [selectionScope, jdDisabled]);
 
   const [showBulkResendConfirm, setShowBulkResendConfirm] = useState(false);
+  const [bulkReshareRows, setBulkReshareRows] = useState<typeof selectedRows | null>(null);
+  const reshareInBackground = useBackgroundReshare('assessment');
   const [isBulkResending, setIsBulkResending] = useState(false);
   const [showBulkRevokeConfirm, setShowBulkRevokeConfirm] = useState(false);
   const [isBulkRevoking, setIsBulkRevoking] = useState(false);
@@ -936,6 +946,8 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                 resendCount={resendableSelected.length}
                 onRevoke={() => setShowBulkRevokeConfirm(true)}
                 onResend={() => setShowBulkResendConfirm(true)}
+                reshareCount={reshareableSelected.length}
+                onReshare={() => setBulkReshareRows(reshareableSelected)}
                 revoking={isBulkRevoking}
                 resending={isBulkResending}
                 onClear={() => setSelectedIds(new Set())}
@@ -991,7 +1003,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                 {allSelected && <Check className="w-3 h-3 text-white" />}
               </span>
               {guided
-                ? `Select all ${selectableIds.length} you can resend or revoke (Invited / Expired)`
+                ? `Select all ${selectableIds.length} you can resend, revoke or re-share (Invited / Expired / Completed / Terminated)`
                 : `Select All (${selectableIds.length})`}
             </button>
             <div className="flex items-center gap-2">
@@ -1007,6 +1019,17 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                 </>
               )}
               {/* Uniform selection's bulk action — never both at once. */}
+              {allReshareable && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  onClick={() => setBulkReshareRows(reshareableSelected)}
+                  icon={<RefreshCw className="w-3.5 h-3.5" />}
+                >
+                  {`Re-share (${reshareableSelected.length})`}
+                </Button>
+              )}
               {allResendable && (
                 <Button
                   variant="primary"
@@ -1086,7 +1109,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                       title={
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate max-sm:whitespace-normal max-sm:break-words">{capitalizedCase(invitation.candidate_name)}</span>
-                          <AttemptChip reshareCount={invitation.reshare_count} />
+                          <AttemptTag reshareCount={invitation.reshare_count} />
                           <SystemIssueBadge inv={invitation} />
                         </span>
                       }
@@ -1320,7 +1343,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                               <div className="min-w-0 max-w-[220px]">
                                 <div className="flex min-w-0 items-center gap-1.5">
                                   <p className="tf-row-name truncate" title={capitalizedCase(invitation.candidate_name)}>{capitalizedCase(invitation.candidate_name)}</p>
-                                  <AttemptChip reshareCount={invitation.reshare_count} />
+                                  <AttemptTag reshareCount={invitation.reshare_count} />
                                 </div>
                                 <p className="tf-meta truncate" title={invitation.candidate_email}>{invitation.candidate_email}</p>
                                 <SystemIssueBadge inv={invitation} />
@@ -1542,6 +1565,16 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
         </div>
       </div>
 
+      <BulkReshareModal
+        kind="assessment"
+        rows={bulkReshareRows}
+        loadPreview={async () => (await assessmentService.bulkResharePreview(
+          (bulkReshareRows || []).map((inv) => ({ assessment_id: inv.assessment_id, invitation_id: inv.id })),
+        )).items as BulkResharePreviewItem[]}
+        onConfirm={(ids, reason, expiryDays) => reshareInBackground(ids, reason, expiryDays)}
+        onDone={async () => { setSelectedIds(new Set()); await handleInvitesChanged(); }}
+        onCancel={() => setBulkReshareRows(null)}
+      />
       <ReshareInvitationDialog
         target={reshareTarget}
         onClose={() => setReshareTarget(null)}

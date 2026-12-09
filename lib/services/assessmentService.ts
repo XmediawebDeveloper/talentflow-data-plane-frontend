@@ -1609,9 +1609,23 @@ export const assessmentService = {
   },
 
   /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
-  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }): Promise<any> {
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }, expiryDays?: number): Promise<any> {
     try {
-      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, dispute ? { reason, dispute } : { reason });
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, {
+        reason,
+        ...(dispute ? { dispute } : {}),
+        ...(expiryDays ? { expiry_days: expiryDays } : {}),
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Bulk re-share: the single preview for each selected invitation. */
+  async bulkResharePreview(items: { assessment_id: string; invitation_id: string }[]): Promise<{ items: Array<{ id: string } & Record<string, unknown>> }> {
+    try {
+      const response = await api.post('/assessments/invitations/bulk-reshare-preview', { items });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1703,6 +1717,11 @@ export const assessmentService = {
       score_min?: number;
       score_max?: number;
       result_ids?: string[];
+      /** Shown statuses, comma list (completed,terminated,…). */
+      status?: string;
+      date_from?: string;
+      date_to?: string;
+      cid?: string;
     },
     sorting?: {
       sort_by?: string;
@@ -1724,6 +1743,10 @@ export const assessmentService = {
         if (filters.score_min !== undefined) params.score_min = filters.score_min;
         if (filters.score_max !== undefined) params.score_max = filters.score_max;
         if (filters.result_ids && filters.result_ids.length > 0) params.result_ids = filters.result_ids.join(',');
+        if (filters.status) params.status = filters.status;
+        if (filters.date_from) params.date_from = filters.date_from;
+        if (filters.date_to) params.date_to = filters.date_to;
+        if (filters.cid) params.cid = filters.cid;
         console.log('[EXPORT API] Applying filters:', filters);
       }
 

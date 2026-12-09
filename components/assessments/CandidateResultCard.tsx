@@ -6,7 +6,7 @@ import JobIdBadge from '@/components/jobs/JobIdBadge';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
-import AttemptChip from '@/components/assessments/AttemptChip';
+import AttemptTag from '@/components/attempts/AttemptTag';
 
 /* ── Candidate result card ─────────────────────────────────────────────────
    The Candidate Results tab's card (Assessments page, Card View), lifted out so
@@ -120,7 +120,7 @@ export default function CandidateResultCard({
             <p className="tf-row-name truncate" title={capitalizedCase(name) || 'Unknown'}>
               {capitalizedCase(name) || 'Unknown'}
             </p>
-            <AttemptChip reshareCount={reshareCount} attemptNumber={attemptNumber} />
+            <AttemptTag reshareCount={reshareCount} attemptNumber={attemptNumber} />
           </div>
           <p className="mt-0.5 tf-meta truncate" title={email || undefined}>
             {email || '—'}

@@ -57,7 +57,6 @@ import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ListPagination from '@/components/ListPagination';
-import PreviousAttemptsCard from './PreviousAttemptsCard';
 import AttemptSwitcher from './AttemptSwitcher';
 import { AttemptTag, hasReshared } from './AttemptTag';
 import RecordPager from '@/components/RecordPager';
@@ -2203,6 +2202,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             reshareCount={liveSession.reshare_count ?? interview.reshare_count}
             currentAttempt={currentAttemptNo}
             completedAt={liveSession.completed_at || liveSession.started_at}
+            latest={isPrev ? undefined : {
+              score: liveSession.ai_evaluation?.capability_score ?? liveSession.score ?? null,
+              status: String(liveSession.status || ''),
+            }}
             onSelect={(index) => router.push(attemptHref(index))}
           />
 
@@ -2241,7 +2244,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                       <Badge variant={getStatusVariant(interview.status)}>
                         {getStatusLabel(interview.status)}
                       </Badge>
-                      <AttemptTag size="md" reshareCount={liveSession.reshare_count ?? interview.reshare_count} attempt={isPrev ? prevAttemptNo : undefined} />
+                      <AttemptTag size="md" reshareCount={liveSession.reshare_count ?? interview.reshare_count} attemptNumber={isPrev ? prevAttemptNo : undefined} />
                       {/* Interview mode badge — reads from config (special_instructions.interview_mode) */}
                       <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${
                         isFlexibleMode
@@ -2442,19 +2445,6 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               </div>
             </div>
           </div>
-
-        {!isPrev && (
-          <PreviousAttemptsCard
-            sessionId={liveSession.id}
-            reshareCount={liveSession.reshare_count ?? interview.reshare_count}
-            latest={{
-              endedAt: liveSession.completed_at || liveSession.started_at,
-              score: liveSession.ai_evaluation?.capability_score ?? liveSession.score,
-              status: String(liveSession.status || ''),
-            }}
-            onView={(index) => router.push(attemptHref(index))}
-          />
-        )}
 
         {evaluationPending && (
           <div className="mb-4 flex items-center gap-2 px-4 py-3 bg-brand-blue/5 border border-brand-blue/20 ring-1 ring-brand-blue/10 rounded-xl text-sm text-brand-blue shadow-sm shadow-brand-blue/5">

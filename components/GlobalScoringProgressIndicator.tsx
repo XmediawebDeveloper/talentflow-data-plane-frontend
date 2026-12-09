@@ -1417,7 +1417,7 @@ function InviteRow({
   const finished = !active && job.status !== 'paused' && !job.stalled;
   const pct = job.total > 0 ? Math.min(finished ? 100 : 99, Math.round((job.processed / job.total) * 100)) : 0;
   const timeLeft = active && !job.stalled && (job.is_sending !== false || job.waiting_turn) ? formatTimeLeft(job.eta_seconds) : null;
-  const doneWord = job.mode === 'resend' ? 'new links' : 'invited';
+  const doneWord = job.mode === 'resend' ? 'new links' : job.mode === 'reshare' ? 're-shared' : 'invited';
   /* The assessment / AI interview version sent (the JD's own version is on the JD chip). */
   const moduleVersion = inviteVersionOf(job);
   const countsTitle = [

@@ -948,7 +948,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0">
                           <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
-                          <AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />
+                          <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                         </p>
                         <p className="tf-meta truncate">
                           {row.candidate_email || '—'}
@@ -1115,7 +1115,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                               <div className="min-w-0 max-w-[220px]">
                                 <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
                                   <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
-                                  <AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />
+                                  <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                                 </p>
                                 <p className="tf-meta truncate" title={row.candidate_email || undefined}>
                                   {row.candidate_email || '—'}
@@ -1339,7 +1339,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
-                    titleAddon={<AttemptTag reshareCount={row.reshare_count} attempt={row.is_previous_attempt ? row.attempt_number : undefined} />}
+                    titleAddon={<AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />}
                     actions={<ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },

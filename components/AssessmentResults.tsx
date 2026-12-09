@@ -69,7 +69,7 @@ import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
-import AttemptChip from '@/components/assessments/AttemptChip';
+import AttemptTag from '@/components/attempts/AttemptTag';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
@@ -1607,6 +1607,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     status_filter?: string;
     passed?: boolean;
     result_ids?: string[];
+    status?: string;
+    date_from?: string;
+    date_to?: string;
+    cid?: string;
   };
 
   /**
@@ -1664,25 +1668,41 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setIsExporting(true);
     const _toastId = toast.loading('Preparing export of all filtered results…');
     try {
+      /* The file holds exactly what the table shows: the table lists
+         Completed and Terminated only, so "All" exports those two, and every
+         filter on screen (dates, CID too) goes with it. */
       const filters: ExportFilters = {};
       if (searchQuery.trim()) filters.search = searchQuery.trim();
-      if (statusFilter !== 'all') filters.status_filter = statusFilter.toLowerCase().replace(' ', '_');
+      filters.status = statusFilter === 'all' ? 'completed,terminated' : statusFilter.toLowerCase().replace(' ', '_');
       if (passFailFilter === 'pass') filters.passed = true;
       else if (passFailFilter === 'fail') filters.passed = false;
+      if (appliedDateFrom) filters.date_from = `${appliedDateFrom}T00:00:00`;
+      if (appliedDateTo) filters.date_to = `${appliedDateTo}T23:59:59`;
+      if (cidFilter.trim()) filters.cid = cidFilter.trim();
 
+      /* Invite source is filtered here in the browser on a label the export
+         endpoint doesn't take, so with it on, pin the export to the rows shown. */
+      let groups: Map<string, string[] | null> = new Map(scopedAssessmentIds.map(id => [id, null]));
+      if (inviteSourceFilter !== 'all') {
+        groups = new Map();
+        for (const candidate of filteredCandidates) {
+          const ids = groups.get(candidate.assessmentId) ?? [];
+          ids.push(candidate.id);
+          groups.set(candidate.assessmentId, ids);
+        }
+        if (groups.size === 0) {
+          toast.info('No results match the current filters.', { id: _toastId });
+          return;
+        }
+      }
 
       /* Every assessment in scope, each exporting everything the filters
          match — which under All Versions is the whole job, not just the
          version the page was opened on. */
-      await downloadScopedExport(
-        new Map(scopedAssessmentIds.map(id => [id, null])),
-        filters,
-        'AllResults',
-        columnIds
-      );
+      await downloadScopedExport(groups, filters, 'AllResults', columnIds);
 
       const formatName = selectedFormat === 'csv' ? 'CSV' : 'Excel';
-      toast.success(`All filtered results exported to ${formatName} successfully! (${filteredCandidates.length} results including in-progress)`, { id: _toastId });
+      toast.success(`${filteredCandidates.length} filtered result${filteredCandidates.length === 1 ? '' : 's'} exported to ${formatName}`, { id: _toastId });
       setShowExportModal(false);
       // Export done — clear any selection (hides the bulk bar); no reload.
       setSelectedRows([]);
@@ -3127,7 +3147,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={
                         <span className="flex items-center gap-2 min-w-0">
                           <span className="truncate">{showName(candidate.name) || 'Unknown'}</span>
-                          <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                          <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
                           {candidate.candidateDisplayId && (
                             <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                               {candidate.candidateDisplayId}
@@ -3178,7 +3198,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <div className="flex items-start justify-between gap-2">
                           <p className="min-w-0 font-medium text-blue-600 dark:text-blue-400 [overflow-wrap:anywhere]">
                             {showName(candidate.name) || 'Unknown'}
-                            <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} className="ml-1.5 align-middle" />
+                            <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} className="ml-1.5 align-middle" />
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {resultStatusChip(candidate.status, candidate)}
@@ -3456,7 +3476,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                             <div className="min-w-0">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
-                                <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                                <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
                               </div>
                               {candidate.email && <p className="tf-meta truncate max-w-[16rem]" title={candidate.email}>{candidate.email}</p>}
                             </div>
@@ -3468,7 +3488,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                             <div className="min-w-0">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
-                                <AttemptChip reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                                <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
                               </div>
                               <div className="truncate tf-meta" title={candidate.email || ''}>{candidate.email || '-'}</div>
                             </div>

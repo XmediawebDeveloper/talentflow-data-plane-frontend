@@ -420,7 +420,7 @@ const helpArticles: Record<string, Article> = {
             <p>Name, email, phone, location, experience, skills, education, work history and more are extracted automatically.</p>
           </Step>
           <RefTable head={['Rule', 'Limit']} rows={[
-            ['File types', 'PDF, DOC, DOCX (RTF and TXT are also accepted)'],
+            ['File types', 'PDF, DOC, DOCX (TXT and RTF are not accepted)'],
             ['File size', 'Up to 3 MB per file'],
             ['Bulk upload', 'Up to 100 resumes at a time'],
             ['Language', 'English resumes only — upload an English version'],

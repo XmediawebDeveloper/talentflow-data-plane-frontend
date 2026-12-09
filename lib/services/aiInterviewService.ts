@@ -2192,8 +2192,14 @@ export const aiInterviewService = {
   },
 
   /** Re-share: a new invitation and a brand-new interview for a candidate who already started or finished. */
-  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
-    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}) });
+  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }, expiryDays?: number): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
+    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}), ...(expiryDays ? { expiry_days: expiryDays } : {}) });
+    return response.data;
+  },
+
+  /** Bulk re-share: the single preview for each selected session. */
+  async bulkResharePreview(sessionIds: string[]): Promise<{ items: Array<{ id: string } & Record<string, unknown>> }> {
+    const response = await api.post('/ai-interview/sessions/bulk-reshare-preview', { session_ids: sessionIds });
     return response.data;
   },
 

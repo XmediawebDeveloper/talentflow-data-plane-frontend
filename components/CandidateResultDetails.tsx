@@ -18,8 +18,8 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
-import PreviousAttemptsSection from '@/components/assessments/PreviousAttemptsSection';
-import AttemptChip from '@/components/assessments/AttemptChip';
+import AssessmentAttemptSwitcher from '@/components/assessments/AssessmentAttemptSwitcher';
+import AttemptTag from '@/components/attempts/AttemptTag';
 import { hasReshares } from '@/lib/utils/attempts';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
@@ -1397,6 +1397,16 @@ export default function CandidateResultDetails({
           />
         </div>
       )}
+      {/* Attempts of a re-shared candidate — the same bar as the AI Interview result page. */}
+      {detailedResult?.invitation_id && isReshared && (
+        <AssessmentAttemptSwitcher
+          assessmentId={assessmentId}
+          invitationId={detailedResult.invitation_id}
+          reshareCount={detailedResult.reshare_count ?? 0}
+          currentAttemptId={detailedResult.id}
+          completedAt={detailedResult.completed_at || detailedResult.started_at}
+        />
+      )}
       {/* Header — one card, as on the AI Interview candidate result page
           (CandidateResultsView): who the candidate is, what they sat and when,
           the two document actions on the right, and the round scores along
@@ -1421,7 +1431,7 @@ export default function CandidateResultDetails({
                       </Badge>
                     );
                   })()}
-                  <AttemptChip reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
+                  <AttemptTag reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
@@ -1648,15 +1658,6 @@ export default function CandidateResultDetails({
             );
           })()}
         </div>
-
-        {detailedResult?.invitation_id && isReshared && (
-          <PreviousAttemptsSection
-            assessmentId={assessmentId}
-            invitationId={detailedResult.invitation_id}
-            reshareCount={detailedResult.reshare_count ?? 0}
-            currentAttemptId={detailedResult.id}
-          />
-        )}
 
         {/* Violations — prominent red banner under the header, as on the AI
             Interview candidate result page (CandidateResultsView). Built from
