@@ -46,6 +46,7 @@ const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringP
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Collapse } from '@/components/ui/collapse';
 
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>
@@ -1040,7 +1041,7 @@ export default function GlobalScoringProgressIndicator() {
                       </div>
                     </div>
                   </div>
-                  {isOpen && (
+                  <Collapse open={isOpen}>
                     <ul className="space-y-1.5 border-t border-[var(--border)] bg-[var(--muted)] p-1.5">
                       {shown.map(i => i.node)}
                       {group.length > shown.length && (
@@ -1051,7 +1052,7 @@ export default function GlobalScoringProgressIndicator() {
                         </li>
                       )}
                     </ul>
-                  )}
+                  </Collapse>
                 </li>
               );
             })}

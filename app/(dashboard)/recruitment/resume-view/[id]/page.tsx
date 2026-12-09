@@ -222,7 +222,10 @@ import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
 import ArchiveResumeDialog from '@/components/resumes/ArchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
-import PageBreadcrumb from '@/components/PageBreadcrumb';
+import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import {
+  RESUME_VIEW_FROM_UPLOAD_HISTORY, readUploadHistoryHandoff, uploadHistoryReturnUrl,
+} from '@/lib/utils/uploadHistoryHandoff';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
 import NameAvatar from '@/components/ui/name-avatar';
 import {
@@ -290,10 +293,23 @@ export default function ResumeViewPage() {
      opened from search, an upload or a scoring screen. Null = not opened from
      a pool (or opened from another module, below). */
   const [crumbPool, setCrumbPool] = useState<ResumeTab | null>(null);
+  /* Opened from Upload History's View Resume (`?source=upload-history`): the
+     page the popup was on, as its breadcrumb read, then "Upload History",
+     which goes back there and reopens the popup as it was. */
+  const [uploadHistoryCrumbs, setUploadHistoryCrumbs] = useState<BreadcrumbCrumb[] | null>(null);
   useEffect(() => {
     try {
       const pool = new URLSearchParams(window.location.search).get(RESUME_VIEW_SOURCE_PARAM);
       setCrumbPool(pool === 'my-resumes' || pool === 'internal-db' ? pool : null);
+      const handoff = pool === RESUME_VIEW_FROM_UPLOAD_HISTORY ? readUploadHistoryHandoff() : null;
+      if (handoff) {
+        // This page draws Dashboard itself; the page crumb (last, no link) leads back to it.
+        const pageCrumbs = handoff.crumbs.filter((c) => c.href !== '/dashboard' && c.label !== 'Dashboard');
+        setUploadHistoryCrumbs([
+          ...pageCrumbs.map((c, i) => (i === pageCrumbs.length - 1 && !c.href ? { ...c, href: handoff.returnUrl } : c)),
+          { label: 'Upload History', href: uploadHistoryReturnUrl(handoff) },
+        ]);
+      }
 
       const s = sessionStorage.getItem('resumeNavSource');
       if (s === 'my-resumes' || s === 'resume-database' || s === 'ai-talent-match' || s === 'job-details') {
@@ -355,7 +371,8 @@ export default function ResumeViewPage() {
     (pool === 'my-resumes' ? MY_RESUMES_PERMISSIONS : INTERNAL_DB_PERMISSIONS).some((k) => hasPermission(k));
   const resumeDatabaseCrumb = { label: 'Resume Database', href: '/recruitment/resume-database' };
   const sourceCrumbs =
-    crumbPool ? [
+    uploadHistoryCrumbs ? uploadHistoryCrumbs
+    : crumbPool ? [
       canSeePool(crumbPool)
         ? { ...resumeDatabaseCrumb, href: resumeDatabaseTabHref(crumbPool) }
         : resumeDatabaseCrumb,
@@ -383,7 +400,8 @@ export default function ResumeViewPage() {
   /* Keeps `?source=` on links back to this page and on to its neighbours, so
      the trail does not fall back to the page alone after Prev / Next or a
      return from Candidate Activity. */
-  const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}` : '';
+  const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}`
+    : uploadHistoryCrumbs ? `?${RESUME_VIEW_SOURCE_PARAM}=${RESUME_VIEW_FROM_UPLOAD_HISTORY}` : '';
 
   const [isApplyToJobModalOpen, setIsApplyToJobModalOpen] = useState(false);
   const [publishedJobs, setPublishedJobs] = useState<Job[]>([]);

@@ -1923,7 +1923,7 @@ export default function UserManagement() {
               <div className="flex items-center gap-2">
                 <div className="h-1.5 w-28 sm:w-36 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${
+                    className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-500 ${
                       isAtLimit
                         ? 'bg-destructive'
                         : limits.approaching_limit

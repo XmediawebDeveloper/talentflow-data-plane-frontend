@@ -1887,6 +1887,7 @@ export default function TeamChatPage() {
             <ConversationList
               title={SECTION_TITLE[section]}
               conversations={listed}
+              hasAnyConversations={conversations.length > 0}
               me={me}
               activeId={selectedChannel?.id ?? null}
               onOpen={openById}

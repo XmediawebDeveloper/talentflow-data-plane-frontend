@@ -434,6 +434,10 @@ export default function InternalTicketAdmin() {
   const unassignedTickets = stats?.unassigned_tickets ?? 0;
   const unassignedCount = statCount(stats?.unassigned_tickets);
   const totalTickets = statCount(stats?.total_tickets);
+  // No ticket ever raised (whole-queue count, nothing narrowing): the tickets
+  // view drops its search / filters and says "no tickets yet", not "no matches".
+  const noTicketsYet = !loading && stats?.total_tickets === 0 && total === 0 && !searchQuery.trim()
+    && filterStatus === 'all' && filterPriority === 'all' && filterAssignment === 'all';
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -696,6 +700,7 @@ export default function InternalTicketAdmin() {
             </button>
 
             <div className="tf-card-soft">
+              {!noTicketsYet && (
               <div className="p-6 border-b border-gray-200">
                 <div className="flex flex-col md:flex-row gap-4">
                   <div className="flex-1 relative">
@@ -731,6 +736,7 @@ export default function InternalTicketAdmin() {
                   />
                 </div>
               </div>
+              )}
 
               {loading ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
@@ -811,13 +817,13 @@ export default function InternalTicketAdmin() {
                   </table>
 
                   {filteredTickets.length === 0 && (
-                    <div className="p-4"><NoTicketsFoundState /></div>
+                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   )}
                 </div>
                 <MobileRecordList
                   className="p-3"
                   empty={
-                    <div className="p-4"><NoTicketsFoundState /></div>
+                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   }
                 >
                   {filteredTickets.map(ticket => {

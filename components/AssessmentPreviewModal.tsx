@@ -284,7 +284,7 @@ export default function AssessmentPreviewModal({ isOpen, onClose, assessment, jo
                 {sections.map((s) => (
                   <div
                     key={s.name}
-                    className={SECTION_STYLE[s.name].bar}
+                    className={`animate-bar-grow origin-left motion-reduce:animate-none ${SECTION_STYLE[s.name].bar}`}
                     style={{ width: `${totalWeight > 0 ? (s.percentage / totalWeight) * 100 : 0}%` }}
                     title={`${s.name} ${s.percentage}%`}
                   />

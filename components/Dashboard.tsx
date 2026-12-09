@@ -449,7 +449,7 @@ export default function Dashboard({
               <div className="flex items-center gap-2 mb-1">
                 <div className="flex-1 bg-gray-200 rounded-full h-2">
                   <div
-                    className="bg-gray-800 h-2 rounded-full"
+                    className="animate-bar-grow origin-left motion-reduce:animate-none bg-gray-800 h-2 rounded-full"
                     style={{ width: `${limits?.resumeUploads ? Math.round((usage?.resumeUploads || 0) / limits.resumeUploads * 100) : 65}%` }}
                   ></div>
                 </div>
@@ -473,7 +473,7 @@ export default function Dashboard({
               <div className="flex items-center gap-2 mb-1">
                 <div className="flex-1 bg-gray-200 rounded-full h-2">
                   <div
-                    className="bg-success h-2 rounded-full"
+                    className="animate-bar-grow origin-left motion-reduce:animate-none bg-success h-2 rounded-full"
                     style={{ width: `${limits?.jobPostings ? Math.round((usage?.jobPostings || 0) / limits.jobPostings * 100) : 42}%` }}
                   ></div>
                 </div>
@@ -497,7 +497,7 @@ export default function Dashboard({
               <div className="flex items-center gap-2 mb-1">
                 <div className="flex-1 bg-gray-200 rounded-full h-2">
                   <div
-                    className="bg-warning h-2 rounded-full"
+                    className="animate-bar-grow origin-left motion-reduce:animate-none bg-warning h-2 rounded-full"
                     style={{ width: `${limits?.assessments ? Math.round(assessmentStats.units_consumed / (limits.assessments || 1) * 100) : 0}%` }}
                   ></div>
                 </div>
@@ -1027,7 +1027,7 @@ export default function Dashboard({
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-2">
                         <div 
-                          className={`bg-${stage.color}-600 h-2 rounded-full`}
+                          className={`animate-bar-grow origin-left motion-reduce:animate-none bg-${stage.color}-600 h-2 rounded-full`}
                           style={{ width: `${(stage.count / 156) * 100}%` }}
                         />
                       </div>

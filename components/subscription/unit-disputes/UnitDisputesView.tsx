@@ -367,6 +367,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', typeFilter !== 'all', activeUserFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
   const hasActiveFilters = activeFilterCount > 0;
+  // No disputes at all and nothing narrowing the list: hide the filters and Export, show only the empty state (with its File a Dispute CTA).
+  const noDisputesYet = !loading && !error && disputes.length === 0 && !hasActiveFilters;
 
   /** Consumed → what happened to the units asked back: Returned / Not approved / Pending. */
   const unitsCell = (d: UnitDispute) => {
@@ -446,6 +448,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
             ? <h2 className="min-w-0 tf-section-title">Unit Disputes</h2>
             : <h1 className="min-w-0 tf-page-title">Unit Disputes</h1>}
           <div className="flex shrink-0 items-center gap-2">
+            {!noDisputesYet && (
             <BillingExportButton
               canExport={canExportDisputes}
               disabled={loading || filteredDisputes.length === 0}
@@ -453,6 +456,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
               hint="Download the filtered disputes (Excel or CSV)"
               compact
             />
+            )}
             <ExportFormatModal
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
@@ -525,6 +529,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
         {pageView === 'list' && (
           <>
+        {!noDisputesYet && (
         <BillingFilterBar
           search={searchQuery}
           onSearchChange={setSearchQuery}
@@ -544,6 +549,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           filterCount={activeFilterCount}
           onClearFilters={clearFilters}
         />
+        )}
 
         {loading && (
           <div className="tf-panel overflow-hidden">

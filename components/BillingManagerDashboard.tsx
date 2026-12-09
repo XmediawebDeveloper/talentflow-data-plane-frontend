@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  ResponsiveContainer,
   LineChart,
   Line,
   CartesianGrid,
@@ -29,6 +28,7 @@ import {
   AreaChart,
   Area,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { useRouter } from 'next/navigation';
 import { User, Tenant } from '@/lib/types/tenant';
 import { getQuotaTotalLimit } from '@/lib/services/usageTrackingService';
@@ -275,7 +275,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
                   </div>
                   <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
                     <div
-                      className={`h-full ${isHigh ? 'bg-brand-orange' : colors[i % colors.length]} transition-all`}
+                      className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${isHigh ? 'bg-brand-orange' : colors[i % colors.length]} transition-all`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -308,7 +308,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
               </div>
             </div>
             <div className="h-64 -ml-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <InViewResponsiveContainer width="100%" height="100%">
                 <AreaChart data={spendTrend} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
                   <defs>
                     <linearGradient id="planFill" x1="0" y1="0" x2="0" y2="1">
@@ -330,7 +330,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
                   <Area type="monotone" dataKey="spend" stroke="var(--raw-0f3c99)" strokeWidth={2} fill="url(#planFill)" />
                   <Area type="monotone" dataKey="overage" stroke="var(--raw-ed881c)" strokeWidth={2} fill="url(#overFill)" />
                 </AreaChart>
-              </ResponsiveContainer>
+              </InViewResponsiveContainer>
             </div>
           </div>
 
@@ -358,7 +358,7 @@ export default function BillingManagerDashboard({ user, tenant }: BillingManager
                       <span className="tf-body tabular-nums ml-3">{c.credits}</span>
                     </div>
                     <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                      <div className={`h-full ${c.color}`} style={{ width: `${pct}%` }} />
+                      <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${c.color}`} style={{ width: `${pct}%` }} />
                     </div>
                   </div>
                 );

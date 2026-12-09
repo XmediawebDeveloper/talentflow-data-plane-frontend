@@ -370,7 +370,7 @@ export default function ResumeDetailView({ resume, onClose, onEdit, onDelete, on
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-2">
                         <div
-                          className={`h-2 rounded-full ${
+                          className={`animate-bar-grow origin-left motion-reduce:animate-none h-2 rounded-full ${
                             skill.level >= 90 ? 'bg-success' :
                             skill.level >= 75 ? 'bg-blue-600' :
                             skill.level >= 60 ? 'bg-warning' :

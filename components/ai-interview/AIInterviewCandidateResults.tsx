@@ -189,9 +189,13 @@ export interface AIInterviewCandidateResultsProps {
   /** The host's pill-row slot: this table's Select all (this page, or every
    *  matching row) is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
 }
 
-export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange, selectAllSlot }: AIInterviewCandidateResultsProps = {}) {
+export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange, selectAllSlot, moduleEmpty }: AIInterviewCandidateResultsProps = {}) {
   const router = useRouter();
   // Export is RBAC-gated (`ai_interview:export`, enforced server-side by the
   // audit endpoint too) — greyed with the reason when missing, never hidden.
@@ -804,6 +808,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
      built left that slot empty — the search bar vanished on every load and
      Refresh, then popped back in. */
   let stateBody: ReactNode = null;
+  let noResultsYet = false;
   if (isLoading) {
     // Card view loads as card skeletons, not a table.
     stateBody = displayMode === 'grid' ? <CardGridSkeleton count={8} className="xl:grid-cols-4" /> : (
@@ -878,7 +883,10 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         </Button>
       </div>
     );
-  } else if (total === 0 && !search.isNarrowed) {
+  } else if (total === 0 && !search.isNarrowed && !search.filters.result) {
+    // Nothing to list at all (the Result dropdown isn't in `isNarrowed`, so
+    // it's checked too): the empty state stands alone, no toolbar.
+    noResultsYet = true;
     stateBody = (
       <ListEmptyState
         icon={Users}
@@ -891,10 +899,13 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     );
   }
 
+  const hideToolbar = moduleEmpty !== undefined
+    ? moduleEmpty && !search.isNarrowed && !search.filters.result
+    : noResultsYet;
   if (stateBody) {
     return (
       <div>
-        {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+        {!hideToolbar && (toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar)}
         {stateBody}
       </div>
     );

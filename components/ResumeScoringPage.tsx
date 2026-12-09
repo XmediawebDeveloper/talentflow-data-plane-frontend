@@ -5,7 +5,8 @@ import { scrollHandoffRef } from '@/lib/scrollHandoff';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import JobIdBadge, { JOB_HEADLINE_ROW, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { WorkInProgressIcon } from '@/components/icons/nav-icons';
-import { Cell, Pie, PieChart as RechartsPieChart, ResponsiveContainer } from 'recharts';
+import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { Briefcase, Search, FileText, User, MapPin, Mail, Phone, CheckCircle, TrendingUp, Download, Clock, History, Eye, X, ArrowLeft, Send, MousePointer, PlayCircle, CheckCircle2, XCircle, Loader2, Square, CheckSquare, Building2, Calendar, Users, ChevronDown, FileDown, Video, MinusSquare, ChevronsUpDown, ChevronsDownUp, MoreVertical, Info, PieChart, RefreshCw, Layers, ClipboardList, MinusCircle, Plus } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId, Fragment } from 'react';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
@@ -44,6 +45,7 @@ import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FilterSelect from '@/components/ui/filter-select';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { HelpHint } from '@/components/ui/help-hint';
@@ -3739,7 +3741,7 @@ export default function ResumeScoringPage({
         <PageHeader
           icon={<ClipboardList className="h-5 w-5" />}
           title="Resume Scoring"
-          description={<>View and manage previously scored resumes{' '}<HelpHint topic="Resume Scoring" article="resume-scoring" text="Each resume gets a 0–100% score against one job, with the skills it matches and misses. Scoring uses 1 Resume Scoring unit per resume." /></>}
+          description="View and manage previously scored resumes"
           actions={
             <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
               {/* Phones / tablets: units left and Score Resumes on ONE line — the badge at its
@@ -3980,16 +3982,26 @@ export default function ResumeScoringPage({
             {isLoadingGlobal || !globalSettled ? (
               <TableSkeleton />
             ) : globalScoredResumes.length === 0 ? (
-              <>
-              <div className="mb-3">{viewPills}</div>
-              <div className="tf-card-soft p-8 sm:p-10 text-center">
-                <div className="w-12 h-12 mx-auto mb-3 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-full flex items-center justify-center">
-                  <Search className="w-5 h-5 text-brand-blue" />
-                </div>
-                <h3 className="text-base sm:text-lg font-medium text-gray-900 dark:text-slate-50 mb-2 tracking-tight">No Scored Candidates</h3>
-                <p className="tf-body-secondary">Score resumes against jobs to see them here.</p>
+              /* Nothing scored yet (unfiltered): no toolbar or verdict pills —
+                 only the empty state and its action, as View by Job. */
+              <div className="tf-card">
+                <EmptyState
+                  icon={ClipboardList}
+                  title="No Scored Candidates"
+                  description="Score resumes against jobs to see them here."
+                  action={{
+                    label: 'Score Resumes Now',
+                    disabledReason: scoringBlockedReason || undefined,
+                    onClick: () => {
+                      if (scoringBlockedReason) return;
+                      setViewMode('new');
+                      setSelectedJob('');
+                      setResumeSource(null);
+                      setSelectedResumes([]);
+                    },
+                  }}
+                />
               </div>
-              </>
             ) : (
               <ScoredResumesTable
                 resumes={globalScoredResumesWithVersion}
@@ -4058,7 +4070,12 @@ export default function ResumeScoringPage({
               All 12  Exact Match 4  Partial Match 5  No …   ← underlined tabs
               View by [ Job | Candidates ]
               [☐ Select All ▾]          [⇅ Sort ▾] [⇕]
-            From lg the toolbar is unchanged. */}
+            From lg the toolbar is unchanged.
+            Nothing scored yet → no toolbar at all (verdict pills and View by
+            included): the empty state below carries Score Resumes Now.
+            `historyHasAny` is the unfiltered count, so a search / filter that
+            matches nothing keeps the bar to clear it. */}
+        {historyHasAny && (
         <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card max-lg:mb-4">
         {/* Search and Filter Bar — only when there's a list to filter */}
         {historyHasAny && (
@@ -4116,14 +4133,6 @@ export default function ResumeScoringPage({
                         />
                       </div>
                       <div>
-                        <label className={labelCls}>Scored From</label>
-                        <DateField aria-label="Scored From" value={draft.scoredFrom} max={draft.scoredTo || undefined} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Scored To</label>
-                        <DateField aria-label="Scored To" value={draft.scoredTo} min={draft.scoredFrom || undefined} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
-                      </div>
-                      <div>
                         <label className={labelCls}>Work Mode</label>
                         <FilterSelect
                           value={draft.workMode}
@@ -4139,6 +4148,16 @@ export default function ResumeScoringPage({
                           ]}
                         />
                       </div>
+                      <FilterRangeRow>
+                      <div>
+                        <label className={labelCls}>Scored From</label>
+                        <DateField aria-label="Scored From" value={draft.scoredFrom} max={draft.scoredTo || undefined} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Scored To</label>
+                        <DateField aria-label="Scored To" value={draft.scoredTo} min={draft.scoredFrom || undefined} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
+                      </div>
+                      </FilterRangeRow>
                       <div>
                         <label className={labelCls}>Job Type</label>
                         <FilterSelect
@@ -4476,6 +4495,7 @@ export default function ResumeScoringPage({
         )}
 
         </div>
+        )}
 
         {displayHistory.length > 0 ? (() => {
           /* One page of jobs, computed once, then rendered either as the
@@ -6131,7 +6151,7 @@ export default function ResumeScoringPage({
                                 <span className="text-sm font-bold text-gray-900 dark:text-slate-100">{v.avg}%</span>
                               </div>
                               <div className="h-1.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
-                                <div className={`h-full rounded-full ${accent.bar}`} style={{ width: `${Math.min(100, Math.max(0, v.avg))}%` }} />
+                                <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${accent.bar}`} style={{ width: `${Math.min(100, Math.max(0, v.avg))}%` }} />
                               </div>
                             </div>
                           );
@@ -6168,7 +6188,7 @@ export default function ResumeScoringPage({
                   <div className="flex flex-col items-center gap-4 flex-1 justify-center">
                     <div className="relative w-[190px] h-[190px] shrink-0">
                       {breakdownSegments.length > 0 ? (
-                        <ResponsiveContainer width="100%" height="100%">
+                        <InViewResponsiveContainer width="100%" height="100%">
                           <RechartsPieChart>
                             <Pie
                               data={breakdownSegments.map(row => ({ name: row.label, value: row.value }))}
@@ -6188,7 +6208,7 @@ export default function ResumeScoringPage({
                               ))}
                             </Pie>
                           </RechartsPieChart>
-                        </ResponsiveContainer>
+                        </InViewResponsiveContainer>
                       ) : (
                         <div className="w-full h-full rounded-full border-[20px] border-slate-100 dark:border-slate-800" />
                       )}

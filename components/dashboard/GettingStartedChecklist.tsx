@@ -93,7 +93,7 @@ export default function GettingStartedChecklist({ stats }: { stats: DashboardSta
         aria-valuenow={doneCount}
       >
         <div
-          className="h-full rounded-full bg-brand-blue transition-[width] duration-500 motion-reduce:transition-none"
+          className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-[width] duration-500 motion-reduce:transition-none"
           style={{ width: `${(doneCount / steps.length) * 100}%` }}
         />
       </div>

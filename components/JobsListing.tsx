@@ -45,6 +45,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import ListToolbar from '@/components/ui/list-toolbar';
@@ -1523,7 +1524,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             Phones (globals.css, `.tf-jobs-toolbar`): search · filter icon, the
             Location / Industry / Creator pills (scrolling), the status tabs
             (underlined, scrolling), All / AI / Manual, then Select all · Sort ·
-            Refresh. From sm the layout below is unchanged. */}
+            Refresh. From sm the layout below is unchanged.
+            No jobs at all yet (unfiltered count 0, no search / filter / tab on)
+            → no toolbar: the empty state's Create New Job is the way forward.
+            A search or filter that matches nothing keeps it, to be cleared. */}
+        {!(cardStats?.total === 0 && currentJobs.length === 0 && !searchQuery && activeFiltersCount === 0 && !paged.loading) && (
         <div className="tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4">
           {/* Row 1: Search + More Filters — the canonical toolbar, now shared
               via <ListToolbar> so other list pages match this one. */}
@@ -1601,34 +1606,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                   {/* Location and Industry now live inline with Search (see the
                       toolbar's leadingActions above). Department was removed. */}
-                  {uniqueWorkModes.length > 0 && (
-                    <div>
-                      <label className="block tf-label mb-1.5">Work Mode</label>
-                      <SearchableSelect
-                        value={draft.workMode === 'all' ? '' : draft.workMode}
-                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
-                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
-                        allLabel="All Modes"
-                        placeholder="All Modes"
-                        searchPlaceholder="Search mode..."
-                        ariaLabel="Filter by work mode"
-                      />
-                    </div>
-                  )}
-                  {uniqueEmploymentTypes.length > 0 && (
-                    <div>
-                      <label className="block tf-label mb-1.5">Job Type</label>
-                      <SearchableSelect
-                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
-                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
-                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
-                        allLabel="All Types"
-                        placeholder="All Types"
-                        searchPlaceholder="Search type..."
-                        ariaLabel="Filter by job type"
-                      />
-                    </div>
-                  )}
                   <div>
                     <label className="block tf-label mb-1.5">Experience</label>
                     <SearchableSelect
@@ -1660,6 +1637,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       ariaLabel="Filter by job version"
                     />
                   </div>
+                  <FilterRangeRow>
                   <div>
                     <label className="block tf-label mb-1.5">Posted From</label>
                     {/* No className override — uses DateField's shared chrome, the
@@ -1681,6 +1659,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-label="Posted To"
                     />
                   </div>
+                  </FilterRangeRow>
                   {/* The shared range fields, sized to this panel: tf-label's text-sm
                       labels, and Last Updated across both columns so its two
                       date boxes don't clip to "dd…". */}
@@ -1719,6 +1698,34 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
                     />
                   </div>
+                  {uniqueWorkModes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Work Mode</label>
+                      <SearchableSelect
+                        value={draft.workMode === 'all' ? '' : draft.workMode}
+                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
+                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
+                        allLabel="All Modes"
+                        placeholder="All Modes"
+                        searchPlaceholder="Search mode..."
+                        ariaLabel="Filter by work mode"
+                      />
+                    </div>
+                  )}
+                  {uniqueEmploymentTypes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Type</label>
+                      <SearchableSelect
+                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
+                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
+                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
+                        allLabel="All Types"
+                        placeholder="All Types"
+                        searchPlaceholder="Search type..."
+                        ariaLabel="Filter by job type"
+                      />
+                    </div>
+                  )}
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
                 <FilterChipsPanelLine chips={activeFilterChips} />
@@ -2154,6 +2161,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           {/* Active filter tags: not shown in the card. Laptop / desktop see them by
               hovering More Filters; phones / tablets inside the More Filters panel. */}
         </div>
+        )}
 
         {/* Jobs Grid/List — `jobsListRef` is the phone scroll target. */}
         <div ref={jobsListRef} aria-hidden="true" />

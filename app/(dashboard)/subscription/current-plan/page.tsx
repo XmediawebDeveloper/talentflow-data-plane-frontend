@@ -2144,7 +2144,7 @@ function CurrentPlanContent() {
                 className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
               >
                 <div
-                  className={`h-full rounded-full ${isExpiredSubscription || cycleProgressPct >= 100 ? 'bg-destructive' : 'bg-brand-blue'}`}
+                  className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${isExpiredSubscription || cycleProgressPct >= 100 ? 'bg-destructive' : 'bg-brand-blue'}`}
                   style={{ width: `${cycleProgressPct}%` }}
                 />
               </div>

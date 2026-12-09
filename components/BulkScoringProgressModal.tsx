@@ -11,6 +11,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { useAuth } from '@/components/providers/AuthProvider';
 import AppModal from '@/components/ui/app-modal';
 import { scoringService, type BatchScoringStatus } from '@/lib/services/scoringService';
@@ -1316,6 +1317,16 @@ export default function BulkScoringProgressModal({
             filtersPopover={
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <FilterRangeRow>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored From</label>
+                    <DateField value={moreDraft.scoredFrom} max={moreDraft.scoredTo || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredFrom: v }))} />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored To</label>
+                    <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
+                  </div>
+                  </FilterRangeRow>
                   {/* Job ID / Job Title — only with their columns (rows spanning several jobs). */}
                   {showJobIdTitleColumns && (
                     <div>
@@ -1397,14 +1408,6 @@ export default function BulkScoringProgressModal({
                       searchPlaceholder="Search version..."
                       ariaLabel="Filter by resume version"
                     />
-                  </div>
-                  <div>
-                    <label className="block tf-label mb-1.5">Scored From</label>
-                    <DateField value={moreDraft.scoredFrom} max={moreDraft.scoredTo || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredFrom: v }))} />
-                  </div>
-                  <div>
-                    <label className="block tf-label mb-1.5">Scored To</label>
-                    <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
                   </div>
                 </div>
                 {/* Active filter tags as the popup's last line — phones / tablets only. */}

@@ -297,6 +297,8 @@ export default function RefundHistoryPage() {
 
   const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
   const hasActiveFilters = activeFilterCount > 0;
+  // No refunds at all and nothing narrowing the list: hide the filters and Export, show only the empty state.
+  const noRefundsYet = !loading && !error && refunds.length === 0 && !hasActiveFilters;
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -312,12 +314,14 @@ export default function RefundHistoryPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {!noRefundsYet && (
           <BillingExportButton
             canExport={canExportRefundHistory}
             disabled={loading || filteredRefunds.length === 0}
             onClick={() => setShowExportModal(true)}
             hint="Download the filtered refunds (Excel or CSV)"
           />
+          )}
           <ExportFormatModal
             open={showExportModal}
             onClose={() => setShowExportModal(false)}
@@ -434,6 +438,7 @@ export default function RefundHistoryPage() {
 
         {pageView === 'list' && (
           <>
+        {!noRefundsYet && (
         <BillingFilterBar
           search={searchQuery}
           onSearchChange={setSearchQuery}
@@ -447,6 +452,7 @@ export default function RefundHistoryPage() {
           filterCount={activeFilterCount}
           onClearFilters={clearFilters}
         />
+        )}
 
         {/* Loading State — mirrors the refunds table columns (Refund #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
         {loading && (

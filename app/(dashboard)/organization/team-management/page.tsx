@@ -1252,8 +1252,15 @@ export default function TeamManagementPage() {
                 {!isTenantAdmin && teams.length > 0 && <TeamNote text={TEAM_HELP.nonAdminScope} />}
                 <InactiveMembersBanner items={inactiveMembers} onRemove={removeInactiveMember} />
 
-                {/* One toolbar row: search, filters, sort, count, export, grid/list. */}
-                {(teams.length > 0 || listView === 'unassigned') && (
+                {/* One toolbar row: search, filters, sort, count, export, grid/list.
+                    Only when the open view has something to search: no teams /
+                    no members / nobody unassigned (and no search or filter on)
+                    leaves the empty state on its own. */}
+                {(listView === 'unassigned'
+                  ? unassignedUsers.length > 0 || !!searchQuery
+                  : listView === 'members'
+                    ? teams.some((t) => (t.members?.length || 0) > 0) || !!searchQuery || !!memberTeamFilter
+                    : teams.length > 0) && (
                   <ListToolbar
                     className="mb-4"
                     // Lay out by the toolbar's own width: from the viewport's sm

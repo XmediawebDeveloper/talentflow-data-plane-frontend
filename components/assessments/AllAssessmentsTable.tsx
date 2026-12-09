@@ -387,6 +387,10 @@ interface AllAssessmentsTableProps {
   /** The host's pill-row slot: this table's Select all (this page's rows)
    *  is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
+  /** Embedded in the Assessments tabs: the host's "no assessment in the module
+   *  at all" flag. Every tab hides its toolbar on this one flag, so switching
+   *  tabs never moves the pills under it. */
+  moduleEmpty?: boolean;
 }
 
 const fixedStatusLabel = (status?: FixedAssessmentStatus) =>
@@ -428,7 +432,7 @@ export async function prefetchAssessmentRows(fixedStatus?: FixedAssessmentStatus
   writeListSnapshot(`assessments:rows:${fixedStatus ?? 'all'}`, rows);
 }
 
-export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, onListFiltersChange, selectAllSlot }: AllAssessmentsTableProps = {}) {
+export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, onListFiltersChange, selectAllSlot, moduleEmpty }: AllAssessmentsTableProps = {}) {
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
@@ -1484,11 +1488,18 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   );
 
   const hasBodyRows = isLoading || (!error && pageRows.length > 0);
+  /* No assessments at all (nothing narrowing) → no toolbar or Select all:
+     nothing to search. Embedded, the host's module-wide flag decides, so every
+     tab agrees and the pills don't move; standalone, the All list's own count.
+     A search or filter that matched nothing keeps them. */
+  const noAssessmentsYet = moduleEmpty !== undefined
+    ? moduleEmpty && !isNarrowed
+    : !isLoading && !error && totalMatching === 0 && !isNarrowed && !fixedStatus;
 
   return (
     <div className={embedded ? 'w-full' : 'tf-page'}>
       {/* Select all — this page's rows — in the host's pill row. */}
-      {selectAllSlot && createPortal(
+      {selectAllSlot && !noAssessmentsYet && createPortal(
         <ToolbarSelectAll
           selectedCount={selectedIds.size}
           allSelected={totalMatching > 0 && selectedIds.size >= totalMatching}
@@ -1555,6 +1566,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               toolbar's own Reset is wired to `clearAll`, the same handler the
               chips row calls, so there is one way to empty this list however
               it is reached. */}
+          {!noAssessmentsYet && (
           <ListToolbarPortal>
             <ListToolbar
               searchValue={search}
@@ -1661,7 +1673,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                       >
                         Created On
                       </label>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <DateField
                           id="all-assessments-created-from"
                           aria-label="Created from"
@@ -1669,16 +1681,16 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                           max={draftFilters.createdTo || undefined}
                           onChange={(v) => updateDraft({ createdFrom: v })}
                           today={istDayKey()}
-                          className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
+                          className="flex-1 min-w-0 h-9 px-2 sm:px-3 text-sm"
                         />
-                        <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                        <span className="tf-hint flex-shrink-0">to</span>
                         <DateField
                           aria-label="Created to"
                           value={draftFilters.createdTo}
                           min={draftFilters.createdFrom || undefined}
                           onChange={(v) => updateDraft({ createdTo: v })}
                           today={istDayKey()}
-                          className="sm:flex-1 sm:min-w-0 h-9 px-2 sm:px-3 text-sm"
+                          className="flex-1 min-w-0 h-9 px-2 sm:px-3 text-sm"
                         />
                       </div>
                     </div>
@@ -1736,6 +1748,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
             )}
 
           </ListToolbarPortal>
+          )}
 
           {/* ── 4. The table ───────────────────────────────────────────────
               `tf-table-shell` is the house table shell: sticky header, its own

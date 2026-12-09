@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { BarChart3, Briefcase, CheckCircle, ChevronRight, MapPin, Sparkles, Wand2, X, type LucideIcon } from 'lucide-react';
 import { EXPERIENCE_LEVEL_ONLY_NOTE, EXPERIENCE_YEARS_NOT_STATED } from '@/lib/utils/jobExperience';
 import { STEP2_CARD_CLASS, STEP2_SECTION_TONES, Step2SectionHeader } from '@/components/jobs/Step2Section';
+import { Collapse } from '@/components/ui/collapse';
 
 /*
  * The "Extracted Data Summary" as the JD wizard's Review step draws it - the
@@ -63,11 +64,11 @@ export function ExtractedSummaryCard({
           }
         />
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="mt-4 sm:mt-5 pt-1 border-t border-gray-100 dark:border-slate-700/60 divide-y divide-gray-100 dark:divide-slate-700/60">
           {children}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

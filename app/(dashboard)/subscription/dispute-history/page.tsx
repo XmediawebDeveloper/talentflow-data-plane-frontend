@@ -335,6 +335,8 @@ export default function DisputeHistoryPage() {
 
   const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
   const hasActiveFilters = activeFilterCount > 0;
+  // No disputes at all and nothing narrowing the list: hide the filters and Export, show only the empty state.
+  const noDisputesYet = !loading && !error && disputes.length === 0 && !hasActiveFilters;
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -350,12 +352,14 @@ export default function DisputeHistoryPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {!noDisputesYet && (
             <BillingExportButton
               canExport={canExportBilling}
               disabled={loading || filteredDisputes.length === 0}
               onClick={() => setShowExportModal(true)}
               hint="Download the filtered disputes (Excel or CSV)"
             />
+            )}
             <ExportFormatModal
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
@@ -472,6 +476,7 @@ export default function DisputeHistoryPage() {
 
         {pageView === 'list' && (
           <>
+        {!noDisputesYet && (
         <BillingFilterBar
           search={searchQuery}
           onSearchChange={setSearchQuery}
@@ -485,6 +490,7 @@ export default function DisputeHistoryPage() {
           filterCount={activeFilterCount}
           onClearFilters={clearFilters}
         />
+        )}
 
         {/* Loading State — mirrors the disputes table columns (Dispute #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
         {loading && (

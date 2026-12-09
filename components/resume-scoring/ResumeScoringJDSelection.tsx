@@ -53,6 +53,9 @@ export default function ResumeScoringJDSelection() {
     jd.title?.toLowerCase().includes(jdSearch.toLowerCase()) ||
     (jd.department || '').toLowerCase().includes(jdSearch.toLowerCase())
   );
+  // No published JDs at all (not a search miss): hide the search bar and
+  // show only the empty state with its Create Job CTA.
+  const isTrulyEmpty = !loadingJds && jds.length === 0 && !jdSearch;
 
   const handleSelectJd = (jd: JDResponse) => {
     router.push(`/recruitment/resume-scoring?jd_id=${jd.id}`);
@@ -98,16 +101,19 @@ export default function ResumeScoringJDSelection() {
           }
         />
 
-        <div className="mb-5 relative w-full sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-slate-500" />
-          <Input
-            type="text"
-            placeholder="Search job descriptions..."
-            value={jdSearch}
-            onChange={e => setJdSearch(e.target.value)}
-            className="pl-10"
-          />
-        </div>
+        {/* Hidden when there are no published JDs — nothing to search. */}
+        {!isTrulyEmpty && (
+          <div className="mb-5 relative w-full sm:max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-slate-500" />
+            <Input
+              type="text"
+              placeholder="Search job descriptions..."
+              value={jdSearch}
+              onChange={e => setJdSearch(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        )}
 
         {loadingJds ? (
           <div className="space-y-3">
@@ -139,6 +145,15 @@ export default function ResumeScoringJDSelection() {
                 </div>
               </div>
             ))}
+          </div>
+        ) : filteredJds.length === 0 && jds.length > 0 ? (
+          <div className="tf-card">
+            <EmptyState
+              icon={Search}
+              title="No matching jobs"
+              description="No published job descriptions match your search."
+              action={{ label: 'Clear search', variant: 'secondary', onClick: () => setJdSearch('') }}
+            />
           </div>
         ) : filteredJds.length === 0 ? (
           <div className="tf-card">

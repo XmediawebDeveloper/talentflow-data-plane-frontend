@@ -514,7 +514,10 @@ export default function RoleManagement() {
 
         {activeTab === 'roles' && (
           <>
-            {/* Toolbar: search, how many of the role limit are used, dot legend. */}
+            {/* Toolbar: search, how many of the role limit are used, dot legend.
+                No roles at all (loaded) → no toolbar: nothing to search or filter. */}
+            {(isLoading || roles.length > 0) && (
+            <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -573,6 +576,8 @@ export default function RoleManagement() {
               />
               <AccessLegend className="sm:ml-auto" />
             </div>
+            </>
+            )}
 
             {isLoading ? (
               <div className="grid grid-cols-1 gap-4 sm:[grid-template-columns:repeat(auto-fill,minmax(330px,1fr))]" aria-busy="true">
@@ -597,8 +602,8 @@ export default function RoleManagement() {
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
                   <Shield className="h-6 w-6 text-brand-blue" />
                 </div>
-                <h3 className="tf-section-title max-sm:text-sm">No roles match</h3>
-                <p className="mt-1 tf-body-muted">Try a different search or filter.</p>
+                <h3 className="tf-section-title max-sm:text-sm">{roles.length === 0 ? 'No roles yet' : 'No roles match'}</h3>
+                <p className="mt-1 tf-body-muted">{roles.length === 0 ? 'Roles you create will appear here.' : 'Try a different search or filter.'}</p>
                 {(searchQuery || roleFilter !== 'all') && (
                   <Button variant="secondary" size="sm" className="mt-4" onClick={() => { setSearchQuery(''); setRoleFilter('all'); }}>
                     Clear filters
@@ -755,6 +760,8 @@ export default function RoleManagement() {
               </div>
             </div>
 
+            {/* No audit events at all → no search: nothing to search. */}
+            {!(auditLoaded && auditTotal === 0 && auditLogs.length === 0) && (
             <div className="border-b border-gray-100 px-3 py-3 dark:border-slate-700/60 sm:px-6">
               <div className="relative w-full sm:w-80">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
@@ -768,6 +775,7 @@ export default function RoleManagement() {
                 />
               </div>
             </div>
+            )}
             {!auditLoaded ? (
               <div className="divide-y divide-gray-100 dark:divide-slate-700/60" aria-busy="true">
                 {Array.from({ length: 5 }).map((_, i) => (

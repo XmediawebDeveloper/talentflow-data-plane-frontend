@@ -728,7 +728,7 @@ export default function CompanyProfilePage() {
               </div>
               <div className="mb-2 h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
                 <div
-                  className="h-full rounded-full bg-brand-blue transition-[width] duration-500"
+                  className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-[width] duration-500"
                   style={{ width: `${completeness}%` }}
                 />
               </div>

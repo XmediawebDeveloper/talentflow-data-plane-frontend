@@ -289,7 +289,7 @@ export default function DowngradeWarningModal({
 
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
                           <div
-                            className={`h-full rounded-full transition-all ${
+                            className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all ${
                               quota.percentageUsed >= 90 ? 'bg-destructive' : quota.percentageUsed >= 75 ? 'bg-warning' : 'bg-brand-blue'
                             }`}
                             style={{ width: `${Math.min(quota.percentageUsed, 100)}%` }}

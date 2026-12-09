@@ -28,13 +28,13 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   LineChart,
   Line,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import teamService, { AllTeamsUsageSummary, TeamUsageSummary } from '@/lib/services/teamService';
 import { unitPoolService, type ConsumptionLogEntry } from '@/lib/services/unitPoolService';
 import NameAvatar from '@/components/ui/name-avatar';
@@ -328,7 +328,7 @@ function TopMembersCard({ teams, fromDate, toDate, isBilling }: { teams: TeamUsa
                 <p className="tf-row-title sm:text-base tabular-nums">{formatUnits(m.total)} <span className="tf-meta font-normal">units</span></p>
                 {/* Relative to the top member, so the list reads as a ranking. */}
                 <div className="mt-1 h-1 w-16 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
-                  <div className="h-full rounded-full bg-brand-blue" style={{ width: `${max > 0 ? Math.max((m.total / max) * 100, 4) : 0}%` }} />
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${max > 0 ? Math.max((m.total / max) * 100, 4) : 0}%` }} />
                 </div>
               </div>
             </li>
@@ -593,7 +593,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                 <ChartEmpty icon={BarChart3} description="None of your teams used any units in the selected dates." />
               ) : (
               <div ref={barChartRef} className="w-full" style={{ height: chartHeight }}>
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={chartTeams}
                     layout="vertical"
@@ -631,7 +631,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       />
                     ))}
                   </BarChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
               )}
               {onOpenTeam && !barEmpty && <p className="mt-2 tf-micro-hint">Click a bar to open that team in Team Usage.</p>}
@@ -670,7 +670,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                   <span data-export-text className="tf-section-title sm:text-2xl tabular-nums">{formatMeasure(pieValues.total, measure)}</span>
                   <span data-export-text className="tf-micro-hint sm:text-xs">total {measureNoun}</span>
                 </div>
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={unitDistributionData}
@@ -698,7 +698,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       formatter={(value: number) => [`${formatMeasure(value, measure)} ${measureNoun}`, '']}
                     />
                   </PieChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
               <div className="flex flex-wrap justify-center gap-x-4 sm:gap-x-6 gap-y-2 mt-3 sm:mt-4">
                 {unitDistributionData.map((item) => (
@@ -779,7 +779,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
             ) : (
               <>
                 <div ref={trendChartRef} className="h-[240px] sm:h-[280px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <InViewResponsiveContainer width="100%" height="100%">
                     <LineChart data={trendRows}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                       <XAxis dataKey="label" tick={{ ...AXIS_TICK, fontSize: isMobile ? 10 : 12 }} minTickGap={16} />
@@ -813,7 +813,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                         dot={false}
                       />
                     </LineChart>
-                  </ResponsiveContainer>
+                  </InViewResponsiveContainer>
                 </div>
                 <div className="mt-3 flex items-start gap-2 rounded-lg bg-brand-blue/[0.04] px-3 py-2 tf-meta ring-1 ring-brand-blue/10 dark:bg-slate-800/50 dark:ring-slate-700">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" />
@@ -871,7 +871,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                     {/* This team's share of all usage in the range */}
                     <div className="mt-1 flex items-center justify-end gap-1.5" title={`${share}% of all ${measureNoun}`}>
                       <div className="h-1 w-16 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
-                        <div className="h-full rounded-full bg-brand-blue" style={{ width: `${Math.max(share, 2)}%` }} />
+                        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${Math.max(share, 2)}%` }} />
                       </div>
                       <span className="tf-micro-hint tabular-nums">{share < 1 ? '<1' : share}%</span>
                     </div>
@@ -941,7 +941,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02] lg:flex-row lg:items-center lg:justify-between">
         <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} />
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
-          <div className="flex flex-col gap-2 min-w-0 lg:flex-row lg:items-center max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-sm:items-center">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex-1 lg:flex lg:flex-none lg:flex-row">
             <DateField
               aria-label="Analytics date from"
               value={fromDate}
@@ -949,7 +949,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
               onChange={(v) => setFromDate(v)}
               className="w-full lg:w-[150px] max-sm:px-2 max-sm:!text-xs"
             />
-            <span className="shrink-0 tf-caption self-start lg:self-auto max-sm:self-center">to</span>
+            <span className="shrink-0 tf-caption self-center">to</span>
             <DateField
               aria-label="Analytics date to"
               value={toDate}

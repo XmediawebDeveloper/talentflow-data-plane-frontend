@@ -1748,7 +1748,7 @@ export default function AuditTrailPage() {
           ) : filteredLogs.length === 0 ? (
             <EmptyState
               icon={ScrollText}
-              title="No audit logs found"
+              title={filterChips.length > 0 ? 'No matching audit logs' : 'No audit logs found'}
               description={filterChips.length > 0 ? 'Nothing matches this search and these filters.' : 'No audit activity in this date range.'}
               action={filterChips.length > 0 ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); clearAllFilters(); }, variant: 'secondary' } : undefined}
             />

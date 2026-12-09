@@ -190,6 +190,8 @@ export default function BillingHistoryPage() {
   const activeStatusFilter = STATUS_FILTERS.find(f => f.value === statusFilter) ?? STATUS_FILTERS[0];
   const invoiceFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', dateFrom !== '', dateTo !== ''].filter(Boolean).length;
   const hasInvoiceFilters = invoiceFilterCount > 0;
+  // Nothing billed yet and nothing narrowing the list: hide the toolbar, show only the empty state.
+  const noInvoicesYet = !loading && !error && invoices.length === 0 && !hasInvoiceFilters;
 
   const matchingInvoices = invoices.filter(inv => {
     const q = searchQuery.trim().toLowerCase();
@@ -296,7 +298,7 @@ export default function BillingHistoryPage() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {/* Exports the invoice list, with its filters. */}
-            {pageView === 'list' && billingTab === 'invoices' && (
+            {pageView === 'list' && billingTab === 'invoices' && !noInvoicesYet && (
               <BillingExportButton
                 canExport={canExportBilling}
                 disabled={filteredInvoices.length === 0}
@@ -474,6 +476,7 @@ export default function BillingHistoryPage() {
 
             {billingTab === 'invoices' && (
               <>
+            {!noInvoicesYet && (
             <BillingFilterBar
               search={searchQuery}
               onSearchChange={changeSearch}
@@ -487,6 +490,7 @@ export default function BillingHistoryPage() {
               filterCount={invoiceFilterCount}
               onClearFilters={clearInvoiceFilters}
             />
+            )}
 
         {/* Loading State — mirrors the invoices table columns (Invoice, Date, Description, Payment, Amount, Status, Actions).
             Only on first load; a Refresh keeps the current rows on screen. */}

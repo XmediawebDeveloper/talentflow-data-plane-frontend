@@ -126,7 +126,7 @@ export function VersionUsage({ kind, used }: { kind: InviteKind; used: number })
         aria-valuenow={used}
         aria-label={`${KIND_LABEL[kind].singular} versions used`}
       >
-        <div className={`h-full rounded-full ${atCap ? 'bg-brand-orange' : 'bg-brand-blue'}`} style={{ width: `${Math.min(100, (used / max) * 100)}%` }} />
+        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${atCap ? 'bg-brand-orange' : 'bg-brand-blue'}`} style={{ width: `${Math.min(100, (used / max) * 100)}%` }} />
       </div>
     </div>
   );

@@ -31,6 +31,7 @@ import InviteStatusChip, { type InviteStatusKind } from '@/components/ui/invite-
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { tabPill } from '@/components/ui/filter-pills';
 import { useListSearch } from '@/lib/hooks/useListSearch';
@@ -1497,23 +1498,37 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 </div>
               </div>
               <div>
-                <label className={filterLabelClass}>Completed From</label>
-                <DateField
-                  aria-label="Completed From"
-                  value={draft.dateFrom}
-                  max={draft.dateTo || undefined}
-                  onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                <label className={filterLabelClass}>Source</label>
+                <SearchableSelect
+                  value={draft.inviteSource}
+                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
+                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+                  allLabel="All sources"
+                  placeholder="All sources"
+                  searchPlaceholder="Search source..."
+                  ariaLabel="Source"
                 />
               </div>
-              <div>
-                <label className={filterLabelClass}>Completed To</label>
-                <DateField
-                  aria-label="Completed To"
-                  value={draft.dateTo}
-                  min={draft.dateFrom || undefined}
-                  onChange={(v) => search.setDraftFilter('dateTo', v)}
-                />
-              </div>
+              <FilterRangeRow>
+                <div>
+                  <label className={filterLabelClass}>Completed From</label>
+                  <DateField
+                    aria-label="Completed From"
+                    value={draft.dateFrom}
+                    max={draft.dateTo || undefined}
+                    onChange={(v) => search.setDraftFilter('dateFrom', v)}
+                  />
+                </div>
+                <div>
+                  <label className={filterLabelClass}>Completed To</label>
+                  <DateField
+                    aria-label="Completed To"
+                    value={draft.dateTo}
+                    min={draft.dateFrom || undefined}
+                    onChange={(v) => search.setDraftFilter('dateTo', v)}
+                  />
+                </div>
+              </FilterRangeRow>
               {!hideVersionDetails && !hideJobVersion && !portaled && (
                 <div>
                   <label className={filterLabelClass}>Job Version</label>
@@ -1542,18 +1557,6 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                   />
                 </div>
               )}
-              <div>
-                <label className={filterLabelClass}>Source</label>
-                <SearchableSelect
-                  value={draft.inviteSource}
-                  onChange={(v) => search.setDraftFilter('inviteSource', v)}
-                  options={INVITE_SOURCE_FILTER_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
-                  allLabel="All sources"
-                  placeholder="All sources"
-                  searchPlaceholder="Search source..."
-                  ariaLabel="Source"
-                />
-              </div>
               <div>
                 <label className={filterLabelClass}>Proctoring Risk</label>
                 <SearchableSelect
@@ -2080,9 +2083,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                             <span className="text-2xs text-success font-medium ml-auto">{scCoveredPct}% covered</span>
                           </div>
                           <div className="flex h-1 rounded-full overflow-hidden bg-gray-200 w-full">
-                            <div className="bg-success" style={{ width: `${Math.round((sc.covered.length / (scTotal || 1)) * 100)}%` }} />
-                            <div className="bg-warning" style={{ width: `${Math.round((sc.medium_covered.length / (scTotal || 1)) * 100)}%` }} />
-                            <div className="bg-orange-400" style={{ width: `${Math.round((sc.low_covered.length / (scTotal || 1)) * 100)}%` }} />
+                            <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-success" style={{ width: `${Math.round((sc.covered.length / (scTotal || 1)) * 100)}%` }} />
+                            <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-warning" style={{ width: `${Math.round((sc.medium_covered.length / (scTotal || 1)) * 100)}%` }} />
+                            <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-orange-400" style={{ width: `${Math.round((sc.low_covered.length / (scTotal || 1)) * 100)}%` }} />
                           </div>
                         </div>
                       )}
@@ -2104,7 +2107,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                         </div>
                         <div className="relative mt-2 h-1.5 rounded-full bg-gray-200">
                           <div
-                            className={`h-full rounded-full ${passed ? 'bg-success' : 'bg-destructive'}`}
+                            className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${passed ? 'bg-success' : 'bg-destructive'}`}
                             style={{ width: `${Math.max(Math.min(score, 100), 2)}%` }}
                           />
                           <span
@@ -2333,9 +2336,9 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                                     <span className="text-2xs text-success font-medium ml-auto">{coveredPct}% covered</span>
                                   </div>
                                   <div className="flex h-1 rounded-full overflow-hidden bg-gray-200 w-28">
-                                    <div className="bg-success" style={{ width: `${Math.round((sc.covered.length / (total || 1)) * 100)}%` }} />
-                                    <div className="bg-warning" style={{ width: `${Math.round((sc.medium_covered.length / (total || 1)) * 100)}%` }} />
-                                    <div className="bg-orange-400" style={{ width: `${Math.round((sc.low_covered.length / (total || 1)) * 100)}%` }} />
+                                    <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-success" style={{ width: `${Math.round((sc.covered.length / (total || 1)) * 100)}%` }} />
+                                    <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-warning" style={{ width: `${Math.round((sc.medium_covered.length / (total || 1)) * 100)}%` }} />
+                                    <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-orange-400" style={{ width: `${Math.round((sc.low_covered.length / (total || 1)) * 100)}%` }} />
                                   </div>
                                 </div>
                               );

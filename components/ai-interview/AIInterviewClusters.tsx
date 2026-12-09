@@ -4203,7 +4203,7 @@ export default function AIInterviewClusters() {
                           </div>
                           <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${
+                              className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-500 ${
                                 complete ? 'bg-advice-positive' : 'bg-brand-blue'
                               }`}
                               style={{ width: `${pct}%` }}

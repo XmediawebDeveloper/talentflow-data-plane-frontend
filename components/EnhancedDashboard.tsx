@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  ResponsiveContainer,
   LineChart,
   Line,
   BarChart,
@@ -40,6 +39,7 @@ import {
   Tooltip as ReTooltip,
   Cell,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/services/api';
 import { jdService, JDResponse } from '@/lib/services/jdService';
@@ -660,7 +660,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             ) : (
               <div className="h-64" aria-label="Line chart of daily activity over the last 7 days">
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <LineChart data={activityTrend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                     <defs>
                       <linearGradient id="activityStroke" x1="0" y1="0" x2="1" y2="0">
@@ -705,7 +705,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                       activeDot={{ r: 5, fill: 'var(--raw-0f3c99)', stroke: 'var(--raw-ffffff)', strokeWidth: 2 }}
                     />
                   </LineChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
             )}
           </CardContent>
@@ -745,7 +745,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
               </div>
             ) : (
               <div className="h-64" aria-label="Bar chart of job descriptions grouped by status">
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <BarChart data={jdStatusBars} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
                     <XAxis
@@ -781,7 +781,7 @@ export default function EnhancedDashboard({ user, tenant }: EnhancedDashboardPro
                       ))}
                     </Bar>
                   </BarChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
             )}
           </CardContent>

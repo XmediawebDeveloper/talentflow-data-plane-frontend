@@ -15,8 +15,10 @@ import { plainText } from '@/components/support/desk/format';
 
 export default function ConversationList({
   title, conversations, me, activeId, onOpen, query, onQuery, nav, state, onRetry,
-  canNew, onNew, onCreateTeam, canCreateTeam = true, headerExtra,
+  canNew, onNew, onCreateTeam, canCreateTeam = true, headerExtra, hasAnyConversations = true,
 }: {
+  /** False: the user has no conversations in any section — the search is hidden. */
+  hasAnyConversations?: boolean;
   /** False: "Create team" is shown but disabled (no permission). */
   canCreateTeam?: boolean;
   /** Extra controls beside "New" (e.g. the chat colour picker). */
@@ -103,12 +105,15 @@ export default function ConversationList({
           {headerExtra}
         </div>
         {nav}
+        {/* Nothing to search until the user has a conversation somewhere. */}
+        {!(state === 'ready' && !hasAnyConversations && !query) && (
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input aria-label="Search conversations" value={query} onChange={e => onQuery(e.target.value)} placeholder="Search teams and people"
             className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50 pl-9 pr-8 text-sm placeholder:text-gray-500 hover:bg-white focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:border-slate-700 dark:bg-slate-800" />
           {query && <button type="button" onClick={() => onQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"><X className="h-3.5 w-3.5" /></button>}
         </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-2">

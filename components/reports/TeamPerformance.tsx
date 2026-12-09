@@ -216,6 +216,8 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
           </Button>
         </header>
 
+        {/* No recruiters in the report at all → no toolbar: nothing to search. */}
+        {(report.rows.length > 0 || filtersApplied) && (
         <div className="mb-4">
           <ListToolbar
             searchValue={search}
@@ -286,6 +288,7 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
             onClearFilters={clearFilters}
           />
         </div>
+        )}
 
         {rows.length === 0 ? (
           <p className="tf-meta py-6 text-center">

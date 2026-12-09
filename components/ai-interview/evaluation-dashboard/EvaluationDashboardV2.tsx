@@ -19,6 +19,7 @@ import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 interface Props {
   data: DashboardData;
 }
@@ -452,7 +453,7 @@ function SkillsGridView({ data }: { data: DashboardData }) {
             </div>
           </div>
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div className="h-full rounded-full" style={{ width: `${notAssessed ? 0 : (s.score / 10) * 100}%`, backgroundColor: color }} />
+            <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full" style={{ width: `${notAssessed ? 0 : (s.score / 10) * 100}%`, backgroundColor: color }} />
           </div>
         </button>
 
@@ -1443,11 +1444,11 @@ export function QuestionsView({ data, renderAnswerAction }: {
                 <div className="md:text-center">{listScore(q)}</div>
               </div>
             </button>
-            {isOpen && (
+            <Collapse open={isOpen}>
               <div className="px-4 pb-4 pt-1 md:pl-[5.25rem] space-y-3">
                 {renderQDetails(q, 1000 + n)}
               </div>
-            )}
+            </Collapse>
             </div>
           );
         })}
@@ -1843,7 +1844,7 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                     </div>
                   </button>
 
-                  {isOpen && (
+                  <Collapse open={isOpen}>
                     <div className="px-5 pb-5">
                       <hr className="border-gray-200 mb-4" />
 
@@ -1928,7 +1929,7 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                                 </div>
                               </div>
                               <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(s.score / 10) * 100}%` }} />
+                                <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500 rounded-full" style={{ width: `${(s.score / 10) * 100}%` }} />
                               </div>
                             </div>
                           );
@@ -1983,7 +1984,7 @@ function _QuestionsView_DISABLED_DEAD_CODE({ data }: { data: DashboardData }) {
                         </div>
                       )}
                     </div>
-                  )}
+                  </Collapse>
                 </div>
               );
             })}

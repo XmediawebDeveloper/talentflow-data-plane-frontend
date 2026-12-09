@@ -22,6 +22,7 @@ import { Skeleton, CardGridSkeleton, TableSkeleton } from '@/components/ui/skele
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import Dropdown from '@/components/ui/filter-select'; // aliased: ColumnFilterFields' FilterSelect is also imported
 import { usePlanFeature } from '@/lib/hooks/usePlanFeature';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
@@ -3216,6 +3217,13 @@ export default function AIInterview() {
   const showUngroupedList = isStatusTab;
   /** Candidate Results / Invitation Status / Active / Draft / Archived: no other status to float, so Sort by is Newest / Oldest only. */
   const dateOnlySort = activeTab === 'candidate-results' || activeTab === 'invitation-status' || isStatusTab;
+  /** No AI interview in the module at all (unfiltered stats). Every tab's
+   *  search / filter row and Sort hang off this one flag — each tab still keeps
+   *  its row while its own search or filter is on — so switching tabs never
+   *  adds or drops the row above the tab pills, and the pills stay put. */
+  const aiModuleEmpty = stats?.total_configs === 0;
+  /** Configured Jobs: the module flag, unless its search / filters are on. */
+  const configListEmpty = aiModuleEmpty && !aiFiltersActive;
 
   /* The grouped job list hands its jobs, in the order shown (sort, search and
      filters applied), to the details page's Prev / Next. */
@@ -3625,7 +3633,7 @@ export default function AIInterview() {
             same spot whichever tab is active. */}
         <div ref={setToolbarSlotEl} className="tf-jobs-slot empty:hidden mb-3 [&>*:last-child:not(:first-child)]:mb-3" />
 
-        {isConfigListTab && !showUngroupedList && toolbarSlotEl && createPortal(
+        {isConfigListTab && !showUngroupedList && !configListEmpty && toolbarSlotEl && createPortal(
           <>
             <ListToolbar
               searchValue={searchQuery}
@@ -3719,30 +3727,32 @@ export default function AIInterview() {
                     </div>
                     {aiFilterDraft.dateFilter === 'custom' && (
                       <>
-                        <div>
-                          <label htmlFor="ai-interview-created-from" className="block tf-caption mb-1.5">
-                            Created from
-                          </label>
-                          <DateField
-                            id="ai-interview-created-from"
-                            today={istDayKey()}
-                            value={aiFilterDraft.customDateFrom}
-                            max={aiFilterDraft.customDateTo || undefined}
-                            onChange={(v) => updateAIFilterDraft({ customDateFrom: v })}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="ai-interview-created-to" className="block tf-caption mb-1.5">
-                            Created to
-                          </label>
-                          <DateField
-                            id="ai-interview-created-to"
-                            today={istDayKey()}
-                            value={aiFilterDraft.customDateTo}
-                            min={aiFilterDraft.customDateFrom || undefined}
-                            onChange={(v) => updateAIFilterDraft({ customDateTo: v })}
-                          />
-                        </div>
+                        <FilterRangeRow>
+                          <div>
+                            <label htmlFor="ai-interview-created-from" className="block tf-caption mb-1.5">
+                              Created from
+                            </label>
+                            <DateField
+                              id="ai-interview-created-from"
+                              today={istDayKey()}
+                              value={aiFilterDraft.customDateFrom}
+                              max={aiFilterDraft.customDateTo || undefined}
+                              onChange={(v) => updateAIFilterDraft({ customDateFrom: v })}
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="ai-interview-created-to" className="block tf-caption mb-1.5">
+                              Created to
+                            </label>
+                            <DateField
+                              id="ai-interview-created-to"
+                              today={istDayKey()}
+                              value={aiFilterDraft.customDateTo}
+                              min={aiFilterDraft.customDateFrom || undefined}
+                              onChange={(v) => updateAIFilterDraft({ customDateTo: v })}
+                            />
+                          </div>
+                        </FilterRangeRow>
                       </>
                     )}
                     {/* Per-job count columns — Configured Jobs only (server-side). */}
@@ -3948,7 +3958,7 @@ export default function AIInterview() {
               14px text at every width, like the controls beside it. The
               options carry their own direction (Newest / Oldest), so there is
               no order toggle. Only on the grouped job list, the one list it sorts. */}
-          {(isConfigListTab || activeTab === 'all-interviews' || dateOnlySort) && (() => {
+          {(isConfigListTab || activeTab === 'all-interviews' || dateOnlySort) && !aiModuleEmpty && (() => {
             const sortOptions = [
               { value: 'newest', label: 'Newest' },
               { value: 'oldest', label: 'Oldest' },
@@ -4008,13 +4018,14 @@ export default function AIInterview() {
               the same shape as the Assessments page's "All Assessments"
               table, as opposed to the Total Jobs tab's one-card-per-job
               (collapsed lineage) list below. */}
-          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
+          {activeTab === 'all-interviews' && <AllInterviewsTable seedConfigs={tableSeedConfigs} toolbarSlot={toolbarSlotEl} moduleEmpty={aiModuleEmpty} selectAllSlot={selectAllSlotEl} sortActionSlot={sortActionSlotEl} defaultSort={sortBy} refreshSignal={refreshSignal} renderRowActions={renderInterviewVersionActions} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} bulkActions={interviewBulkActions} canExport={canExportAIInterviews} onBeforeExport={(info) => aiInterviewService.logListExport(info, { strict: true })} onVisibleRowsChange={(rows) => { void loadConfigsForVisibleJobs(rows); }} />}
 
           {/* Active/Draft/Archived, Ungrouped — the same flat table as All
               Interviews, locked to this tab's own status so no other status's
               jobs or versions show up in it. */}
           {showUngroupedList && (
             <AllInterviewsTable
+              moduleEmpty={aiModuleEmpty}
               key={activeTab}
               toolbarSlot={toolbarSlotEl}
               selectAllSlot={selectAllSlotEl}
@@ -4608,7 +4619,7 @@ export default function AIInterview() {
               interview, the same table the per-interview results view shows. */}
           {activeTab === 'candidate-results' && (
             <div className="p-3 sm:p-6">
-              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} selectAllSlot={selectAllSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+              <AIInterviewCandidateResults sortOrder={sortBy === 'oldest' ? 'oldest' : 'newest'} toolbarSlot={toolbarSlotEl} moduleEmpty={aiModuleEmpty} selectAllSlot={selectAllSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
             </div>
           )}
 
@@ -4626,6 +4637,9 @@ export default function AIInterview() {
                  building it only once the rows had loaded left that slot empty —
                  the search bar vanished on every load and Refresh, then popped
                  back in. */
+              /* The module has no AI interview at all: no toolbar — the same
+                 flag as every tab, so the pills above don't move. */
+              const noInvitesYet = aiModuleEmpty;
               const inviteStatusStateBody = isLoadingInviteStatus || !inviteStatusSettled ? (
                 /* Skeleton — the Assessments page's Invitation Status tab
                    skeleton, shaped to this tab: seven status segments plus the
@@ -5089,6 +5103,30 @@ export default function AIInterview() {
                               min={inviteStatusDraft.scoreMin} max={inviteStatusDraft.scoreMax}
                               onMinChange={(v) => updateInviteStatusDraft({ scoreMin: v })}
                               onMaxChange={(v) => updateInviteStatusDraft({ scoreMax: v })} />
+                            <FilterRangeRow>
+                              <div>
+                                <label htmlFor="ai-invite-sent-from" className="block tf-caption mb-1.5">
+                                  Invited from
+                                </label>
+                                <DateField
+                                  id="ai-invite-sent-from"
+                                  value={inviteStatusDraft.dateFrom}
+                                  max={inviteStatusDraft.dateTo || undefined}
+                                  onChange={(v) => updateInviteStatusDraft({ dateFrom: v })}
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor="ai-invite-sent-to" className="block tf-caption mb-1.5">
+                                  Invited to
+                                </label>
+                                <DateField
+                                  id="ai-invite-sent-to"
+                                  value={inviteStatusDraft.dateTo}
+                                  min={inviteStatusDraft.dateFrom || undefined}
+                                  onChange={(v) => updateInviteStatusDraft({ dateTo: v })}
+                                />
+                              </div>
+                            </FilterRangeRow>
                             <div>
                               <label htmlFor="ai-invite-status-filter" className="block tf-caption mb-1.5">
                                 Status
@@ -5099,28 +5137,6 @@ export default function AIInterview() {
                                 onChange={(v) => updateInviteStatusDraft({ status: v })}
                                 className={AI_FILTER_FIELD_CLASS}
                                 options={INVITATION_STATUS_TAB_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor="ai-invite-sent-from" className="block tf-caption mb-1.5">
-                                Invited from
-                              </label>
-                              <DateField
-                                id="ai-invite-sent-from"
-                                value={inviteStatusDraft.dateFrom}
-                                max={inviteStatusDraft.dateTo || undefined}
-                                onChange={(v) => updateInviteStatusDraft({ dateFrom: v })}
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor="ai-invite-sent-to" className="block tf-caption mb-1.5">
-                                Invited to
-                              </label>
-                              <DateField
-                                id="ai-invite-sent-to"
-                                value={inviteStatusDraft.dateTo}
-                                min={inviteStatusDraft.dateFrom || undefined}
-                                onChange={(v) => updateInviteStatusDraft({ dateTo: v })}
                               />
                             </div>
                           </div>
@@ -5162,7 +5178,7 @@ export default function AIInterview() {
                 if (inviteStatusStateBody) {
                   return (
                     <>
-                      {toolbarSlotEl ? createPortal(inviteStatusToolbar, toolbarSlotEl) : inviteStatusToolbar}
+                      {!noInvitesYet && (toolbarSlotEl ? createPortal(inviteStatusToolbar, toolbarSlotEl) : inviteStatusToolbar)}
                       {inviteStatusStateBody}
                     </>
                   );
@@ -5240,7 +5256,7 @@ export default function AIInterview() {
                         <div className="flex items-center gap-2.5 sm:gap-3">
                           <span className="tf-body-secondary whitespace-nowrap">Completion rate</span>
                           <div className="h-1.5 w-20 sm:w-28 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden flex-shrink-0">
-                            <div className="h-full rounded-full bg-brand-blue transition-all" style={{ width: `${completionRate}%` }} />
+                            <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-all" style={{ width: `${completionRate}%` }} />
                           </div>
                           <span className="tf-row-title tabular-nums">{completionRate}%</span>
                         </div>
@@ -5394,7 +5410,7 @@ export default function AIInterview() {
               </div>
 
               {settingsSubTab === 'activity' && (
-                <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
+                <AIInterviewAuditTrail toolbarSlot={toolbarSlotEl} moduleEmpty={aiModuleEmpty} refreshSignal={refreshSignal} displayMode={listDisplayMode} onDisplayModeChange={setListDisplayMode} />
               )}
 
               {settingsSubTab === 'general' && (

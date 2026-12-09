@@ -2777,8 +2777,13 @@ Best regards`);
       {/* Search and Filter Bar — when `toolbarPortal` is set (JobDetailView's
           tab-navigation card slot), the whole block portals there so it reads
           as the tab card's second row; without it, it renders inline above the
-          table exactly as before. */}
-      {!compact && (() => {
+          table exactly as before.
+          Nothing scored for this job yet (no search / filter on) → no bar: the
+          empty state carries the Score Resumes action. A search or filter that
+          matches nothing keeps it, so it can be cleared. View by Candidates is
+          left out — its host shows its own empty state, and its verdict pills
+          (which narrow `resumes` from outside) live in this bar. */}
+      {!compact && (isGlobalView || loading || resumes.length > 0 || search.isNarrowed) && (() => {
         const toolbarBlock = (
         /* In Job Details (portaled) the AI Talent Match tab's spacing: no gap
            under the block — the row's own `mb-3` and the panel's `pb-4` give

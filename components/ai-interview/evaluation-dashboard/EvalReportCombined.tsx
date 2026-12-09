@@ -873,7 +873,7 @@ function SectionRow({ label, value, Icon, bar, iconTone, badge }: {
     </div>
     <div className="relative col-span-2 sm:col-span-1 order-last sm:order-none">
       <div className="h-2.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
-        <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(0, Math.min(100, value * 10))}%` }} />
+        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${bar}`} style={{ width: `${Math.max(0, Math.min(100, value * 10))}%` }} />
       </div>
       <div className="absolute -top-1 -bottom-1 border-l-2 border-dashed border-gray-400 dark:border-slate-500" style={{ left: `${MHS_THRESHOLD * 10}%` }} title={`Pass threshold ${MHS_THRESHOLD.toFixed(1)}`} />
     </div>
@@ -906,7 +906,7 @@ function CoverageBlock({ label, cov, tone, Icon }: {
       </span>
     </div>
     <div className="h-2 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden mb-1.5">
-      <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${cov.pct}%` }} />
+      <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${tone.bar}`} style={{ width: `${cov.pct}%` }} />
     </div>
     <div className="tf-meta">
       {cov.covered} of {cov.total} skills asked · <span className="font-semibold text-gray-700 dark:text-slate-300">{cov.demonstrated} demonstrated</span> (score ≥ 5)
@@ -954,7 +954,7 @@ function SkillTable({ title, rows, wide = false }: {
                 <td className="tf-td">
                   <div className="flex items-center gap-2.5">
                     <div className="flex-1 h-1.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
-                      <div className={`h-full rounded-full ${scoreColor(s.score).bar}`} style={{ width: `${isNotAssessed(s) ? 0 : Math.max(0, Math.min(100, (s.score / 10) * 100))}%` }} />
+                      <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${scoreColor(s.score).bar}`} style={{ width: `${isNotAssessed(s) ? 0 : Math.max(0, Math.min(100, (s.score / 10) * 100))}%` }} />
                     </div>
                     <span className={`w-8 text-right font-bold tabular-nums ${isNotAssessed(s) ? 'text-gray-500' : scoreColor(s.score).text}`}>{isNotAssessed(s) ? '—' : formatSkillScore(s.score)}</span>
                   </div>
@@ -996,7 +996,7 @@ function SkillTable({ title, rows, wide = false }: {
           >
             {wide && (
               <div className="mt-2.5 h-1.5 rounded-full bg-gray-100 dark:bg-slate-800 overflow-hidden">
-                <div className={`h-full rounded-full ${scoreColor(s.score).bar}`} style={{ width: `${isNotAssessed(s) ? 0 : Math.max(0, Math.min(100, (s.score / 10) * 100))}%` }} />
+                <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${scoreColor(s.score).bar}`} style={{ width: `${isNotAssessed(s) ? 0 : Math.max(0, Math.min(100, (s.score / 10) * 100))}%` }} />
               </div>
             )}
           </MobileRecordCard>

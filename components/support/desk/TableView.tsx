@@ -60,6 +60,9 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
     { key: 'closed', label: 'Closed', value: stats.closed, icon: <Archive className="h-4 w-4" />, tile: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300' },
   ];
   const filtered = f.q || f.status !== 'all' || f.priority !== 'all' || f.category !== 'all' || f.assignment !== 'all';
+  // No tickets at all (whole-scope count, nothing narrowing): hide the toolbar;
+  // the empty state below keeps the New ticket button.
+  const noTicketsYet = desk.statsReady && stats.total === 0 && !filtered && desk.state === 'ready';
 
   return (
     <div className="space-y-4">
@@ -92,6 +95,7 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
         {/* Search, Filters (status / priority / category / assignment in the panel), Reset and Sort. */}
+        {!noTicketsYet && (
         <div className="border-b border-gray-200 p-3 dark:border-slate-700">
           <ListToolbar
             // Fixed-width search: stop the controls stretching into its spare width (uneven gaps) from sm.
@@ -125,6 +129,7 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
             {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
           </ListToolbar>
         </div>
+        )}
 
         {desk.state === 'loading' ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
           <EmptyState
