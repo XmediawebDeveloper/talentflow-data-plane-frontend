@@ -2205,6 +2205,13 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
             latest={isPrev ? undefined : {
               score: liveSession.ai_evaluation?.capability_score ?? liveSession.score ?? null,
               status: String(liveSession.status || ''),
+              endedAt: liveSession.completed_at || null,
+              recommendation: liveSession.ai_evaluation?.hiring_recommendation ?? null,
+              riskLevel: liveSession.risk_level ?? null,
+              violations: Array.isArray(liveSession.proctoring_violations) ? liveSession.proctoring_violations.length : null,
+              tabSwitches: liveSession.tab_switch_count ?? null,
+              copyPaste: liveSession.copy_paste_count ?? null,
+              durationSeconds: liveSession.recording_duration_seconds ?? null,
             }}
             onSelect={(index) => router.push(attemptHref(index))}
           />
