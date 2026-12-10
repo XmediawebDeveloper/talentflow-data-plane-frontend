@@ -9,6 +9,7 @@ import { formatIST, formatISTDate, formatISTTime, parseIST, toISODateIST } from 
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -722,7 +723,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         {/* Later loads keep the current list (dimmed) instead of swapping it for a
             big spinner, so the page doesn't jump on every page change. */}
         {shownView === 'table' ? (
-          <div className={`relative overflow-hidden tf-card transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
+          <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={`relative overflow-hidden tf-card transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
             <div className="overflow-x-auto tf-table-shell">
               <table className="w-full min-w-[900px]">
                 <thead className="border-b border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -773,9 +774,9 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                 </tbody>
               </table>
             </div>
-          </div>
+          </KeepHeight>
         ) : (
-        <div className={`relative space-y-2 sm:space-y-3 transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
+        <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={`relative space-y-2 sm:space-y-3 transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
           {loading && (
             <div className="absolute inset-x-0 top-6 z-10 flex justify-center">
               <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 tf-meta shadow-md ring-1 ring-gray-200 dark:bg-slate-800 dark:ring-slate-700">
@@ -905,7 +906,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
               </Fragment>
             );
           })}
-        </div>
+        </KeepHeight>
 
         )}
 

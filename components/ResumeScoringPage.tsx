@@ -15,6 +15,7 @@ import { useResumeActivityTrail, readScoringOrigin, clearScoringOrigin, type Tra
 import ScoredResumesTable, { candidateGroupKey } from './ScoredResumesTable';
 import { VersionScopeStrip, VersionScopeSwitch } from '@/components/resume-scoring/VersionScope';
 import ListPagination from './ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
@@ -5371,6 +5372,7 @@ export default function ResumeScoringPage({
             });
           return (
             <>
+            <KeepHeight settled={!historyLoading} resetKey={`${historyItemsPerPage}-${serverPaged ? historyPage!.total : displayHistory.length}`} className={historyLoading ? 'tf-table-refreshing' : undefined} aria-busy={historyLoading || undefined}>
             {/* Below lg: the table can't fit without horizontal scrolling
                 (which clipped data), so stack rich cards instead — every
                 field stays visible. Same responsive approach the candidates
@@ -5410,6 +5412,7 @@ export default function ResumeScoringPage({
                 </div>
               )}
             </div>
+            </KeepHeight>
             <ListPagination
               currentPage={historyCurrentPage}
               itemsPerPage={historyItemsPerPage}

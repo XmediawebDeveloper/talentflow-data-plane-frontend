@@ -24,6 +24,7 @@ import {
   getInvoicePaymentLabel as getPaymentLabel, getInvoiceStatusLabel as getStatusLabel,
 } from '@/lib/utils/billingInvoices';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -563,7 +564,7 @@ export default function BillingHistoryPage() {
         )}
 
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
-          <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
+          <KeepHeight settled={!loading} resetKey={`${invoicePageSize}-${filteredInvoices.length}`} className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
             {/* Phone: one card per invoice instead of a sideways-scrolling table */}
             <MobileRecordList className="p-3 max-lg:p-0">
               {paginatedInvoices.map((inv) => (
@@ -699,7 +700,7 @@ export default function BillingHistoryPage() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </KeepHeight>
         )}
 
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (

@@ -58,6 +58,7 @@ import { NoFoldersState, NoFoldersMatchState, NoMatchingResumesState } from '@/c
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import KeepHeight from '@/components/ui/keep-height';
 import { IconButton } from '@/components/ui/icon-button';
 
 const formatDateIST = formatISTDate;
@@ -3556,7 +3557,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               )}
 
-              <div className="relative">
+              <KeepHeight settled={!isPaginating && !loading} resetKey={`${itemsPerPage}-${totalItems}-${selectedFolder}`} className="relative">
                 {isPaginating && (
                   <div className="absolute inset-0 bg-white/50 z-10 flex items-center justify-center">
                     <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
@@ -3617,7 +3618,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       : renderNoResumesEmptyState(selectedFolder === 'all' ? undefined : selectedFolder)
                   }
                 />
-              </div>
+              </KeepHeight>
             </div>
           </div>
           {/* The Job Descriptions pager: its own card under the folder +

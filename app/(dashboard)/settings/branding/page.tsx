@@ -476,7 +476,7 @@ export default function BrandingPage() {
             </div>
             <button
               onClick={() => setShowPreviewModal(true)}
-              className="flex items-center gap-1.5 sm:gap-2 text-sm text-brand-blue hover:text-brand-blue-2 font-semibold"
+              className="relative flex items-center gap-1.5 sm:gap-2 text-sm text-brand-blue hover:text-brand-blue-2 font-semibold before:absolute before:content-[''] before:-inset-[5px]"
             >
               <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
               <span className="hidden sm:inline">Open Full Preview</span>
