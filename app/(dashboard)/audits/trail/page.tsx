@@ -54,6 +54,7 @@ import { Button } from '@/components/ui/button';
 import FilterSelect from '@/components/ui/filter-select';
 import SearchableSelect from '@/components/ui/searchable-select';
 import FilterChips from '@/components/ui/filter-chips';
+import KeepHeight from '@/components/ui/keep-height';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -544,6 +545,9 @@ export default function AuditTrailPage() {
   const [searchQuery, setSearchQuery] = useState('');
   // More Filters popup (the dropdowns and dates) — closed by default.
   const [showFilters, setShowFilters] = useState(false);
+  // "Custom range…" in the time-range list opens More Filters; the list must not then pull focus
+  // back to its own button, which the open panel would read as a click outside and close.
+  const keepFiltersOpenRef = useRef(false);
   const [actionFilter, setActionFilter] = useState('');
   const [entityFilter, setEntityFilter] = useState('');
   const [dateRange, setDateRange] = useState('30');
@@ -1458,6 +1462,11 @@ export default function AuditTrailPage() {
                   icon={Calendar}
                   className="w-auto sm:w-auto data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 rounded-lg sm:rounded-lg"
                   value={isCustomRange || AUDIT_RANGE_OPTIONS.some((o) => o.value === dateRange) ? dateRange : '__other'}
+                  onCloseAutoFocus={(e) => {
+                    if (!keepFiltersOpenRef.current) return;
+                    keepFiltersOpenRef.current = false;
+                    e.preventDefault();
+                  }}
                   onChange={(v) => {
                     if (v === 'custom') {
                       // A custom range needs dates: open the Filters menu on it.
@@ -1466,6 +1475,7 @@ export default function AuditTrailPage() {
                         customFrom: customFrom || daysAgoLocal(30), customTo: customTo || localDay(new Date()),
                         origin: errorOriginFilter, errorCode: errorCodeFilter, refund: refundFilter, status: statusFilter, candidate: candidateFilter,
                       });
+                      keepFiltersOpenRef.current = true;
                       setShowFilters(true);
                       return;
                     }
@@ -1732,7 +1742,7 @@ export default function AuditTrailPage() {
             )}
           </div>
 
-          {loading ? (
+          {loading && auditLogs.length === 0 ? (
             <TableSkeleton />
           ) : error ? (
             <div className="p-8 sm:p-12 md:p-16 text-center">
@@ -1754,7 +1764,7 @@ export default function AuditTrailPage() {
               action={filterChips.length > 0 ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); clearAllFilters(); }, variant: 'secondary' } : undefined}
             />
           ) : (
-            <>
+            <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
             <MobileRecordList className="p-3">
               {filteredLogs.map((log) => {
                 const actionStatus = getActionStatus(log.action, log.error_origin, log.details);
@@ -1973,7 +1983,7 @@ export default function AuditTrailPage() {
                 </tbody>
               </table>
             </div>
-            </>
+            </KeepHeight>
           )}
 
           {filteredLogs.length > 0 && (

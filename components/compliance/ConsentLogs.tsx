@@ -40,6 +40,7 @@ import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state'
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Button } from '@/components/ui/button';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 
@@ -576,7 +577,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '', modu
           narrowedIllustration={<FolderIconIllustration icon={FileSearch} />}
         />
       ) : (
-        <>
+        <KeepHeight settled={!isLoading} resetKey={`${limit}-${total}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
         <div className={`overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
           {/* Every column on screen at every width, the table scrolling
               sideways instead. No height cap and no vertical scroller: the
@@ -750,7 +751,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '', modu
             );
           })}
         </MobileRecordList>
-        </>
+        </KeepHeight>
       )}
 
       {/* Candidate Results / Draft / Archived pagination — the shared

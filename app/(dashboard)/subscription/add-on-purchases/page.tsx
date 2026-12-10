@@ -16,6 +16,7 @@ import BillingFilterBar, {
 } from '@/components/subscription/BillingFilterBar';
 import { formatInvoiceAmount as formatAmount } from '@/lib/utils/billingInvoices';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
@@ -385,7 +386,7 @@ export default function AddonPurchasesPage() {
             )}
 
             {filteredTransactions.length > 0 ? (
-              <div className={`overflow-hidden tf-card ${NO_FRAME_BELOW_LG}`}>
+              <KeepHeight settled={!loading} resetKey={`${pageSize}-${filteredTransactions.length}`} className={`overflow-hidden tf-card ${NO_FRAME_BELOW_LG}`}>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                   <table className="w-full min-w-[750px] tf-premium-table">
                     <thead className="bg-white dark:bg-slate-900">
@@ -475,7 +476,7 @@ export default function AddonPurchasesPage() {
                   onItemsPerPageChange={setPageSize}
                   itemLabel="purchases"
                 />
-              </div>
+              </KeepHeight>
             ) : (
               <IllustratedEmptyState
                 illustration={<FolderIconIllustration icon={Package} badge="search" />}
