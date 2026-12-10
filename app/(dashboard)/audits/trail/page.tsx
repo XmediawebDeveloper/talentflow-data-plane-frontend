@@ -1031,9 +1031,10 @@ export default function AuditTrailPage() {
 
   // Fetch AI generation audit data when an assessment-related log is selected
   useEffect(() => {
-    setAiAuditData(null);
-
+    // On close keep the last AI data: the panel is still sliding out and the
+    // section must not vanish mid-fade.
     if (!selectedLog) return;
+    setAiAuditData(null);
 
     // Check if this is an assessment-related log with an attempt_id
     const isAssessmentLog = selectedLog.entity_type === 'assessment' || selectedLog.entity_type === 'assessment_attempt';
