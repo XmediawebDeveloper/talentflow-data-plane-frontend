@@ -1467,9 +1467,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         if (currentFilters.uploadedBy) {
           searchParams.uploaded_by_name = currentFilters.uploadedBy;
         }
-        if (currentFilters.sourceType) {
-          searchParams.source_type = currentFilters.sourceType;
-        }
         if (currentFilters.cid) {
           searchParams.cid = currentFilters.cid;
         }

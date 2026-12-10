@@ -419,7 +419,6 @@ export interface ResumeSearchParams {
   uploaded_by_name?: string;
   upload_date_from?: string;
   upload_date_to?: string;
-  source_type?: string;
   /** Candidate ID (CID), partial match. */
   cid?: string;
   /** File extension, e.g. pdf, docx. */
