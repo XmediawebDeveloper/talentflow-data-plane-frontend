@@ -47,6 +47,7 @@ const PlanChangeReviewModal = dynamic(() => import('@/components/plan-change/Pla
 const AdminAssignedPlanBanner = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanBanner'), { ssr: false });
 const AdminAssignedPlanModal = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanModal'), { ssr: false });
 import { useOptionalActivityFeed } from '@/contexts/ActivityFeedContext';
+import { BackToTop } from '@/components/BackToTop';
 const GlobalScoringProgressIndicator = dynamic(() => import('@/components/GlobalScoringProgressIndicator'), { ssr: false });
 const BulkInviteProgressIndicator = dynamic(() => import('@/components/bulk-invite/BulkInviteProgressIndicator'), { ssr: false });
 /* Keeps resume uploads in the Background tasks dock after the screen that
@@ -479,6 +480,7 @@ export default function DashboardLayout({
                   globals.css locks it while a modal overlay is open. */}
               <div id="main-content" tabIndex={-1} className="tf-page-scroll flex-1 overflow-y-auto flex flex-col">
                 <RouteGuard><InviteDialogProvider>{children}</InviteDialogProvider></RouteGuard>
+                <BackToTop />
               </div>
             </div>
 

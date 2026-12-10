@@ -355,7 +355,9 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
   }
 
   return (
-    <div className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
+    // data-own-scroll, as on JDCreation: the room for My Activities goes in
+    // here, or a strip flashes under the skeleton until the page swaps in.
+    <div data-own-scroll="" className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
       <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
         <div className="tf-page-sheet">
           <div className="mb-4 sm:mb-5 h-4 w-64 max-w-full rounded bg-gray-200 animate-pulse" />

@@ -201,6 +201,21 @@
   .tf-call-ring::after { animation: none; opacity: 0; }
 }
 
+/* Candidate Completed screen: the tick's circle, then its check, draw
+   themselves once. The SVG parts use pathLength="1". Stops for reduced motion. */
+@keyframes tf-draw-stroke {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+.tf-draw-stroke {
+  stroke-dasharray: 1;
+  animation: tf-draw-stroke 450ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.tf-draw-stroke-late { animation-duration: 300ms; animation-delay: 350ms; }
+@media (prefers-reduced-motion: reduce) {
+  .tf-draw-stroke { animation: none; }
+}
+
 /* ── App-shell scroll lock ──────────────────────────────────────────────
    Set on <html> by the (dashboard) layout while it is mounted. The dashboard
    shell is 100dvh tall with its own scroll container, so the document has
@@ -3069,6 +3084,16 @@ html:has([data-mobile-action-bar]):has([data-activity-dock]) .tf-page-scroll {
     padding-bottom: 9.5rem;
     @variant short { padding-bottom: 8.25rem; }
   }
+}
+/* A page that scrolls in its own container (marked data-own-scroll, e.g. Job
+   create): the room for My Activities goes inside that container, where it
+   takes the page's own background. On the outer scroller it was a bare strip
+   under the page that looked like a stray box. */
+html:has([data-activity-dock]) .tf-page-scroll:has([data-own-scroll]) {
+  padding-bottom: 0;
+}
+html:has([data-activity-dock]) [data-own-scroll] {
+  padding-bottom: 4.5rem;
 }
 html:has([data-mobile-action-bar]) [data-activity-layer] {
   @variant max-lg {

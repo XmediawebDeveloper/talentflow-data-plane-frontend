@@ -9400,7 +9400,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   return (
     <>
-      <div ref={scrollContainerRef} className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
+      <div ref={scrollContainerRef} data-own-scroll="" className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
         <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
 
         {/* Content Card: Breadcrumb + Title + Step Indicator + warning + step content (AI-Generated JD, Manual Input, Job Details, Generated JD) */}

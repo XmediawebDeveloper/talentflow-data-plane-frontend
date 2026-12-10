@@ -1446,11 +1446,11 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                 ] as const).map(({ label, check, Icon, retry }) => (
                   <div
                     key={label}
-                    className={`rounded-xl border px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0 ${
+                    className={`rounded-xl border px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0 transition-colors duration-300 motion-reduce:transition-none ${
                       check.status === 'error' ? 'border-destructive/30 bg-destructive/[0.04]' : 'border-gray-200 bg-white'
                     }`}
                   >
-                    <span className={checkTile(check.status)}>
+                    <span className={`${checkTile(check.status)} transition-colors duration-300 motion-reduce:transition-none`}>
                       <Icon className="w-4.5 h-4.5" />
                     </span>
                     <div className="flex-1 min-w-[8rem]">
@@ -1458,7 +1458,15 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                       <p className="tf-meta [overflow-wrap:anywhere]">{check.message}</p>
                     </div>
                     <div className="flex shrink-0 ml-auto items-center gap-2">
-                      <StatusBadge status={check.status} />
+                      {/* A small pop when a check settles. On this wrapper,
+                          keyed by status: StatusBadge is re-created every
+                          render, so an animation on it would replay. */}
+                      <span
+                        key={check.status}
+                        className={`inline-flex ${check.status === 'success' || check.status === 'warning' || check.status === 'error' ? 'animate-in zoom-in-75 fade-in duration-300 motion-reduce:animate-none' : ''}`}
+                      >
+                        <StatusBadge status={check.status} />
+                      </span>
                       {/* Hidden while any check is running, so a retry never
                           races a full run on the same stream. */}
                       {check.status === 'error' && !isChecking && (
@@ -1478,7 +1486,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
               </div>
 
               {allChecksComplete && (
-                <div className="mt-3 px-4 py-3 bg-success-subtle rounded-xl flex items-center gap-3">
+                <div className="mt-3 px-4 py-3 bg-success-subtle rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
                   <CheckCircle className="w-5 h-5 shrink-0 text-success" />
                   <p className="text-sm text-success font-semibold">All checks passed! You&apos;re ready to start.</p>
                 </div>
