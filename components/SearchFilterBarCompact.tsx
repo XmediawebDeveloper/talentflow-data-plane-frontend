@@ -6,7 +6,7 @@ import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListToolbarCard from '@/components/ui/list-toolbar-card';
-import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import FilterChips, { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { Button } from '@/components/ui/button';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 
@@ -18,11 +18,13 @@ const PANEL_SELECT = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=def
 /** The filters the More Filters popup owns — its Clear all empties only these. */
 const POPUP_FILTER_KEYS = ['experienceRange', 'location', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'uploadDateRange'] as const;
 
-const EXPERIENCE_OPTIONS = [
-  { value: '0-2', label: '0–2 years', min: 0, max: 2 },
-  { value: '2-5', label: '2–5 years', min: 2, max: 5 },
-  { value: '5-10', label: '5–10 years', min: 5, max: 10 },
-  { value: '10-50', label: '10+ years', min: 10, max: 50 },
+/* Half-open ranges — the server keeps min <= years < max — so a boundary
+   value (exactly 2, 5 or 10 years) falls in one range only; labels say so. */
+const EXPERIENCE_OPTIONS: { value: string; label: string; min: number; max?: number }[] = [
+  { value: '0-2', label: 'Under 2 years', min: 0, max: 2 },
+  { value: '2-5', label: '2 to under 5 years', min: 2, max: 5 },
+  { value: '5-10', label: '5 to under 10 years', min: 5, max: 10 },
+  { value: '10+', label: '10+ years', min: 10 },
 ];
 
 // Labels the filter panel shows for each stored value — shared by the panel
@@ -32,7 +34,8 @@ const EDUCATION_CODE_LABELS: Record<string, string> = {
   masters: "Master's Degree",
   doctorate: 'Doctorate (PhD)',
   associate: 'Associate Degree',
-  diploma: 'High School',
+  high_school: 'High School',
+  diploma: 'Diploma',
   certification: 'Professional Certification',
 };
 const FILTER_KEY_LABELS: Record<string, string> = {
@@ -43,7 +46,9 @@ const FILTER_KEY_LABELS: Record<string, string> = {
   noticePeriod: 'Notice Period',
   uploadedBy: 'Uploaded By',
   uploadDateRange: 'Upload Date',
+  scored: 'Scoring',
 };
+const SCORED_LABELS: Record<string, string> = { scored: 'Scored', not_scored: 'Not scored' };
 const formatChipDate = (v: string) => {
   const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v);
   return Number.isNaN(d.getTime())
@@ -64,9 +69,9 @@ export function getResumeFilterChips(filters: any, onFiltersChange: (filters: an
     const label = FILTER_KEY_LABELS[key] ?? key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
     if (key === 'experienceRange') {
       if (!value || (value.min === undefined && value.max === undefined)) return;
-      const min = value.min ?? 0;
-      const max = value.max ?? '∞';
-      chips.push({ key, label, value: `${min}-${max} years`, onRemove });
+      const preset = EXPERIENCE_OPTIONS.find(o => o.min === value.min && o.max === value.max);
+      const range = value.max === undefined ? `${value.min}+ years` : `${value.min ?? 0} to under ${value.max} years`;
+      chips.push({ key, label, value: preset?.label ?? range, onRemove });
       return;
     }
     if (key === 'uploadDateRange') {
@@ -79,6 +84,7 @@ export function getResumeFilterChips(filters: any, onFiltersChange: (filters: an
     if (value === null || value === undefined || value === '') return;
     let display: string;
     if (key === 'education') display = EDUCATION_CODE_LABELS[value] ?? String(value);
+    else if (key === 'scored') display = SCORED_LABELS[value] ?? String(value);
     else if (typeof value === 'object') display = Array.isArray(value) ? value.join(', ') : JSON.stringify(value);
     else display = String(value);
     chips.push({ key, label, value: display, onRemove });
@@ -172,7 +178,7 @@ export default function SearchFilterBarCompact({
       "Master's Degree": "masters",
       "Doctorate (PhD)": "doctorate",
       "Associate Degree": "associate",
-      "High School": "diploma",
+      "High School": "high_school",
       "Professional Certification": "certification"
     };
 
@@ -187,7 +193,8 @@ export default function SearchFilterBarCompact({
       "masters": "Master's Degree",
       "doctorate": "Doctorate (PhD)",
       "associate": "Associate Degree",
-      "diploma": "High School",
+      "high_school": "High School",
+      "diploma": "Diploma",
       "certification": "Professional Certification"
     };
 
@@ -209,6 +216,11 @@ export default function SearchFilterBarCompact({
   // The More Filters badge = the tags it shows (incl. a page's own extra tags,
   // e.g. My Resumes' Folder), so the badge and the tags always agree.
   const filterBadgeCount = activeFilterChips.length;
+  // Tags the page adds on top of the panel filters (e.g. My Resumes' Folder).
+  const clearExtraChips = () => {
+    const own = new Set(getResumeFilterChips(filters, () => {}).map((c) => c.key));
+    activeFilterChips.filter((c) => !own.has(c.key)).forEach((c) => c.onRemove());
+  };
 
   const experienceValue = draft.experienceRange
     ? EXPERIENCE_OPTIONS.find(o => o.min === draft.experienceRange.min && o.max === draft.experienceRange.max)?.value ?? ''
@@ -362,10 +374,8 @@ export default function SearchFilterBarCompact({
           onClearFilters={() => {
             // The search, every panel filter and any extra tag the page adds (e.g. My
             // Resumes' Folder).
-            const own = new Set(getResumeFilterChips(filters, () => {}).map((c) => c.key));
-            const extras = activeFilterChips.filter((c) => !own.has(c.key));
             handleClearFilters();
-            extras.forEach((c) => c.onRemove());
+            clearExtraChips();
           }}
           filtersPopover={filterPopover}
           filtersPopoverFooter={
@@ -400,6 +410,18 @@ export default function SearchFilterBarCompact({
           />
         </ListToolbar>
       </ListToolbarCard>
+      {/* Resume Database keeps the active filter tags in view under the toolbar
+          (the Job Openings pattern only shows them on hovering Filter), so
+          "why so few rows?" is answered without opening anything. Clear all
+          here removes the tags only; the search text stays. */}
+      <FilterChips
+        chips={activeFilterChips}
+        onClearAll={() => {
+          onFiltersChange({});
+          clearExtraChips();
+        }}
+        className="mt-2"
+      />
     </div>
   );
 }

@@ -9,10 +9,10 @@ import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
+import ResumeQuickStats from '@/components/resumes/ResumeQuickStats';
 import SkillsList from '@/components/ui/SkillsList';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
-import { getDisplaySkills } from '@/lib/utils/resumeSkills';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact, { getResumeFilterChips } from '@/components/SearchFilterBarCompact';
@@ -103,6 +103,7 @@ interface DragItem {
 
 function UnifiedFolderResumeSearch({
   query,
+  appliedQuery,
   onQueryChange,
   onClear,
   folders,
@@ -112,6 +113,8 @@ function UnifiedFolderResumeSearch({
   onSelectResume,
 }: {
   query: string;
+  /** The settled query the `resumes` rows were fetched for. */
+  appliedQuery: string;
   onQueryChange: (value: string) => void;
   onClear: () => void;
   folders: FolderType[];
@@ -143,29 +146,17 @@ function UnifiedFolderResumeSearch({
     return out.slice(0, 8);
   }, [folders, searchTerm]);
 
+  /* Resumes = the server's rows for this query (the same rows as the table).
+     The server matches far more than a client haystack could (phone digits,
+     summary, education, resume text…), so re-filtering here showed
+     "No results" while the table had rows. Until the debounced query catches
+     up with the typed one, the rows belong to an older query: show loading. */
+  const resultsStale = query.trim() !== appliedQuery.trim();
   const resumeResults = useMemo(() => {
-    if (!searchTerm) return [];
-    return resumes
-      .filter((resume) => {
-        const skills = getDisplaySkills(resume).join(' ');
-        const haystack = [
-          resume.name,
-          resume.candidate_name,
-          resume.title,
-          resume.fileName,
-          resume.file_name,
-          resume.email,
-          resume.phone,
-          resume.location,
-          skills,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(searchTerm);
-      })
-      .slice(0, 8);
-  }, [resumes, searchTerm]);
+    if (!searchTerm || resultsStale) return [];
+    return resumes.slice(0, 8);
+  }, [resumes, searchTerm, resultsStale]);
+  const showLoading = isLoading || resultsStale;
 
   const hasResults = folderResults.length > 0 || resumeResults.length > 0;
 
@@ -216,7 +207,7 @@ function UnifiedFolderResumeSearch({
           aria-label="Search folders and resumes"
           aria-autocomplete="list"
         />
-        {isLoading && query.trim() ? (
+        {showLoading && query.trim() ? (
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 animate-spin" />
         ) : query ? (
           <IconButton bare label="Clear global search"
@@ -231,7 +222,7 @@ function UnifiedFolderResumeSearch({
 
       {isOpen && query.trim() && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.02]">
-          {isLoading && !hasResults ? (
+          {showLoading && !hasResults ? (
             <div aria-busy="true" aria-label="Loading search results">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="border-b border-gray-50 px-4 py-2.5 last:border-b-0">
@@ -631,7 +622,7 @@ function DroppableFolderCard({
                 aria-disabled={!canUpload}
                 onClick={(e) => runFolderAction(e, () => onUploadToFolder?.(folder.id), !canUpload || !onUploadToFolder)}
                 title={!canUpload ? 'You do not have permission to upload resumes' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Upload className={`w-4 h-4 ${canUpload && onUploadToFolder ? 'text-menu-icon-download' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Upload to Folder</span>
@@ -646,7 +637,7 @@ function DroppableFolderCard({
                 aria-disabled={!canUpload}
                 onClick={(e) => runFolderAction(e, () => onCreateSubfolder?.(folder.id), !canCreateSubfolder || !onCreateSubfolder)}
                 title={!canUpload ? 'You do not have permission to create folders' : !canCreateSubfolder ? `Maximum folder depth reached (${MAX_FOLDER_DEPTH} levels)` : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Plus className={`w-4 h-4 ${canCreateSubfolder && onCreateSubfolder ? 'text-menu-icon-secondary' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Create Subfolder</span>
@@ -659,7 +650,7 @@ function DroppableFolderCard({
                 aria-disabled={!canRename}
                 onClick={(e) => runFolderAction(e, () => onStartRename?.(folder), !canRename || !onStartRename)}
                 title={!canRename ? 'You do not have permission to rename folders' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Edit2 className={`w-4 h-4 ${canRename && onStartRename ? 'text-menu-icon-edit' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Rename Folder</span>
@@ -672,7 +663,7 @@ function DroppableFolderCard({
                 aria-disabled={!canDelete}
                 onClick={(e) => runFolderAction(e, () => onDeleteFolder?.(folder.id), !canDelete || !onDeleteFolder)}
                 title={!canDelete ? 'You do not have permission to delete folders' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 <span className={MENU_ITEM_SCALE_CLASS}>Delete Folder</span>
@@ -1054,6 +1045,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // successfully. Cleared when a fetch starts, so it never describes data that
   // a later fetch may have replaced. Read by the guard replay below.
   const lastCompletedFetchKeyRef = useRef<string>('');
+  /* Versions filter: the full row set it last read, keyed by the request minus
+     paging. A page / page-size click under the same search, filters, sort and
+     folder reuses it for 30 s instead of re-reading every page; any call that
+     is not a params-effect click (writes, refresh) reads fresh. */
+  const versionRowsCacheRef = useRef<{ key: string; at: number; data: Awaited<ReturnType<typeof resumeService.list>> } | null>(null);
   // Until when the landing's stats reads may reuse a 30 s-old answer.
   const mountReuseUntilRef = useRef(0);
   // Always the newest fetchData. The replay has to go through this rather than
@@ -1479,6 +1475,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         if (currentFilters.fileCountRange?.max !== undefined) {
           searchParams.file_count_max = currentFilters.fileCountRange.max;
         }
+        if (currentFilters.scored) {
+          // Set from the stats strip: 'scored' | 'not_scored'.
+          searchParams.scored = currentFilters.scored === 'scored';
+        }
       }
 
       lastListRequestRef.current = { params: searchParams, versionFilter };
@@ -1498,7 +1498,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
          this page sliced out — totals describe the filtered set. */
       const listResumes = async () => {
         if (versionFilter === 'all') return resumeService.list(searchParams, { reuseRecent: !!opts?.reuse });
-        const all = await fetchAllRows((page_size, page) => resumeService.list({ ...searchParams, page, page_size }));
+        const rowsKey = JSON.stringify({ ...searchParams, page: undefined, page_size: undefined });
+        const cached = versionRowsCacheRef.current;
+        let all;
+        if (opts?.dedupe && cached && cached.key === rowsKey && Date.now() - cached.at < 30_000) {
+          all = cached.data;
+        } else {
+          all = await fetchAllRows((page_size, page) => resumeService.list({ ...searchParams, page, page_size }));
+          versionRowsCacheRef.current = { key: rowsKey, at: Date.now(), data: all };
+        }
         const kept = keepByVersion(all.items || [], versionFilter);
         const start = (currentPage - 1) * itemsPerPage;
         return {
@@ -3221,16 +3229,41 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     search, folder and Versions narrow the list and its pagination,
                     not this badge. */}
                 {libraryResumeTotal} Resumes
-                {typeof totalIncludingVersions === 'number' && totalIncludingVersions > libraryResumeTotal && (
-                  <span
-                    title={`${libraryResumeTotal.toLocaleString()} resumes + ${(totalIncludingVersions - libraryResumeTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
-                  >
-                    {' '}(+{(totalIncludingVersions - libraryResumeTotal).toLocaleString()} {totalIncludingVersions - libraryResumeTotal === 1 ? 'version' : 'versions'})
-                  </span>
-                )}
               </span>
+              {/* Older versions in a muted chip of their own, so the main badge reads
+                  as one number. */}
+              {typeof totalIncludingVersions === 'number' && totalIncludingVersions > libraryResumeTotal && (
+                <span
+                  className="tf-badge bg-gray-100 text-gray-600 ring-1 ring-gray-200"
+                  title={`${libraryResumeTotal.toLocaleString()} resumes + ${(totalIncludingVersions - libraryResumeTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
+                >
+                  +{(totalIncludingVersions - libraryResumeTotal).toLocaleString()} {totalIncludingVersions - libraryResumeTotal === 1 ? 'version' : 'versions'}
+                </span>
+              )}
             </div>
             <p className="tf-body-secondary">Resumes uploaded by you</p>
+            {(() => {
+              const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
+              const archivedOpen = !!archivedFolderId
+                && (viewMode === 'card' ? cardViewFolder === archivedFolderId : selectedFolder === archivedFolderId);
+              return (
+                <ResumeQuickStats
+                  source="my-resumes"
+                  className="mt-3"
+                  filters={filters}
+                  onFiltersChange={(next) => search.setFilters(next)}
+                  archivedActive={archivedOpen}
+                  onToggleArchived={archivedFolderId ? () => {
+                    if (viewMode === 'card') {
+                      navigateToFolder(archivedOpen ? null : archivedFolderId);
+                    } else {
+                      setSelectedFolder(archivedOpen ? 'all' : archivedFolderId);
+                      setCurrentPage(1);
+                    }
+                  } : undefined}
+                />
+              );
+            })()}
           </div>
         </div>
         <div className="flex gap-2 w-full sm:w-auto sm:shrink-0">
@@ -3242,7 +3275,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             className={`relative flex items-center justify-center gap-1.5 bg-white px-3 py-2 rounded-md border transition-colors text-sm whitespace-nowrap flex-1 sm:flex-initial ${
               hasUploadHistory && canViewMyResumes
                 ? 'text-gray-700 border-gray-200 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue cursor-pointer'
-                : 'text-gray-400 border-gray-200 opacity-60 cursor-not-allowed'
+                : 'text-gray-500 border-gray-200 opacity-60 cursor-not-allowed'
             }`}
           >
             <History className="w-4 h-4" />
@@ -3267,7 +3300,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             className={`max-lg:hidden flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-md transition-all text-sm whitespace-nowrap flex-1 sm:flex-initial shadow-sm ring-1 ${
               canUploadMyResumes
                 ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-brand-blue/25 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30 cursor-pointer'
-                : 'bg-gray-200 text-gray-400 shadow-none ring-transparent cursor-not-allowed opacity-60'
+                : 'bg-gray-200 text-gray-500 shadow-none ring-transparent cursor-not-allowed opacity-60'
             }`}
           >
             <Plus className="w-4 h-4" />
@@ -3401,6 +3434,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             searchSlot={
               <UnifiedFolderResumeSearch
                 query={searchQuery}
+                appliedQuery={appliedSearchQuery}
                 onQueryChange={handleSearchChange}
                 onClear={() => handleSearchChange('')}
                 folders={folders}
@@ -3485,9 +3519,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
               </span>
             </div>
             <button
-              // One reset for the query and every filter — `onChange` returns
-              // to page 1.
-              onClick={search.reset}
+              // One reset for the query and every filter — Versions included,
+              // since it shows as a filter tag too. `onChange` returns to page 1.
+              onClick={() => { search.reset(); setVersionFilter('all'); setCurrentPage(1); }}
               className="text-sm text-red-600 hover:text-red-700 hover:underline"
             >
               Clear search
@@ -3874,8 +3908,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             title={!canUploadMyResumes ? 'You do not have permission to create folders' : undefined}
                             className={`inline-flex items-center justify-center gap-1 rounded-md border bg-white px-3 py-2 text-sm shadow-sm shadow-brand-blue/5 transition-colors sm:self-start ${
                               canUploadMyResumes
-                                ? 'border-brand-blue/20 text-blue-600 hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:text-blue-700'
-                                : 'border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
+                                ? 'border-brand-blue/20 text-brand-blue hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:text-brand-blue-2'
+                                : 'border-gray-200 text-gray-500 cursor-not-allowed opacity-60'
                             }`}
                           >
                             <Plus className="w-4 h-4" />
@@ -3980,8 +4014,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                               title={!canUploadMyResumes ? 'You do not have permission to upload resumes' : undefined}
                               className={`text-sm flex items-center gap-1 ${
                                 canUploadMyResumes
-                                  ? 'text-blue-600 hover:text-blue-700 cursor-pointer'
-                                  : 'text-gray-400 cursor-not-allowed opacity-60'
+                                  ? 'text-brand-blue hover:text-brand-blue-2 cursor-pointer'
+                                  : 'text-gray-500 cursor-not-allowed opacity-60'
                               }`}
                             >
                               <Plus className="w-4 h-4" />

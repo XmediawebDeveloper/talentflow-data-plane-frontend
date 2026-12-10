@@ -14,7 +14,7 @@ import ScoredResumesExportModal from './ScoredResumesExportModal';
 import ColumnCustomizationModal from './ColumnCustomizationModal';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import ListToolbar from '@/components/ui/list-toolbar';
-import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import FilterChips, { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListEmptyState, { NO_MATCHES_ILLUSTRATION } from '@/components/ui/list-empty-state';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
@@ -669,7 +669,7 @@ export function renderInviteTargetItems({
   if (!allowed || target.state === 'ready') {
     return (
       <DropdownMenuItem
-        className={`${itemClass} ${!allowed || extraDisabled ? '!text-gray-400 opacity-60' : ''} ${!allowed ? 'cursor-not-allowed' : ''}`}
+        className={`${itemClass} ${!allowed || extraDisabled ? '!text-gray-500 opacity-60' : ''} ${!allowed ? 'cursor-not-allowed' : ''}`}
         disabled={allowed && extraDisabled}
         aria-disabled={!allowed || undefined}
         title={!allowed ? deniedReason : extraDisabled ? extraDisabledReason : undefined}
@@ -686,7 +686,7 @@ export function renderInviteTargetItems({
   return (
     <>
       {/* Greyed and not clickable — with the reason right under the label. */}
-      <DropdownMenuItem className={`${itemClass} !items-start text-gray-400`} disabled>
+      <DropdownMenuItem className={`${itemClass} !items-start text-gray-500`} disabled>
         <Icon className="w-4 h-4 text-gray-500 mt-0.5" />
         <span className="min-w-0">
           <span className="block">{what} Invite</span>
@@ -1258,12 +1258,14 @@ Best regards`);
   // JD ID filter can never disagree.
   const rowJobCode = (resume: ScoredResume): string => resume.jobCode || jobCode || '';
 
+  // Matched trimmed, so a stray leading / trailing space doesn't empty the list.
+  const searchNeedle = searchTerm.trim();
   const filteredResumes = resumes.filter(resume => {
     const matchesSearch =
-      resume.candidateName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      resume.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      resume.phone.includes(searchTerm) ||
-      rowJobCode(resume).toLowerCase().includes(searchTerm.toLowerCase());
+      resume.candidateName.toLowerCase().includes(searchNeedle.toLowerCase()) ||
+      resume.email.toLowerCase().includes(searchNeedle.toLowerCase()) ||
+      resume.phone.includes(searchNeedle) ||
+      rowJobCode(resume).toLowerCase().includes(searchNeedle.toLowerCase());
 
     /* Match status filter. Inert when the host has hidden it — the rows are
        already one verdict, and a value left over from an unscoped view must not
@@ -1926,7 +1928,7 @@ Best regards`);
             {onViewCandidate ? (
               <button
                 onClick={() => onViewCandidate(resume)}
-                className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                className="text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors"
               >
                 {showName(resume.candidateName)}
               </button>
@@ -1986,7 +1988,7 @@ Best regards`);
           {/* Same pill as the Resume Version column, so the two version
               columns read alike. */}
           {resume.jobVersion ? (
-            <span className="tf-badge border bg-blue-50 text-blue-700 border-blue-200">
+            <span className="tf-badge border bg-brand-blue/10 text-brand-blue border-brand-blue/20">
               v{resume.jobVersion}
             </span>
           ) : (
@@ -2063,6 +2065,22 @@ Best regards`);
           }`}>
             {resume.resumeDeleted ? <span className="text-gray-500">—</span> : formatOverallScoreValue(resume.overallRating10, resume.scorePercentage)}
           </div>
+          {/* A 0-10 meter under the number, in the same status colour, so a
+              column of scores can be scanned by length. */}
+          {!resume.resumeDeleted && (() => {
+            const raw = typeof resume.overallRating10 === 'number'
+              ? resume.overallRating10
+              : typeof resume.scorePercentage === 'number' ? resume.scorePercentage / 10 : null;
+            if (raw === null || Number.isNaN(raw)) return null;
+            const pct = Math.max(0, Math.min(100, raw * 10));
+            const verdict = normalizeMatchResult(resume.matchStatus) ?? 'No Match';
+            const fill = verdict === 'Exact Match' ? 'bg-success' : verdict === 'Partial Match' ? 'bg-brand-orange-deep' : 'bg-destructive';
+            return (
+              <div className="mx-auto mt-1 h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800" aria-hidden="true">
+                <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
+              </div>
+            );
+          })()}
         </td>
       );
     }
@@ -2176,7 +2194,7 @@ Best regards`);
     return (
       <>
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAssessment ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAssessment ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
           aria-disabled={!rowCanInviteAssessment || undefined}
           title={!rowCanInviteAssessment ? (resume.isArchived ? ARCHIVED_RESUME_MESSAGE : assessmentDeniedReason) : undefined}
           onSelect={(e) => {
@@ -2188,7 +2206,7 @@ Best regards`);
           <span className={MENU_ITEM_SCALE_CLASS}>{onOpenInviteDialog ? 'Create / Send Assessment' : 'Assessment'}</span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAIInterview ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAIInterview ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
           aria-disabled={!rowCanInviteAIInterview || undefined}
           title={!rowCanInviteAIInterview ? (resume.isArchived ? ARCHIVED_RESUME_MESSAGE : aiInterviewDeniedReason) : undefined}
           onSelect={(e) => {
@@ -2237,7 +2255,7 @@ Best regards`);
     return (
       <DropdownMenuSub>
         <DropdownMenuSubTrigger
-          className={`${scoredResumesMenuItemClass} ${rowInviteDisabled ? '!text-gray-400 opacity-60' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${rowInviteDisabled ? '!text-gray-500 opacity-60' : ''}`}
           /* No permission (or plan): stays hoverable so the tooltip shows —
              the submenu's two entries are greyed no-ops. Native disabled is
              kept only for the non-permission "nothing published" case. */
@@ -2305,7 +2323,7 @@ Best regards`);
        for now (RESUME_EMAIL_SHARE_ENABLED). */
     const shareViaEmail = RESUME_EMAIL_SHARE_ENABLED && resume.resumeId && (
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!canShareResume ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!canShareResume ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
           aria-disabled={!canShareResume}
           title={!canShareResume ? 'You do not have permission to share resumes' : undefined}
           onSelect={(e) => {
@@ -2322,7 +2340,7 @@ Best regards`);
     );
     const downloadScorecard = (
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
         disabled={downloadingId === resume.id || loadingScorecardPreview}
         aria-disabled={!canDownloadScorecard}
         title={!canDownloadScorecard ? 'You do not have permission to download the scorecard' : undefined}
@@ -2542,7 +2560,7 @@ Best regards`);
   const renderSelectionExportItem = () => (
     <>
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canExport ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canExport ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
         aria-disabled={!canExport || undefined}
         title={!canExport ? 'You do not have permission to export' : undefined}
         onSelect={(e) => {
@@ -2562,7 +2580,7 @@ Best regards`);
   const renderSelectionDownloadItem = () => (
     <>
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
         disabled={bulkDownloading}
         aria-disabled={!canDownloadScorecard || undefined}
         title={!canDownloadScorecard ? 'You do not have permission to download the scorecard' : undefined}
@@ -3177,6 +3195,14 @@ Best regards`);
             <ListViewToggle value={displayMode} onChange={setDisplayMode} className="tf-jobs-viewtoggle h-9 !border-brand-blue/10" />
           )}
         </ListToolbar>
+        {/* Active filter tags kept in view under the toolbar (the hover popup on
+            More Filters only shows them on demand). Clear all removes the tags
+            only; the search text stays. */}
+        <FilterChips
+          chips={activeFilterChips}
+          onClearAll={() => activeFilterChips.forEach((c) => c.onRemove())}
+          className="mt-2"
+        />
 
         {/* Actions + Clear — embedded: their own full-width row under the
             toolbar once rows are ticked. Inside `beforeSearch` they shared a
@@ -3349,7 +3375,7 @@ Best regards`);
                           {onViewCandidate ? (
                             <button
                               onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
-                              className="block max-w-full break-words text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                              className="block max-w-full break-words text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors"
                             >
                               {showName(resume.candidateName) || 'Candidate'}
                             </button>
@@ -3361,7 +3387,7 @@ Best regards`);
                         </div>
 
                         <div>
-                          <span className="tf-badge bg-blue-50 text-blue-700 border border-blue-200">
+                          <span className="tf-badge bg-brand-blue/10 text-brand-blue border border-brand-blue/20">
                             {groupRows.length} {groupRows.length === 1 ? 'Job' : 'Jobs'}
                           </span>
                         </div>
@@ -3453,7 +3479,7 @@ Best regards`);
                       {resume.jobVersion != null && (
                         <span className="inline-flex items-center gap-1">
                           Job
-                          <span className="tf-badge text-2xs border bg-blue-50 text-blue-700 border-blue-200">v{resume.jobVersion}</span>
+                          <span className="tf-badge text-2xs border bg-brand-blue/10 text-brand-blue border-brand-blue/20">v{resume.jobVersion}</span>
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1">
@@ -3551,7 +3577,7 @@ Best regards`);
                                   {truncateJobTitle(row.jobTitle) || 'Untitled role'}
                                 </span>
                                 {row.jobVersion ? (
-                                  <span className="tf-badge text-2xs border bg-blue-50 text-blue-700 border-blue-200 shrink-0">
+                                  <span className="tf-badge text-2xs border bg-brand-blue/10 text-brand-blue border-brand-blue/20 shrink-0">
                                     v{row.jobVersion}
                                   </span>
                                 ) : null}
@@ -3701,7 +3727,7 @@ Best regards`);
                                 {onViewCandidate ? (
                                   <button
                                     onClick={(e) => { e.stopPropagation(); onViewCandidate(primary); }}
-                                    className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors block max-w-full [overflow-wrap:anywhere]"
+                                    className="text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors block max-w-full [overflow-wrap:anywhere]"
                                     title={primary.candidateName || undefined}
                                   >
                                     {primary.candidateName || 'Candidate'}
@@ -3719,7 +3745,7 @@ Best regards`);
                             "Job Count". Centred under it, like the other counts. */}
                         <td className="tf-td text-center">
                           <span
-                            className="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums bg-blue-50 text-blue-700 border border-blue-200"
+                            className="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums bg-brand-blue/10 text-brand-blue border border-brand-blue/20"
                             title={`${rows.length} ${rows.length === 1 ? 'job' : 'jobs'}`}
                           >
                             {rows.length}
@@ -4309,7 +4335,7 @@ Best regards`);
               </>
             }
           >
-            {/* Skills: one chip, then "+N more" (expands in place) — as on the
+            {/* Skills: three chips, then "+N more" (expands in place) — as on the
                 AI Talent Match cards. */}
             {(() => {
               const cardSkills = resume.skills?.length ? resume.skills : resume.technicalSkills;
@@ -4317,10 +4343,10 @@ Best regards`);
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <SkillsList
                     skills={cardSkills}
-                    max={1}
+                    max={3}
                     expandInline
-                    chipClassName="max-w-full px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 [overflow-wrap:anywhere]"
-                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap"
+                    chipClassName="max-w-full px-2 py-0.5 bg-brand-blue/10 text-brand-blue text-xs rounded-full border border-brand-blue/20 [overflow-wrap:anywhere]"
+                    moreClassName="px-2 py-0.5 text-xs text-brand-blue font-medium rounded-full hover:bg-brand-blue/10 transition-colors cursor-pointer whitespace-nowrap"
                   />
                 </div>
               ) : null;

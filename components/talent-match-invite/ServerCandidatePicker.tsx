@@ -661,6 +661,22 @@ export default function ServerCandidatePicker({
     // "Select all matching" never includes rows the send would skip anyway.
     const f: InviteCandidateFilters = { ...filters, exclude_invited: true };
     const params: ListParams = { source, kind, version_id: versionId, ...f };
+    /* AI Talent Match is filtered here, in the browser (loadTalentMatchTab),
+       not by the server's list filters — a server "filter" selection would
+       resolve a different set (its search also reads title / match name).
+       The whole filtered list is already loaded, so pick exactly the
+       invitable rows on screen, by id: the count shown is the count sent. */
+    if (source === 'talent-match') {
+      if (loading) return; // rows are still the previous filters' list
+      const picked: Record<string, PickedCandidate> = {};
+      for (const r of rows) {
+        if (!invitable(r)) continue;
+        picked[r.resume_id] = { resumeId: r.resume_id, name: r.name, email: r.email, source: r.source };
+      }
+      onSelectionChange({ mode: 'ids', picked });
+      if (!filters.exclude_invited) setFilters(f);
+      return;
+    }
     if (source !== 'score-resume') {
       onSelectionChange({ mode: 'filter', source, filters: f, total: selectableTotal, excluded: {} });
       if (!filters.exclude_invited) setFilters(f);
