@@ -16,7 +16,7 @@ const PANEL_INPUT = 'w-full h-9 px-3 text-sm text-black dark:text-slate-100 plac
 const PANEL_SELECT = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 pl-3 sm:pl-3 pr-2.5 sm:pr-2.5 rounded-lg sm:rounded-lg text-sm';
 
 /** The filters the More Filters popup owns — its Clear all empties only these. */
-const POPUP_FILTER_KEYS = ['experienceRange', 'location', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'sourceType', 'uploadDateRange'] as const;
+const POPUP_FILTER_KEYS = ['experienceRange', 'location', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'uploadDateRange'] as const;
 
 const EXPERIENCE_OPTIONS = [
   { value: '0-2', label: '0–2 years', min: 0, max: 2 },
@@ -35,19 +35,12 @@ const EDUCATION_CODE_LABELS: Record<string, string> = {
   diploma: 'High School',
   certification: 'Professional Certification',
 };
-const SOURCE_TYPE_LABELS: Record<string, string> = {
-  manual_upload: 'Manual Upload',
-  bulk_upload: 'Bulk Upload',
-  api_import: 'API Import',
-  ai_match: 'AI Match',
-};
 const FILTER_KEY_LABELS: Record<string, string> = {
   experienceRange: 'Experience',
   education: 'Education',
   location: 'Location',
   currentCompany: 'Company',
   noticePeriod: 'Notice Period',
-  sourceType: 'Source',
   uploadedBy: 'Uploaded By',
   uploadDateRange: 'Upload Date',
 };
@@ -86,7 +79,6 @@ export function getResumeFilterChips(filters: any, onFiltersChange: (filters: an
     if (value === null || value === undefined || value === '') return;
     let display: string;
     if (key === 'education') display = EDUCATION_CODE_LABELS[value] ?? String(value);
-    else if (key === 'sourceType') display = SOURCE_TYPE_LABELS[value] ?? String(value);
     else if (typeof value === 'object') display = Array.isArray(value) ? value.join(', ') : JSON.stringify(value);
     else display = String(value);
     chips.push({ key, label, value: display, onRemove });
@@ -212,21 +204,6 @@ export default function SearchFilterBarCompact({
     '90 Days'
   ];
 
-  const sourceTypes = [
-    { value: '', label: 'Any Source' },
-    { value: 'manual_upload', label: 'Manual Upload' },
-    { value: 'bulk_upload', label: 'Bulk Upload' },
-    { value: 'api_import', label: 'API Import' },
-    { value: 'ai_match', label: 'AI Match' },
-    { value: 'LinkedIn', label: 'LinkedIn' },
-    { value: 'Job Board', label: 'Job Board' },
-    { value: 'Referral', label: 'Referral' },
-    { value: 'Career Site', label: 'Career Site' },
-    { value: 'Employee Database', label: 'Employee Database' },
-    { value: 'Talent72 AI', label: 'Talent72 AI' },
-    { value: 'Other', label: 'Other' }
-  ];
-
   // Active filter tags — one per counted filter (see getResumeFilterChips).
   const activeFilterChips = filterChips ?? getResumeFilterChips(filters, onFiltersChange);
   // The More Filters badge = the tags it shows (incl. a page's own extra tags,
@@ -309,16 +286,6 @@ export default function SearchFilterBarCompact({
             value={draft.uploadedBy || ''}
             onChange={(e) => setDraft((d) => ({ ...d, uploadedBy: e.target.value || null }))}
             className={PANEL_INPUT}
-          />
-        </div>
-        <div>
-          <span className={PANEL_LABEL}>Source Type</span>
-          <FilterSelect
-            value={draft.sourceType || ''}
-            onChange={(v) => setDraft((d) => ({ ...d, sourceType: v || null }))}
-            ariaLabel="Source Type"
-            options={sourceTypes}
-            className={PANEL_SELECT}
           />
         </div>
         {/* Two date fields: the full row of the 2-column popup, where half a row clipped the dates. */}
