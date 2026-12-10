@@ -3011,7 +3011,14 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      state — and its Add Resume button, which on a page with no rows is the only
      upload entry point in the body. A query or filter in play makes "no matches"
      the honest answer, so the table keeps its own copy. */
-  const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0;
+  /* A Versions choice narrows the list like a search or a filter does, so the
+     Grid top screen shows the matching resumes for it too (it used to stay on
+     the folder cards and the choice looked like it did nothing). */
+  const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0 || versionFilter !== 'all';
+  /* Grid top screen with nothing narrowing: only folder cards are shown, so
+     there are no resume cards to tick. Select All is hidden there — it used to
+     tick the hidden background page (or every resume) unseen. */
+  const gridRootShowsFoldersOnly = viewMode === 'card' && cardViewFolder === null && !listControlsActive;
 
   /* No resumes and no folders of the user's own (an empty Archived counts as
      none), nothing narrowing: no search bar, there is nothing to search. The
@@ -3316,7 +3323,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             filterChips={gridToolbarFilterChips}
             beforeSearch={
               <>
-                {(() => {
+                {!gridRootShowsFoldersOnly && (() => {
                   const pageIds = filteredResumes
                     .filter(r => !(r.is_tenant_user_email || r.isTenantUserEmail))
                     .map(r => r.id);
@@ -3715,7 +3722,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 !hasVisibleRootFolders;
 
               const visibleFolderResumes = folderResumes;
-              const resumeControlsActive = !!searchQuery.trim() || activeResumeFilterCount > 0;
+              // A Versions choice narrows like a filter: with no match the grid
+              // says "No resumes match" instead of showing nothing.
+              const resumeControlsActive = !!searchQuery.trim() || activeResumeFilterCount > 0 || versionFilter !== 'all';
               /* `stretch` is for the fixtures row only, where the three cards
                  must match height. The user's own folder grids must NOT use it:
                  those cells grow when a card expands its subfolder list or
@@ -3851,7 +3860,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                         <p className="tf-body-muted">
                           {foldersToDisplay.length > 0 && `${foldersToDisplay.length} subfolder${foldersToDisplay.length !== 1 ? 's' : ''}`}
                           {foldersToDisplay.length > 0 && visibleFolderResumes.length > 0 && ' • '}
-                          {visibleFolderResumes.length > 0 && `${visibleFolderResumes.length} resume${visibleFolderResumes.length !== 1 ? 's' : ''}`}
+                          {visibleFolderResumes.length > 0 && `${totalItems} resume${totalItems !== 1 ? 's' : ''}`}
                           {foldersToDisplay.length === 0 && visibleFolderResumes.length === 0 && !resumeControlsActive && 'Empty folder'}
                           {folderResumes.length > 0 && visibleFolderResumes.length === 0 && resumeControlsActive && 'No matching resumes'}
                         </p>
@@ -3899,7 +3908,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       </div>
                       <div className="min-w-0">
                         <h2 className="tf-section-title sm:text-lg">All Resumes</h2>
-                        <p className="tf-body-muted">{visibleFolderResumes.length} resume{visibleFolderResumes.length !== 1 ? 's' : ''}</p>
+                        {/* The whole list's total (as the pager below), not this page's rows. */}
+                        <p className="tf-body-muted">{totalItems} resume{totalItems !== 1 ? 's' : ''}</p>
                       </div>
                     </div>
                   )}

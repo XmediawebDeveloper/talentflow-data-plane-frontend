@@ -811,9 +811,40 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     });
   };
 
-  const countPeopleWithMediaPipe = (video: HTMLVideoElement): Promise<number | null> => {
+  // This screen asks the camera for 1280x720 (browserCompat getUserMedia); the
+  // AI interview takes the browser default, 640x480 — a 4:3 cut from the
+  // middle of the same sensor. In the wide frame a person standing behind the
+  // candidate is ~0.75x the share of the picture and fell under the counter's
+  // minimum face size, so it was missed here but caught in the AI interview.
+  // Count on that same 4:3 centre view as well (the stream itself is left
+  // alone — it is handed to the assessment recording) and keep the larger.
+  const centreFourByThreeFrame = (video: HTMLVideoElement): HTMLCanvasElement | null => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h || w / h <= 4 / 3 + 0.01) return null;
+    const cropW = Math.round((h * 4) / 3);
+    const scale = Math.min(1, 480 / h);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(cropW * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(video, Math.round((w - cropW) / 2), 0, cropW, h, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    } catch {
+      return null;
+    }
+  };
+
+  const countPeopleWithMediaPipe = async (video: HTMLVideoElement): Promise<number | null> => {
     if (!faceCounterRef.current) faceCounterRef.current = createMediaPipeFaceCounter();
-    return faceCounterRef.current.count(video);
+    const counter = faceCounterRef.current;
+    const full = await counter.count(video);
+    const crop = centreFourByThreeFrame(video);
+    const centre = crop ? await counter.count(crop) : null;
+    if (full === null && centre === null) return null;
+    return Math.max(full ?? 0, centre ?? 0);
   };
 
   const applyFaceDetectionResult = (result: SystemCheckFaceResult, mediaPipeCount: number | null = null) => {
